@@ -99,7 +99,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             toggleControls: { [weak self] in self?.toggleControlsWindow(nil) },
             refreshHardware: { HardwareManager.shared.refreshAll() })
         attemptDriverConnection()
-        DispatchQueue.main.async { self.showControlsWindow() }
+        let loginEvent = NSAppleEventManager.shared().currentAppleEvent?
+            .paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        let isLoginLaunch = loginEvent || CommandLine.arguments.contains("--login-item")
+        if LaunchPresentation.showsWindow(isLoginLaunch: isLoginLaunch, hideOnLogin: ReYogaPreferences.shared.hideOnLogin) {
+            DispatchQueue.main.async { self.showControlsWindow() }
+        }
 
         capslockState = GetCurrentKeyModifiers() & UInt32(alphaLock) != 0
         if capslockState {
@@ -118,6 +123,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if ApplicationReviewHarness.isRendering { return }
         #endif
         HardwareManager.shared.refreshPermissions()
+        ReYogaPreferences.shared.refreshLoginStatus()
     }
 
     func applicationWillTerminate(_ aNotification: Notification) {

@@ -6,6 +6,7 @@ cd "$root"
 mkdir -p build
 cp -R HardwareProfiles build/
 sources=(
+    ReYogaSMCApp/Preferences/ApplicationOptions.swift
     ReYogaSMCApp/Views/Components/TelemetryLayout.swift
     ReYogaSMCApp/Views/Components/MetricCurve.swift
     ReYogaSMCApp/Diagnostics/SystemMetricsCSV.swift

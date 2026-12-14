@@ -7,10 +7,15 @@ final class ReYogaPreferences: ObservableObject {
     private let defaults = ReYogaConstants.userDefaults
     @Published private(set) var startAtLogin = false
     @Published private(set) var loginStatus = ""
+    @Published private(set) var hideOnLogin = ReYogaConstants.userDefaults.bool(forKey: "HideOnLogin")
+    @Published private(set) var language = AppLanguage.saved(in: ReYogaConstants.userDefaults)
+    private var launchLanguage = AppLanguage.saved(in: ReYogaConstants.userDefaults)
+    var languageChangePending: Bool { language != launchLanguage }
     @Published private(set) var automaticUpdates = false
     @Published private(set) var checking = false
     @Published private(set) var updateStatus = ""
     @Published private(set) var releaseURL: URL?
+    @Published private(set) var lastUpdateCheck: Date?
     private var timer: Timer?
     private var updateTask: URLSessionDataTask?
     private var updateGeneration: UInt64 = 0
@@ -37,6 +42,10 @@ final class ReYogaPreferences: ObservableObject {
         stop()
         stopped = false
         automaticUpdates = defaults.bool(forKey: "AutomaticUpdateChecks")
+        hideOnLogin = defaults.bool(forKey: "HideOnLogin")
+        language = AppLanguage.saved(in: defaults)
+        launchLanguage = language
+        lastUpdateCheck = defaults.object(forKey: "LastUpdateCheck") as? Date
         refreshLoginStatus()
         checkIfDue()
         timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.checkIfDue() }
@@ -80,6 +89,14 @@ final class ReYogaPreferences: ObservableObject {
         showOSDRaw(localizedMessage("Automatic update checks: %@", localizedMessage(enabled ? "On" : "Off")))
         if enabled { checkIfDue() }
     }
+    func setHideOnLogin(_ enabled: Bool) {
+        hideOnLogin = enabled
+        defaults.set(enabled, forKey: "HideOnLogin")
+    }
+    func setLanguage(_ language: AppLanguage) {
+        language.save(in: defaults)
+        self.language = language
+    }
     private func checkIfDue() {
         let last = defaults.object(forKey: "LastUpdateCheck") as? Date ?? .distantPast
         let attempt = defaults.object(forKey: "LastUpdateAttempt") as? Date ?? .distantPast
@@ -114,7 +131,11 @@ final class ReYogaPreferences: ObservableObject {
                 ReYogaDiagnostics.shared.record("update_check", ["result": message, "manual": manual])
                 self.checking = false; self.updateStatus = message; self.releaseURL = release
                 self.updateTask = nil
-                if result.succeeded { self.defaults.set(Date(), forKey: "LastUpdateCheck") }
+                if result.succeeded {
+                    let date = Date()
+                    self.defaults.set(date, forKey: "LastUpdateCheck")
+                    self.lastUpdateCheck = date
+                }
                 if manual || release != nil { showOSDRaw(message, duration: 3000) }
             }
         }

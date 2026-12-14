@@ -5,10 +5,10 @@ struct UpdateControlsView: View {
     let loadedDriver: String
     @StateObject private var updater = UpdateCoordinator()
     @State private var selected = ""
+    @State private var showTarget = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Divider()
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 5) {
                 Text(localizedMessage("App and driver update")).font(.system(size: 12, weight: .medium))
                 ContextHelp(title: "App and driver update", message: "Verifies the release signature, backs up the app and EFI driver, then replaces both after administrator approval. OpenCore Vault targets require manual maintenance. A restart loads the new driver.")
@@ -17,27 +17,33 @@ struct UpdateControlsView: View {
                 Text(localizedMessage("This build has no release verification key. Signed automatic updates are unavailable."))
                     .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
+            HStack(spacing: 10) {
                 Button(localizedMessage("Prepare update")) { updater.prepare() }.disabled(!updater.configured || updater.busy)
-                Button(localizedMessage("Find EFI partitions")) { updater.discoverPartitions() }.disabled(updater.busy)
                 if updater.busy { Button(localizedMessage("Cancel")) { updater.cancel() } }
             }
             if updater.busy { ProgressView(value: updater.progress).accessibilityLabel(localizedMessage("Update progress")) }
-            if !updater.partitions.isEmpty {
-                Picker(localizedMessage("EFI target"), selection: $selected) {
-                    Text(localizedMessage("Select a partition")).tag("")
-                    ForEach(updater.partitions) { partition in Text(verbatim: partition.device + " (" + partition.uuid + ")").tag(partition.id) }
-                }
-                Button(localizedMessage("Mount selected EFI...")) { mount() }.disabled(selected.isEmpty || updater.busy)
-            }
             if !updater.preparedVersion.isEmpty {
-                HStack {
-                    Button(localizedMessage("Install app and driver...")) { confirm(restoring: false) }.disabled(selected.isEmpty || updater.busy)
-                }
+                Text(localizedMessage("Verified package: %@. Choose an EFI target below to continue.", updater.preparedVersion))
+                    .font(.caption).fixedSize(horizontal: false, vertical: true)
             }
-            if UpdateCoordinator.pendingVersion != nil {
-                Button(localizedMessage("Restore previous version...")) { confirm(restoring: true) }.disabled(selected.isEmpty || updater.busy)
-            }
+            DisclosureGroup(localizedMessage("EFI target and recovery"), isExpanded: $showTarget) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Button(localizedMessage("Find EFI partitions")) { updater.discoverPartitions() }.disabled(updater.busy)
+                    if !updater.partitions.isEmpty {
+                        Picker(localizedMessage("EFI target"), selection: $selected) {
+                            Text(localizedMessage("Select a partition")).tag("")
+                            ForEach(updater.partitions) { partition in Text(verbatim: partition.device + " (" + partition.uuid + ")").tag(partition.id) }
+                        }
+                        Button(localizedMessage("Mount selected EFI...")) { mount() }.disabled(selected.isEmpty || updater.busy)
+                    }
+                    if !updater.preparedVersion.isEmpty {
+                        Button(localizedMessage("Install app and driver...")) { confirm(restoring: false) }.disabled(selected.isEmpty || updater.busy)
+                    }
+                    if UpdateCoordinator.pendingVersion != nil {
+                        Button(localizedMessage("Restore previous version...")) { confirm(restoring: true) }.disabled(selected.isEmpty || updater.busy)
+                    }
+                }.padding(.top, 10)
+            }.font(.system(size: 12))
             if !updater.status.isEmpty {
                 Text(localizedMessage(updater.status)).font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -45,6 +51,8 @@ struct UpdateControlsView: View {
                 SymbolLabel(localizedMessage("Driver update staged: %@. Restart to load it, then verify the loaded version in Diagnostics.", pending), systemImage: "arrow.clockwise")
                     .font(.caption)
             }
+        }.onChange(of: updater.preparedVersion) { version in
+            if !version.isEmpty { showTarget = true }
         }.onDisappear { updater.cancel() }
     }
 

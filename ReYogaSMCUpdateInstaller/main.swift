@@ -180,7 +180,8 @@ do {
               expiry >= Date().timeIntervalSince1970, expiry <= Date().addingTimeInterval(600).timeIntervalSince1970 else { try fail("No confirmed EFI target is available.") }
         guard device.range(of: "^disk[0-9]{1,3}s[0-9]{1,3}$", options: .regularExpression) != nil,
               UUID(uuidString: uuid) != nil else { try fail("Invalid EFI partition identity.") }
-        let language = request["language"] == "vi" ? "vi" : "en"
+        let requestedLanguage = request["language"] ?? "en"
+        let language = ["en", "vi", "zh-Hans"].contains(requestedLanguage) ? requestedLanguage : "en"
         let resources = Bundle(path: payloadRoot.appendingPathComponent("ReYogaSMC.app/Contents/Resources/" + language + ".lproj").path) ?? .main
         let prompt = renderLocalizedMessage("Install app and driver on EFI %@ (%@)? Verify this target before continuing.", arguments: [device, uuid], bundle: resources)
         func quoted(_ value: String) -> String { "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }

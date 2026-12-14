@@ -35,7 +35,7 @@
 "SETTINGS_STARTUP_DESCRIPTION" = "Mở ReYogaSMC khi bạn đăng nhập. macOS đời cũ dùng trình hỗ trợ đăng nhập được đóng gói trong ứng dụng.";
 "SETTINGS_UPDATES_HEADER" = "Cập nhật";
 "SETTINGS_AUTO_UPDATES" = "Tự động kiểm tra cập nhật";
-"SETTINGS_AUTO_UPDATES_DESC" = "Kiểm tra bản phát hành mới trên GitHub mỗi ngày. Ứng dụng và kext cần được cập nhật thủ công.";
+"SETTINGS_AUTO_UPDATES_DESC" = "Kiểm tra bản phát hành mỗi ngày. Cài đặt cần bạn xác nhận và cấp quyền quản trị.";
 "SETTINGS_CHECK_NOW" = "Kiểm tra ngay";
 "SETTINGS_VIEW_RELEASE" = "Xem bản phát hành…";
 "SETTINGS_LOGGING_HEADER" = "Nhật ký và chẩn đoán";
@@ -1079,3 +1079,16 @@
 "Colorful" = "Nhiều màu";
 "Low Power Mode" = "Chế độ nguồn điện thấp";
 "Adds gentle color to sensors and charts. Warning colors remain active in both styles." = "Thêm màu nhẹ cho cảm biến và biểu đồ. Cả hai kiểu đều giữ màu cảnh báo.";
+"Appearance and language" = "Giao diện và ngôn ngữ";
+"Language" = "Ngôn ngữ";
+"System language" = "Theo hệ thống";
+"The language changes the next time you open ReYogaSMC. Active controls are not interrupted." = "Ngôn ngữ sẽ đổi vào lần mở ReYogaSMC tiếp theo. Các điều khiển đang hoạt động không bị gián đoạn.";
+"Hide window when logging in" = "Ẩn cửa sổ khi đăng nhập";
+"Keeps ReYogaSMC in the menu bar at login. Opening the app yourself still shows its window." = "Giữ ReYogaSMC trên thanh menu khi đăng nhập. Cửa sổ vẫn hiện khi bạn tự mở ứng dụng.";
+"Open Login Items..." = "Mở mục đăng nhập...";
+"Last checked:" = "Lần kiểm tra gần nhất:";
+"Inspect OpenCore configuration" = "Kiểm tra cấu hình OpenCore";
+"Reset keyboard shortcuts?" = "Đặt lại phím tắt?";
+"Your custom Fn key mappings will be replaced with the defaults. Hardware settings are not changed." = "Các phím Fn bạn đã tùy chỉnh sẽ được thay bằng mặc định. Cài đặt phần cứng không thay đổi.";
+"Verified package: %@. Choose an EFI target below to continue." = "Gói đã xác minh: %@. Chọn phân vùng EFI bên dưới để tiếp tục.";
+"EFI target and recovery" = "Phân vùng EFI và khôi phục";

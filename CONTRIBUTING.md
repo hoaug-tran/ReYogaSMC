@@ -31,7 +31,7 @@ Use names that describe the file's main type or job. Keep stable IDs, persisted 
 
 Views receive state and actions explicitly. Hardware code must not locate `AppDelegate` or open dialogs. Keep one owner for each connection, queue and mutable state. Update Xcode groups, target membership, script inputs and tests when moving a source file.
 
-Translate UI labels, errors and status messages in both `en.lproj` and `vi.lproj`. Existing English message keys may be returned by services and translated where displayed. Keep format arguments, firmware keys, ACPI names and log identifiers unchanged.
+Translate UI labels, errors and status messages in `en.lproj`, `vi.lproj` and `zh-Hans.lproj`. Existing English message keys may be returned by services and translated where displayed. Keep format arguments, firmware keys, ACPI names and log identifiers unchanged.
 
 ## Build and test
 
@@ -84,7 +84,7 @@ Use the PR template. Describe the problem, resulting behavior, relevant tests an
 
 Use Conventional Commits, such as `fix(driver): ...`, `feat(app): ...`, `docs: ...` or `test: ...`. Add notes to the pending version in [Changelog.md](Changelog.md); leave published release entries unchanged.
 
-Pull requests and pushes to all branches run platform tests alongside native support checks and Debug/Release builds. The PR artifact `ReYogaSMC-DEBUG` contains only the two Debug ZIPs: one holds `ReYogaSMC.kext`, the other `ReYogaSMC.app`. New PR commits cancel older runs. CI checks the English and Vietnamese UI fixtures after signing. Run the same rendering checks locally with `Scripts/check_device_flows.py --native`.
+Pull requests and pushes to all branches run platform tests alongside native support checks and Debug/Release builds. The PR artifact `ReYogaSMC-DEBUG` contains only the two Debug ZIPs: one holds `ReYogaSMC.kext`, the other `ReYogaSMC.app`. New PR commits cancel older runs. CI checks the English, Vietnamese and Simplified Chinese UI fixtures after signing. Run the same rendering checks locally with `Scripts/check_device_flows.py --native`.
 
 Pushes to `main` use the same checks and upload both configurations with checksums and source provenance in `ReYogaSMC-development`. Failed non-PR builds upload `build-logs`. Publishing waits for every test and the native build to pass. Release preparation requires clean source. Shipped changes can trigger a release; documentation, tests and CI changes alone do not. A manually increased project version takes precedence over the calculated version.
 

@@ -4,36 +4,26 @@
 
 ### Added
 
-- Add filled history charts, optional sensor color, and battery charge and Low Power Mode indicators.
-- Separate temperature and fan groups, discover published SMC and read-only NVMe temperatures, and add bounded CSV recording, profile markers and connection history.
-- Add coordinated signed app and EFI driver packages with explicit target confirmation, verified backups and recovery.
-
-- Balance sensor rows for any reading count and add contextual help, bounded chart curves and optional ambient/platform SMC temperatures.
-
-- Add CPU, memory, storage, network and sensor history, Overview sensor selection, menu bar quick controls and read-only OpenCore driver inspection.
-
-- Show export stages and elapsed time, optional live application logs, and published SMC memory/storage temperatures.
-- Add native hardware profile and platform support for Lenovo Legion Y7000 2025 (83LY, 83DG / PTCN / CB-01 / 17aa:38cb, 17aa:38cd) #17.
-- Support VirtualSMC sensor key publication (fan RPM and CPU/GPU temperatures) when a valid hardware profile is present, even without GameZone WMI fan methods or when WMI reports different sensor interfaces.
-- Add fallback to legacy GameZone getters (`GAME_ZONE_WMI_GET_TMP_CPU`, `GAME_ZONE_WMI_GET_TMP_GPU`) in `IdeaWMIGameZone` when ACPI WMAB lacks modern fan sensor methods (7/8/1/2).
+- Add system performance monitoring with overall and logical CPU graphs, memory, storage, network and sensor history, bounded CSV recording and connection/profile events.
+- Expand sensor discovery with published SMC temperatures and read-only NVMe SMART readings when supported. Add Overview sensor selection and menu bar readings/profile controls.
+- Add coordinated, signature-verified app and EFI driver updates with explicit target confirmation, verified backups and recovery. Keep OpenCore inspection read-only and reject Vault-managed installation targets.
+- Add an option to hide the window at login while preserving manual opening and menu bar access (#18).
+- Add an app language selector and complete Simplified Chinese message and privacy catalogs alongside English and Vietnamese.
+- Add optional sensor colors, battery charge and Low Power Mode indicators, export progress and a bounded live application log.
+- Add the Legion Y7000 2025 profile (83LY, 83DG / PTCN / CB-01 / 17aa:38cb, 17aa:38cd), independent VirtualSMC sensor publication and legacy GameZone temperature getter fallback (#17). Model recognition does not verify firmware writes.
 
 ### Fixed
 
-- Preserve edited fan curves across power-profile changes and reject terminal control failures despite matching telemetry.
-- Correct charge-threshold field spacing, sidebar alignment and consistent sensor presentation.
-- Correct notification-port ownership when registration fails.
-- Read initial fan state off the main thread and discard results after sleep or disconnect.
-- Expand fan curves across their temperature range and improve point editing and interaction feedback.
-- Bound update checks and validate matching API and release page destinations.
-- Fix Legion GameZone fan discovery: replace usage of `LENOVO_FAN_TABLE_DATA` curve trip points count (which reported 10–15 instances instead of physical fans) with verified fan speed queries, bounding physical fan count to valid laptop limits (1–2).
-- Fix VirtualSMC `KeyFNum` publication in `IdeaSMC`: export the actual exported fan count rather than the total sensor count (`sensorCount`), preventing non-fan sensors from inflating the SMC fan count.
-- Guard against invalid or out-of-range (> 2) fan numbers reported by WMI in `IdeaVPC` and `IdeaSMC`.
-- Protect native ACPI profile and bridge fan readings from being suppressed by incomplete WMI fan counts.
+- Correct fan discovery and SMC fan counts, bound invalid WMI fan numbers and preserve independent native ACPI readings when WMI fan data is incomplete.
+- Preserve edited fan curves across power-profile changes, reject terminal control failures despite matching telemetry and discard stale asynchronous results after sleep or disconnect.
+- Correct notification-port ownership, allocation failure cleanup, ACPI response validation and partial initialization/teardown paths.
+- Validate update responses, release destinations, package bounds and privileged installation targets.
 
 ### Changed
 
-- Decouple hardware profile matching from AML and DSDT table checksums/hashes (`amlHashes`, `reviewed_aml_hashes`, `reviewed_dsdt_hashes`): match profiles reliably across BIOS updates and downgrades using hardware identity (machine type, BIOS family, DSDT OEM table ID, and PCI subsystem IDs).
-- Update profile generation scripts, schema validation, driver structures, and Swift matching to rely on hardware identity and required ACPI declarations instead of binary table hashes.
+- Organize Settings by appearance/language, startup, updates, diagnostics, compatibility and shortcuts. Show installed versions and the last successful release check; require confirmation before resetting shortcut mappings.
+- Refine sensor grouping, variable-count layouts, charge-threshold fields, sidebar alignment, contextual help and fan curve editing. History charts include a bounded curve and matching area fill, with gaps for missing samples.
+- Match firmware profiles using reviewed machine identity and required ACPI declarations rather than binary table hashes. This does not enable unverified writes.
 
 ## 2.2.1
 

@@ -23,7 +23,7 @@ AREAS = {
     'acpi_capture_generation_verification': ['test_acpi_capture', 'test_acpi_lifecycle', 'test_thinkpad_analysis', 'test_thinkpad_acpi_runtime', 'test_acpi_samples'],
     'backlight': ['test_backlight_policy', 'test_device_flows'],
     'lighting_and_hotkeys_lifecycle': ['test_lighting_lifecycle', 'test_hotkey_lifecycle'],
-    'login_items_policy': ['test_login_item'],
+    'login_items_policy': ['test_login_item', 'test_application_options'],
     'shutdown': ['test_manager_shutdown', 'test_device_flows'],
     'hp_sensors_and_kernel_resources': ['test_hp_sensor_schema', 'test_kernel_allocations'],
     'update_and_release': ['test_release_service', 'test_release', 'test_build_safety'],
@@ -106,7 +106,7 @@ UI_IMAGES = {
 
 def render_ui(output, environment):
     native_checks = {}
-    for language in ('en', 'vi'):
+    for language in ('en', 'vi', 'zh-Hans'):
         directory = pathlib.Path(tempfile.mkdtemp(prefix='ui-' + language + '-', dir=output))
         render_environment = dict(environment, REYOGA_UI_FIXTURE=str(ROOT / 'Tests/ui-fixture.json'),
                                   REYOGA_UI_REVIEW_DIR=str(directory))
@@ -187,7 +187,7 @@ def run(output, native=False):
                 break
         if len(native_checks) == 3 and all(item['state'] == 'passed' for item in native_checks.values()):
             native_checks.update(render_ui(output, environment))
-        report['native'] = {'state': 'passed' if len(native_checks) == 5 and all(item['state'] == 'passed' for item in native_checks.values()) else 'failed',
+        report['native'] = {'state': 'passed' if len(native_checks) == 6 and all(item['state'] == 'passed' for item in native_checks.values()) else 'failed',
                             'checks': native_checks}
     report['sourceUnchanged'] = source_snapshot() == before
     matrix_ok = False

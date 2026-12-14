@@ -64,6 +64,7 @@ final class ReYogaPreferences {
     var updateGeneration:UInt64=0
     var stopped=false,checking=false,automaticUpdates=true
     var updateStatus=""
+    var lastUpdateCheck:Date?
     init(_ defaults:UserDefaults){self.defaults=defaults}
     func due(){checkIfDue()}
     // METHODS
@@ -78,6 +79,7 @@ do {
     prefs.due();precondition(ReleaseService.completions.count==1)
     ReleaseService.completions[0](.httpFailure(503));drainMain()
     precondition(defaults.object(forKey:"LastUpdateCheck")==nil,"Failed attempt suppressed retry for a day")
+    precondition(prefs.lastUpdateCheck==nil,"Failed check published a successful timestamp")
     prefs.due();precondition(ReleaseService.completions.count==1,"Failure retry ignored cooldown")
     defaults.set(Date.distantPast,forKey:"LastUpdateAttempt")
     prefs.due();precondition(ReleaseService.completions.count==2)
@@ -85,6 +87,12 @@ do {
     prefs.stop();precondition(task.cancelled)
     ReleaseService.completions[1](.available(tag:"v9.9.9",url:URL(string:"https://github.com/fixture/release")!));drainMain()
     precondition(prefs.releaseURL==nil && prefs.updateStatus==oldStatus && hud==0,"Stopped request published or showed HUD")
+    precondition(prefs.lastUpdateCheck==nil,"Stopped request published a successful timestamp")
+    let active=ReYogaPreferences(defaults)
+    active.checkForUpdates(manual:false)
+    ReleaseService.completions[2](.upToDate);drainMain()
+    precondition(active.lastUpdateCheck != nil && active.lastUpdateCheck == defaults.object(forKey:"LastUpdateCheck") as? Date,
+                 "Successful timestamp did not match persisted state")
 }
 print("PASS production update retry and cancellation")
 '''.replace('ENUM', function(policy, 'enum ReleaseCheckResult')).replace('// METHODS', methods)

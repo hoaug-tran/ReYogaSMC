@@ -73,11 +73,11 @@ jobs:
           bash Scripts/sign-app.sh - build/Debug
           bash Scripts/sign-app.sh - build/Release
           for configuration in Debug Release; do
-            for language in en vi; do
+            for language in en vi zh-Hans; do
               test -f "build/$configuration/ReYogaSMC.app/Contents/Resources/$language.lproj/InfoPlist.strings"
             done
           done
-      - name: Verify rendered UI in both languages
+      - name: Verify rendered UI in all supported languages
         run: python3 -B Scripts/check_device_flows.py --ui-only --output "$RUNNER_TEMP/ui"
       - name: Package
         env:

@@ -29,7 +29,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let preferences = UserDefaults(suiteName: mainBundleID)?.stringArray(forKey: "AppleLanguages")
         let language = Bundle.preferredLocalizations(from: appBundle.localizations, forPreferences: preferences).first
         let messages = language.flatMap { appBundle.path(forResource: $0, ofType: "lproj") }.flatMap(Bundle.init(path:)) ?? appBundle
-        NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: path), configuration: .init()) { _, error in
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.arguments = ["--login-item"]
+        configuration.activates = false
+        NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: path), configuration: configuration) { _, error in
             DispatchQueue.main.async {
                 if let error = error {
                     let alert = NSAlert()

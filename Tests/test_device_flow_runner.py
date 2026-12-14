@@ -8,7 +8,7 @@ from Scripts import check_device_flows as runner
 
 
 class DeviceFlowRunnerTests(unittest.TestCase):
-    def test_render_requires_each_named_state_in_both_languages(self):
+    def test_render_requires_each_named_state_in_all_languages(self):
         def render(arguments, output, name, environment, timeout):
             folder = pathlib.Path(environment['REYOGA_UI_REVIEW_DIR']) / 'ReYogaUIReview'
             folder.mkdir()
@@ -21,6 +21,7 @@ class DeviceFlowRunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.object(runner, 'command', side_effect=render):
             checks = runner.render_ui(pathlib.Path(directory), {})
             self.assertEqual(checks['ui-en']['state'], 'passed')
+            self.assertEqual(checks['ui-zh-Hans']['state'], 'passed')
             self.assertEqual(checks['ui-vi']['state'], 'failed')
             self.assertEqual(checks['ui-vi']['missing'], ['hud-fan-error-dark.png'])
             self.assertEqual(checks['ui-vi']['unexpected'], ['extra.png'])

@@ -53,13 +53,19 @@ The matching app and kext use a macOS administrator dialog to install a root fan
 
 Curve points are saved by firmware and fan. Without restoration enabled, restart the curve explicitly after sleep or reconnect. Full Speed is a firmware mode; it does not promise a fixed RPM.
 
+### Application settings
+
+Settings includes login behavior, language, sensor colors, update checks, diagnostics and shortcut reset. Enable **Hide window when logging in** to keep the app in the menu bar at login. Manual launches and reopening the app still show its window. This option does not change fan restoration settings.
+
+Language follows macOS unless you choose English, Tiếng Việt or 简体中文 in Settings. A language change takes effect after quitting and reopening the app; it does not restart active hardware controls.
+
+Updates shows the installed app and loaded driver separately. Release checks never install automatically. A verified app/driver update requires an embedded release verification key, an explicit EFI target and administrator approval. OpenCore inspection is read-only; mounting, installation and recovery require separate confirmations. See [contribution and signing instructions](CONTRIBUTING.md#coordinated-app-and-efi-driver-updates) for package requirements.
+
 ### Legion and IdeaPad fan behavior on macOS
 
-Non-ThinkPad Lenovo laptops (Legion, IdeaPad, Yoga, LOQ) rely on the Embedded Controller's internal thermal loop rather than ThinkPad manual fan levels.
+Available controls depend on the reviewed firmware interface and its reported capabilities. Full Speed requires a supported command and confirmed firmware readback. A model match or readable fan sensor alone never enables writes.
 
-- **Full Speed availability**: On older models (e.g. Y540, Y740), firmware advertises fan cooling capability (`GAME_ZONE_WMI_CAP_FAN_COOLING`) and accepts the vendor ACPI command `NCMD(0x59, 0x70)`. On modern revisions (such as Legion 7 16ACHg6 with GKCN BIOS, for example), Lenovo removed this handler from the EC firmware and reports capability `0x0C` as `0`. ReYogaSMC detects this capability and only presents the Full Speed control on machines whose firmware actually executes it.
-- **Dual-sensor thermal cooling on macOS**: On laptops with shared thermal architecture (heatpipes or unified vapor chamber), the EC regulates fan speed based on both CPU and GPU temperatures. Because the dedicated GPU is disabled on macOS (e.g. via `SSDT-dGPU-OFF`), its temperature sensor stays cold. The firmware's internal thermal table keeps the GPU fan around idle/low speed (~2500-2700 RPM) and acoustic limits cap the CPU fan around ~3000-3500 RPM. Because only one side of the cooling assembly actively exhausts air under single-chip load, CPU temperatures naturally sit higher (75-85 °C) under sustained load than on Windows, where both fans spin up together.
-- **Hardware safety**: ReYogaSMC communicates exclusively through documented vendor ACPI/WMI interfaces. It does not perform raw writes into the EC's internal RAM tables. Arbitrary EC RAM writes on laptop hardware risk triggering instant emergency shutdowns or microcontroller lockups.
+Experimental custom fan curves remain restricted to separately validated firmware profiles. An offline GPU sensor is not used to infer a different thermal policy. The app does not install ACPI patches or enable raw EC writes automatically.
 
 See [compatibility](Docs/compatibility.md) for control limits and unavailable states.
 

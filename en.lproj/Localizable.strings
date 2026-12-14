@@ -33,7 +33,7 @@
 "SETTINGS_STARTUP_DESCRIPTION" = "Opens ReYogaSMC when you sign in. Older macOS versions use the login helper bundled inside the app.";
 "SETTINGS_UPDATES_HEADER" = "Updates";
 "SETTINGS_AUTO_UPDATES" = "Automatically check for updates";
-"SETTINGS_AUTO_UPDATES_DESC" = "Checks GitHub releases once a day. App and kext packages are installed manually.";
+"SETTINGS_AUTO_UPDATES_DESC" = "Checks published releases once a day. Installation requires your confirmation and administrator approval.";
 "SETTINGS_CHECK_NOW" = "Check now";
 "SETTINGS_VIEW_RELEASE" = "View release…";
 "SETTINGS_LOGGING_HEADER" = "Diagnostics & logging";
@@ -1077,3 +1077,16 @@
 "Colorful" = "Colorful";
 "Low Power Mode" = "Low Power Mode";
 "Adds gentle color to sensors and charts. Warning colors remain active in both styles." = "Adds gentle color to sensors and charts. Warning colors remain active in both styles.";
+"Appearance and language" = "Appearance and language";
+"Language" = "Language";
+"System language" = "System language";
+"The language changes the next time you open ReYogaSMC. Active controls are not interrupted." = "The language changes the next time you open ReYogaSMC. Active controls are not interrupted.";
+"Hide window when logging in" = "Hide window when logging in";
+"Keeps ReYogaSMC in the menu bar at login. Opening the app yourself still shows its window." = "Keeps ReYogaSMC in the menu bar at login. Opening the app yourself still shows its window.";
+"Open Login Items..." = "Open Login Items...";
+"Last checked:" = "Last checked:";
+"Inspect OpenCore configuration" = "Inspect OpenCore configuration";
+"Reset keyboard shortcuts?" = "Reset keyboard shortcuts?";
+"Your custom Fn key mappings will be replaced with the defaults. Hardware settings are not changed." = "Your custom Fn key mappings will be replaced with the defaults. Hardware settings are not changed.";
+"Verified package: %@. Choose an EFI target below to continue." = "Verified package: %@. Choose an EFI target below to continue.";
+"EFI target and recovery" = "EFI target and recovery";

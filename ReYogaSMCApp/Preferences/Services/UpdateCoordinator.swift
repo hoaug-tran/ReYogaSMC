@@ -143,7 +143,7 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                 let hash = try EFIInstallation.configurationHash(config)
                 let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/org.reyoga.ReYogaSMC")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-                let language = Locale.preferredLanguages.first?.hasPrefix("vi") == true ? "vi" : "en"
+                let language = Bundle.main.preferredLocalizations.first ?? "en"
                 let request = ["device": partition.device, "uuid": partition.uuid, "configurationHash": hash, "action": "install", "version": manifest.version, "expires": String(deadline), "language": language]
                 try JSONSerialization.data(withJSONObject: request).write(to: folder.appendingPathComponent("UpdateSelection.json"), options: .atomic)
                 guard let publicKey = Bundle.main.object(forInfoDictionaryKey: "ReYogaUpdatePublicKey") as? String,

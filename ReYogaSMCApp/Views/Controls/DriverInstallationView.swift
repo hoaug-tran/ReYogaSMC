@@ -2,8 +2,6 @@ import SwiftUI
 import AppKit
 
 struct DriverInstallationView: View {
-    let appVersion: String
-    let loadedDriver: String
     @State private var inspecting = false
     @State private var inspection: EFIInstallation?
     @State private var error = ""
@@ -11,8 +9,6 @@ struct DriverInstallationView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ReportValueRow(localizedMessage("Installed app"), appVersion)
-            ReportValueRow(localizedMessage("Loaded driver"), loadedDriver == "Unavailable" ? loc(.commonUnavailable) : loadedDriver)
             HStack(spacing: 5) {
                 Button(localizedMessage(inspecting ? "Inspecting configuration..." : "Inspect OpenCore configuration...")) { chooseConfiguration() }
                     .disabled(inspecting)

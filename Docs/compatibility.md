@@ -32,9 +32,9 @@ Each sensor is checked separately. Failed native reads may use a supported WMI s
 
 Legion Game Zone controls vary by firmware:
 
-- **Full Speed mode**: Older models (e.g. Y540, Y740) support `NCMD(0x59, 0x70)` and report non-zero fan cooling capability. On modern revisions (such as Legion 7 16ACHg6 with GKCN BIOS, for example), Lenovo dropped this command from the EC firmware and reports capability `0x0C` as `0`. ReYogaSMC verifies capability `0x0C` and only exposes Full Speed when supported by firmware.
-- **Dual-sensor thermal cooling on macOS**: On laptops with shared thermal architecture (heatpipes or unified vapor chamber), the EC regulates fan speed based on both CPU and GPU temperatures. Because the dedicated GPU is disabled on macOS (e.g. via `SSDT-dGPU-OFF`), its temperature sensor stays cold. The firmware's internal thermal table keeps the GPU fan around idle/low speed (~2500-2700 RPM) and acoustic limits cap the CPU fan around ~3000-3500 RPM. Because only one side of the cooling assembly actively exhausts air under single-chip load, CPU temperatures naturally sit higher than under Windows where both fans spin up together.
-- **Manual fan curves**: Raw writes into the EC internal memory tables are intentionally disabled. Direct EC RAM modifications on Legion hardware risk immediate power-offs and thermal lockups.
+- **Full Speed mode**: Availability requires the relevant firmware capability and a supported vendor command. Readback must confirm the requested state; a zero transport status alone does not confirm activation.
+- **Thermal policy**: Shared cooling, offline GPUs and EC policies vary by model and BIOS. Sensor availability does not establish a cooling policy or authorize thermal-register writes.
+- **Manual fan curves**: Experimental writes stay restricted to profiles with separate write and recovery validation. Matching machine identity does not enable them.
 - **CPU power access**: Disabled by default, including getters. `-reycpupower` enables supported requests; range, step and readback checks still apply. Saved limits stay associated with the power profile that was edited.
 
 ## HP and Intel HID
