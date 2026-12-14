@@ -6,7 +6,7 @@
 
 - Add system performance monitoring with overall and logical CPU graphs, memory, storage, network and sensor history, bounded CSV recording and connection/profile events.
 - Expand sensor discovery with published SMC temperatures and read-only NVMe SMART readings when supported. Add Overview sensor selection and menu bar readings/profile controls.
-- Add coordinated, signature-verified app and EFI driver updates with explicit target confirmation, verified backups and recovery. Keep OpenCore inspection read-only and reject Vault-managed installation targets.
+- Add coordinated, signature-verified app and EFI driver updates with explicit target confirmation, verified backups and recovery for interrupted transactions. Keep OpenCore inspection read-only and reject Vault-managed installation targets.
 - Add an option to hide the window at login while preserving manual opening and menu bar access (#18).
 - Add an app language selector and complete Simplified Chinese message and privacy catalogs alongside English and Vietnamese.
 - Add optional sensor colors, battery charge and Low Power Mode indicators, export progress and a bounded live application log.
@@ -15,9 +15,10 @@
 ### Fixed
 
 - Correct fan discovery and SMC fan counts, bound invalid WMI fan numbers and preserve independent native ACPI readings when WMI fan data is incomplete.
-- Preserve edited fan curves across power-profile changes, reject terminal control failures despite matching telemetry and discard stale asynchronous results after sleep or disconnect.
+- Preserve fan-curve drafts across power-profile changes, recapture reloaded Legion factory tables without writing the previous profile's curve, reject terminal control failures despite matching telemetry and cancel stale controls and authorization callbacks after sleep or disconnect.
 - Correct notification-port ownership, allocation failure cleanup, ACPI response validation and partial initialization/teardown paths.
 - Validate update responses, release destinations, package bounds and privileged installation targets.
+- Require administrator access for legacy raw EC, fan and thermal-protection registry requests; reject firmware operations while asleep and stop RGB effects before returning lighting to hardware control.
 
 ### Changed
 
