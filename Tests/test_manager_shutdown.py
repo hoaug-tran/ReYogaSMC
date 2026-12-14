@@ -29,7 +29,7 @@ final class ReYogaDiagnostics { static let shared=ReYogaDiagnostics();func recor
 enum StopReason {case appShutdown,monitoringStopped}
 final class Fan {var paused=false;func setPollingPaused(_ value:Bool){paused=value};func stopCurve(reason:StopReason){} }
 final class Hotkeys {func stop(){} }
-final class Lighting {func beginShutdown(){};func shutdownOnHardwareQueue(){} }
+final class Lighting {func beginShutdown(){};func shutdownOnHardwareQueue(){};func prepareForSleep(){} }
 final class Analysis {func connectionChanged(){} }
 struct Feature {let available:Bool}
 struct LiveBatterySnapshot:Equatable {let summary="battery";static func read()->LiveBatterySnapshot?{LiveBatterySnapshot()} }
@@ -50,6 +50,7 @@ final class HardwareManager {
     var applyingControl:String?="fixture"
     var monitoringSuspended=false, sleepGeneration:UInt64=0
     var connectionGeneration:UInt64=0
+    let controlCancellation=OperationCancellation()
     var queuedControls=[1],restoringControls=[1],pendingFanChecks=[1]
     let acpiAnalysis=Analysis(),hotkeyManager=Hotkeys(),lighting=Lighting(),smcTemperatures=Sensors()
     var fanHelper:Fan?=Fan(),fanHelper2:Fan?=Fan()
@@ -101,7 +102,7 @@ print("PASS production manager terminal shutdown")
             swift = pathlib.Path(directory) / 'main.swift'
             swift.write_text(fixture)
             executable = swift.with_suffix('.exe')
-            build = subprocess.run(['swiftc', '-swift-version', '5', str(swift), '-o', str(executable)],
+            build = subprocess.run(['swiftc', '-swift-version', '5', str(ROOT / 'ReYogaSMCApp/Shared/OperationCancellation.swift'), str(swift), '-o', str(executable)],
                                    capture_output=True, text=True, timeout=60)
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)

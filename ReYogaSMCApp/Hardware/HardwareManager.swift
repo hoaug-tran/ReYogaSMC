@@ -170,6 +170,8 @@ public final class HardwareManager: ObservableObject {
     private var lastControlSnapshot: NSDictionary = [:]
     public internal(set) var service: io_service_t = 0 {
         didSet {
+            controlCancellation.cancel()
+            controlCancellation = OperationCancellation()
             if isShuttingDown { connectionGeneration &+= 1; isConnected = false; return }
             restoreOrigin = "startup"
             lastControlSnapshot = [:]
@@ -279,6 +281,7 @@ public final class HardwareManager: ObservableObject {
     private var detectedIdentity = LaptopIdentity(name: "Unknown Laptop", source: "Hardware identity")
 
     private let hardwareQueue = DispatchQueue(label: "org.reyogasmc.hardware", qos: .utility)
+    private var controlCancellation = OperationCancellation()
     private var refreshInFlight = false
     private var monitoringSuspended = false
     private var sleepGeneration: UInt64 = 0
@@ -870,11 +873,15 @@ extension HardwareManager {
     public func prepareForSystemSleep() {
         guard !isShuttingDown else { return }
         monitoringSuspended = true
+        controlCancellation.cancel()
         lastMonitoringReadTime = 0
+        lighting.prepareForSleep()
         publish(\.additionalTemperatures, [])
         hardwareQueue.async { self.smcTemperatures.invalidateAdditionalTemperatures() }
         sleepGeneration &+= 1
         refreshInFlight = false
+        isApplying = false; applyingControl = nil
+        queuedControls.removeAll(); restoringControls.removeAll(); pendingFanChecks.removeAll()
         fanHelper?.setPollingPaused(true); fanHelper2?.setPollingPaused(true)
         ReYogaDiagnostics.shared.record("system_sleep", ["generation": connectionGeneration])
         stopMonitoring()
@@ -883,6 +890,8 @@ extension HardwareManager {
     public func restoreAfterWake() {
         guard !isShuttingDown else { return }
         monitoringSuspended = false
+        controlCancellation = OperationCancellation()
+        lighting.restoreAfterWake()
         fanHelper?.setPollingPaused(false); fanHelper2?.setPollingPaused(false)
         restoreOrigin = "wake"
         ReYogaDiagnostics.shared.record("restore_after_wake", ["generation": connectionGeneration])
@@ -894,17 +903,18 @@ extension HardwareManager {
     }
 
     private func dequeueControl() {
-        guard !queuedControls.isEmpty else { return }
+        guard !isShuttingDown, !monitoringSuspended, !queuedControls.isEmpty else { return }
         let next = queuedControls.removeFirst()
         let generation = connectionGeneration
+        let sleep = sleepGeneration
         DispatchQueue.main.async {
-            guard generation == self.connectionGeneration else { return }
+            guard generation == self.connectionGeneration, sleep == self.sleepGeneration else { return }
             self.apply(next.key, next.target, boolean: next.boolean, title: next.title, restoring: next.restoring)
         }
     }
 
     private func apply(_ key: String, _ target: Int, boolean: Bool = false, title: String, restoring: Bool = false) {
-        guard !isShuttingDown else { return }
+        guard !isShuttingDown, !monitoringSuspended else { return }
         if !restoring {
             restoringControls.removeAll()
             queuedControls.removeAll { $0.restoring }
@@ -932,16 +942,20 @@ extension HardwareManager {
         applyingControl = key
         let handle = service
         let generation = connectionGeneration
+        let sleep = sleepGeneration
         IOObjectRetain(handle)
         let requestID = UUID().uuidString
         let targetValue: Any = boolean ? (target != 0) : target
         ReYogaDiagnostics.shared.record("control_requested", ["id": requestID, "property": key, "target": targetValue,
             "origin": restoring ? restoreOrigin : "user", "generation": generation])
+        let cancellation = controlCancellation
         hardwareQueue.async {
-            let result = DriverControlTransport.perform(key: key, targetValue: targetValue, requestID: requestID, service: handle)
+            let result = DriverControlTransport.perform(key: key, targetValue: targetValue, requestID: requestID, service: handle,
+                isCurrent: { !cancellation.isCancelled })
             IOObjectRelease(handle)
             DispatchQueue.main.async {
-                guard !self.isShuttingDown, generation == self.connectionGeneration, handle == self.service else { return }
+                guard !self.isShuttingDown, !self.monitoringSuspended, sleep == self.sleepGeneration,
+                      generation == self.connectionGeneration, handle == self.service else { return }
                 if let snapshot = result.snapshot { self.accept(snapshot) }
                 self.isApplying = false
                 self.applyingControl = nil
@@ -1191,6 +1205,7 @@ extension HardwareManager {
     public func shutdown() {
         guard !isShuttingDown else { return }
         isShuttingDown = true
+        controlCancellation.cancel()
         connectionGeneration &+= 1
         queuedControls.removeAll(); restoringControls.removeAll(); pendingFanChecks.removeAll()
         refreshInFlight = false; isApplying = false; applyingControl = nil

@@ -16,6 +16,7 @@ final class DriverConnection: NSObject {
     private var driverPort: IONotificationPortRef?
     private var driverInterest: io_object_t = 0
     private var connectionGeneration: UInt64 = 0
+    private var authorizationGeneration: UInt64 = 0
     private var thinkWakeObserver: NSObjectProtocol?
     private let outputMuteObserver = CoreAudioMuteObserver()
     private var supportsMuteLED = false
@@ -246,8 +247,9 @@ final class DriverConnection: NSObject {
               (getString("EC Capability", context.service) == "RW" || provider == "IdeaVPC"),
               getNumber("ThinkFanProtocolVersion", context.service) == 1 else { return }
         let generation = connectionGeneration
+        let authorization = authorizationGeneration
         let finish: (Result<Void, Error>) -> Void = { [weak self] result in
-            guard let self = self, generation == self.connectionGeneration, self.context.connect != 0,
+            guard let self = self, generation == self.connectionGeneration, authorization == self.authorizationGeneration, self.context.connect != 0,
                   !self.manager.isShuttingDown else { return }
             switch result {
             case .failure(let error):
@@ -269,7 +271,11 @@ final class DriverConnection: NSObject {
             finish(.failure(SupportError.message("Update the app and kext to use compatible fan authorization."))); return
         }
         manager.setThinkFanAuthorization(busy: true)
-        FanAuthorization.authorize(service: context.service, completion: finish)
+        FanAuthorization.authorize(service: context.service, isCurrent: { [weak self] in
+            guard let self = self else { return false }
+            return generation == self.connectionGeneration && authorization == self.authorizationGeneration &&
+                self.context.connect != 0 && !self.manager.isShuttingDown
+        }, completion: finish)
     }
 
     private func makeThinkFan(main: Bool) -> ThinkFanHelper {
@@ -346,6 +352,8 @@ final class DriverConnection: NSObject {
     }
 
     func prepareForSleep() {
+        authorizationGeneration &+= 1
+        manager.setThinkFanAuthorization(busy: false)
         let save = defaults.bool(forKey: "SaveFanLevel")
         fanHelper?.prepareForSleep(savePreference: save)
         fanHelper2?.prepareForSleep(savePreference: save)

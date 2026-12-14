@@ -1090,3 +1090,4 @@
 "Your custom Fn key mappings will be replaced with the defaults. Hardware settings are not changed." = "Your custom Fn key mappings will be replaced with the defaults. Hardware settings are not changed.";
 "Verified package: %@. Choose an EFI target below to continue." = "Verified package: %@. Choose an EFI target below to continue.";
 "EFI target and recovery" = "EFI target and recovery";
+"The hardware operation was cancelled." = "The hardware operation was cancelled.";

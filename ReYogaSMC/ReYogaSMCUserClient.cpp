@@ -123,6 +123,11 @@ IOReturn ReYogaSMCUserClient::dispatchGated(
         return kIOReturnBadArgument;
     }
 
+    if (call->selector != kRYSMCUCOpen && call->selector != kRYSMCUCClose &&
+        !self->provider_->isFirmwareAwake()) {
+        return kIOReturnNotReady;
+    }
+
     if (call->selector != kRYSMCUCOpen &&
         call->selector != kRYSMCUCClose &&
         self->provider_->getProperty("SafeMode") == kOSBooleanTrue) {
@@ -234,7 +239,7 @@ IOReturn ReYogaSMCUserClient::closeGated() {
         return kIOReturnSuccess;
     }
 
-    if (!provider_->stopping)
+    if (!provider_->stopping && provider_->isFirmwareAwake())
         provider_->restoreUserControls();
     provider_->close(this);
 

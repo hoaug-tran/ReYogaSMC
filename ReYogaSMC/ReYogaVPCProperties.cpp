@@ -178,6 +178,10 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
         }
         OSNumber *raw = OSDynamicCast(OSNumber, rawValue);
         if (raw != nullptr) {
+            if (raw->unsigned64BitValue() > UINT32_MAX) {
+                AlwaysLog(valueInvalid, DYTCPrompt);
+                return;
+            }
             DYTC_CMD cmd = {.raw = raw->unsigned32BitValue()};
             DYTC_RESULT res;
             if (DYTCCommand(cmd, &res) && parseDYTC(res))
@@ -260,14 +264,21 @@ IOReturn ReYogaVPC::setProperties(OSObject *props) {
     auto properties = OSDynamicCast(OSDictionary, props);
     if (!properties)
         return kIOReturnBadArgument;
-    // Registry writes have no authenticated fan session.
-    if (properties->getObject(fanSpeedPrompt) &&
+    // Legacy diagnostics have no authenticated app session or bounded control request.
+    bool administratorRequired = properties->getObject(fanSpeedPrompt) ||
+                                 properties->getObject("ReadECOffset") || properties->getObject("ReadECName") ||
+                                 properties->getObject("ClearSTP") || properties->getObject("ClearCQL") ||
+                                 properties->getObject("RestoreThermalOnWake") || properties->getObject(DYTCPSCPrompt) ||
+                                 OSDynamicCast(OSNumber, properties->getObject(DYTCPrompt));
+    if (administratorRequired &&
         IOUserClient::clientHasPrivilege(current_task(), kIOClientPrivilegeAdministrator) != kIOReturnSuccess)
         return kIOReturnNotPermitted;
     return commandGate->runAction([](OSObject *owner, void *properties, void *, void *, void *) -> IOReturn {
         auto self = static_cast<ReYogaVPC *>(owner);
         if (self->stopping || self->isInactive())
             return kIOReturnNotAttached;
+        if (!self->isFirmwareAwake())
+            return kIOReturnNotReady;
         self->setPropertiesGated(static_cast<OSObject *>(properties));
         return kIOReturnSuccess;
     },

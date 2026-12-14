@@ -1092,3 +1092,4 @@
 "Your custom Fn key mappings will be replaced with the defaults. Hardware settings are not changed." = "Các phím Fn bạn đã tùy chỉnh sẽ được thay bằng mặc định. Cài đặt phần cứng không thay đổi.";
 "Verified package: %@. Choose an EFI target below to continue." = "Gói đã xác minh: %@. Chọn phân vùng EFI bên dưới để tiếp tục.";
 "EFI target and recovery" = "Phân vùng EFI và khôi phục";
+"The hardware operation was cancelled." = "Thao tác phần cứng đã bị hủy.";

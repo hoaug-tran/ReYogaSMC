@@ -152,7 +152,10 @@ enum { SmcSuccess, SmcNotReadable };
 #define DebugLog(...) ((void)0)
 constexpr bool kOSBooleanTrue = true;
 constexpr auto fanSpeedPrompt = "FanSpeed";
+constexpr auto DYTCPrompt = "DYTC";
+constexpr auto DYTCPSCPrompt = "DYTCPSC";
 struct OSObject { virtual ~OSObject() = default; };
+struct OSNumber : OSObject {};
 struct IOService : OSObject {};
 struct IONotifier {};
 struct Gate {
@@ -194,7 +197,10 @@ struct OSDictionary : OSObject {
         if (failTelemetry && capacity == 3) return nullptr;
         return new OSDictionary;
     }
-    bool getObject(const char *key) { return values.count(key); }
+    OSObject *getObject(const char *key) {
+        static OSNumber value;
+        return values.count(key) ? &value : nullptr;
+    }
     void setObject(const char *key, OSDictionary *item) {
         for (auto &p : item->values) values[std::string(key) + p.first] = p.second;
     }
@@ -210,6 +216,7 @@ struct ReYogaVPC : ReYogaBaseService {
     int writes = 0;
     bool safe = false;
     bool isInactive() { return false; }
+    bool isFirmwareAwake() { return true; }
     bool getProperty(const char *) { return safe; }
     void setPropertiesGated(OSObject *) { assert(gate.inside); ++writes; }
     void notifyClient(UInt32, UInt32);
@@ -339,6 +346,7 @@ struct Provider {
     Gate *commandGate=nullptr; ReYogaSMCUserClient *client=nullptr;
     bool stopping=false, inactive=false, opened=true;
     bool isInactive(){return inactive;} bool isOpen(void *){return opened;}
+    bool isFirmwareAwake() const { return true; }
     void restoreUserControls(){} void close(void *){opened=false;}
 };
 struct ReYogaSMCUserClient:OSObject {

@@ -48,7 +48,7 @@ class DeviceFlowTests(unittest.TestCase):
         # The resolver/catalog loader is production code; live IORegistry discovery is a separate native gate.
         identity = identity[:identity.index('    static func text(')].replace('import IOKit', '') + '\n}\n'
         modules = [
-            'Shared/SupportError.swift', 'Hardware/HardwareFeedback.swift',
+            'Shared/SupportError.swift', 'Shared/OperationCancellation.swift', 'Hardware/HardwareFeedback.swift',
             'Hardware/Controls/HardwareFeatureStatus.swift', 'Hardware/Controls/HardwareSnapshot.swift',
             'Hardware/Controls/HardwareCapabilities.swift', 'Hardware/Controls/SavedHardwareSettings.swift',
             'Hardware/Controls/PowerLimitInput.swift', 'Hardware/Profiles/HardwareProfiles.swift',

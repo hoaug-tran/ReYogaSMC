@@ -1029,3 +1029,4 @@
 "Your custom Fn key mappings will be replaced with the defaults. Hardware settings are not changed." = "自定义 Fn 键映射将恢复为默认值。硬件设置不会更改。";
 "Verified package: %@. Choose an EFI target below to continue." = "已验证安装包：%@。请选择下方的 EFI 目标以继续。";
 "EFI target and recovery" = "EFI 目标与恢复";
+"The hardware operation was cancelled." = "硬件操作已取消。";

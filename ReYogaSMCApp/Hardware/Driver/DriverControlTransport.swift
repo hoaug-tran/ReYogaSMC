@@ -9,7 +9,12 @@ struct DriverControlResult {
 
 enum DriverControlTransport {
     // The caller retains service and serializes this transaction on its hardware queue.
-    static func perform(key: String, targetValue: Any, requestID: String, service handle: io_service_t) -> DriverControlResult {
+    static func perform(key: String, targetValue: Any, requestID: String, service handle: io_service_t,
+                        isCurrent: () -> Bool = { true }) -> DriverControlResult {
+        func cancelled() -> DriverControlResult {
+            DriverControlResult(snapshot: nil, confirmed: false, reason: "The hardware operation was cancelled.")
+        }
+        guard isCurrent() else { return cancelled() }
         let request: NSDictionary = ["Property": key, "Value": targetValue, "RequestID": requestID]
         let transport = IORegistryEntrySetCFProperty(handle, "ControlRequest" as CFString, request)
         var snapshot = getProperties(handle)
@@ -44,6 +49,7 @@ enum DriverControlTransport {
         if transport == kIOReturnSuccess, correlated, validStatus != nil, commandAccepted, readbackPending {
             for _ in 0..<10 {
                 Thread.sleep(forTimeInterval: 0.1)
+                guard isCurrent() else { return cancelled() }
                 guard sendBoolean("Update", true, handle) else { break }
                 snapshot = getProperties(handle)
                 let reply = snapshot?["LastControlResult"] as? [String: Any] ?? [:]
@@ -68,6 +74,7 @@ enum DriverControlTransport {
                 }
             }
         }
+        guard isCurrent() else { return cancelled() }
         let reason: String
         if confirmed { reason = "Firmware readback matched" }
         else if transport != kIOReturnSuccess { reason = String(format: localizedMessage("IOKit transport failed (0x%08x)"), transport) }

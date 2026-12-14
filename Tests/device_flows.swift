@@ -150,6 +150,7 @@ final class HardwareManager {
     var driverState = DriverState.ready
     var service: UInt32 = 1
     var isShuttingDown = false, connectionGeneration: UInt64 = 0
+    var monitoringSuspended = false, sleepGeneration: UInt64 = 0
     var controlsRestoreAttempted = true, initialized = false
     var restoredPreferenceIdentity: String? = nil
     var preferenceIdentity = "", restoreOrigin = "startup"
@@ -163,6 +164,7 @@ final class HardwareManager {
     var cpuUsesSMC = false, gpuUsesSMC = false
     var detectedIdentity = LaptopIdentity(name: "Unknown Laptop", source: "Fixture")
     let hardwareQueue = DispatchQueue(label: "device-flow-hardware")
+    var controlCancellation = OperationCancellation()
     var lighting = LightingBoundary()
     var feedbackEvents: [HardwareFeedback] = []
     func feedback(_ event: HardwareFeedback) { feedbackEvents.append(event) }
@@ -391,6 +393,12 @@ check(Fixture.requests.count == restoredCount, "Equal-value restore repeated a w
 let isolated = HardwareManager(); var other = Fixture.snapshot; other["FirmwareDSDTSHA256"] = "different-firmware"
 isolated.receive(other); isolated.controlsRestoreAttempted = false; isolated.receive(other); isolated.drain()
 check(isolated.saved().values.isEmpty && Fixture.requests.count == restoredCount, "Preferences crossed firmware identity")
+
+Fixture.reset(baseline)
+let sleepingControls = HardwareManager(); sleepingControls.receive(baseline)
+sleepingControls.monitoringSuspended = true
+sleepingControls.setKeyboardBacklight(1); sleepingControls.drain()
+check(Fixture.requests.isEmpty && !sleepingControls.isApplying, "Suspended session accepted a firmware command")
 
 // Every known catalog identity is a name lookup, not permission to write.
 let catalogURL = HardwareProfiles.directory!.appendingPathComponent("catalogs/models.json")

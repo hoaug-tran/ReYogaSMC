@@ -22,6 +22,7 @@ private:
     bool dumpECOffset(UInt32 request);
     // A reentrancy guard, not a lock; hardware requests use commandGate.
     bool DYTCLock{false};
+    bool firmwareAwake{true}; // Command-gate state; recovery runs inside power transitions.
     bool DYTCCommand(DYTC_CMD command, DYTC_RESULT *result, UInt8 function = 0, UInt8 mode = 0, bool enabled = false);
     void initDYTC();
     bool parseDYTC(DYTC_RESULT result);
@@ -99,6 +100,7 @@ protected:
     IOReturn evaluateIntegerParam(const char *method, UInt32 *result, UInt32 argument);
 
 public:
+    bool isFirmwareAwake() const { return firmwareAwake; }
     IOService *probe(IOService *provider, SInt32 *score) APPLE_KEXT_OVERRIDE;
     bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
     void stop(IOService *provider) APPLE_KEXT_OVERRIDE;

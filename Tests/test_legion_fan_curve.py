@@ -1381,6 +1381,7 @@ public:
     ReYogaSMCUserClient *openedClient{nullptr};
 
     bool isInactive() const { return inactive; }
+    bool isFirmwareAwake() const { return true; }
     bool isOpen(const ReYogaSMCUserClient *uc) const { return openedClient == uc; }
     bool open(ReYogaSMCUserClient *uc) {
         if (openedClient && openedClient != uc) return false;
@@ -2137,6 +2138,46 @@ int main() {
     assert(device.customFanCurveActive == false);
     assert(device.activeFanControl[0] == 0x84);
     assert(device.legionFanLease.active() == false);
+
+    // Firmware/Fn profile reload must retire the old lease without restoring its table.
+    {
+        IdeaVPC external;
+        seedECFactoryCurve(external, 10, uTemps10, lTemps10, speeds10);
+        assert(external.accessPlatformFanCurve(0, 5, output) == kIOReturnSuccess);
+        external.mockMMIO[kLegionRegPowerMode] = 3;
+        external.mockMMIO[kLegionRegFan1Base] = 20;
+        external.mockMMIO[kLegionRegFan2Base] = 20;
+        external.mockMMIO[kLegionRegFan1Base + 1] = 22;
+        external.mockMMIO[kLegionRegFan2Base + 1] = 22;
+        external.mockMMIO[kLegionRegMiniCurveCool] = 0;
+        const unsigned writes = external.writes;
+        external.mockMMIO[kLegionRegLockFan] = 1;
+        assert(external.restorePlatformFansGated(true) != kIOReturnSuccess);
+        assert(external.legionRecoveryPending && external.customFanCurveActive);
+        assert(!external.factoryCurveCaptured && external.writes == writes);
+        external.mockMMIO[kLegionRegLockFan] = 0;
+        external.legionBridge = true;
+        external.legionBridgeVersion = 2;
+        external.mockEC.hasRYFA = true;
+        external.mockEC.transportError = kIOReturnIOError;
+        assert(external.restorePlatformFansGated() == kIOReturnIOError);
+        assert(external.legionRecoveryPending && external.customFanCurveActive);
+        external.mockEC.transportError = kIOReturnSuccess;
+        external.mockMMIO[kLegionRegCurveSize] = 0;
+        external.expireLegionFanCurve(nullptr, &external.timer);
+        assert(external.legionRecoveryPending && external.customFanCurveActive);
+        external.mockMMIO[kLegionRegCurveSize] = 10;
+        external.expireLegionFanCurve(nullptr, &external.timer);
+        assert(!external.legionRecoveryPending && !external.customFanCurveActive);
+        assert(external.factoryCurveCaptured && external.capturedPowerMode == 3);
+        assert(external.factoryCurveTable.points[0].fan1RPM == 2000);
+        assert(!external.legionFanLease.active() && !external.timer.enabled);
+        assert(external.writes == writes);
+        assert(external.mockEC.ryfaCalls > 0);
+        assert(external.accessPlatformFanCurve(0, 5, output) == kIOReturnSuccess);
+        assert(external.restorePlatformFansGated() == kIOReturnSuccess);
+        assert(external.mockMMIO[kLegionRegFan1Base] == 20);
+    }
 
     // --- 11. SafeMode & Invalid Inputs Fail Closed ---
     device.safeMode = true;
