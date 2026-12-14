@@ -98,13 +98,15 @@ class AppSafetyTests(unittest.TestCase):
         self.assertIn('HardwareProfiles.lightingOwnedByRGB', function(body, 'func ownsLighting('))
         self.assertNotIn('key == "YLogoStatus" || key == "PortLighting"', restore)
 
-    def test_overview_telemetry_hides_unavailable_gpu_and_distributes_tiles(self):
+    def test_overview_telemetry_uses_valid_readings_and_balanced_rows(self):
         body = read('ReYogaSMCApp/Views/Components/TelemetrySummary.swift')
-        self.assertIn('HStack(spacing: 8)', body)
-        self.assertNotIn('LazyVGrid', body)
-        self.assertIn('if manager.gpuTemp > 0 {', body)
-        gpu_guard = body.split('if manager.gpuTemp > 0 {', 1)[1].split('}', 1)[0]
-        self.assertIn('thermalTile("GPU"', gpu_guard)
+        manager = read('ReYogaSMCApp/Hardware/HardwareManager.swift')
+        self.assertIn('manager.sensorReadings', body)
+        self.assertIn('TelemetryLayout.rows(', body)
+        self.assertIn('if readings.isEmpty', body)
+        readings = function(manager, 'var sensorReadings:')
+        self.assertIn('gpuTemp.isFinite, gpuTemp > 0', readings)
+        self.assertIn('rpm >= 0', readings)
         self.assertNotIn('isGPU', body)
         self.assertNotIn('iGPU', body)
 
@@ -172,8 +174,10 @@ class AppSafetyTests(unittest.TestCase):
         self.assertIn('hasSpeakerMuteLED = false', function(manager, 'func loadMissingDriverPreview('))
 
         lighting = read('ReYogaSMCApp/Views/Controls/LightingControlsPage.swift')
-        self.assertIn('lightingSpeakerMuteLed', lighting)
-        self.assertIn('manager.syncSpeakerMuteLED', lighting)
+        self.assertNotIn('lightingSpeakerMuteLed', lighting)
+        settings = read('ReYogaSMCApp/Views/Controls/SettingsPage.swift')
+        self.assertIn('lightingSpeakerMuteLed', settings)
+        self.assertIn('manager.syncSpeakerMuteLED', settings)
         self.assertNotIn('ReYogaPreferences', lighting)
 
 

@@ -58,7 +58,7 @@ private:
         const auto address = reinterpret_cast<uintptr_t>(pointer);
         return pointer && address >= begin && address - begin <= size && length <= size - (address - begin);
     }
-    OSString *parse_string(char *buf, uint32_t size);
+    LIBKERN_RETURNS_RETAINED OSString *parse_string(char *buf, uint32_t size);
     uint16_t parse_valuemap(uint16_t *buf, bool map, uint32_t i);
     uint32_t parse_valuemap(int32_t *buf, bool map, uint32_t i);
 

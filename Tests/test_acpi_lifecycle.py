@@ -20,8 +20,11 @@ protocol ObservableObject {}
 typealias io_service_t = UInt32
 enum ACPIExport {
     static var callbacks: [(Result<URL, Error>) -> Void] = []
+    static var progressCallbacks: [(String) -> Void] = []
     static var verifications: [(String) -> Void] = []
-    static func exportThinkPadSSDT(service: UInt32, output: URL, completion: @escaping (Result<URL, Error>) -> Void) {
+    static func exportThinkPadSSDT(service: UInt32, output: URL, progress: @escaping (String) -> Void,
+                                 completion: @escaping (Result<URL, Error>) -> Void) {
+        progressCallbacks.append(progress)
         callbacks.append(completion)
     }
     static func verifyThinkPadSSDT(service: UInt32, completion: @escaping (String) -> Void) {
@@ -37,6 +40,7 @@ precondition(analysis.busy && ACPIExport.callbacks.count == 1)
 analysis.generateThinkPadSSDT(service: 1, output: output) { if case .success(let url) = $0 { displays.append(url) } }
 precondition(ACPIExport.callbacks.count == 1, "Busy analysis accepted a duplicate request")
 analysis.connectionChanged()
+precondition(analysis.startedAt == nil)
 precondition(!analysis.busy && analysis.status.isEmpty)
 analysis.generateThinkPadSSDT(service: 1, output: output) { if case .success(let url) = $0 { displays.append(url) } }
 let current = analysis.status

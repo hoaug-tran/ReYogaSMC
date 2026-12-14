@@ -16,18 +16,21 @@ public struct HardwareControlsActions {
 
 public struct HardwareControlsView: View {
     @ObservedObject var manager: HardwareManager
+    @ObservedObject private var export: ExportActivity
     @AppStorage("ControlsPage") private var savedPage = 0
+    @AppStorage("PerformanceSection") private var performanceSection = "cpu"
     @State private var reviewPage = 0
     private var page: ControlsPage {
-        get { ControlsPage(rawValue: CommandLine.arguments.contains("--render-ui") ? reviewPage : savedPage) ?? .overview }
+        get { ControlsPage(rawValue: ReYogaConstants.isRendering ? reviewPage : savedPage) ?? .overview }
         nonmutating set {
-            if CommandLine.arguments.contains("--render-ui") { reviewPage = newValue.rawValue }
+            if ReYogaConstants.isRendering { reviewPage = newValue.rawValue }
             else { savedPage = newValue.rawValue }
         }
     }
     private let actions: HardwareControlsActions
     public init(manager: HardwareManager, page: Int = 0, actions: HardwareControlsActions) {
         self.manager = manager; self._reviewPage = State(initialValue: page); self.actions = actions
+        export = manager.exportActivity
     }
     public var body: some View {
         dashboard
@@ -44,7 +47,9 @@ public struct HardwareControlsView: View {
                 ForEach(ControlsPage.sidebar, id: \.self) { destination in
                     Button(action: { page = destination }) {
                         HStack(spacing: 9) {
-                            AnimatedSymbol( destination.symbol).frame(width: 18, height: 18)
+                            Image(systemName: destination.symbol)
+                                .font(.system(size: 12, weight: .regular))
+                                .frame(width: 18, height: 18, alignment: .leading).accessibilityHidden(true)
                             Text(loc(destination.title)).lineLimit(1)
                         }
                             .font(.system(size: 12, weight: page == destination ? .semibold : .regular))
@@ -52,7 +57,9 @@ public struct HardwareControlsView: View {
                             .foregroundColor(page == destination ? AppTheme.accent : .primary)
                             .background(page == destination ? AppTheme.accent.opacity(0.12) : Color.clear)
                             .cornerRadius(8).contentShape(Rectangle())
-                    }.buttonStyle(FeedbackButtonStyle()).accessibilityAddTraits(page == destination ? .isSelected : [])
+                    }.buttonStyle(NavigationButtonStyle())
+                        .modifier(StateAnimation(value: page == destination))
+                        .accessibilityAddTraits(page == destination ? .isSelected : [])
                 }
                 Spacer()
                 HStack(spacing: 9) {
@@ -75,25 +82,39 @@ public struct HardwareControlsView: View {
                             .background(page == .settings ? AppTheme.accent.opacity(0.12) : Color.clear)
                             .cornerRadius(8).contentShape(Rectangle())
                     }.keyboardShortcut(",", modifiers: .command).help(loc(.sidebarSettingsTooltip))
+                        .accessibilityLabel(loc(.sidebarSettingsTooltip))
+                        .accessibilityAddTraits(page == .settings ? .isSelected : [])
                     Spacer()
                     Menu {
                         Button(loc(.sidebarAboutApp)) { actions.showAbout() }
                         Divider()
                         Button(loc(.sidebarQuitApp)) { NSApp.terminate(nil) }.keyboardShortcut("q", modifiers: .command)
                     } label: {
-                        AnimatedSymbol( "ellipsis").frame(width: 22, height: 28)
+                        AnimatedSymbol("ellipsis").frame(width: 22, height: 28)
                     }.menuStyle(BorderlessButtonMenuStyle()).fixedSize().help(loc(.sidebarAppMenuTooltip))
+                        .accessibilityLabel(loc(.sidebarAppMenuTooltip))
                 }.foregroundColor(.secondary)
             }.buttonStyle(FeedbackButtonStyle()).padding(12).frame(width: 154)
-                .background(Color(NSColor.controlBackgroundColor))
+                .background(SidebarMaterial())
             Divider()
             VStack(spacing: 0) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(loc(page.title)).font(.system(size: 19, weight: .semibold))
+                        Text(loc(page.title)).font(.system(size: 19, weight: .semibold)).accessibilityAddTraits(.isHeader)
                         Text(localizedMessage(pageSubtitle)).font(.system(size: 11)).foregroundColor(.secondary)
                     }
                     Spacer()
+                    if export.running {
+                        Button(action: { page = .diagnostics }) {
+                            SymbolLabel("Export in progress…", systemImage: "arrow.down.doc")
+                                .font(.caption).foregroundColor(.secondary)
+                        }.buttonStyle(FeedbackButtonStyle())
+                    }
+                    if manager.isApplying {
+                        SymbolLabel("Applying change…", systemImage: "hourglass")
+                            .font(.caption).foregroundColor(.secondary)
+                            .transition(.opacity)
+                    }
                     if page != .settings {
                         Button(action: { manager.refreshAll() }) { AnimatedSymbol("arrow.clockwise").frame(width: 28, height: 28) }.buttonStyle(FeedbackButtonStyle())
                             .help(loc(.commonRefresh)).accessibilityLabel(loc(.commonRefresh))
@@ -105,7 +126,8 @@ public struct HardwareControlsView: View {
                             }.font(.system(size: 12))
                         }.buttonStyle(FeedbackButtonStyle())
                     }
-                }.padding(.horizontal, 16).padding(.vertical, 12)
+                }.modifier(StateAnimation(value: manager.isApplying))
+                    .padding(.horizontal, 16).padding(.vertical, 12)
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -120,12 +142,16 @@ public struct HardwareControlsView: View {
                         }
                         switch page {
                         case .settings: SettingsPage(manager: manager, actions: actions)
-                        case .overview: OverviewPage(manager: manager, openBatteryReport: { page = .battery })
+                        case .overview: OverviewPage(manager: manager, openBatteryReport: { page = .battery }, openPerformance: {
+                            performanceSection = "sensors"
+                            page = .performance
+                        })
                         case .device: DeviceControlsPage(manager: manager)
                         case .cooling: CoolingControlsPage(manager: manager)
                         case .battery: BatteryReportPage(manager: manager)
                         case .lighting: LightingControlsPage(manager: manager)
                         case .diagnostics: DiagnosticsPage(manager: manager)
+                        case .performance: PerformancePage(manager: manager)
                         }
                     }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 }.frame(maxHeight: .infinity).layoutPriority(1)
@@ -135,7 +161,7 @@ public struct HardwareControlsView: View {
     }
     private var pageSubtitle: String {
         if page == .lighting {
-            if manager.hasRGBHardware || manager.hasYLogo || manager.hasPortLighting || manager.hasSpeakerMuteLED {
+            if manager.hasRGBHardware || manager.hasYLogo || manager.hasPortLighting {
                 return loc(.subtitleLighting)
             } else if manager.featureStatus["BacklightLevel"]?.available == true && manager.keyboardBacklight >= 0 {
                 return loc(.lightingSectionKeyboard)

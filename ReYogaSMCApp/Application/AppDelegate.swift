@@ -21,6 +21,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem?
     var controlsWindow: NSWindow?
     private var flagsMonitor: Any?
+    private lazy var quickMenu = MenuBarControls(manager: .shared,
+        openControls: { [weak self] in self?.showControlsWindow() },
+        openPerformance: { [weak self] in
+            self?.defaults.set(ControlsPage.performance.rawValue, forKey: "ControlsPage")
+            self?.showControlsWindow()
+        })
 
     // MARK: - CapsLock
 
@@ -49,7 +55,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func iconWakeup() {
         statusItem?.button?.image = ReYogaBrand.menuImage()
         statusItem?.button?.title = ""
-        statusItem?.button?.toolTip = "ReYogaSMC"
+        statusItem?.button?.toolTip = localizedMessage("ReYogaSMC. Right-click for readings and power profiles.")
         HardwareManager.shared.restoreAfterWake()
     }
 
@@ -145,7 +151,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem?.button?.image = ReYogaBrand.menuImage()
         statusItem?.button?.title = ""
-        statusItem?.button?.toolTip = "ReYogaSMC"
+        statusItem?.button?.toolTip = localizedMessage("ReYogaSMC. Right-click for readings and power profiles.")
         statusItem?.button?.setAccessibilityLabel("ReYogaSMC")
     }
 
@@ -160,6 +166,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openControlsWindow(_ sender: AnyObject?) {
+        if NSApp.currentEvent?.type == .rightMouseUp, let button = statusItem?.button {
+            quickMenu.show(for: button)
+            return
+        }
         toggleControlsWindow(sender)
     }
 
@@ -191,6 +201,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if let button = statusItem?.button {
             button.target = self
             button.action = #selector(openControlsWindow(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             statusItem?.menu = nil
         }
     }

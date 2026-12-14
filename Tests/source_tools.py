@@ -3,7 +3,7 @@ import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-_TOKEN = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|/\*[\s\S]*?\*/|//[^\n]*|[{}]')
+_TOKEN = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|/\*[\s\S]*?\*/|//[^\n]*|[{}()]')
 
 
 def read_sources(*patterns):
@@ -27,10 +27,17 @@ def function(source, signature):
     if match is None:
         raise ValueError(f'Function signature not found: {signature}')
     depth = 0
-    for token in _TOKEN.finditer(source, match.end()):
+    parentheses = 0
+    for token in _TOKEN.finditer(source, match.start()):
+        if depth == 0 and token.group() == '(':
+            parentheses += 1
+        elif depth == 0 and token.group() == ')':
+            parentheses -= 1
         if token.group() == '{':
+            if depth == 0 and parentheses > 0:
+                continue
             depth += 1
-        elif token.group() == '}':
+        elif token.group() == '}' and depth > 0:
             depth -= 1
             if depth == 0:
                 return source[match.start():token.end()]

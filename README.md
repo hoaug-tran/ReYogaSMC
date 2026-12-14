@@ -49,9 +49,9 @@ Manual control needs working EC read/write helpers. Custom Curve also needs the 
 
 The matching app and kext use a macOS administrator dialog to install a root fan-authorization helper. Authorization survives app restarts and reboot; passwords are never saved. Updating or re-signing the app, or using another macOS account, requires authorization again. Cancelling leaves fan controls unavailable; retry with **Authorize Fan Control…** in Cooling. The helper grants only fan access to the authenticated app connection, not raw EC access.
 
-**Restore fan mode at startup** restores confirmed Auto, Manual or Full Speed choices for the same firmware identity. Choices are saved when commands succeed, rather than only when quitting. A Custom Curve saves its points and starts in Auto after reboot; start the curve explicitly.
+**Restore fan mode at startup** restores confirmed Auto, Manual or Full Speed choices for the same firmware identity. Choices are saved when commands succeed, rather than only when quitting. With restoration enabled, a saved Custom Curve waits for fresh temperature data before resuming.
 
-Curve points are saved by firmware and fan. A curve does not restart automatically after sleep or reconnect. Full Speed is a firmware mode; it does not promise a fixed RPM.
+Curve points are saved by firmware and fan. Without restoration enabled, restart the curve explicitly after sleep or reconnect. Full Speed is a firmware mode; it does not promise a fixed RPM.
 
 ### Legion and IdeaPad fan behavior on macOS
 

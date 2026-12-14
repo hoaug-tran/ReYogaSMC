@@ -408,6 +408,7 @@ OSDeclareDefaultStructors(ThinkVPC)
 
 public:
     IOReturn message(UInt32 type, IOService *provider, void *argument) APPLE_KEXT_OVERRIDE;
+    IOReturn setPowerStateGated(unsigned long powerStateOrdinal, IOService *whatDevice);
     IOReturn setPowerState(unsigned long powerStateOrdinal, IOService *whatDevice) APPLE_KEXT_OVERRIDE;
 };
 

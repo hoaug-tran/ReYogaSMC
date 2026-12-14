@@ -1,0 +1,104 @@
+import Foundation
+import Combine
+import AppKit
+
+// Main owns window and power lifecycle; the queue owns readers and counter history.
+final class SystemMonitor: ObservableObject {
+    @Published private(set) var samples: [SystemSample] = []
+    @Published private(set) var running = false
+    @Published private(set) var recording = false
+    @Published private(set) var recordedSamples = 0
+    private var recorded: [SystemSample] = []
+    private let queue = DispatchQueue(label: "org.reyogasmc.system-metrics", qos: .utility)
+    private let reader = SystemMetricsReader()
+    private var history = SystemMetricsHistory()
+    private var timer: Timer?
+    private var generation: UInt64 = 0
+    private var inFlight = false
+    private var capture: (() -> (thermal: [ThermalReading], profile: Int?))?
+    private var observers: [NSObjectProtocol] = []
+    private var suspended = false
+
+    init() {
+        let center = NSWorkspace.shared.notificationCenter
+        observers.append(center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.suspended = true
+            self?.invalidate()
+        })
+        observers.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self else { return }
+            self.suspended = false
+            if let capture = self.capture { self.start(capture: capture) }
+        })
+    }
+
+    func start(capture: @escaping () -> (thermal: [ThermalReading], profile: Int?)) {
+        stop()
+        self.capture = capture
+        guard !suspended else { return }
+        #if DEBUG
+        if ReYogaConstants.isRendering {
+            samples = SystemMetricsPreview.samples()
+            return
+        }
+        #endif
+        running = true
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.sample() }
+        timer.tolerance = 0.1
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        sample()
+    }
+
+    func stop() { capture = nil; invalidate() }
+
+    func beginRecording() {
+        guard !recording else { return }
+        recorded.removeAll(keepingCapacity: true); recordedSamples = 0; recording = true
+    }
+
+    func endRecording() { recording = false }
+
+    func exportRecording(to file: URL, completion: @escaping (Result<URL, Error>) -> Void) {
+        recording = false
+        let samples = recorded
+        queue.async {
+            let result = Result<URL, Error> {
+                try SystemMetricsCSV.data(samples).write(to: file, options: .atomic)
+                return file
+            }
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+
+    private func invalidate() {
+        timer?.invalidate(); timer = nil
+        generation &+= 1
+        inFlight = false; running = false
+        queue.async { [self] in reader.reset(); history.resetBaseline() }
+    }
+
+    private func sample() {
+        guard running, !inFlight, let context = capture?() else { return }
+        inFlight = true
+        let generation = generation
+        queue.async { [self] in
+            history.append(reader.read(), thermal: context.thermal, profile: context.profile)
+            let samples = history.samples
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, self.running, generation == self.generation else { return }
+                self.inFlight = false
+                self.samples = samples
+                if self.recording, let latest = samples.last {
+                    self.recorded.append(latest); self.recordedSamples = self.recorded.count
+                    if self.recordedSamples >= SystemMetricsCSV.maximumSamples { self.recording = false }
+                }
+            }
+        }
+    }
+
+    deinit {
+        timer?.invalidate()
+        for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+    }
+}

@@ -239,7 +239,7 @@ void ReYogaSMC::setPropertiesGated(OSObject *props) {
                 if (!ec)
                     continue;
                 auto value = ReYogaProperty::get<OSNumber>(dict, readECPrompt);
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, readECPrompt);
                     continue;
                 }

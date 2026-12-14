@@ -20,6 +20,10 @@ class SourceToolsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 source_tools.function(source, 'void run(')
 
+    def test_default_closure_is_not_mistaken_for_the_function_body(self):
+        source = 'func export(progress: (String) -> Void = { value in log("}", value) }) { work { finish() } }'
+        self.assertEqual(source_tools.function(source + '\nfunc next() {}', 'func export('), source)
+
     def test_discovery_includes_nested_sources_once(self):
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)

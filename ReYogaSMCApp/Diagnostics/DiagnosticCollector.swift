@@ -112,7 +112,7 @@ enum DiagnosticCollector {
         result["limitations"] = "powermetrics is a five-second export-time sample, not a benchmark trace. Individual command failures are retained in output. Cancellation or authorization failure leaves unprivileged diagnostics available."
         return result
     }
-    static func collect(to folder: URL) throws {
+    static func collect(to folder: URL, progress: (String) -> Void = { _ in }) throws {
         let commands: [(String, String, [String])] = [
             ("kernel-reyoga", "/usr/bin/log", ["show", "--last", "30m", "--style", "compact", "--info", "--debug", "--predicate", "process == \"kernel\" AND eventMessage CONTAINS[c] \"RYSMC\""]),
             ("dmesg", "/sbin/dmesg", []),
@@ -124,11 +124,14 @@ enum DiagnosticCollector {
             ("sip", "/usr/bin/csrutil", ["status"])
         ]
         var manifest: [[String: Any]] = []
+        progress("Waiting for administrator approval and collecting privileged diagnostics…")
         manifest.append(try collectPrivileged(to: folder))
+        progress("Collecting system diagnostics…")
         for (name, executable, arguments) in commands {
             manifest.append(try run(executable, arguments, name: name, folder: folder))
         }
         for provider in ["ThinkVPC", "IdeaVPC", "DYVPC", "ReYogaHIDD", "ReYogaSMC"] {
+            progress("Collecting driver registry snapshots…")
             manifest.append(try run("/usr/sbin/ioreg", ["-a", "-r", "-c", provider],
                 name: "registry-" + provider, folder: folder))
         }

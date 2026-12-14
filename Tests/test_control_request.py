@@ -35,6 +35,7 @@ class ControlRequestTests(unittest.TestCase):
 #include <map>
 #include <string>
 using UInt64 = std::uint64_t;
+#define LIBKERN_CONSUMED
 using IOReturn = std::int32_t;
 constexpr IOReturn kIOReturnSuccess = 0;
 constexpr IOReturn kIOReturnIOError = static_cast<IOReturn>(0xe00002caU);

@@ -12,29 +12,16 @@ static constexpr IOByteCount kLegionMaxECMMIOSize = 0x10000;
 
 static constexpr UInt32 kLegionRegPowerMode = 0x020;         // 0xC420 EXT_POWERMODE (SPMO)
 static constexpr UInt32 kLegionRegLockFan = 0x0AB;           // 0xC4AB EXT_LOCKFANCONTROLLER
-static constexpr UInt32 kLegionRegCurvePoint = 0x134;        // 0xC534 EXT_FAN_CUR_POINT (RYCP)
 static constexpr UInt32 kLegionRegCurveSize = 0x135;         // 0xC535 EXT_FAN_POINTS_SIZE (RYCS)
 static constexpr UInt32 kLegionRegMiniCurveCool = 0x136;     // 0xC536 EXT_MINIFANCURVE_ON_COOL
-static constexpr UInt32 kLegionRegCPUTempInput = 0x138;      // 0xC538 EXT_CPU_TEMP_INPUT (RYCT)
-static constexpr UInt32 kLegionRegGPUTempInput = 0x139;      // 0xC539 EXT_GPU_TEMP_INPUT (RYGT)
-static constexpr UInt32 kLegionRegVRMTempInput = 0x13A;      // 0xC53A EXT_VRM_TEMP_INPUT
 static constexpr UInt32 kLegionRegFan1Base = 0x140;          // 0xC540..0xC549 EXT_FAN1_BASE (RYB0)
 static constexpr UInt32 kLegionRegFan2Base = 0x150;          // 0xC550..0xC559 EXT_FAN2_BASE (RYB1)
 static constexpr UInt32 kLegionRegFanAccBase = 0x160;        // 0xC560..0xC569 EXT_FAN_ACC_BASE
 static constexpr UInt32 kLegionRegFanDecBase = 0x170;        // 0xC570..0xC579 EXT_FAN_DEC_BASE
 static constexpr UInt32 kLegionRegCPUTemp = 0x180;           // 0xC580..0xC589 EXT_CPU_TEMP
 static constexpr UInt32 kLegionRegCPUTempHyst = 0x190;       // 0xC590..0xC599 EXT_CPU_TEMP_HYST
-static constexpr UInt32 kLegionRegGPUTemp = 0x1A0;           // 0xC5A0..0xC5A9 EXT_GPU_TEMP
-static constexpr UInt32 kLegionRegGPUTempHyst = 0x1B0;       // 0xC5B0..0xC5B9 EXT_GPU_TEMP_HYST
-static constexpr UInt32 kLegionRegVRMTemp = 0x1C0;           // 0xC5C0..0xC5C9 EXT_VRM_TEMP
-static constexpr UInt32 kLegionRegVRMTempHyst = 0x1D0;       // 0xC5D0..0xC5D9 EXT_VRM_TEMP_HYST
 static constexpr UInt32 kLegionRegFan1RPM = 0x1E0;           // 0xC5E0..0xC5E1 EXT_FAN1_RPM (RYR0)
 static constexpr UInt32 kLegionRegFan2RPM = 0x1E2;           // 0xC5E2..0xC5E3 EXT_FAN2_RPM (RYR1)
-static constexpr UInt32 kLegionRegCounter1 = 0x1FE;          // 0xC5FE FAN_TABLE_CHG_COUNTER1 (RYC0)
-static constexpr UInt32 kLegionRegCounter2 = 0x1FF;          // 0xC5FF FAN_TABLE_CHG_COUNTER2 (RYC1)
-static constexpr UInt32 kLegionRegCPULevel = 0x234;          // 0xC634 CPU_FAN_LEVEL (RYL0)
-static constexpr UInt32 kLegionRegGPULevel = 0x235;          // 0xC635 GPU_FAN_LEVEL (RYL1)
-static constexpr UInt32 kLegionRegHSTLevel = 0x236;          // 0xC636 HST_FAN_LEVEL (RYL2)
 
 static UInt64 legionFanTimeMS() {
     UInt64 absolute = 0, nanoseconds = 0;
@@ -168,6 +155,7 @@ void IdeaVPC::initPlatformControls() {
 }
 
 void IdeaVPC::exitPlatformControls() {
+    restorePlatformFans();
     if (legionFanWatchdog) {
         legionFanWatchdog->cancelTimeout();
         legionFanWatchdog->disable();
@@ -175,7 +163,6 @@ void IdeaVPC::exitPlatformControls() {
             workLoop->removeEventSource(legionFanWatchdog);
         OSSafeReleaseNULL(legionFanWatchdog);
     }
-    restorePlatformFans();
     freeMMIOWindow();
     factoryCurveCaptured = false;
 }
@@ -230,16 +217,16 @@ bool IdeaVPC::validateFanCurveTable(const LegionFanCurveTable &table, bool isRes
 }
 
 bool IdeaVPC::captureFactoryCurveTable() {
+    if (!mmioBase || !nativeProfile || safeMode)
+        return false;
+    const UInt8 mode = readMMIO8(kLegionRegPowerMode);
     if (factoryCurveCaptured)
-        return true;
-    if (!mmioBase || !nativeProfile)
+        return mode == capturedPowerMode;
+    if (nativeProfile->curvePointsMax == 0 || nativeProfile->curvePointsMax > 10)
         return false;
 
-    const UInt8 maxPoints = (nativeProfile->curvePointsMax >= 1 && nativeProfile->curvePointsMax <= 10)
-        ? nativeProfile->curvePointsMax
-        : 10;
     const UInt8 size = readMMIO8(kLegionRegCurveSize);
-    if (size < 1 || size > maxPoints)
+    if (size < 1 || size > nativeProfile->curvePointsMax)
         return false;
 
     LegionFanCurveTable captured{};
@@ -276,8 +263,11 @@ bool IdeaVPC::captureFactoryCurveTable() {
     if (!validateFanCurveTable(captured, true, true))
         return false;
 
+    if (mode != readMMIO8(kLegionRegPowerMode) || readMMIO8(kLegionRegCurveSize) != size || readMMIO8(kLegionRegLockFan))
+        return false;
+    factoryMiniCurve = readMMIO8(kLegionRegMiniCurveCool);
     factoryCurveTable = captured;
-    capturedPowerMode = readMMIO8(kLegionRegPowerMode);
+    capturedPowerMode = mode;
     factoryCurveCaptured = true;
     return true;
 }
@@ -287,9 +277,9 @@ IOReturn IdeaVPC::applyLegionFanCurveTable(const LegionFanCurveTable &table, boo
         return kIOReturnUnsupported;
     if (!validateFanCurveTable(table, isRestoration, allowFactoryTemps))
         return kIOReturnBadArgument;
-    if (!mmioBase)
+    if (!mmioBase || !legionFanWatchdog || (!isRestoration && !hasVerifiedLegionCurveProfile()))
         return kIOReturnNotReady;
-    if (!captureFactoryCurveTable())
+    if (!captureFactoryCurveTable() || table.pointCount != factoryCurveTable.pointCount)
         return kIOReturnIOError;
 
     // Create clamped working table (never lower active speeds below factory floor)
@@ -312,66 +302,39 @@ IOReturn IdeaVPC::applyLegionFanCurveTable(const LegionFanCurveTable &table, boo
         }
     }
 
-    // Handshake sequence as per Docs/Legion-Custom-Fan-Curve-Research.md 6.1:
-    // Step 1: Invalidate Change Counters
-    writeMMIO8(kLegionRegCounter1, 0x00);
-    writeMMIO8(kLegionRegCounter2, 0x00);
-
-    // Step 2: Write Speed & Step Tables (all 10 slots)
-    for (UInt8 i = 0; i < 10; ++i) {
+    // Level requests own only active speed slots and the mini-curve override.
+    // Keep firmware thresholds, ramp rates, inactive slots and live indices intact.
+    if (readMMIO8(kLegionRegCurveSize) != clamped.pointCount || readMMIO8(kLegionRegLockFan))
+        return kIOReturnNotReady;
+    const UInt8 mini = isRestoration ? factoryMiniCurve : 0xA0;
+    if (!isRestoration) {
+        if (!legionFanLease.active())
+            return kIOReturnNotReady;
+        customFanCurveActive = true;
+    }
+    for (UInt8 i = 0; i < clamped.pointCount; ++i) {
+        if (readMMIO8(kLegionRegPowerMode) != capturedPowerMode) {
+            legionRecoveryPending = true;
+            if (legionFanWatchdog->setTimeoutMS(1000) != kIOReturnSuccess)
+                setProperty("ThinkFanStatus", "Fan watchdog unavailable: automatic fan restoration pending");
+            return kIOReturnNotReady;
+        }
         writeMMIO8(kLegionRegFan1Base + i, static_cast<UInt8>(clamped.points[i].fan1RPM / 100));
         writeMMIO8(kLegionRegFan2Base + i, static_cast<UInt8>(clamped.points[i].fan2RPM / 100));
-        writeMMIO8(kLegionRegFanAccBase + i, clamped.points[i].accel ? clamped.points[i].accel : 2);
-        writeMMIO8(kLegionRegFanDecBase + i, clamped.points[i].decel ? clamped.points[i].decel : 2);
     }
-
-    // Step 3: Write Temperature Thresholds (all 10 slots)
-    for (UInt8 i = 0; i < 10; ++i) {
-        writeMMIO8(kLegionRegCPUTemp + i, clamped.points[i].upperTemp);
-        writeMMIO8(kLegionRegCPUTempHyst + i, clamped.points[i].lowerTemp);
-        writeMMIO8(kLegionRegGPUTemp + i, clamped.points[i].upperTemp);
-        writeMMIO8(kLegionRegGPUTempHyst + i, clamped.points[i].lowerTemp);
-    }
-
-    // Step 4: Configure Curve Metadata
-    writeMMIO8(kLegionRegCurveSize, clamped.pointCount);
-    writeMMIO8(kLegionRegMiniCurveCool, 0xA0); // Disable mini-fan curve idle override
-
-    // Step 5: Clear fan-controller lock and force EC re-evaluation handshake
-    writeMMIO8(kLegionRegLockFan, 0x00);
-    writeMMIO8(kLegionRegCurvePoint, 0x00);
-    writeMMIO8(kLegionRegCPULevel, 0x00);
-    writeMMIO8(kLegionRegGPULevel, 0x00);
-    writeMMIO8(kLegionRegHSTLevel, 0x00);
-
-    // Readback verification across all 10 slots and lock register
+    writeMMIO8(kLegionRegMiniCurveCool, mini);
     LegionFanCurveTable readback{};
-    const IOReturn readStatus = readbackLegionFanCurveTable(readback);
-    if (readStatus != kIOReturnSuccess || readMMIO8(kLegionRegLockFan) != 0x00) {
-        AlwaysLog("LegionFan: curve readback or lock clear failed");
+    bool matched = readbackLegionFanCurveTable(readback) == kIOReturnSuccess &&
+                   readback.pointCount == clamped.pointCount && !readMMIO8(kLegionRegLockFan) &&
+                   readMMIO8(kLegionRegMiniCurveCool) == mini && readMMIO8(kLegionRegPowerMode) == capturedPowerMode;
+    for (UInt8 i = 0; matched && i < clamped.pointCount; ++i) {
+        matched = readback.points[i].fan1RPM == clamped.points[i].fan1RPM &&
+                  readback.points[i].fan2RPM == clamped.points[i].fan2RPM;
+    }
+    if (!matched) {
         if (!isRestoration)
             restorePlatformFansGated();
         return kIOReturnIOError;
-    }
-
-    if (readback.pointCount != clamped.pointCount) {
-        AlwaysLog("LegionFan: pointCount mismatch (wrote %u, read %u)", clamped.pointCount, readback.pointCount);
-        if (!isRestoration)
-            restorePlatformFansGated();
-        return kIOReturnIOError;
-    }
-    for (UInt8 i = 0; i < 10; ++i) {
-        if (readback.points[i].upperTemp != clamped.points[i].upperTemp ||
-            readback.points[i].lowerTemp != clamped.points[i].lowerTemp ||
-            readback.points[i].fan1RPM != clamped.points[i].fan1RPM ||
-            readback.points[i].fan2RPM != clamped.points[i].fan2RPM ||
-            readMMIO8(kLegionRegGPUTemp + i) != clamped.points[i].upperTemp ||
-            readMMIO8(kLegionRegGPUTempHyst + i) != clamped.points[i].lowerTemp) {
-            AlwaysLog("LegionFan: point %u mismatch after write", i);
-            if (!isRestoration)
-                restorePlatformFansGated();
-            return kIOReturnIOError;
-        }
     }
 
     if (isRestoration) {
@@ -409,7 +372,7 @@ IOReturn IdeaVPC::engageFullSpeed() {
         return kIOReturnUnsupported;
     if (legionBridge && ec && ec->validateObject("RYFF") == kIOReturnSuccess) {
         auto argument = OSNumber::withNumber(1ULL, 32);
-        if (!argument)
+        if (argument == nullptr)
             return kIOReturnNoMemory;
         OSObject *arguments[] = {argument};
         UInt32 ecResult = 0;
@@ -442,7 +405,7 @@ IOReturn IdeaVPC::disengageFullSpeed() {
         return kIOReturnUnsupported;
     if (legionBridge && ec && ec->validateObject("RYFF") == kIOReturnSuccess) {
         auto argument = OSNumber::withNumber(static_cast<UInt64>(0), 32);
-        if (!argument)
+        if (argument == nullptr)
             return kIOReturnNoMemory;
         OSObject *arguments[] = {argument};
         UInt32 ecResult = 0;
@@ -485,28 +448,19 @@ IOReturn IdeaVPC::readHardwareFanControl(UInt32 fan, UInt8 &controlOut) {
             return kIOReturnSuccess;
         }
     }
-    if (!wmiReportedFS && fullSpeedEngaged && activeFanControl[fan] == 0x47) {
-        controlOut = 0x47;
-        return kIOReturnSuccess;
-    }
+    if (!wmiReportedFS && fullSpeedEngaged && activeFanControl[fan] == 0x47)
+        return kIOReturnNotReady;
 
     if (mmioBase) {
         if (readMMIO8(kLegionRegLockFan) != 0x00)
             return kIOReturnIOError;
-        if (!factoryCurveCaptured) {
-            if (!customFanCurveActive && activeFanControl[fan] == 0x84) {
-                controlOut = 0x84;
-                return kIOReturnSuccess;
-            }
+        if (!factoryCurveCaptured && !captureFactoryCurveTable())
             return kIOReturnNotReady;
-        }
         const UInt8 size = readMMIO8(kLegionRegCurveSize);
         if (size == 0 || size > 10 || size != factoryCurveTable.pointCount)
             return kIOReturnIOError;
-        if (readMMIO8(kLegionRegPowerMode) != capturedPowerMode) {
-            controlOut = 0x84;
-            return kIOReturnSuccess;
-        }
+        if (readMMIO8(kLegionRegPowerMode) != capturedPowerMode)
+            return kIOReturnNotReady;
         const UInt32 baseOffset = (fan == 0) ? kLegionRegFan1Base : kLegionRegFan2Base;
         if (activeFanControl[fan] >= 1 && activeFanControl[fan] <= 7 && activeTargetRPM[fan] > 0) {
             for (UInt8 i = 0; i < size; ++i) {
@@ -514,10 +468,8 @@ IOReturn IdeaVPC::readHardwareFanControl(UInt32 fan, UInt8 &controlOut) {
                 const UInt16 floorRPM = (fan == 0) ? factoryCurveTable.points[i].fan1RPM
                                                    : factoryCurveTable.points[i].fan2RPM;
                 const UInt32 expected = activeTargetRPM[fan] > floorRPM ? activeTargetRPM[fan] : floorRPM;
-                if (actualRPM < expected) {
-                    controlOut = 0x84;
-                    return kIOReturnSuccess;
-                }
+                if (actualRPM < expected)
+                    return kIOReturnIOError;
             }
             controlOut = activeFanControl[fan];
             return kIOReturnSuccess;
@@ -540,15 +492,18 @@ IOReturn IdeaVPC::readHardwareFanControl(UInt32 fan, UInt8 &controlOut) {
         if (activeFanControl[fan] >= 1 && activeFanControl[fan] <= 7 && activeTargetRPM[fan] > 0) {
             const char *getter = (fan == 0) ? "RYG0" : "RYG1";
             UInt32 readbackRPM = 0;
-            if ((ryfm & (1U << fan)) == 0 ||
-                ec->evaluateInteger(getter, &readbackRPM) != kIOReturnSuccess ||
-                readbackRPM < activeTargetRPM[fan]) {
+            if ((ryfm & (1U << fan)) == 0) {
                 controlOut = 0x84;
                 return kIOReturnSuccess;
             }
+            if (ec->evaluateInteger(getter, &readbackRPM) != kIOReturnSuccess ||
+                readbackRPM < activeTargetRPM[fan])
+                return kIOReturnIOError;
             controlOut = activeFanControl[fan];
             return kIOReturnSuccess;
         }
+        if ((ryfm & (1U << fan)) && activeFanControl[fan] == 0x84)
+            return kIOReturnNotReady;
         controlOut = (ryfm & (1U << fan)) == 0 ? 0x84 : activeFanControl[fan];
         return kIOReturnSuccess;
     }
@@ -574,14 +529,18 @@ IOReturn IdeaVPC::accessPlatformFanCurve(UInt32 fan, UInt32 requested, UInt8 out
         auto request = static_cast<Request *>(context);
         if (self->stopping || self->isInactive())
             return kIOReturnNotAttached;
+        if (!self->telemetryAwake || self->legionRecoveryPending || !self->legionFanWatchdog)
+            return kIOReturnNotReady;
         const UInt64 prevDeadline = self->legionFanLease.deadline[request->fan];
-        const bool running = self->legionFanLease.active();
+        if (!self->legionFanLease.active()) {
+            const IOReturn armed = self->legionFanWatchdog->setTimeoutMS(1000);
+            if (armed != kIOReturnSuccess)
+                return armed;
+        }
         self->legionFanLease.renew(request->fan, legionFanTimeMS());
-        if (!running)
-            self->legionFanWatchdog->setTimeoutMS(1000);
         const IOReturn status = self->accessLegionFanGated(request->fan, request->target, request->output);
-        if (status == kIOReturnBusy || status == kIOReturnUnsupported ||
-            status == kIOReturnBadArgument || status == kIOReturnNotReady) {
+        if (!self->legionRecoveryPending && (status == kIOReturnBusy || status == kIOReturnUnsupported ||
+            status == kIOReturnBadArgument || status == kIOReturnNotReady)) {
             self->legionFanLease.deadline[request->fan] = prevDeadline;
             if (!self->legionFanLease.active())
                 self->legionFanWatchdog->cancelTimeout();
@@ -595,8 +554,10 @@ void IdeaVPC::expireLegionFanCurve(OSObject *, IOTimerEventSource *) {
         return;
     commandGate->runAction([](OSObject *owner, void *, void *, void *, void *) -> IOReturn {
         auto self = static_cast<IdeaVPC *>(owner);
-        if (self->stopping || !self->legionFanWatchdog)
+        if (self->stopping || !self->telemetryAwake || !self->legionFanWatchdog)
             return kIOReturnNotAttached;
+        if (self->legionRecoveryPending)
+            return self->restorePlatformFansGated();
         const UInt64 now = legionFanTimeMS();
         for (unsigned fan = 0; fan < 2; ++fan) {
             if (!self->legionFanLease.expired(fan, now))
@@ -609,8 +570,8 @@ void IdeaVPC::expireLegionFanCurve(OSObject *, IOTimerEventSource *) {
                 self->setProperty("ThinkFanStatus", "Curve watchdog: automatic fan restoration pending");
             }
         }
-        if (self->legionFanLease.active())
-            self->legionFanWatchdog->setTimeoutMS(1000);
+        if (self->legionFanLease.active() && self->legionFanWatchdog->setTimeoutMS(1000) != kIOReturnSuccess)
+            return self->restorePlatformFansGated();
         return kIOReturnSuccess;
     });
 }
@@ -635,9 +596,23 @@ IOReturn IdeaVPC::accessPlatformFan(UInt32 fan, UInt32 requested, UInt8 output[3
         auto request = static_cast<Request *>(context);
         if (self->stopping || self->isInactive())
             return kIOReturnNotAttached;
+        if (request->target == ReYogaControl::kThinkFanQueryRPM)
+            return self->accessLegionFanGated(request->fan, request->target, request->output);
+        if (!self->telemetryAwake || !self->legionFanWatchdog || self->legionRecoveryPending)
+            return kIOReturnNotReady;
+        const auto previous = self->legionFanLease.deadline[request->fan];
+        if (!self->legionFanLease.active()) {
+            const IOReturn armed = self->legionFanWatchdog->setTimeoutMS(1000);
+            if (armed != kIOReturnSuccess)
+                return armed;
+        }
+        self->legionFanLease.renew(request->fan, legionFanTimeMS());
         const IOReturn status = self->accessLegionFanGated(request->fan, request->target, request->output);
-        if (status == kIOReturnSuccess && request->target != ReYogaControl::kThinkFanQueryRPM)
+        if (status == kIOReturnSuccess)
             self->legionFanLease.cancel(request->fan);
+        else if (!self->legionRecoveryPending && (status == kIOReturnBusy || status == kIOReturnUnsupported ||
+                 status == kIOReturnBadArgument || status == kIOReturnNotReady))
+            self->legionFanLease.deadline[request->fan] = previous;
         return status;
     }, &request);
 }
@@ -648,6 +623,8 @@ IOReturn IdeaVPC::accessLegionFanGated(UInt32 fan, UInt32 requested, UInt8 outpu
     if (fan && getProperty("Dual fan") != kOSBooleanTrue)
         return kIOReturnUnsupported;
 
+    if (!telemetryAwake || legionRecoveryPending)
+        return kIOReturnNotReady;
     if (requested == ReYogaControl::kThinkFanQueryRPM) {
         UInt8 ctrl = 0;
         const IOReturn ctrlStatus = readHardwareFanControl(fan, ctrl);
@@ -665,7 +642,8 @@ IOReturn IdeaVPC::accessLegionFanGated(UInt32 fan, UInt32 requested, UInt8 outpu
 
     if (safeMode)
         return kIOReturnUnsupported;
-
+    if (!legionFanWatchdog || !nativeProfile || !nativeProfile->verifiedWrites || !dsdtMMIOVerified)
+        return kIOReturnUnsupported;
     const UInt8 prevControl = activeFanControl[fan];
     const UInt32 prevTargetRPM = activeTargetRPM[fan];
 
@@ -892,31 +870,15 @@ void IdeaVPC::restorePlatformFans() {
 }
 
 IOReturn IdeaVPC::restorePlatformFansGated(bool ecReloadedCurve) {
-    legionFanLease.cancel(0);
-    legionFanLease.cancel(1);
-    if (legionFanWatchdog)
-        legionFanWatchdog->cancelTimeout();
-    activeFanControl[0] = 0x84;
-    activeFanControl[1] = 0x84;
-    activeTargetRPM[0] = 0;
-    activeTargetRPM[1] = 0;
-
     IOReturn status = kIOReturnSuccess;
-    const bool wasCustomActive = customFanCurveActive;
-
-    const bool modeSwitched = ecReloadedCurve ||
-        (mmioBase && factoryCurveCaptured && readMMIO8(kLegionRegPowerMode) != capturedPowerMode);
-    if (modeSwitched) {
-        customFanCurveActive = false;
-        factoryCurveCaptured = false;
-    } else if (wasCustomActive && factoryCurveCaptured && mmioBase && !safeMode) {
-        const IOReturn applyStatus = applyLegionFanCurveTable(factoryCurveTable, true);
-        if (applyStatus != kIOReturnSuccess)
-            status = applyStatus;
+    if (customFanCurveActive) {
+        if (ecReloadedCurve || !factoryCurveCaptured || !mmioBase || safeMode ||
+            readMMIO8(kLegionRegPowerMode) != capturedPowerMode)
+            status = kIOReturnNotReady;
         else
-            customFanCurveActive = false;
-    } else {
-        customFanCurveActive = false;
+            status = applyLegionFanCurveTable(factoryCurveTable, true);
+    } else if (ecReloadedCurve) {
+        factoryCurveCaptured = false;
     }
 
     if (legionBridge && ec && ec->validateObject("RYFA") == kIOReturnSuccess && !safeMode) {
@@ -932,16 +894,24 @@ IOReturn IdeaVPC::restorePlatformFansGated(bool ecReloadedCurve) {
             status = fsStatus;
     }
 
-    if (mmioBase && !safeMode) {
-        writeMMIO8(kLegionRegLockFan, 0x00);
-        writeMMIO8(kLegionRegCurvePoint, 0x00);
-        writeMMIO8(kLegionRegCPULevel, 0x00);
-        writeMMIO8(kLegionRegGPULevel, 0x00);
-        writeMMIO8(kLegionRegHSTLevel, 0x00);
-        if (readMMIO8(kLegionRegLockFan) != 0x00)
-            status = kIOReturnIOError;
+    if (status != kIOReturnSuccess) {
+        legionRecoveryPending = true;
+        setProperty("ThinkFanStatus", "Curve watchdog: automatic fan restoration pending");
+        if (legionFanWatchdog && telemetryAwake && !stopping &&
+            legionFanWatchdog->setTimeoutMS(1000) != kIOReturnSuccess)
+            setProperty("ThinkFanStatus", "Fan watchdog unavailable: automatic fan restoration pending");
+        return status;
     }
 
+    legionRecoveryPending = false;
+    legionFanLease.cancel(0);
+    legionFanLease.cancel(1);
+    if (legionFanWatchdog)
+        legionFanWatchdog->cancelTimeout();
+    activeFanControl[0] = 0x84;
+    activeFanControl[1] = 0x84;
+    activeTargetRPM[0] = 0;
+    activeTargetRPM[1] = 0;
     removeProperty("ThinkFanStatus");
     return status;
 }

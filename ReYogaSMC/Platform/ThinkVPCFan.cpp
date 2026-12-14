@@ -15,20 +15,17 @@ void ThinkVPC::updateFans() {
         const bool validRPM = status == kIOReturnSuccess;
         if (validRPM)
             setProperty(property, rpm, 32);
-        else if (status != kIOReturnUnderrun)
+        else
             removeProperty(property);
+        if (!telemetry)
+            continue;
         auto reading = OSDictionary::withCapacity(2);
         if (reading) {
             if (validRPM)
                 ReYogaProperty::setNumber(reading, "RPM", rpm, 32);
-            else if (status == kIOReturnUnderrun && getProperty(property)) {
-                if (auto *lastRPM = OSDynamicCast(OSNumber, getProperty(property)))
-                    ReYogaProperty::setNumber(reading, "RPM", lastRPM->unsigned32BitValue(), 32);
-            }
             if (control != 0xff)
                 ReYogaProperty::setNumber(reading, "Control", control, 8);
-            if (telemetry)
-                telemetry->setObject(fan == 0 ? "Fan1" : "Fan2", reading);
+            telemetry->setObject(fan == 0 ? "Fan1" : "Fan2", reading);
             reading->release();
         }
     }

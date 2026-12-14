@@ -43,7 +43,7 @@ static const struct sensorPair DYPresetTemperature[] = {
     {KeyTh0H(2), "System Ambient1 Temperature"},
     {KeyTs0P(0), "Remote Temperature"}};
 
-static OSString *sensorString(OSArray *array, unsigned index) {
+static LIBKERN_RETURNS_NOT_RETAINED OSString *sensorString(OSArray *array, unsigned index) {
     if (!array)
         return nullptr;
     if (auto text = OSDynamicCast(OSString, array->getObject(index)))

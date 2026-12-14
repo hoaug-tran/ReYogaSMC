@@ -145,6 +145,7 @@ final class DriverConnection: NSObject {
         thinkFanAutoInitAttempted = false
         manager.setThinkFanAuthorization(busy: false)
         if manager.service != 0 { manager.service = 0 }
+        fanHelper?.setPollingPaused(true); fanHelper2?.setPollingPaused(true)
         fanHelper?.stopCurve(reason: .connectionClosed); fanHelper2?.stopCurve(reason: .connectionClosed)
         if driverInterest != 0 { IOObjectRelease(driverInterest); driverInterest = 0 }
         if let port = driverPort { IONotificationPortDestroy(port); driverPort = nil }
@@ -281,12 +282,15 @@ final class DriverConnection: NSObject {
             saveCurveMode: { [defaults] enabled in
                 if let curveKey = curveKey { defaults.set(enabled, forKey: curveKey) }
             })
-        fan.update()
-        if defaults.bool(forKey: "SaveFanLevel") {
-            if let curveKey = curveKey, defaults.bool(forKey: curveKey) {
+        let generation = connectionGeneration
+        fan.update { [weak self, weak fan] in
+            guard let self = self, let fan = fan, generation == self.connectionGeneration,
+                  !self.manager.isShuttingDown,
+                  fan === (main ? self.fanHelper : self.fanHelper2), self.defaults.bool(forKey: "SaveFanLevel") else { return }
+            if let curveKey = curveKey, self.defaults.bool(forKey: curveKey) {
                 fan.requestCurveResume()
             } else if let key = key,
-               let number = defaults.object(forKey: key) as? NSNumber,
+               let number = self.defaults.object(forKey: key) as? NSNumber,
                CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite,
                number.doubleValue == Double(number.intValue), let mode = UInt8(exactly: number.intValue) {
                 fan.setFanLevel(mode)

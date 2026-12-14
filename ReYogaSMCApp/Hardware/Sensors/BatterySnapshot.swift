@@ -27,8 +27,7 @@ public struct BatteryDetail: Identifiable, Equatable {
         present = cycleCount != nil || temperature != nil || identifier != nil || critical
         self.source = source
     }
-
-    }
+}
 
 public struct LiveBatterySnapshot: Equatable {
     let percent: Int?

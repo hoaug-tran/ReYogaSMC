@@ -28,6 +28,8 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>ReYogaRepositoryID</key>
 	<string>1416389510</string>
+	<key>ReYogaUpdatePublicKey</key>
+	<string>$(REYOGA_UPDATE_PUBLIC_KEY)</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>

@@ -424,6 +424,17 @@ IOReturn ReYogaVPC::evaluateIntegerParam(const char *objectName, UInt32 *resultI
     return ret;
 }
 
+void ReYogaVPC::notifyClient(UInt32 event, UInt32 data) {
+    if (!commandGate)
+        return;
+    commandGate->runAction([](OSObject *owner, void *event, void *data, void *, void *) -> IOReturn {
+        auto self = static_cast<ReYogaVPC *>(owner);
+        if (self->stopping || self->isInactive() || !self->client)
+            return kIOReturnNotReady;
+        return self->client->sendNotification(*static_cast<UInt32 *>(event), *static_cast<UInt32 *>(data));
+    }, &event, &data);
+}
+
 // Preserve public entry points used by the user client and ThinkSMC.
 IOReturn ReYogaVPC::accessThinkFan(UInt32 fan, UInt32 request, UInt8 output[3]) {
     return accessPlatformFan(fan, request, output);

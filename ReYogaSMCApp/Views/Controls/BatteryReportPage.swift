@@ -3,7 +3,7 @@ import AppKit
 
 struct BatteryReportPage: View {
     @ObservedObject var manager: HardwareManager
-    @State private var reviewExpanded = CommandLine.arguments.contains("--render-ui") && ProcessInfo.processInfo.environment["REYOGA_UI_EXPANDED"] == "1"
+    @State private var reviewExpanded = ReYogaConstants.reviewExpanded
     private let columns = [GridItem(.adaptive(minimum: 270), spacing: 12, alignment: .top)]
     @ViewBuilder
     var body: some View {

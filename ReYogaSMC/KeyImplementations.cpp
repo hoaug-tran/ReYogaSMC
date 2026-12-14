@@ -29,7 +29,7 @@ SMC_RESULT BDVT::update(const SMC_DATA *src) {
 
 SMC_RESULT atomicSpKey::readAccess() {
     uint32_t value = atomic_load_explicit(currentSensor, memory_order_acquire);
-    if (!value || value >= 150)
+    if (!value || value >= 128)
         return SmcNotReadable;
     *reinterpret_cast<uint16_t *>(data) = VirtualSMCAPI::encodeSp(type, value);
     return SmcSuccess;
@@ -45,7 +45,7 @@ SMC_RESULT atomicSpMilliCelsiusKey::readAccess() {
 
 SMC_RESULT atomicSpDeciKelvinKey::readAccess() {
     uint32_t value = atomic_load_explicit(currentSensor, memory_order_acquire);
-    if (value <= 2731 || value >= 4231)
+    if (value <= 2731 || value >= 4011)
         return SmcNotReadable;
     *reinterpret_cast<uint16_t *>(data) = VirtualSMCAPI::encodeSp(type, ((double)value - 2731) / 10);
     return SmcSuccess;

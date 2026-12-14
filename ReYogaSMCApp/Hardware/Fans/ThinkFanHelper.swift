@@ -185,9 +185,11 @@ class ThinkFanHelper: ObservableObject {
     private var lastCurveTarget: Int?
     private var curveRecoveryPending = false
     private let accessQueue = DispatchQueue(label: "org.reyogasmc.think-fan")
+    private var pollingPaused = false // accessQueue only
+    private(set) var pollGeneration: UInt64 = 0
     private var curveGeneration: UInt64 = 0
     private(set) var curveRequestPending = false
-    private(set) var currentPowerProfile: Int = 0
+    @Published private(set) var currentPowerProfile: Int = 0
     private var isProfileTransitioning = false
     var curveStorageKey: String?
     var canRecoverAutomatic: Bool { connect != 0 }
@@ -224,7 +226,7 @@ class ThinkFanHelper: ObservableObject {
         guard CommandLine.arguments.contains("--render-ui"), connect == 0 else { return }
         self.rpm = rpm; enable = true; curveEnabled = curve
         savedLevel = curve ? 5 : Self.automaticLevel
-        curveStatus = curve ? "Level 5" : "BIOS Auto"
+        curveStatus = curve ? String(format: localizedMessage("Level %d"), 5) : "BIOS Auto"
     }
 #endif
 
@@ -255,6 +257,7 @@ class ThinkFanHelper: ObservableObject {
 
     private func access(level requested: UInt64 = queryRPMLevel, operation: String = "poll", curve: Bool = false) -> [UInt8]? {
         guard connect != 0 else { return nil }
+        pollGeneration &+= 1
         let result = accessQueue.sync { Self.transaction(connect: connect, main: main, requested: requested, curve: curve) }
         return acceptAccess(result, requested: requested, operation: operation)
     }
@@ -379,9 +382,6 @@ class ThinkFanHelper: ObservableObject {
         guard (1...3).contains(newProfile) else { return }
         let previous = currentPowerProfile
         guard newProfile != previous else { return }
-        if previous > 0 && ThinkFanCurvePolicy.valid(curvePoints) {
-            saveCurveDraft(curvePoints, forProfile: previous)
-        }
         currentPowerProfile = newProfile
         let profilePoints = savedCurveDraft(forProfile: newProfile)
         curvePoints = profilePoints
@@ -413,7 +413,7 @@ class ThinkFanHelper: ObservableObject {
         }
         guard let key = curveStorageKey, let data = defaults.data(forKey: key), data.count <= 4096,
               let points = try? JSONDecoder().decode([ThinkFanCurvePoint].self, from: data),
-              ThinkFanCurvePolicy.valid(points) else { return curvePoints }
+              ThinkFanCurvePolicy.valid(points) else { return ThinkFanCurvePolicy.defaults }
         return points
     }
 
@@ -482,6 +482,7 @@ class ThinkFanHelper: ObservableObject {
         curveSampleTime = now
         guard !curveRequestPending, lastCurveTarget != target || now - curveWriteTime >= 1 else { return }
         curveRequestPending = true
+        pollGeneration &+= 1
         let generation = curveGeneration
         let connection = connect, isMain = main
         accessQueue.async {
@@ -514,18 +515,20 @@ class ThinkFanHelper: ObservableObject {
             curveStatus = "BIOS Auto"
             ReYogaDiagnostics.shared.record("think_fan_curve_recovered", ["fan": main ? 0 : 1, "raw": raw])
         }
-        if raw & 0x40 != 0 { savedLevel = Self.fullSpeedLevel }
-        else if raw & 0x80 != 0 {
-            savedLevel = Self.automaticLevel
+        if raw & 0x40 != 0 {
+            if savedLevel != Self.fullSpeedLevel { savedLevel = Self.fullSpeedLevel }
+        } else if raw & 0x80 != 0 {
+            if savedLevel != Self.automaticLevel { savedLevel = Self.automaticLevel }
             guard !isProfileTransitioning else { return }
             if curveEnabled && !curveRequestPending {
                 curveEnabled = false
                 curveStatus = "BIOS Auto"
                 curveStopReason = "Curve stopped: driver fell back to BIOS Auto."
             }
-        }
-        else if raw <= 7 { savedLevel = raw; level = Int(raw) }
-        else { enable = false; rpm = nil }
+        } else if raw <= 7 {
+            if savedLevel != raw { savedLevel = raw }
+            if level != Int(raw) { level = Int(raw) }
+        } else { enable = false; rpm = nil }
     }
 
     func resetCurveToDefaults(legion: Bool = false) {
@@ -534,14 +537,46 @@ class ThinkFanHelper: ObservableObject {
         saveCurveDraft(newPoints)
     }
 
-    func update() {
-        guard let sample = access() else { return }
+    func setPollingPaused(_ paused: Bool) {
+        pollGeneration &+= 1
+        // Drain an admitted legacy query before sleep or closing the userclient.
+        accessQueue.sync { pollingPaused = paused }
+    }
+
+    func readPoll() -> (Int32, Int, [UInt8])? {
+        accessQueue.sync {
+            guard !pollingPaused, connect != 0 else { return nil }
+            return Self.transaction(connect: connect, main: main, requested: Self.queryRPMLevel, curve: false)
+        }
+    }
+
+    func acceptPoll(_ result: (Int32, Int, [UInt8]), generation: UInt64) {
+        guard generation == pollGeneration,
+              let sample = acceptAccess(result, requested: Self.queryRPMLevel, operation: "poll") else { return }
         acceptLevel(sample[2])
     }
 
+    func update() {
+        if let result = readPoll() { acceptPoll(result, generation: pollGeneration) }
+    }
+
+    func update(completion: @escaping () -> Void) {
+        let generation = pollGeneration
+        accessQueue.async {
+            guard !self.pollingPaused, self.connect != 0 else { return }
+            let result = Self.transaction(connect: self.connect, main: self.main, requested: Self.queryRPMLevel, curve: false)
+            DispatchQueue.main.async {
+                guard generation == self.pollGeneration else { return }
+                self.acceptPoll(result, generation: generation)
+                completion()
+            }
+        }
+    }
+
     func acceptSnapshot(_ reading: ThinkFanReading) {
-        rpm = reading.rpm
-        enable = connect != 0 && reading.control != nil
-        if enable, let control = reading.control { acceptLevel(control) }
+        if rpm != reading.rpm { rpm = reading.rpm }
+        let available = connect != 0 && reading.control != nil
+        if enable != available { enable = available }
+        if available, let control = reading.control { acceptLevel(control) }
     }
 }

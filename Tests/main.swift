@@ -554,12 +554,12 @@ func testDiagnostics() throws {
 
 func testControlsPages() {
     let persisted: [(ControlsPage, Int)] = [(.settings, -1), (.overview, 0), (.device, 1),
-        (.cooling, 2), (.battery, 3), (.lighting, 4), (.diagnostics, 5)]
+        (.cooling, 2), (.battery, 3), (.lighting, 4), (.diagnostics, 5), (.performance, 6)]
     for (page, rawValue) in persisted {
         require(page.rawValue == rawValue && ControlsPage(rawValue: rawValue) == page, "Persisted controls page ID changed")
     }
-    require(ControlsPage.sidebar.map { $0.rawValue } == [0, 1, 2, 3, 4, 5], "Sidebar order changed or includes Settings")
-    for rawValue in [Int.min, -2, 6, Int.max] {
+    require(ControlsPage.sidebar.map { $0.rawValue } == [0, 6, 1, 2, 3, 4, 5], "Sidebar order changed or includes Settings")
+    for rawValue in [Int.min, -2, 7, Int.max] {
         require(ControlsPage(rawValue: rawValue) == nil, "Unknown controls page ID accepted")
         require((ControlsPage(rawValue: rawValue) ?? .overview) == .overview, "Unknown controls page lost Overview fallback")
     }

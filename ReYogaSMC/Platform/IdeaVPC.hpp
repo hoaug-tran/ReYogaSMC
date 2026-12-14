@@ -266,6 +266,8 @@ OSDeclareDefaultStructors(IdeaVPC)
     LegionFanCurveTable factoryCurveTable{};
     LegionFanCurveTable activeCurveTable{};
     bool factoryCurveCaptured{false};
+    UInt8 factoryMiniCurve{0};
+    bool legionRecoveryPending{false};
 
     bool initLegionFanControls();
     bool captureFactoryCurveTable();

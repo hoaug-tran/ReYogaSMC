@@ -467,8 +467,7 @@ void ThinkVPC::updateVPC(UInt32 event) {
         break;
     }
 
-    if (client)
-        client->sendNotification(result, data);
+    notifyClient(result, data);
 
     if (time != 0) {
         clock_get_uptime(&time);
@@ -477,9 +476,18 @@ void ThinkVPC::updateVPC(UInt32 event) {
 }
 
 IOReturn ThinkVPC::setPowerState(unsigned long powerStateOrdinal, IOService *whatDevice) {
-    if (getProperty("SafeMode") == kOSBooleanTrue)
+    if (!commandGate)
         return kIOPMAckImplied;
-    if (super::setPowerState(powerStateOrdinal, whatDevice) != kIOPMAckImplied)
+    return commandGate->runAction([](OSObject *owner, void *ordinal, void *device, void *, void *) -> IOReturn {
+        auto self = static_cast<ThinkVPC *>(owner);
+        if (self->stopping || self->isInactive() || self->getProperty("SafeMode") == kOSBooleanTrue)
+            return kIOPMAckImplied;
+        return self->setPowerStateGated(*static_cast<unsigned long *>(ordinal), static_cast<IOService *>(device));
+    }, &powerStateOrdinal, whatDevice);
+}
+
+IOReturn ThinkVPC::setPowerStateGated(unsigned long powerStateOrdinal, IOService *whatDevice) {
+    if (setBacklightPowerState(powerStateOrdinal, whatDevice) != kIOPMAckImplied)
         return kIOReturnInvalid;
 
     if (powerStateOrdinal == 0) {
@@ -516,14 +524,7 @@ IOReturn ThinkVPC::setPowerState(unsigned long powerStateOrdinal, IOService *wha
             setMuteLEDStatus(true);
         if ((automaticBacklightMode & BIT(4)) && micMuteLEDstateSaved)
             setMicMuteLEDStatus(micMuteLEDstateSaved);
-        if (commandGate) {
-            commandGate->runAction([](OSObject *owner, void *, void *, void *, void *) -> IOReturn {
-                static_cast<ThinkVPC *>(owner)->restoreThermalOnWake();
-                return kIOReturnSuccess;
-            });
-        } else {
-            restoreThermalOnWake();
-        }
+        restoreThermalOnWake();
     }
 
     return kIOPMAckImplied;

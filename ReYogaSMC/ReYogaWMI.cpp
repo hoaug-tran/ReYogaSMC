@@ -117,7 +117,7 @@ void ReYogaWMI::registerAndLogEvent(const char *key) {
 
     auto *number = OSDynamicCast(OSNumber, item->getObject(kWMINotifyId));
 
-    if (!number) {
+    if (number == nullptr) {
         AlwaysLog("Missing WMI notify ID for key %s", key);
         return;
     }

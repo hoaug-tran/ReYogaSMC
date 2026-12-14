@@ -392,6 +392,9 @@ void IdeaVPC::syncLegionFanCapability() {
     removeProperty("CustomFanCurve");
     removeProperty("Dual fan");
 
+    if ((customFanCurveActive || legionRecoveryPending || legionFanLease.active()) &&
+        restorePlatformFansGated() != kIOReturnSuccess)
+        return;
     if (legionFanWatchdog) {
         legionFanWatchdog->cancelTimeout();
         legionFanWatchdog->disable();
@@ -453,7 +456,7 @@ bool IdeaVPC::examineWMI(IOService *provider) {
                 auto num = OSDynamicCast(OSNumber, fans);
                 if (num && num->unsigned32BitValue() > 0 && num->unsigned32BitValue() <= 2) {
                     auto existing = OSDynamicCast(OSNumber, getProperty("Fan number"));
-                    if (!existing || num->unsigned32BitValue() > existing->unsigned32BitValue())
+                    if (existing == nullptr || num->unsigned32BitValue() > existing->unsigned32BitValue())
                         setProperty("Fan number", fans);
                 }
             }

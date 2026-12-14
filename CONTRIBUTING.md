@@ -84,8 +84,27 @@ Use the PR template. Describe the problem, resulting behavior, relevant tests an
 
 Use Conventional Commits, such as `fix(driver): ...`, `feat(app): ...`, `docs: ...` or `test: ...`. Add notes to the pending version in [Changelog.md](Changelog.md); leave published release entries unchanged.
 
-Pull requests to `main` or `develop` run platform tests alongside native support checks and Debug/Release builds. The PR artifact `ReYogaSMC-DEBUG` contains only the two Debug ZIPs: one holds `ReYogaSMC.kext`, the other `ReYogaSMC.app`. New PR commits cancel older runs. Pushes to `develop` do not start a second build; use a pull request or Run workflow for branch builds. UI rendering runs separately with `Scripts/check_device_flows.py --native`.
+Pull requests and pushes to all branches run platform tests alongside native support checks and Debug/Release builds. The PR artifact `ReYogaSMC-DEBUG` contains only the two Debug ZIPs: one holds `ReYogaSMC.kext`, the other `ReYogaSMC.app`. New PR commits cancel older runs. CI checks the English and Vietnamese UI fixtures after signing. Run the same rendering checks locally with `Scripts/check_device_flows.py --native`.
 
 Pushes to `main` use the same checks and upload both configurations with checksums and source provenance in `ReYogaSMC-development`. Failed non-PR builds upload `build-logs`. Publishing waits for every test and the native build to pass. Release preparation requires clean source. Shipped changes can trigger a release; documentation, tests and CI changes alone do not. A manually increased project version takes precedence over the calculated version.
 
 Release notes come from the versioned changelog section. Publishing creates the metadata commit, tag and release assets only after checks pass. Existing tags must match the expected source before a rerun can replace assets.
+
+### Coordinated app and EFI driver updates
+
+Automatic updates verify an Ed25519 release signature before extraction and again after administrator authorization. Apple Developer ID membership is optional. The first app build must come from a source the user trusts; its embedded public key establishes the update trust chain. Keep that key across releases. If an existing app has an Apple signing team, updates also preserve it. Do not disable Gatekeeper or remove quarantine to hide signing problems.
+
+Generate a project signing key once, outside the repository. Never overwrite or publish the private seed:
+
+```sh
+swift Scripts/sign-update.swift --generate-key /protected/reyoga-update.key
+REYOGA_UPDATE_PUBLIC_KEY='PUBLIC_KEY_PRINTED_ABOVE' bash Scripts/build.sh Release
+bash Scripts/build-update-package.sh build/Release build/update
+swift Scripts/sign-update.swift /protected/reyoga-update.key build/update/ReYogaSMC-Update-VERSION.zip build/update
+```
+
+Replace VERSION and the paths with the actual release values. Publish the ZIP, `update.json` and raw `update.sig` through the reviewed release process. The public key is not secret. Keep the private seed in protected storage with an offline backup. Builds without the public key retain release checks and disable automatic download/install. Developer ID signing and notarization can be added without replacing the Ed25519 signature.
+
+The app must be installed at `/Applications/ReYogaSMC.app`. The user selects an EFI UUID, confirms mounting and installation, and approves the macOS administrator dialog. The bundled installer is copied to a root-owned temporary directory and its exact hash is checked before execution. That existing trusted helper verifies the signed archive; no downloaded installer script is executed. It checks archive bounds/paths/types before extraction, revalidates the target/configuration, and confirms the selected device again in the user session. Vault targets are rejected; OpenCore configuration is not rewritten.
+
+The app quits before replacement so active cooling controls relinquish ownership. Root-owned journal and verified backups remain under `/Library/Application Support/ReYogaSMC/Update`. The root-owned `RecoveryInstaller` supports the UI recovery action and `restore DEVICE PARTITION_UUID` if the app cannot launch. No daemon is installed and the fan broker is not extended. Keep a separate bootable EFI backup. File/fault-injection tests do not certify physical power-loss recovery, FAT durability or boot behavior on a target device.

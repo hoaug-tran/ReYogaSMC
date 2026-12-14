@@ -108,6 +108,7 @@ public:
     IOReturn setPowerState(unsigned long state, IOService *device) APPLE_KEXT_OVERRIDE;
 
     ReYogaSMCUserClient *client{nullptr}; // Borrowed; cleared under commandGate.
+    void notifyClient(UInt32 event, UInt32 data = 0);
     // Keep the user-client and ThinkSMC entry points; other families fail closed.
     IOReturn accessThinkFanCurve(UInt32 fan, UInt32 request, UInt8 output[3]);
     IOReturn accessThinkFan(UInt32 fan, UInt32 request, UInt8 output[3]);

@@ -3,9 +3,9 @@ import Foundation
 // Raw values are persisted in ControlsPage and used by existing installations.
 enum ControlsPage: Int {
     case settings = -1
-    case overview = 0, device = 1, cooling = 2, battery = 3, lighting = 4, diagnostics = 5
+    case overview = 0, device = 1, cooling = 2, battery = 3, lighting = 4, diagnostics = 5, performance = 6
 
-    static let sidebar: [ControlsPage] = [.overview, .device, .cooling, .battery, .lighting, .diagnostics]
+    static let sidebar: [ControlsPage] = [.overview, .performance, .device, .cooling, .battery, .lighting, .diagnostics]
 
     var title: LocalizedKey {
         switch self {
@@ -16,6 +16,7 @@ enum ControlsPage: Int {
         case .battery: return .sidebarTabBattery
         case .lighting: return .sidebarTabLighting
         case .diagnostics: return .sidebarTabDiagnostics
+        case .performance: return .sidebarTabPerformance
         }
     }
 
@@ -28,6 +29,7 @@ enum ControlsPage: Int {
         case .battery: return "battery.75"
         case .lighting: return "lightbulb"
         case .diagnostics: return "waveform.path.ecg"
+        case .performance: return "chart.bar"
         }
     }
 
@@ -40,6 +42,7 @@ enum ControlsPage: Int {
         case .battery: return .subtitleBattery
         case .lighting: return .subtitleLighting
         case .diagnostics: return .subtitleDiagnostics
+        case .performance: return .subtitlePerformance
         }
     }
 }

@@ -1,0 +1,71 @@
+import SwiftUI
+import AppKit
+
+struct UpdateControlsView: View {
+    let loadedDriver: String
+    @StateObject private var updater = UpdateCoordinator()
+    @State private var selected = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            HStack(spacing: 5) {
+                Text(localizedMessage("App and driver update")).font(.system(size: 12, weight: .medium))
+                ContextHelp(title: "App and driver update", message: "Verifies the release signature, backs up the app and EFI driver, then replaces both after administrator approval. OpenCore Vault targets require manual maintenance. A restart loads the new driver.")
+            }
+            if !updater.configured {
+                Text(localizedMessage("This build has no release verification key. Signed automatic updates are unavailable."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Button(localizedMessage("Prepare update")) { updater.prepare() }.disabled(!updater.configured || updater.busy)
+                Button(localizedMessage("Find EFI partitions")) { updater.discoverPartitions() }.disabled(updater.busy)
+                if updater.busy { Button(localizedMessage("Cancel")) { updater.cancel() } }
+            }
+            if updater.busy { ProgressView(value: updater.progress).accessibilityLabel(localizedMessage("Update progress")) }
+            if !updater.partitions.isEmpty {
+                Picker(localizedMessage("EFI target"), selection: $selected) {
+                    Text(localizedMessage("Select a partition")).tag("")
+                    ForEach(updater.partitions) { partition in Text(verbatim: partition.device + " (" + partition.uuid + ")").tag(partition.id) }
+                }
+                Button(localizedMessage("Mount selected EFI...")) { mount() }.disabled(selected.isEmpty || updater.busy)
+            }
+            if !updater.preparedVersion.isEmpty {
+                HStack {
+                    Button(localizedMessage("Install app and driver...")) { confirm(restoring: false) }.disabled(selected.isEmpty || updater.busy)
+                }
+            }
+            if UpdateCoordinator.pendingVersion != nil {
+                Button(localizedMessage("Restore previous version...")) { confirm(restoring: true) }.disabled(selected.isEmpty || updater.busy)
+            }
+            if !updater.status.isEmpty {
+                Text(localizedMessage(updater.status)).font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if let pending = UpdateCoordinator.pendingVersion, loadedDriver.split(separator: " ").first.map(String.init) != pending {
+                SymbolLabel(localizedMessage("Driver update staged: %@. Restart to load it, then verify the loaded version in Diagnostics.", pending), systemImage: "arrow.clockwise")
+                    .font(.caption)
+            }
+        }.onDisappear { updater.cancel() }
+    }
+
+    private func mount() {
+        guard let partition = updater.partitions.first(where: { $0.id == selected }) else { return }
+        let alert = NSAlert()
+        alert.messageText = localizedMessage("Mount selected EFI?")
+        alert.informativeText = localizedMessage("Mount %@ for update inspection? This does not replace any files.", partition.device)
+        alert.addButton(withTitle: localizedMessage("Mount")); alert.addButton(withTitle: localizedMessage("Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        updater.mount(partition)
+    }
+
+    private func confirm(restoring: Bool) {
+        guard let partition = updater.partitions.first(where: { $0.id == selected }) else { return }
+        let alert = NSAlert(); alert.alertStyle = .warning
+        alert.messageText = localizedMessage(restoring ? "Restore previous app and driver?" : "Install app and driver?")
+        alert.informativeText = localizedMessage("Target: %@. macOS will request administrator approval. ReYogaSMC will quit so cooling returns to automatic control. Keep a bootable recovery copy before continuing.", partition.device)
+        alert.addButton(withTitle: localizedMessage("Continue")); alert.addButton(withTitle: localizedMessage("Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        if restoring { updater.restore(partition) }
+        else { updater.launchInstaller(partition: partition) }
+    }
+}

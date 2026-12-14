@@ -28,7 +28,7 @@ private:
     void dispatchMessageGated(int *message, void *data);
 
     bool notificationHandler(void *refCon, IOService *newService, IONotifier *notifier);
-    void notificationHandlerGated(IOService *newService, IONotifier *notifier);
+    void notificationHandlerGated(IOService *newService, bool published);
 
     IONotifier *_publishNotify{nullptr};
     IONotifier *_terminateNotify{nullptr};

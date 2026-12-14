@@ -67,7 +67,7 @@ def bump(version, messages):
 def shipped(path):
     if path.endswith('.md'):
         return False
-    if path.startswith(('ReYogaSMC/', 'ReYogaSMCApp/', 'ReYogaSMCHelper/', 'HardwareProfiles/')):
+    if path.startswith(('ReYogaSMC/', 'ReYogaSMCApp/', 'ReYogaSMCHelper/', 'ReYogaSMCUpdateInstaller/', 'HardwareProfiles/')):
         return True
     return path in ('en.lproj/Localizable.strings', 'vi.lproj/Localizable.strings', PROJECT.as_posix()) or (
         path.startswith('Scripts/') and pathlib.PurePosixPath(path).name not in ('release.py', 'generate_firmware_profiles.py', 'check_format.py', 'test-support.sh'))

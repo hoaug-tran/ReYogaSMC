@@ -4,12 +4,27 @@
 
 ### Added
 
+- Add filled history charts, optional sensor color, and battery charge and Low Power Mode indicators.
+- Separate temperature and fan groups, discover published SMC and read-only NVMe temperatures, and add bounded CSV recording, profile markers and connection history.
+- Add coordinated signed app and EFI driver packages with explicit target confirmation, verified backups and recovery.
+
+- Balance sensor rows for any reading count and add contextual help, bounded chart curves and optional ambient/platform SMC temperatures.
+
+- Add CPU, memory, storage, network and sensor history, Overview sensor selection, menu bar quick controls and read-only OpenCore driver inspection.
+
+- Show export stages and elapsed time, optional live application logs, and published SMC memory/storage temperatures.
 - Add native hardware profile and platform support for Lenovo Legion Y7000 2025 (83LY, 83DG / PTCN / CB-01 / 17aa:38cb, 17aa:38cd) #17.
 - Support VirtualSMC sensor key publication (fan RPM and CPU/GPU temperatures) when a valid hardware profile is present, even without GameZone WMI fan methods or when WMI reports different sensor interfaces.
 - Add fallback to legacy GameZone getters (`GAME_ZONE_WMI_GET_TMP_CPU`, `GAME_ZONE_WMI_GET_TMP_GPU`) in `IdeaWMIGameZone` when ACPI WMAB lacks modern fan sensor methods (7/8/1/2).
 
 ### Fixed
 
+- Preserve edited fan curves across power-profile changes and reject terminal control failures despite matching telemetry.
+- Correct charge-threshold field spacing, sidebar alignment and consistent sensor presentation.
+- Correct notification-port ownership when registration fails.
+- Read initial fan state off the main thread and discard results after sleep or disconnect.
+- Expand fan curves across their temperature range and improve point editing and interaction feedback.
+- Bound update checks and validate matching API and release page destinations.
 - Fix Legion GameZone fan discovery: replace usage of `LENOVO_FAN_TABLE_DATA` curve trip points count (which reported 10–15 instances instead of physical fans) with verified fan speed queries, bounding physical fan count to valid laptop limits (1–2).
 - Fix VirtualSMC `KeyFNum` publication in `IdeaSMC`: export the actual exported fan count rather than the total sensor count (`sensorCount`), preventing non-fan sensors from inflating the SMC fan count.
 - Guard against invalid or out-of-range (> 2) fan numbers reported by WMI in `IdeaVPC` and `IdeaSMC`.

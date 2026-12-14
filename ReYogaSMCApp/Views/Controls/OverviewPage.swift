@@ -4,35 +4,37 @@ import AppKit
 struct OverviewPage: View {
     @ObservedObject var manager: HardwareManager
     let openBatteryReport: () -> Void
+    let openPerformance: () -> Void
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(verbatim: manager.localizedModelName).font(.system(size: 18, weight: .semibold))
-                    Spacer(minLength: 8)
-                    Text(localizedMessage(manager.modelSource)).font(.system(size: 10, weight: .medium)).foregroundColor(AppTheme.accent)
-                }
+                Text(verbatim: manager.localizedModelName).font(.system(size: 18, weight: .semibold))
                 Text(localizedMessage(manager.cpuBrand)).font(.system(size: 11)).foregroundColor(.secondary)
                 if !manager.modelWarning.isEmpty {
                     SymbolLabel(manager.modelWarning, systemImage: "exclamationmark.triangle")
                         .font(.system(size: 10)).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
                 }
-            }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(AppTheme.accent.opacity(0.06)).cornerRadius(10)
-            ControlSection(loc(.overviewSectionTelemetry)) { TelemetrySummary(manager: manager) }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                .background(AppTheme.surface).cornerRadius(10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(NSColor.separatorColor), lineWidth: 0.5))
+            ControlSection(loc(.overviewSectionTelemetry), help: "Only available sensor readings are shown. Memory and storage temperatures require supported SMC sensors.") {
+                TelemetrySummary(manager: manager)
+            }
+            Button(localizedMessage("View sensor details"), action: openPerformance).font(.caption)
             if let live = manager.liveBattery {
                 ControlSection(loc(.overviewSectionBattery)) {
                     HStack(spacing: 12) {
-                        BatteryHero(live: live)
-                        Button(action: { openBatteryReport() }) { AnimatedSymbol( "chevron.right") }
+                        BatteryChargeBadge(live: live)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(localizedMessage(live.state)).font(.system(size: 12, weight: .medium))
+                            Text(BatteryValueFormat.powerSource(live)).font(.caption).foregroundColor(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        Button(action: { openBatteryReport() }) { AnimatedSymbol("chevron.right") }
                             .buttonStyle(FeedbackButtonStyle()).help(loc(.overviewBatteryReportHelp)).accessibilityLabel(loc(.overviewBatteryOpenReport))
                     }
-                    Divider().padding(.vertical, 6)
-                    HStack {
-                        Text(localizedMessage("\(BatteryValueFormat.capacityText(live.currentCapacity)) / \(BatteryValueFormat.capacityText(live.maximumCapacity))"))
-                        Spacer()
-                        Text(localizedMessage(live.healthPercent.map { String(format: loc(.retainedFormat), $0) } ?? loc(.commonUnavailable)))
-                    }.font(.system(size: 10)).foregroundColor(.secondary)
+                    .help(BatteryValueFormat.capacityText(live.currentCapacity) + " / " + BatteryValueFormat.capacityText(live.maximumCapacity) + "\n" +
+                        (live.healthPercent.map { String(format: loc(.retainedFormat), $0) } ?? loc(.commonUnavailable)))
                 }
             }
             if manager.hasPowerProfiles {
@@ -56,7 +58,7 @@ struct OverviewPage: View {
 }
 struct ProfileSelector: View {
     @ObservedObject var manager: HardwareManager
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
     private let modes: [(Int, LocalizedKey, String)] = [
         (1, .profileQuiet, "leaf.fill"),
         (2, .profileBalanced, "speedometer"),
@@ -67,7 +69,7 @@ struct ProfileSelector: View {
             ForEach(modes, id: \.0) { mode in
                 Button(action: { manager.setPowerProfile(mode.0) }) {
                     HStack(spacing: 6) {
-                        AnimatedSymbol( mode.2).font(.system(size: 14, weight: .semibold))
+                        AnimatedSymbol(mode.2).font(.system(size: 14, weight: .semibold))
                         Text(loc(mode.1)).font(.system(size: 11, weight: .semibold)).lineLimit(1)
                     }.padding(.horizontal, 6).frame(maxWidth: .infinity).frame(height: 38)
                         .foregroundColor(manager.powerProfile == mode.0 ? .white : .primary)
@@ -75,6 +77,7 @@ struct ProfileSelector: View {
                         .contentShape(RoundedRectangle(cornerRadius: 10))
                 }.buttonStyle(FeedbackButtonStyle())
                     .accessibilityLabel(loc(mode.1))
+                    .accessibilityAddTraits(manager.powerProfile == mode.0 ? .isSelected : [])
                     .accessibilityValue(localizedMessage(manager.powerProfile == mode.0 ? "Selected" : "Not selected"))
             }
         }
@@ -84,7 +87,7 @@ struct ProfileSelector: View {
         RoundedRectangle(cornerRadius: 10)
             .fill(manager.powerProfile == mode ? AppTheme.profile(mode) : Color.primary.opacity(0.035))
             .overlay(RoundedRectangle(cornerRadius: 10)
-                .stroke(manager.powerProfile == mode ? AppTheme.profile(mode) : Color.primary.opacity(0.12), lineWidth: 1))
+                .stroke(manager.powerProfile == mode ? AppTheme.profile(mode) : Color.primary.opacity(contrast == .increased ? 0.5 : 0.12), lineWidth: 1))
             .modifier(StateAnimation(value: manager.powerProfile == mode))
     }
 }

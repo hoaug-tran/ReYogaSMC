@@ -3,7 +3,12 @@ import AppKit
 
 struct DiagnosticsPage: View {
     @ObservedObject var manager: HardwareManager
-    @State private var reviewExpanded = CommandLine.arguments.contains("--render-ui") && ProcessInfo.processInfo.environment["REYOGA_UI_EXPANDED"] == "1"
+    @ObservedObject private var export: ExportActivity
+    @State private var reviewExpanded = ReYogaConstants.reviewExpanded
+    init(manager: HardwareManager) {
+        self.manager = manager
+        export = manager.exportActivity
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ControlSection(loc(.diagnosticsIdentityHeader)) {
@@ -27,13 +32,26 @@ struct DiagnosticsPage: View {
                 ReportValueRow("CPU", localizedMessage(manager.cpuTemperatureSource))
                 ReportValueRow("GPU", localizedMessage(manager.gpuTemperatureSource))
                 Text(localizedMessage(manager.gpuTemperatureReason)).font(.caption).foregroundColor(.secondary)
+                if let age = manager.sensorSampleAge {
+                    ReportValueRow(localizedMessage("Last sample"), localizedMessage("%@ seconds ago", String(Int(age))))
+                }
+            }
+            if !manager.connectionEvents.isEmpty {
+                ControlSection(localizedMessage("Connection history")) {
+                    ForEach(manager.connectionEvents.reversed()) { event in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(event.date, style: .time).font(.caption).foregroundColor(.secondary)
+                            Text(localizedMessage(event.message)).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                        }.padding(.vertical, 5)
+                    }
+                }
             }
             ControlSection(loc(.diagnosticsSectionCapabilities)) {
                 DisclosureGroup(loc(.diagnosticsSectionCapabilities), isExpanded: $reviewExpanded) {
                     ForEach(manager.featureStatus.keys.sorted(), id: \.self) { key in
                         if let feature = manager.featureStatus[key] {
                             HStack(alignment: .top, spacing: 10) {
-                                AnimatedSymbol( feature.available ? "checkmark.circle.fill" : "minus.circle")
+                                AnimatedSymbol(feature.available ? "checkmark.circle.fill" : "minus.circle")
                                     .foregroundColor(feature.available ? AppTheme.connected : .secondary)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(localizedMessage(HardwareFeatureStatus.catalog[key] ?? key)).font(.system(size: 12, weight: .medium))
@@ -47,18 +65,22 @@ struct DiagnosticsPage: View {
                 }.font(.system(size: 12))
             }
             ControlSection(loc(.diagnosticsSectionSupportTools)) {
+                if !export.status.isEmpty {
+                    ExportStatusView(running: export.running, status: export.status, startedAt: export.startedAt, output: export.output)
+                        .padding(.bottom, 10)
+                }
                 Text(loc(.diagnosticsToolsDesc))
                     .font(.system(size: 12)).foregroundColor(.secondary).padding(.bottom, 12)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Button(loc(.diagnosticsExportDiagnostics)) { exportDiagnostics() }
+                        Button(loc(.diagnosticsExportDiagnostics)) { exportDiagnostics() }.disabled(export.running || manager.acpiAnalysisBusy)
                         Button(loc(.diagnosticsOpenLogs)) { NSWorkspace.shared.open(ReYogaDiagnostics.shared.directory) }
                         if manager.canGenerateACPIBridge {
-                            Button(loc(.diagnosticsGenerateBridge)) { ACPIExportActions.generateBridge(manager: manager) }
+                            Button(loc(.diagnosticsGenerateBridge)) { ACPIExportActions.generateBridge(manager: manager) }.disabled(export.running || manager.acpiAnalysisBusy)
                         }
                         if manager.isThinkPadDevice {
                             Button(loc(.diagnosticsGenerateThinkPadSSDT)) { ACPIExportActions.generateThinkPadSSDT(manager: manager) }
-                                .disabled(!manager.canGenerateThinkPadSSDT)
+                                .disabled(!manager.canGenerateThinkPadSSDT || export.running)
                         }
                     }
                     if manager.canGenerateACPIBridge {
@@ -68,12 +90,11 @@ struct DiagnosticsPage: View {
                     if manager.isThinkPadDevice {
                         HStack {
                             Button(localizedMessage("Verify ThinkPad SSDT")) { manager.verifyThinkPadSSDT() }
-                                .disabled(!manager.canGenerateThinkPadSSDT)
-                            if manager.acpiAnalysisBusy { ProgressView() }
+                                .disabled(!manager.canGenerateThinkPadSSDT || export.running)
                         }
                         if !manager.acpiAnalysisStatus.isEmpty {
-                            Text(localizedMessage(manager.acpiAnalysisStatus)).font(.caption).foregroundColor(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                            ExportStatusView(running: manager.acpiAnalysisBusy, status: manager.acpiAnalysisStatus,
+                                             startedAt: manager.acpiAnalysisStartedAt)
                         }
                         Text(loc(.diagnosticsThinkPadSSDTDesc))
                             .font(.system(size: 11)).foregroundColor(.secondary)
@@ -84,6 +105,7 @@ struct DiagnosticsPage: View {
                     }
                 }
             }
+            LiveLogView()
         }
     }
     private func exportDiagnostics() {

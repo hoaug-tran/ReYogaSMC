@@ -13,11 +13,15 @@ OSDefineMetaClassAndStructors(IdeaSMC, ReYogaSMC);
 
 void IdeaSMC::addVSMCKey() {
     if (sensorProvider) {
-        auto state = OSDynamicCast(OSBoolean, sensorProvider->getProperty("ConservationMode"));
-        auto features = OSDynamicCast(OSDictionary, sensorProvider->getProperty("FeatureStatus"));
+        auto stateProperty = sensorProvider->copyProperty("ConservationMode");
+        auto state = OSDynamicCast(OSBoolean, stateProperty);
+        auto featureProperty = sensorProvider->copyProperty("FeatureStatus");
+        auto features = OSDynamicCast(OSDictionary, featureProperty);
         auto feature = features ? OSDynamicCast(OSDictionary, features->getObject("ConservationMode")) : nullptr;
         if (state && feature && feature->getObject("Available") == kOSBooleanTrue)
             VirtualSMCAPI::addKey(KeyBDVT, vsmcPlugin.data, VirtualSMCAPI::valueWithFlag(state->getValue(), new BDVT(this), SMC_KEY_ATTRIBUTE_READ | SMC_KEY_ATTRIBUTE_WRITE));
+        OSSafeReleaseNULL(featureProperty);
+        OSSafeReleaseNULL(stateProperty);
     }
 
     char bootArgument[16];
@@ -30,8 +34,10 @@ void IdeaSMC::addVSMCKey() {
 
     UInt32 fanCount = 0;
     if (sensorProvider) {
-        if (auto num = OSDynamicCast(OSNumber, sensorProvider->getProperty("Fan number")))
+        auto count = sensorProvider->copyProperty("Fan number");
+        if (auto num = OSDynamicCast(OSNumber, count))
             fanCount = num->unsigned32BitValue();
+        OSSafeReleaseNULL(count);
     }
     if (fanCount == 0 && wmig)
         fanCount = wmig->fanCount;
@@ -42,7 +48,8 @@ void IdeaSMC::addVSMCKey() {
     if (wmig && wmig->hasFanMethod) {
         UInt8 exportedFans = 0;
         for (UInt32 fan = 0; fan < fanCount && sensorCount < MAX_SENSOR - 2; ++fan) {
-            VirtualSMCAPI::addKey(KeyF0Ac(fan), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(0, SmcKeyTypeFpe2, new atomicFpKey(&currentSensor[sensorCount])));
+            if (!VirtualSMCAPI::addKey(KeyF0Ac(fan), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(0, SmcKeyTypeFpe2, new atomicFpKey(&currentSensor[sensorCount]))))
+                break;
             sensorIndex[sensorCount++] = FanMethodBase + fan;
             ++exportedFans;
         }
@@ -60,7 +67,8 @@ void IdeaSMC::addVSMCKey() {
             fanCount = value > 2 ? 2 : value;
         }
         for (UInt32 fan = 0; fan < fanCount && sensorCount < MAX_SENSOR - 2; ++fan) {
-            VirtualSMCAPI::addKey(KeyF0Ac(fan), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(0, SmcKeyTypeFpe2, new atomicFpKey(&currentSensor[sensorCount])));
+            if (!VirtualSMCAPI::addKey(KeyF0Ac(fan), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(0, SmcKeyTypeFpe2, new atomicFpKey(&currentSensor[sensorCount]))))
+                break;
             sensorIndex[sensorCount++] = fan == 0 ? GAME_ZONE_WMI_GET_FAN_ONE : GAME_ZONE_WMI_GET_FAN_TWO;
             ++exportedFans;
         }
@@ -109,8 +117,10 @@ void IdeaSMC::updateECVendor() {
                                                                                                                                                   : (code == GPUTemperatureMethod || code == GAME_ZONE_WMI_GET_TMP_GPU)  ? ReYogaSensor::descriptors[ReYogaSensor::GPU].property
                                                                                                                                                                                                                          : nullptr;
             if (key) {
-                auto sample = OSDynamicCast(OSNumber, sensorProvider->getProperty(key));
+                auto property = sensorProvider->copyProperty(key);
+                auto sample = OSDynamicCast(OSNumber, property);
                 atomic_store_explicit(&currentSensor[index], sample != nullptr ? sample->unsigned32BitValue() : UINT32_MAX, memory_order_release);
+                OSSafeReleaseNULL(property);
                 continue;
             }
         }

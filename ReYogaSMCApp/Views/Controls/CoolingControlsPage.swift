@@ -3,7 +3,7 @@ import AppKit
 
 struct CoolingControlsPage: View {
     @ObservedObject var manager: HardwareManager
-    @State private var reviewExpanded = CommandLine.arguments.contains("--render-ui") && ProcessInfo.processInfo.environment["REYOGA_UI_EXPANDED"] == "1"
+    @State private var reviewExpanded = ReYogaConstants.reviewExpanded
     private var hasFanControls: Bool {
         manager.featureStatus["Fan1TargetRPM"]?.available == true || manager.featureStatus["Fan2TargetRPM"]?.available == true
     }
@@ -12,7 +12,7 @@ struct CoolingControlsPage: View {
     }
     private func unavailableCoolingCard(_ title: String, icon: String, detail: String, tint: Color) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            AnimatedSymbol( icon).font(.system(size: 18, weight: .medium))
+            AnimatedSymbol(icon).font(.system(size: 18, weight: .medium))
                 .foregroundColor(tint).frame(width: 40, height: 40)
                 .background(tint.opacity(0.10)).cornerRadius(10).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
@@ -33,6 +33,7 @@ struct CoolingControlsPage: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if manager.hasPowerProfiles { ProfileSelector(manager: manager) }
             if manager.hasFanFullSpeed {
                 ControlSection(loc(.fanFullSpeed)) {
                     ControlFeatureRow(manager, .fanFullSpeed, "FanFullSpeed", "wind", manager.isFanFullSpeedOn, true) {
@@ -45,13 +46,13 @@ struct CoolingControlsPage: View {
                 unavailableCoolingCard(loc(.coolingSectionManualFan), icon: "wind",
                     detail: loc(.coolingManualFanCardDesc), tint: AppTheme.cpu)
             }
+            if manager.providerClass == "ThinkVPC" || manager.thinkFanCurveSupported || manager.fanHelper != nil {
+                ThinkPadFanPanel(manager: manager)
+            }
             if hasCPUPowerControls { CPUPowerControls(manager: manager) }
             else {
                 unavailableCoolingCard(loc(.coolingSectionCpuPower), icon: "bolt.fill",
                     detail: loc(.coolingCpuPowerCardDesc), tint: AppTheme.gpu)
-            }
-            if manager.providerClass == "ThinkVPC" || manager.thinkFanCurveSupported || manager.fanHelper != nil {
-                ThinkPadFanPanel(manager: manager)
             }
             let showFanUnavailable = !hasFanControls && manager.providerClass != "ThinkVPC" && manager.fanHelper == nil
             let showPowerUnavailable = !hasCPUPowerControls
@@ -145,6 +146,7 @@ private struct ThinkPadFanControl: View {
     @State private var syncedCurvePoints = ThinkFanCurvePolicy.defaults
     @State private var lastCalculatedMode = 0
     @State private var selectedPointIndex = 0
+    @State private var draftProfile = 0
 
     private var title: String { fan.main ? loc(.mainFan) : loc(.secondaryFan) }
     private var modeDescription: String {
@@ -170,6 +172,7 @@ private struct ThinkPadFanControl: View {
         let saved = fan.savedCurveDraft
         curveDraft = saved
         syncedCurvePoints = saved
+        draftProfile = fan.currentPowerProfile
     }
 
     private func syncModeFromDriver(forceCurveTransition: Bool = false) {
@@ -251,6 +254,10 @@ private struct ThinkPadFanControl: View {
                 let rpm = fan.main ? manager.fan1RPM : manager.fan2RPM
                 Text(rpm >= 0 ? localizedMessage("%@ RPM", String(rpm)) : loc(.commonUnavailable))
                     .font(.system(size: 11, design: .monospaced)).foregroundColor(.secondary)
+                if fan.enable {
+                    Text(fan.isAutomatic ? localizedMessage("BIOS Auto") : fan.isFullSpeed ? loc(.fanFullSpeed) : String(format: loc(.fanLevelFormat), fan.level))
+                        .font(.system(size: 11)).foregroundColor(.secondary)
+                }
             }
             Picker(localizedMessage("Fan control mode"), selection: Binding(
                 get: { selectedMode },
@@ -263,7 +270,10 @@ private struct ThinkPadFanControl: View {
                 Text(localizedMessage("Manual")).tag(1)
                 Text(localizedMessage("Custom Curve")).tag(2)
                 Text(loc(.fanFullSpeed)).tag(3)
-            }.pickerStyle(SegmentedPickerStyle())
+            }
+            .pickerStyle(SegmentedPickerStyle())
+            .labelsHidden()
+            .accessibilityLabel(Text(localizedMessage("Fan control mode")))
             if selectedMode == 0 && !fan.enable {
                 Button(loc(.fanAuto)) { command { fan.setAutomatic() } }
                     .disabled(!fan.canRecoverAutomatic)
@@ -282,18 +292,14 @@ private struct ThinkPadFanControl: View {
             }
             if selectedMode == 2 && manager.thinkFanCurveSupported {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        if (1...3).contains(manager.powerProfile) {
-                            let profileName = [1: "Quiet", 2: "Balanced", 3: "Performance"][manager.powerProfile] ?? ""
-                            SymbolLabel(String(format: localizedMessage("Power Profile: %@"), localizedMessage(profileName)), systemImage: "bolt.fill")
-                                .font(.system(size: 11, weight: .medium)).foregroundColor(AppTheme.accent)
-                        }
-                        Spacer()
-                        Text(String(format: localizedMessage("%d points"), curveDraft.count))
-                            .font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundColor(.secondary)
-                    }
-
-                    CurveGraphView(points: curveDraft, currentTemp: manager.cpuTemp, selectedIndex: $selectedPointIndex)
+                    let profile = draftProfile
+                    CurveGraphView(points: Binding(get: { curveDraft }, set: { points in
+                        guard profile == draftProfile, profile == fan.currentPowerProfile else { return }
+                        curveDraft = points
+                    }), currentTemp: manager.cpuTemp, selectedIndex: $selectedPointIndex)
+                        .id(draftProfile)
+                        .disabled(manager.isApplying)
+                        .modifier(StateAnimation(value: curveDraft.count))
 
                     if curveDraft.indices.contains(selectedPointIndex) {
                         let index = selectedPointIndex
@@ -304,7 +310,8 @@ private struct ThinkPadFanControl: View {
                                 Button(action: { selectedPointIndex = max(0, selectedPointIndex - 1) }) {
                                     AnimatedSymbol("chevron.left").font(.system(size: 10, weight: .bold))
                                 }
-                                .buttonStyle(PlainButtonStyle())
+                                .buttonStyle(BorderlessButtonStyle())
+                                .accessibilityLabel(localizedMessage("Previous curve point"))
                                 .disabled(selectedPointIndex <= 0)
 
                                 Text(String(format: localizedMessage("Point %d of %d"), selectedPointIndex + 1, curveDraft.count))
@@ -313,7 +320,8 @@ private struct ThinkPadFanControl: View {
                                 Button(action: { selectedPointIndex = min(curveDraft.count - 1, selectedPointIndex + 1) }) {
                                     AnimatedSymbol("chevron.right").font(.system(size: 10, weight: .bold))
                                 }
-                                .buttonStyle(PlainButtonStyle())
+                                .buttonStyle(BorderlessButtonStyle())
+                                .accessibilityLabel(localizedMessage("Next curve point"))
                                 .disabled(selectedPointIndex >= curveDraft.count - 1)
                             }
 
@@ -335,7 +343,9 @@ private struct ThinkPadFanControl: View {
                                 }
                                 Text(loc(.fanFullSpeed)).tag(0x47)
                             }
-                            .frame(maxWidth: 120)
+                            .labelsHidden()
+                            .accessibilityLabel(localizedMessage("Fan level"))
+                            .frame(width: 126)
 
                             if curveDraft.count > 2 && index < curveDraft.count - 1 {
                                 Button(action: {
@@ -389,7 +399,7 @@ private struct ThinkPadFanControl: View {
                         .menuStyle(BorderlessButtonMenuStyle())
 
                         Button(loc(.coolingApply)) {
-                            if !CommandLine.arguments.contains("--render-ui") {
+                            if !ReYogaConstants.isRendering {
                                 manager.startThinkFanCurve(fan, points: curveDraft)
                             }
                         }
@@ -401,7 +411,7 @@ private struct ThinkPadFanControl: View {
                     Text(localizedMessage("Use increasing temperatures and fan levels, ending in Full Speed by 95°C."))
                         .font(.caption).foregroundColor(AppTheme.accent)
                 }
-                if !fan.curveStatus.isEmpty {
+                if !fan.curveStatus.isEmpty && !fan.curveEnabled && fan.curveStatus != "BIOS Auto" {
                     Text(localizedMessage(fan.curveStatus)).font(.caption).foregroundColor(.secondary)
                 }
             } else if selectedMode == 2 {
@@ -464,13 +474,21 @@ private struct ThinkPadFanControl: View {
             .onChange(of: fan.curvePoints) { _ in
                 syncCurveDraftFromHelper()
             }
+            .onChange(of: fan.currentPowerProfile) { profile in
+                draftProfile = profile
+                curveDraft = fan.savedCurveDraft
+                syncedCurvePoints = curveDraft
+                selectedPointIndex = 0
+            }
             .onChange(of: curveDraft) {
-                if !CommandLine.arguments.contains("--render-ui") { fan.saveCurveDraft($0) }
+                if !ReYogaConstants.isRendering && draftProfile == fan.currentPowerProfile && $0 != syncedCurvePoints {
+                    fan.saveCurveDraft($0, forProfile: draftProfile)
+                }
             }
     }
 
     private func command(_ action: () -> Void) {
-        guard !CommandLine.arguments.contains("--render-ui") else { return }
+        guard !ReYogaConstants.isRendering else { return }
         manager.performThinkFanCommand(fan, action: action)
     }
 }
@@ -587,112 +605,158 @@ private struct CPUPowerControls: View {
     }
 }
 
+struct CurvePlotGeometry {
+    let size: CGSize
+    let domain: ClosedRange<Double>
+    let inset: CGFloat = 34
+    var plotWidth: CGFloat { max(1, size.width - inset * 2) }
+    var plotHeight: CGFloat { max(1, size.height - 34) }
+    var baseline: CGFloat { size.height - 22 }
+
+    func x(_ temperature: Double) -> CGFloat {
+        let span = max(1, domain.upperBound - domain.lowerBound)
+        let visible = min(domain.upperBound, max(domain.lowerBound, temperature))
+        return inset + CGFloat((visible - domain.lowerBound) / span) * plotWidth
+    }
+
+    func y(_ level: Int) -> CGFloat {
+        baseline - CGFloat(level == 0x47 ? 8 : min(7, max(1, level))) / 8 * plotHeight
+    }
+
+    func temperature(at x: CGFloat) -> Int {
+        let fraction = Double((x - inset) / plotWidth)
+        return min(95, max(30, Int((domain.lowerBound + fraction * (domain.upperBound - domain.lowerBound)).rounded())))
+    }
+
+    func level(at y: CGFloat) -> Int {
+        let level = min(8, max(1, Int(((baseline - y) / plotHeight * 8).rounded())))
+        return level == 8 ? 0x47 : level
+    }
+}
+
 private struct CurveGraphView: View {
-    let points: [ThinkFanCurvePoint]
+    @Binding var points: [ThinkFanCurvePoint]
     let currentTemp: Double
     @Binding var selectedIndex: Int
+    @State private var hoveredIndex: Int?
+    @State private var dragIndex: Int?
+    @State private var dragDomain: ClosedRange<Double>?
+    @GestureState private var dragging = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var domain: ClosedRange<Double> {
+        let first = Double(points.first?.temperature ?? 30)
+        return first...max(first + 1, Double(points.last?.temperature ?? 95))
+    }
 
     var body: some View {
         GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            let padX: CGFloat = 14
-            let padY: CGFloat = 8
-            let plotW = max(10, w - padX * 2)
-            let plotH = max(10, h - padY * 2)
-
-            let xForTemp: (Double) -> CGFloat = { temp in
-                let clamped = min(95.0, max(30.0, temp))
-                return padX + CGFloat((clamped - 30.0) / 65.0) * plotW
-            }
-            let yForLevel: (Int) -> CGFloat = { lvl in
-                let norm = lvl == 0x47 ? 8.0 : Double(min(7, max(1, lvl)))
-                return h - padY - CGFloat(norm / 8.0) * plotH
-            }
-
+            let plot = CurvePlotGeometry(size: geo.size, domain: dragDomain ?? domain)
             ZStack(alignment: .topLeading) {
-                Path { p in
-                    for t in [30.0, 50.0, 70.0, 85.0, 95.0] {
-                        let x = xForTemp(t)
-                        p.move(to: CGPoint(x: x, y: padY))
-                        p.addLine(to: CGPoint(x: x, y: h - padY))
-                    }
+                ForEach([1, 4, 7, 0x47], id: \.self) { level in
+                    Text(level == 0x47 ? localizedMessage("MAX") : String(level))
+                        .font(.system(size: 9)).foregroundColor(.secondary)
+                        .frame(width: plot.inset - 8, alignment: .trailing)
+                        .position(x: (plot.inset - 8) / 2, y: plot.y(level))
                 }
-                .stroke(Color.primary.opacity(0.05), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-
-                if points.count >= 2 {
-                    Path { p in
-                        let firstX = xForTemp(Double(points[0].temperature))
-                        let firstY = yForLevel(points[0].level)
-                        p.move(to: CGPoint(x: firstX, y: h - padY))
-                        p.addLine(to: CGPoint(x: firstX, y: firstY))
-                        for pt in points.dropFirst() {
-                            p.addLine(to: CGPoint(x: xForTemp(Double(pt.temperature)), y: yForLevel(pt.level)))
+                ForEach(0..<3) { index in
+                    let temperature = plot.domain.lowerBound + Double(index) * (plot.domain.upperBound - plot.domain.lowerBound) / 2
+                    Path { path in
+                        path.move(to: CGPoint(x: plot.x(temperature), y: 8))
+                        path.addLine(to: CGPoint(x: plot.x(temperature), y: plot.baseline))
+                    }
+                    .stroke(Color.primary.opacity(contrast == .increased ? 0.25 : 0.09),
+                            style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    Text(String(format: "%.0f °C", temperature))
+                        .font(.system(size: 10, design: .monospaced)).foregroundColor(.secondary)
+                        .position(x: plot.x(temperature), y: geo.size.height - 7)
+                }
+                if let first = points.first, points.count >= 2 {
+                    Path { path in
+                        path.move(to: CGPoint(x: plot.x(Double(first.temperature)), y: plot.baseline))
+                        for point in points {
+                            path.addLine(to: CGPoint(x: plot.x(Double(point.temperature)), y: plot.y(point.level)))
                         }
-                        let lastX = xForTemp(Double(points.last!.temperature))
-                        p.addLine(to: CGPoint(x: lastX, y: h - padY))
-                        p.closeSubpath()
-                    }
-                    .fill(LinearGradient(gradient: Gradient(colors: [AppTheme.accent.opacity(0.20), AppTheme.accent.opacity(0.01)]), startPoint: .top, endPoint: .bottom))
-
-                    Path { p in
-                        p.move(to: CGPoint(x: xForTemp(Double(points[0].temperature)), y: yForLevel(points[0].level)))
-                        for pt in points.dropFirst() {
-                            p.addLine(to: CGPoint(x: xForTemp(Double(pt.temperature)), y: yForLevel(pt.level)))
+                        path.addLine(to: CGPoint(x: plot.x(Double(points.last!.temperature)), y: plot.baseline))
+                        path.closeSubpath()
+                    }.fill(AppTheme.accent.opacity(0.08))
+                    Path { path in
+                        path.move(to: CGPoint(x: plot.x(Double(first.temperature)), y: plot.y(first.level)))
+                        for point in points.dropFirst() {
+                            path.addLine(to: CGPoint(x: plot.x(Double(point.temperature)), y: plot.y(point.level)))
                         }
-                    }
-                    .stroke(AppTheme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    }.stroke(AppTheme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                 }
-
-                if currentTemp >= 30 && currentTemp <= 105 {
-                    let liveX = xForTemp(currentTemp)
-                    Path { p in
-                        p.move(to: CGPoint(x: liveX, y: padY))
-                        p.addLine(to: CGPoint(x: liveX, y: h - padY))
-                    }
-                    .stroke(AppTheme.cpu, style: StrokeStyle(lineWidth: 1.5, dash: [4, 2]))
-
-                    Circle()
-                        .fill(AppTheme.cpu)
-                        .frame(width: 6, height: 6)
-                        .position(x: liveX, y: padY + 4)
+                if plot.domain.contains(currentTemp) {
+                    Path { path in
+                        let x = plot.x(currentTemp)
+                        path.move(to: CGPoint(x: x, y: 8))
+                        path.addLine(to: CGPoint(x: x, y: plot.baseline))
+                    }.stroke(AppTheme.cpu, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 }
-
-                ForEach(points.indices, id: \.self) { idx in
-                    let pt = points[idx]
-                    let x = xForTemp(Double(pt.temperature))
-                    let y = yForLevel(pt.level)
-                    let isSelected = idx == selectedIndex
-
+                ForEach(points.indices, id: \.self) { index in
+                    let point = points[index]
+                    let selected = selectedIndex == index
                     Circle()
-                        .fill(isSelected ? AppTheme.accent : Color.primary.opacity(0.7))
-                        .frame(width: isSelected ? 8 : 4, height: isSelected ? 8 : 4)
-                        .position(x: x, y: y)
+                        .fill(selected ? AppTheme.accent : Color.primary.opacity(0.65))
+                        .frame(width: selected || hoveredIndex == index ? 9 : 6,
+                               height: selected || hoveredIndex == index ? 9 : 6)
+                        .overlay(Circle().stroke(AppTheme.surface, lineWidth: 2))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Circle())
+                    .modifier(StateAnimation(value: selected))
+                    .modifier(StateAnimation(value: hoveredIndex == index))
+                    .onHover { hoveredIndex = $0 ? index : hoveredIndex == index ? nil : hoveredIndex }
+                    .position(x: plot.x(Double(point.temperature)), y: plot.y(point.level))
+                    .transition(.opacity)
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
             .contentShape(Rectangle())
-            .gesture(
+            .simultaneousGesture(
                 DragGesture(minimumDistance: 0)
-                    .onEnded { value in
-                        let tapX = value.location.x
-                        var bestIdx = selectedIndex
-                        var minDiff: CGFloat = 9999
-                        for idx in points.indices {
-                            let ptX = xForTemp(Double(points[idx].temperature))
-                            let diff = abs(ptX - tapX)
-                            if diff < minDiff {
-                                minDiff = diff
-                                bestIdx = idx
+                    .updating($dragging) { _, state, _ in state = true }
+                    .onChanged { value in
+                        guard enabled else { return }
+                        if dragIndex == nil {
+                            let closest = points.indices.min { a, b in
+                                hypot(plot.x(Double(points[a].temperature)) - value.startLocation.x, plot.y(points[a].level) - value.startLocation.y) <
+                                    hypot(plot.x(Double(points[b].temperature)) - value.startLocation.x, plot.y(points[b].level) - value.startLocation.y)
                             }
+                            guard let index = closest,
+                                  hypot(plot.x(Double(points[index].temperature)) - value.startLocation.x,
+                                        plot.y(points[index].level) - value.startLocation.y) <= 22 else { return }
+                            dragDomain = domain
+                            dragIndex = index
+                            selectedIndex = index
                         }
-                        if minDiff < 35 {
-                            selectedIndex = bestIdx
+                        guard let index = dragIndex, points.indices.contains(index),
+                              abs(value.translation.width) + abs(value.translation.height) > 3 else { return }
+                        let lower = index == 0 ? 30 : points[index - 1].temperature + 1
+                        let upper = index == points.count - 1 ? 95 : points[index + 1].temperature - 1
+                        guard lower <= upper else { return }
+                        points[index].temperature = min(upper, max(lower, plot.temperature(at: value.location.x)))
+                        if index < points.count - 1 {
+                            let lowerLevel = index == 0 ? 1 : points[index - 1].level
+                            let upperLevel = points[index + 1].level
+                            points[index].level = min(upperLevel, max(lowerLevel, plot.level(at: value.location.y)))
                         }
                     }
+                    .onEnded { _ in dragIndex = nil; dragDomain = nil }
             )
         }
-        .frame(height: 70)
-        .background(AppTheme.surface.opacity(0.5))
-        .cornerRadius(8)
+        .frame(height: 132)
+        .onChange(of: dragging) { active in
+            if !active { dragIndex = nil; dragDomain = nil }
+        }
+        .onDisappear { dragIndex = nil; dragDomain = nil; hoveredIndex = nil }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(localizedMessage("Fan curve"))
+        .accessibilityAddTraits(.isImage)
+        .accessibilityValue(points.map { point in
+            let level = point.level == 0x47 ? loc(.fanFullSpeed) : String(format: loc(.fanLevelFormat), point.level)
+            return "\(point.temperature) °C, \(level)"
+        }.joined(separator: ". "))
     }
 }

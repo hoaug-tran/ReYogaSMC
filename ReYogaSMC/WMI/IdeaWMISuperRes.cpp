@@ -83,7 +83,7 @@ void IdeaWMISuperRes::setPropertiesGated(OSObject *props) {
         while (OSString *key = OSDynamicCast(OSString, i->getNextObject())) {
             if (key->isEqualTo("ECMonitor")) {
                 auto value = ReYogaProperty::get<OSBoolean>(dict, "ECMonitor");
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, "ECMonitor");
                     continue;
                 }

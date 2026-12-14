@@ -39,7 +39,8 @@ void setBoolean(OSDictionary *d, const char *key, bool value) { d->numbers[key] 
 struct Firmware {
     bool lap = true, mmc = false, psc = false, csc = false, amt = false, fieldsAvailable = true;
     bool rejectPSC = false; // Inject command-specific firmware rejection, not a model capability.
-    bool transportFailure = false;
+    bool transportFailure = false, ignoreClear = false;
+    unsigned failCommand = 0, rejectedFunction = 16;
     unsigned mmcMode = 0, pscMode = 0, amtMode = 0, otherActive = BIT(0), resets = 0;
     std::vector<unsigned> commands;
     int evaluateInteger(const char *name, UInt32 *out) {
@@ -51,6 +52,7 @@ struct Firmware {
     }
     int command(unsigned raw, UInt32 *out) {
         commands.push_back(raw);
+        if (commands.size() == failCommand) return kIOReturnUnsupported;
         if (transportFailure) { transportFailure = false; return kIOReturnUnsupported; }
         const unsigned command = raw & 0x1ff;
         if (command == DYTC_CMD_GET) {
@@ -71,7 +73,8 @@ struct Firmware {
             const unsigned function = (raw >> 12) & 15, mode = (raw >> 16) & 15;
             const bool enabled = (raw & BIT(20)) != 0;
             *out = 1;
-            if (function == 13 && rejectPSC) *out = 6;
+            if (ignoreClear && (function == 1 || function == 4)) return kIOReturnSuccess;
+            if (function == rejectedFunction || (function == 13 && rejectPSC)) *out = 6;
             else if (function == 11) {
                 if ((enabled && (mode == 2 || mode == 3)) || (!enabled && mode == 15)) {
                     mmc = enabled; mmcMode = enabled ? mode : 0;
@@ -144,7 +147,46 @@ int main(int argc, char **argv) {
     assert(encoding.raw == 0x13d001);
     ReYogaVPC device;
     const std::string test = argv[1];
-    if (test == "stp-wake-recovery") {
+    if (test == "thermal-failures") {
+        for (bool skin : {false, true}) {
+            ReYogaVPC session;
+            session.activeThermalProfile = 3;
+            session.disableSTPMode = skin;
+            session.disableLapMode = !skin;
+            session.firmware.lap = !skin;
+            if (skin) session.firmware.otherActive |= BIT(4);
+            session.published.strings["PerfMode"] = "Performance";
+            session.firmware.failCommand = 3;
+            assert(!session.updateDYTC());
+            assert(session.activeThermalProfile == 3);
+            assert(session.firmware.commands.size() == 3);
+            assert(!session.published.strings.count("PerfMode"));
+            session.firmware.ignoreClear = true;
+            session.firmware.lap = !skin;
+            if (skin) session.firmware.otherActive |= BIT(4);
+            assert(!session.updateDYTC());
+            session.firmware.ignoreClear = false;
+            session.firmware.rejectedFunction = skin ? 4 : 1;
+            assert(!session.restoreThermalOnWake());
+            assert(!session.lastWakeRecovery.numbers.at("Success"));
+            assert(!session.lastWakeRecovery.numbers.count("RestoredProfile"));
+        }
+        device.DYTCCap = 0xa013;
+        device.firmware.rejectedFunction = 15;
+        assert(!device.setThermalProfile(2));
+        assert(device.firmware.psc && !device.firmware.amt);
+    } else if (test == "protected-wake") {
+        device.firmware.otherActive |= BIT(4);
+        device.firmware.lap = true;
+        assert(device.restoreThermalOnWake());
+        assert(device.firmware.otherActive & BIT(4));
+        assert(device.firmware.lap);
+        for (unsigned raw : device.firmware.commands) {
+            if ((raw & 0x1ff) != DYTC_CMD_SET) continue;
+            const unsigned function = (raw >> 12) & 15;
+            assert(function != 1 && function != 4);
+        }
+    } else if (test == "stp-wake-recovery") {
         device.DYTCCap = 0x2013;
         device.DYTCRevision = 5;
         device.activeThermalProfile = 3;
@@ -156,6 +198,7 @@ int main(int argc, char **argv) {
         assert(device.published.strings.at("PerfMode") == "Performance (Reduced as thermal protection active)");
         assert(device.published.numbers.at("stpmode") == 1);
 
+        device.disableSTPMode = device.disableLapMode = true;
         device.firmware.commands.clear();
         assert(device.restoreThermalOnWake());
         assert((device.firmware.otherActive & BIT(4)) == 0);

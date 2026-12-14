@@ -253,7 +253,7 @@ void DYVPC::setPropertiesGated(OSObject *props) {
                 }
 
                 auto value = ReYogaProperty::get<OSNumber>(dict, "BIOSQuery");
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, "BIOSQuery");
                     continue;
                 }

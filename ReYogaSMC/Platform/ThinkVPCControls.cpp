@@ -266,7 +266,7 @@ void ThinkVPC::setPropertiesGated(OSObject *props) {
         while (OSString *key = OSDynamicCast(OSString, i->getNextObject())) {
             if (key->isEqualTo(batteryPrompt)) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, batteryPrompt);
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, batteryPrompt);
                     continue;
                 }
@@ -276,35 +276,35 @@ void ThinkVPC::setPropertiesGated(OSObject *props) {
                 updateBattery();
             } else if (key->isEqualTo("setCMstart")) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, "setCMstart");
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, "setCMstart");
                     continue;
                 }
                 setConservation(setCMstart, value->unsigned64BitValue());
             } else if (key->isEqualTo("setCMstop")) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, "setCMstop");
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, "setCMstop");
                     continue;
                 }
                 setConservation(setCMstop, value->unsigned64BitValue());
             } else if (key->isEqualTo("setCMInhibitCharge")) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, "setCMInhibitCharge");
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, "setCMInhibitCharge");
                     continue;
                 }
                 setConservation(setCMInhibitCharge, value->unsigned64BitValue());
             } else if (key->isEqualTo("setCMForceDischarge")) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, "setCMForceDischarge");
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, "setCMForceDischarge");
                     continue;
                 }
                 setConservation(setCMForceDischarge, value->unsigned64BitValue());
             } else if (key->isEqualTo("setCMPeakShiftState")) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, "setCMPeakShiftState");
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, "setCMPeakShiftState");
                     continue;
                 }
@@ -318,14 +318,14 @@ void ThinkVPC::setPropertiesGated(OSObject *props) {
 #ifdef DEBUG
             } else if (key->isEqualTo(localePrompt)) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, localePrompt);
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, localePrompt);
                     continue;
                 }
                 setKBDLocale(value->unsigned16BitValue());
             } else if (key->isEqualTo("SCPF")) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, "SCPF");
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, "SCPF");
                     continue;
                 }
@@ -353,7 +353,7 @@ void ThinkVPC::setPropertiesGated(OSObject *props) {
 #endif
             } else if (key->isEqualTo(mutePrompt)) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, mutePrompt);
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, mutePrompt);
                     continue;
                 }
@@ -364,21 +364,21 @@ void ThinkVPC::setPropertiesGated(OSObject *props) {
                     continue;
                 }
                 auto value = ReYogaProperty::get<OSBoolean>(dict, muteLEDPrompt);
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, muteLEDPrompt);
                     continue;
                 }
                 setMuteLEDStatus(value->getValue());
             } else if (key->isEqualTo(micMuteLEDPrompt)) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, micMuteLEDPrompt);
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, micMuteLEDPrompt);
                     continue;
                 }
                 setMicMuteLEDStatus(value->unsigned32BitValue());
             } else if (key->isEqualTo(muteSupportPrompt)) {
                 auto value = ReYogaProperty::get<OSBoolean>(dict, muteSupportPrompt);
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, muteSupportPrompt);
                     continue;
                 }
@@ -390,14 +390,14 @@ void ThinkVPC::setPropertiesGated(OSObject *props) {
                     continue;
                 }
                 auto value = ReYogaProperty::get<OSNumber>(dict, beepPrompt);
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, beepPrompt);
                     continue;
                 }
                 setBeepStatus(value->unsigned8BitValue());
             } else if (key->isEqualTo(SSTPrompt)) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, SSTPrompt);
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, SSTPrompt);
                     continue;
                 }
@@ -411,7 +411,7 @@ void ThinkVPC::setPropertiesGated(OSObject *props) {
                     continue;
                 }
                 auto value = ReYogaProperty::get<OSNumber>(dict, LEDPrompt);
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, LEDPrompt);
                     continue;
                 }
@@ -421,14 +421,14 @@ void ThinkVPC::setPropertiesGated(OSObject *props) {
                     setLEDStatus(value->unsigned8BitValue());
             } else if (key->isEqualTo(fanControlPrompt)) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, fanControlPrompt);
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, fanControlPrompt);
                     continue;
                 }
                 updateFanControl(value->unsigned32BitValue());
             } else if (key->isEqualTo(fanSpeedPrompt)) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, fanSpeedPrompt);
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, fanSpeedPrompt);
                     continue;
                 }

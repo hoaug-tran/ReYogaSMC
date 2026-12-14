@@ -51,7 +51,7 @@ inline Value *get(const OSDictionary *dictionary, const Key *key) {
 
 // Consumes exactly one owned reference, including when insertion fails.
 template <typename Key>
-inline bool setOwned(OSDictionary *dictionary, const Key *key, OSObject *owned) {
+inline bool setOwned(OSDictionary *dictionary, const Key *key, LIBKERN_CONSUMED OSObject *owned) {
     if (!owned)
         return false;
     const bool inserted = dictionary && key && dictionary->setObject(key, owned);

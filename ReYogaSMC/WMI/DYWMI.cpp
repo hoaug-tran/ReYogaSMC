@@ -63,7 +63,7 @@ void DYWMI::setPropertiesGated(OSObject *props) {
         while (OSString *key = OSDynamicCast(OSString, i->getNextObject())) {
             if (key->isEqualTo(updateSensorPrompt)) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, updateSensorPrompt);
-                if (!value) {
+                if (value == nullptr) {
                     AlwaysLog(valueInvalid, updateSensorPrompt);
                     continue;
                 }

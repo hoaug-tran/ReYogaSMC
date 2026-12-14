@@ -55,6 +55,8 @@ class BuildSafetyTests(unittest.TestCase):
         scripts = repo / "Scripts"
         scripts.mkdir(parents=True)
         (repo / "ReYogaSMC.xcodeproj").mkdir()
+        (repo / "ReYogaSMCApp").mkdir()
+        shutil.copy2(ROOT / "ReYogaSMCApp/Update.xcconfig", repo / "ReYogaSMCApp/Update.xcconfig")
 
         shutil.copy2(ROOT / "Scripts/build.sh", scripts / "build.sh")
         shutil.copy2(ROOT / "Scripts/clean-build.sh", scripts / "clean-build.sh")

@@ -44,7 +44,7 @@ class LegionFanCurveStaticTests(unittest.TestCase):
         self.assertIn('"Fan number"', identity_src)
         self.assertIn('"CustomFanCurve"', telemetry_src)
 
-    def test_mmio_mapping_and_handshake_constants(self):
+    def test_mmio_mapping_and_lock(self):
         fan_src = (ROOT / 'ReYogaSMC/Platform/IdeaVPCFan.cpp').read_text(encoding='utf-8')
         identity_src = (ROOT / 'ReYogaSMC/Platform/IdeaVPCIdentity.cpp').read_text(encoding='utf-8')
         # Must derive MMIO base/size from matched profile, never hardcode 0xFE00D400ULL
@@ -52,14 +52,6 @@ class LegionFanCurveStaticTests(unittest.TestCase):
         self.assertNotIn('0xFE00D400', identity_src)
         self.assertIn('nativeProfile->ecBase', fan_src)
         self.assertIn('nativeProfile->ecSize', fan_src)
-        # Change counters
-        self.assertIn('0x1FE', fan_src)
-        self.assertIn('0x1FF', fan_src)
-        # Re-evaluation resets
-        self.assertIn('0x134', fan_src)
-        self.assertIn('0x234', fan_src)
-        self.assertIn('0x235', fan_src)
-        self.assertIn('0x236', fan_src)
         # Lock fan controller
         self.assertIn('0x0AB', fan_src)
 
@@ -149,7 +141,8 @@ class LegionFanCurveStaticTests(unittest.TestCase):
         self.assertIn('telemetryPoller->cancelTimeout();', vpc_src)
 
         # Power mode change restores fans with ecReloadedCurve = true
-        self.assertIn('restorePlatformFansGated(true);', controls_src)
+        self.assertIn('const IOReturn status = restorePlatformFansGated();', controls_src)
+        self.assertNotIn('restorePlatformFansGated(true);', controls_src)
         self.assertIn('restorePlatformFansGated(true);', telemetry_src)
 
     def test_app_and_helper_fan_curve_integration(self):
@@ -473,7 +466,8 @@ class LegionFanCurveStaticTests(unittest.TestCase):
         self.assertNotIn('refreshFirmware', legacy_swift)
         self.assertIn('curveActive', legacy_swift)
         self.assertIn('lastLegacyFanRefresh', legacy_swift)
-        self.assertLess(refresh_fn.index('self.fanHelper?.update()'), refresh_fn.index('fan.updateCurve('))
+        self.assertLess(refresh_fn.index('fan.readPoll()'), refresh_fn.index('DispatchQueue.main.async'))
+        self.assertLess(refresh_fn.index('fan.acceptPoll('), refresh_fn.index('fan.updateCurve('))
 
         # ThinkFanHelper acceptLevel(0x84) must stop curve and updateCurve must guard on curveEnabled
         self.assertIn('if curveEnabled && !curveRequestPending {', accept_level_fn)
@@ -1199,7 +1193,12 @@ struct IOService : OSObject {
 struct IOTimerEventSource {
     unsigned arms = 0;
     bool enabled = false;
-    void setTimeoutMS(unsigned) { ++arms; enabled = true; }
+    bool failArm = false;
+    IOReturn setTimeoutMS(unsigned) {
+        ++arms;
+        enabled = !failArm;
+        return enabled ? kIOReturnSuccess : kIOReturnIOError;
+    }
     void cancelTimeout() { enabled = false; }
     void enable() { enabled = true; }
     void disable() { enabled = false; }
@@ -1465,6 +1464,8 @@ public:
     volatile UInt8 *mmioBase = mockMMIO;
     IOPhysicalAddress mmioPhysBase = 0xFE00D400ULL;
     IOByteCount mmioSize = 0x600;
+    unsigned writes = 0;
+    unsigned lostWrite = 0;
     bool ignoreLockClear = false;
     bool corruptWriteOffset = false;
 
@@ -1484,6 +1485,8 @@ public:
     LegionFanCurveTable factoryCurveTable{};
     LegionFanCurveTable activeCurveTable{};
     bool factoryCurveCaptured{false};
+    UInt8 factoryMiniCurve{0};
+    bool legionRecoveryPending{false};
     bool customFanCurveActive{false};
 
     IdeaVPC() {
@@ -1515,6 +1518,10 @@ public:
     }
     void writeMMIO8(UInt32 offset, UInt8 value) {
         if (mmioBase && offset < mmioSize && !safeMode) {
+            assert(offset == kLegionRegMiniCurveCool ||
+                   (offset >= kLegionRegFan1Base && offset < kLegionRegFan1Base + mmioBase[kLegionRegCurveSize]) ||
+                   (offset >= kLegionRegFan2Base && offset < kLegionRegFan2Base + mmioBase[kLegionRegCurveSize]));
+            if (++writes == lostWrite) return;
             if (ignoreLockClear && offset == kLegionRegLockFan && value == 0x00)
                 return;
             if (corruptWriteOffset && offset == kLegionRegFan1Base) {
@@ -1756,6 +1763,54 @@ int main() {
 
     // --- 2. Real UserClient ABI Dispatch & Authorization (kRYSMCUCAuthorizeThinkFan) ---
     IdeaVPC device;
+    {
+        IdeaVPC empty;
+        assert(!empty.captureFactoryCurveTable());
+        assert(!empty.factoryCurveCaptured && !empty.writes);
+        IdeaVPC sleeping;
+        seedECFactoryCurve(sleeping, 10, uTemps10, lTemps10, speeds10);
+        UInt8 reply[3]{};
+        sleeping.timer.failArm = true;
+        assert(sleeping.accessPlatformFanCurve(0, 5, reply) == kIOReturnIOError);
+        assert(sleeping.accessPlatformFan(0, 5, reply) == kIOReturnIOError);
+        assert(!sleeping.writes && !sleeping.legionFanLease.active());
+        sleeping.timer.failArm = false;
+        assert(sleeping.accessPlatformFanCurve(0, 5, reply) == kIOReturnSuccess);
+        sleeping.lostWrite = sleeping.writes + 1;
+        assert(sleeping.setPowerStateGated(0, &sleeping) == kIOReturnSuccess);
+        assert(sleeping.legionRecoveryPending && !sleeping.timer.enabled);
+        const auto suspended = sleeping.writes;
+        sleeping.expireLegionFanCurve(nullptr, nullptr);
+        assert(suspended == sleeping.writes);
+        assert(sleeping.setPowerStateGated(1, &sleeping) == kIOReturnSuccess);
+        assert(!sleeping.legionRecoveryPending && !sleeping.legionFanLease.active());
+        assert(sleeping.mockMMIO[kLegionRegFan1Base] == 16);
+        for (unsigned failure : {1U, 3U, 21U}) {
+            IdeaVPC dev;
+            seedECFactoryCurve(dev, 10, uTemps10, lTemps10, speeds10);
+            dev.mockMMIO[kLegionRegGPUTemp] = 49;
+            dev.mockMMIO[kLegionRegMiniCurveCool] = 49;
+            UInt8 original[sizeof(dev.mockMMIO)];
+            std::memcpy(original, dev.mockMMIO, sizeof(original));
+            UInt8 reply[3]{};
+            dev.lostWrite = failure;
+            assert(dev.accessPlatformFanCurve(0, 5, reply) == kIOReturnIOError);
+            assert(!std::memcmp(original, dev.mockMMIO, sizeof(original)));
+            assert(!dev.customFanCurveActive && !dev.legionFanLease.active());
+            assert(dev.accessPlatformFanCurve(0, 5, reply) == kIOReturnSuccess);
+            dev.lostWrite = dev.writes + failure;
+            assert(dev.restorePlatformFansGated() != kIOReturnSuccess);
+            assert(dev.legionRecoveryPending && dev.legionFanLease.active() && dev.timer.enabled);
+            dev.expireLegionFanCurve(nullptr, nullptr);
+            assert(!dev.legionRecoveryPending && !dev.legionFanLease.active() && !dev.timer.enabled);
+            assert(!std::memcmp(original, dev.mockMMIO, sizeof(original)));
+            assert(dev.accessPlatformFanCurve(0, 5, reply) == kIOReturnSuccess);
+            dev.mockMMIO[kLegionRegPowerMode] = 3;
+            const auto written = dev.writes;
+            assert(dev.restorePlatformFansGated() != kIOReturnSuccess);
+            assert(dev.legionRecoveryPending && dev.timer.enabled && written == dev.writes);
+        }
+    }
     seedECFactoryCurve(device, 10, uTemps10, lTemps10, speeds10);
 
     ReYogaSMCUserClient appClient;
@@ -1809,10 +1864,10 @@ int main() {
     // Fan 1 must remain at factory speeds
     assert(device.mockMMIO[kLegionRegFan2Base + 0] == 16);
 
-    // Verify readHardwareFanControl detects external EC reversion (no RAM echoing!)
-    device.mockMMIO[kLegionRegFan1Base + 0] = 16; // Reverted externally
-    assert(callUC(appClient, kRYSMCUCThinkFan, 0, kRYSMCFanQueryRPM, output) == kIOReturnSuccess);
-    assert(output[2] == 0x84); // Hardware readback reports 0x84, NOT stale RAM activeFanControl[0]!
+    // One reverted slot does not establish that the entire table returned to Auto.
+    device.mockMMIO[kLegionRegFan1Base] = 16;
+    assert(callUC(appClient, kRYSMCUCThinkFan, 0, kRYSMCFanQueryRPM, output) == kIOReturnIOError);
+    assert(device.customFanCurveActive && device.legionFanLease.active());
 
     // Readback mismatch on write triggers automatic restoration & returns error
     device.corruptWriteOffset = true;
@@ -1980,8 +2035,8 @@ int main() {
         nowMS = 1000;
         assert(shortDev.accessPlatformFanCurve(0, 5, out) == kIOReturnSuccess);
         assert(shortDev.mockMMIO[kLegionRegCurveSize] == 8);
-        assert(shortDev.mockMMIO[kLegionRegCPUTemp + 8] == 0x7F);
-        assert(shortDev.mockMMIO[kLegionRegFan1Base + 8] == 0);
+        assert(shortDev.mockMMIO[kLegionRegCPUTemp + 8] == 0x00);
+        assert(shortDev.mockMMIO[kLegionRegFan1Base + 8] == 0x10);
         assert(shortDev.restorePlatformFansGated() == kIOReturnSuccess);
         assert(shortDev.mockMMIO[kLegionRegFan1Base] == 16);
         assert(shortDev.mockMMIO[kLegionRegCPUTemp + 7] == 98);
