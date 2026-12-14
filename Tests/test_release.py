@@ -52,7 +52,10 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(release.bump('2.0.0', ['fix: protocol\n\nBREAKING CHANGE: new selectors']), '3.0.0')
 
     def test_shipped_changes_only(self):
-        for path in ['ReYogaSMC/WMI.cpp', 'ReYogaSMCApp/Views/Controls/HardwareControlsView.swift', 'Scripts/dependencies.json']:
+        for path in ['ReYogaSMC/WMI.cpp', 'ReYogaSMCApp/Views/Controls/HardwareControlsView.swift', 'ReYogaSMCFanHelper/main.m',
+                     'ReYogaSMCUpdateInstaller/main.swift', 'Scripts/dependencies.json', 'en.lproj/InfoPlist.strings',
+                     'vi.lproj/InfoPlist.strings', 'zh-Hans.lproj/InfoPlist.strings',
+                     'zh-Hans.lproj/Localizable.strings']:
             self.assertTrue(release.shipped(path), path)
         for path in ['README.md', 'Tests/test_release.py', '.github/workflows/main.yml', 'HardwareProfiles/README.md', 'Scripts/release.py', 'Scripts/check_format.py', 'Scripts/test-support.sh']:
             self.assertFalse(release.shipped(path), path)
