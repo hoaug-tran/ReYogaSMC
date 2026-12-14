@@ -582,7 +582,7 @@ void IdeaVPC::updateTelemetry() {
         sources->release();
     }
     setProperty("TelemetrySource", legionBridge ? (legionBridgeVersion >= 2 ? "ACPI bridge / precise EC RPM" : "ACPI bridge / firmware RPM resolution") : nativeProfile ? "Native ACPI / reviewed field units"
-                                                                                                                                                             : "WMI / firmware RPM resolution");
+                                                                                                                                                                        : "WMI / firmware RPM resolution");
     if (legionBridge) {
         UInt32 value = 0;
         if (ec->evaluateInteger("RYFM", &value) == kIOReturnSuccess)

@@ -18,13 +18,13 @@ extern "C" {
 
 // These selector numbers are part of the public ABI. Never reorder them.
 enum {
-    kRYSMCUCOpen = 0,          // No inputs or outputs.
-    kRYSMCUCClose = 1,         // No inputs or outputs.
-    kRYSMCUCReadEC = 2,        // Scalar input: offset; variable structure output.
-    kRYSMCUCWriteEC = 3,       // Reserved: disabled; variable structure input.
-    kRYSMCUCReadECName = 4,    // Reserved pending a verified ACPI read allowlist.
-    kRYSMCUCThinkFan = 5,      // Scalar inputs: fan, command; 3-byte structure output.
-    kRYSMCUCThinkFanCurve = 6, // Same shape; watchdog-controlled levels.
+    kRYSMCUCOpen = 0,              // No inputs or outputs.
+    kRYSMCUCClose = 1,             // No inputs or outputs.
+    kRYSMCUCReadEC = 2,            // Scalar input: offset; variable structure output.
+    kRYSMCUCWriteEC = 3,           // Reserved: disabled; variable structure input.
+    kRYSMCUCReadECName = 4,        // Reserved pending a verified ACPI read allowlist.
+    kRYSMCUCThinkFan = 5,          // Scalar inputs: fan, command; 3-byte structure output.
+    kRYSMCUCThinkFanCurve = 6,     // Same shape; watchdog-controlled levels.
     kRYSMCUCAuthorizeThinkFan = 7, // Root broker only: structure input is the peer's 32-byte audit token.
     kRYSMCUCNumMethods = 8
 };

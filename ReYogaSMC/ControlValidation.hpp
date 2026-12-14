@@ -65,12 +65,17 @@ inline bool decodeHPWMIString(const unsigned char *bytes, unsigned length, char 
         } else if (code >= 0xdc00 && code <= 0xdfff) {
             return false;
         }
-        const unsigned size = code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+        const unsigned size = code < 0x80 ? 1 : code < 0x800 ? 2
+                                            : code < 0x10000 ? 3
+                                                             : 4;
         if (size >= capacity - written)
             return false;
-        if (size == 1) output[written++] = static_cast<char>(code);
+        if (size == 1)
+            output[written++] = static_cast<char>(code);
         else {
-            output[written++] = static_cast<char>((size == 2 ? 0xc0 : size == 3 ? 0xe0 : 0xf0) | (code >> (6 * (size - 1))));
+            output[written++] = static_cast<char>((size == 2 ? 0xc0 : size == 3 ? 0xe0
+                                                                                : 0xf0) |
+                                                  (code >> (6 * (size - 1))));
             for (unsigned remaining = size - 1; remaining > 0; --remaining)
                 output[written++] = static_cast<char>(0x80 | ((code >> (6 * (remaining - 1))) & 0x3f));
         }

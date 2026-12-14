@@ -325,8 +325,7 @@ int main() {
     const uint8_t y7000Payload[] = {
         '_', 'S', 'U', 'B', 0x00,
         0xa0, 0x12, 0x93, 'S', 'P', 'I', 'D', 0x00, 0xa4, 0x0D, '1', '7', 'A', 'A', '3', '8', 'C', 'D', 0x00,
-        0xa0, 0x12, 0x93, 'S', 'P', 'I', 'D', 0x01, 0xa4, 0x0D, '1', '7', 'A', 'A', '3', '8', 'C', 'B', 0x00
-    };
+        0xa0, 0x12, 0x93, 'S', 'P', 'I', 'D', 0x01, 0xa4, 0x0D, '1', '7', 'A', 'A', '3', '8', 'C', 'B', 0x00};
     std::vector<uint8_t> realPatternDsdt(256, 0);
     memcpy(realPatternDsdt.data(), "DSDT", 4);
     realPatternDsdt[4] = 0;

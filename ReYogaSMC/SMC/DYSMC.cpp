@@ -51,7 +51,7 @@ static LIBKERN_RETURNS_NOT_RETAINED OSString *sensorString(OSArray *array, unsig
     auto data = OSDynamicCast(OSData, array->getObject(index));
     char decoded[1537];
     if (!data || !ReYogaControl::decodeHPWMIString(static_cast<const unsigned char *>(data->getBytesNoCopy()),
-                                                  data->getLength(), decoded, sizeof(decoded)))
+                                                   data->getLength(), decoded, sizeof(decoded)))
         return nullptr;
     auto text = OSString::withCString(decoded);
     if (!text)

@@ -357,8 +357,7 @@ void IdeaVPC::initNativeProfile() {
     setProperty("NativeTelemetryProfile", true);
     setProperty("ProfileMatchState", pciMatched ? "pci_matched" : "identity_matched");
     setProperty("ProfileMatchStage", "identified");
-    setProperty("ProfileMatchReason", pciMatched ? "PCI subsystem ID and DSDT OEM table matched" :
-                                      "Machine type and DSDT OEM table matched");
+    setProperty("ProfileMatchReason", pciMatched ? "PCI subsystem ID and DSDT OEM table matched" : "Machine type and DSDT OEM table matched");
     setProperty("NativeTelemetryReason", "Sensor reads are validated individually; identity does not validate writes");
     UInt32 profileFanCount = 0;
     if (candidate->fields[ReYogaSensor::Fan2][0] != '\0')

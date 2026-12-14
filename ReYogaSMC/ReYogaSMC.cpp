@@ -196,7 +196,8 @@ IOReturn ReYogaSMC::setPowerState(unsigned long powerStateOrdinal, IOService *wh
         return kIOPMAckImplied;
     return commandGate->runAction([](OSObject *owner, void *ordinal, void *device, void *, void *) -> IOReturn {
         return static_cast<ReYogaSMC *>(owner)->setPowerStateGated(*static_cast<unsigned long *>(ordinal), static_cast<IOService *>(device));
-    }, &powerStateOrdinal, whatDevice);
+    },
+                                  &powerStateOrdinal, whatDevice);
 }
 
 IOReturn ReYogaSMC::setPowerStateGated(unsigned long powerStateOrdinal, IOService *whatDevice) {

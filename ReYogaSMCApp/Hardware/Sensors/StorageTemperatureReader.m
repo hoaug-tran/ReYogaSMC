@@ -13,7 +13,8 @@ typedef struct {
 _Static_assert(offsetof(ReYogaNVMeSMARTInterface, readData) == 40, "Unexpected NVMe SMART interface layout");
 
 double ReYogaNVMeTemperature(const uint8_t *data, size_t length) {
-    if (!data || length != 512) return -1;
+    if (!data || length != 512)
+        return -1;
     UInt16 kelvin = (UInt16)data[1] | ((UInt16)data[2] << 8);
     double celsius = (double)kelvin - 273.15;
     return kelvin && celsius > 0 && celsius < 150 ? celsius : -1;
@@ -29,17 +30,32 @@ NSArray<NSDictionary<NSString *, id> *> *ReYogaReadStorageTemperatures(void) {
     io_service_t service;
     NSUInteger visited = 0;
     while ((service = IOIteratorNext(iterator)) != IO_OBJECT_NULL) {
-        if (++visited > 32) { IOObjectRelease(service); break; }
+        if (++visited > 32) {
+            IOObjectRelease(service);
+            break;
+        }
         CFTypeRef capable = IORegistryEntryCreateCFProperty(service, CFSTR("NVMe SMART Capable"), kCFAllocatorDefault, 0);
         BOOL supported = capable && CFGetTypeID(capable) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)capable);
-        if (capable) CFRelease(capable);
-        if (!supported) { IOObjectRelease(service); continue; }
+        if (capable)
+            CFRelease(capable);
+        if (!supported) {
+            IOObjectRelease(service);
+            continue;
+        }
         UInt64 registryID = 0;
-        if (IORegistryEntryGetRegistryEntryID(service, &registryID) != kIOReturnSuccess) { IOObjectRelease(service); continue; }
+        if (IORegistryEntryGetRegistryEntryID(service, &registryID) != kIOReturnSuccess) {
+            IOObjectRelease(service);
+            continue;
+        }
         IOCFPlugInInterface **plugin = NULL;
         SInt32 score = 0;
         IOReturn result = IOCreatePlugInInterfaceForService(service, clientID, kIOCFPlugInInterfaceID, &plugin, &score);
-        if (result != kIOReturnSuccess || !plugin || !*plugin) { if (plugin) IODestroyPlugInInterface(plugin); IOObjectRelease(service); continue; }
+        if (result != kIOReturnSuccess || !plugin || !*plugin) {
+            if (plugin)
+                IODestroyPlugInInterface(plugin);
+            IOObjectRelease(service);
+            continue;
+        }
         ReYogaNVMeSMARTInterface **smart = NULL;
         HRESULT queried = (*plugin)->QueryInterface(plugin, CFUUIDGetUUIDBytes(interfaceID), (LPVOID *)&smart);
         if (queried == S_OK && smart && *smart && (*smart)->readData) {
@@ -50,13 +66,18 @@ NSArray<NSDictionary<NSString *, id> *> *ReYogaReadStorageTemperatures(void) {
                 if (celsius > 0) {
                     CFTypeRef rawName = IORegistryEntrySearchCFProperty(service, kIOServicePlane, CFSTR("BSD Name"), kCFAllocatorDefault, kIORegistryIterateRecursively);
                     NSString *name = rawName && CFGetTypeID(rawName) == CFStringGetTypeID() ? (__bridge NSString *)rawName : @"NVMe";
-                    if (name.length > 32) name = @"NVMe";
-                    [readings addObject:@{@"id": [NSString stringWithFormat:@"%llu", registryID], @"name": name, @"celsius": @(celsius)}];
-                    if (rawName) CFRelease(rawName);
+                    if (name.length > 32)
+                        name = @"NVMe";
+                    [readings addObject:@{@"id" : [NSString stringWithFormat:@"%llu", registryID],
+                                          @"name" : name,
+                                          @"celsius" : @(celsius)}];
+                    if (rawName)
+                        CFRelease(rawName);
                 }
             }
         }
-        if (smart && *smart) (*smart)->Release(smart);
+        if (smart && *smart)
+            (*smart)->Release(smart);
         IODestroyPlugInInterface(plugin);
         IOObjectRelease(service);
     }

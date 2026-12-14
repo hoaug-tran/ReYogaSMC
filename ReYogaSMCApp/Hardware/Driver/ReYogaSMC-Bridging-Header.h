@@ -32,6 +32,6 @@ int IOBluetoothPreferenceGetDiscoverableState();
 void IOBluetoothPreferenceSetDiscoverableState(int state);
 
 // from https://github.com/koekeishiya/yabai/issues/147
-CG_EXTERN void CoreDockSendNotification(CFStringRef, void*);
+CG_EXTERN void CoreDockSendNotification(CFStringRef, void *);
 
 #endif /* ReYogaSMC_Bridging_Header_h */

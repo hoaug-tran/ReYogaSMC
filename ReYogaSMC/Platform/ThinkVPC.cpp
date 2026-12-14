@@ -483,7 +483,8 @@ IOReturn ThinkVPC::setPowerState(unsigned long powerStateOrdinal, IOService *wha
         if (self->stopping || self->isInactive() || self->getProperty("SafeMode") == kOSBooleanTrue)
             return kIOPMAckImplied;
         return self->setPowerStateGated(*static_cast<unsigned long *>(ordinal), static_cast<IOService *>(device));
-    }, &powerStateOrdinal, whatDevice);
+    },
+                                  &powerStateOrdinal, whatDevice);
 }
 
 IOReturn ThinkVPC::setPowerStateGated(unsigned long powerStateOrdinal, IOService *whatDevice) {
