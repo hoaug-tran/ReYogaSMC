@@ -33,7 +33,8 @@ jobs:
           PY
           tar -xzf "$tools/source.tar.gz" -C "$tools"
           cd "$tools"/acpica-*/generate/unix
-          make -j2 acpiexec
+          # Apple's chained fixups reject ACPICA's packed diagnostic pointer tables.
+          CFLAGS=-DACPI_PACKED_POINTERS_NOT_SUPPORTED make -j2 acpiexec
           echo "$PWD/bin" >> "$GITHUB_PATH"
       - name: Test support tools, device flows and release policy
         run: python -B Scripts/check_device_flows.py --output "$RUNNER_TEMP/device-flows" || { tail -n 100 "$RUNNER_TEMP/device-flows/tests.log"; exit 1; }
