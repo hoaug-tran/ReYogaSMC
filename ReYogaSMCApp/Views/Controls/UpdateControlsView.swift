@@ -19,7 +19,7 @@ struct UpdateControlsView: View {
             }
             HStack(spacing: 10) {
                 Button(localizedMessage("Prepare update")) { updater.prepare() }.disabled(!updater.configured || updater.busy)
-                if updater.busy { Button(localizedMessage("Cancel")) { updater.cancel() } }
+                if updater.busy && updater.canCancel { Button(localizedMessage("Cancel")) { updater.cancel() } }
             }
             if updater.busy { ProgressView(value: updater.progress).accessibilityLabel(localizedMessage("Update progress")) }
             if !updater.preparedVersion.isEmpty {
@@ -39,7 +39,7 @@ struct UpdateControlsView: View {
                     if !updater.preparedVersion.isEmpty {
                         Button(localizedMessage("Install app and driver...")) { confirm(restoring: false) }.disabled(selected.isEmpty || updater.busy)
                     }
-                    if UpdateCoordinator.pendingVersion != nil {
+                    if UpdateCoordinator.recoveryAvailable {
                         Button(localizedMessage("Restore previous version...")) { confirm(restoring: true) }.disabled(selected.isEmpty || updater.busy)
                     }
                 }.padding(.top, 10)

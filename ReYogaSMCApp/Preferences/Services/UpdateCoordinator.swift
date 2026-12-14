@@ -14,6 +14,7 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
     @Published private(set) var partitions: [Partition] = []
     @Published private(set) var preparedVersion = ""
     @Published private(set) var progress: Double = 0
+    @Published private(set) var canCancel = true
     private var manifest: UpdateManifest?
     private var package: URL?
     private var stage: URL?
@@ -22,6 +23,7 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
     private var expectedBytes: Int64 = 0
     private var generation: UInt64 = 0
     private var handedToInstaller = false
+    private var cancellation: OperationCancellation?
     private let queue = DispatchQueue(label: "org.reyoga.update", qos: .utility)
 
     var configured: Bool {
@@ -33,11 +35,13 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
     func discoverPartitions() {
         guard !busy else { return }
         busy = true
+        let cancellation = beginOperation()
         generation &+= 1
         let generation = generation
         queue.async { [weak self] in
             guard let self = self else { return }
             let result = Result { () -> [Partition] in
+                try cancellation.check()
                 let data = try self.command("/usr/sbin/diskutil", ["list", "-plist", "physical"])
                 let list = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
                 let disks = list?["AllDisksAndPartitions"] as? [[String: Any]] ?? []
@@ -52,6 +56,7 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                             throw SupportError.message("EFI discovery exceeded its limit.")
                         }
                         let info = try self.diskInfo(device)
+                        try cancellation.check()
                         if let uuid = info["DiskUUID"] as? String, UUID(uuidString: uuid) != nil, seen.insert(uuid).inserted { result.append(Partition(device: device, uuid: uuid)) }
                     }
                 }
@@ -75,12 +80,14 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
               let keyText = Bundle.main.object(forInfoDictionaryKey: "ReYogaUpdatePublicKey") as? String,
               let key = Data(base64Encoded: keyText) else { return }
         busy = true; progress = 0; status = "Preparing update..."; preparedVersion = ""; package = nil
+        let cancellation = beginOperation()
         generation &+= 1
         let generation = generation
         queue.async { [weak self] in
             guard let self = self else { return }
             do {
-                let metadata = try self.fetch(request.url!, limit: 1048576)
+                try cancellation.check()
+                let metadata = try self.fetch(request.url!, limit: 1048576, cancellation: cancellation)
                 guard let release = try JSONSerialization.jsonObject(with: metadata) as? [String: Any],
                       release["draft"] as? Bool == false, release["prerelease"] as? Bool == false,
                       let assets = release["assets"] as? [[String: Any]], assets.count <= 128 else { throw SupportError.message("Invalid release response from GitHub.") }
@@ -92,8 +99,8 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                     }
                     return url
                 }
-                let data = try self.fetch(asset("update.json"), limit: 65536)
-                let signature = try self.fetch(asset("update.sig"), limit: 64)
+                let data = try self.fetch(asset("update.json"), limit: 65536, cancellation: cancellation)
+                let signature = try self.fetch(asset("update.sig"), limit: 64, cancellation: cancellation)
                 let manifest = try UpdateManifest.verified(data, signature: signature, publicKey: key)
                 let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
                 guard manifest.version.compare(current, options: .numeric) == .orderedDescending else { throw SupportError.message("No newer signed installer is available.") }
@@ -123,12 +130,14 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
             return
         }
         busy = true; status = "Checking installation target..."
+        let cancellation = beginOperation()
         let deadline = Date().addingTimeInterval(300).timeIntervalSince1970
         generation &+= 1
         let generation = generation
         queue.async { [weak self] in
             guard let self = self else { return }
             do {
+                try cancellation.check()
                 let info = try self.diskInfo(partition.device)
                 guard info["DiskUUID"] as? String == partition.uuid, info["Content"] as? String == "EFI",
                       let path = info["MountPoint"] as? String else {
@@ -154,6 +163,7 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                 let helperData = try Data(contentsOf: helper, options: .mappedIfSafe)
                 guard helperData.count <= 16 * 1024 * 1024 else { throw SupportError.message("The update recovery tool is unavailable.") }
                 let helperHash = SHA256.hash(data: helperData).map { String(format: "%02x", $0) }.joined()
+                try cancellation.check()
                 func shell(_ value: String) -> String { "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'" }
                 let operation = "set -eu; umask 077; work=$(/usr/bin/mktemp -d /private/var/tmp/ReYogaInstall.XXXXXXXX); trap '/bin/rm -rf \"$work\"' EXIT; " +
                     "/usr/bin/install -m 700 " + shell(helper.path) + " \"$work/installer\"; " +
@@ -169,6 +179,7 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                     do {
                         try process.run()
                         self.handedToInstaller = true
+                        self.canCancel = false
                         NSApp.terminate(nil)
                     } catch { self.finish(error) }
                 }
@@ -177,7 +188,8 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
     }
 
     func cancel() {
-        guard !handedToInstaller else { return }
+        guard !handedToInstaller, canCancel else { return }
+        cancellation?.cancel(); cancellation = nil
         generation &+= 1; task?.cancel(); session?.invalidateAndCancel(); task = nil; session = nil
         preparedVersion = ""; package = nil; busy = false; status = "Update cancelled"
         removeStage()
@@ -187,10 +199,12 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
         guard !busy, partition.device.range(of: "^disk[0-9]{1,3}s[0-9]{1,3}$", options: .regularExpression) != nil,
               UUID(uuidString: partition.uuid) != nil else { return }
         busy = true; generation &+= 1
+        let cancellation = beginOperation()
         let generation = generation
         queue.async { [weak self] in
             guard let self = self else { return }
             do {
+                try cancellation.check()
                 let tool = "/Library/Application Support/ReYogaSMC/Update/RecoveryInstaller"
                 var ancestor = URL(fileURLWithPath: tool).deletingLastPathComponent()
                 while ancestor.path != "/" {
@@ -215,47 +229,54 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                 let success = quoted(localizedMessage("Previous version restored. Restart before using driver controls."))
                 process.arguments = ["-e", "try\n" + script + "\ndisplay dialog " + success + " buttons {\"OK\"} default button 1\non error message number code\ndisplay dialog message buttons {\"OK\"} default button 1 with icon caution\nend try"]
                 process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
-                try process.run()
                 DispatchQueue.main.async {
                     guard generation == self.generation else { return }
-                    NSApp.terminate(nil)
+                    do {
+                        try process.run()
+                        self.handedToInstaller = true
+                        self.canCancel = false
+                        NSApp.terminate(nil)
+                    } catch { self.finish(error) }
                 }
             } catch { DispatchQueue.main.async { if generation == self.generation { self.finish(error) } } }
         }
     }
 
     static var pendingVersion: String? {
-        let file = URL(fileURLWithPath: "/Library/Application Support/ReYogaSMC/Update/Backup/state.json")
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
-              attributes[.type] as? FileAttributeType == .typeRegular,
-              (attributes[.ownerAccountID] as? NSNumber)?.intValue == 0,
-              (attributes[.size] as? NSNumber)?.intValue ?? 65537 <= 65536,
-              let data = try? Data(contentsOf: file), let state = try? JSONDecoder().decode(UpdateTransaction.State.self, from: data),
-              state.phase == "installed" else { return nil }
+        guard let state = updateState, state.phase == "installed" else { return nil }
         return state.version
+    }
+
+    static var recoveryAvailable: Bool { updateState?.canRestore == true }
+
+    private static var updateState: UpdateTransaction.State? {
+        try? UpdateTransaction.readState(URL(fileURLWithPath: "/Library/Application Support/ReYogaSMC/Update/Backup/state.json"))
     }
 
     func mount(_ partition: Partition) {
         guard !busy, partition.device.range(of: "^disk[0-9]{1,3}s[0-9]{1,3}$", options: .regularExpression) != nil else { return }
         busy = true; status = "Mounting selected EFI..."
+        let cancellation = beginOperation()
+        canCancel = false
         generation &+= 1
         let generation = generation
         queue.async { [weak self] in
             guard let self = self else { return }
             do {
+                try cancellation.check()
                 let before = try self.diskInfo(partition.device)
                 guard before["DiskUUID"] as? String == partition.uuid, before["Content"] as? String == "EFI" else { throw SupportError.message("The selected EFI partition changed.") }
                 let script = "do shell script \"/usr/sbin/diskutil mount " + partition.device + "\" with administrator privileges"
                 _ = try self.command("/usr/bin/osascript", ["-e", script])
                 let after = try self.diskInfo(partition.device)
                 guard after["DiskUUID"] as? String == partition.uuid, after["MountPoint"] as? String != nil else { throw SupportError.message("The EFI partition could not be confirmed.") }
-                DispatchQueue.main.async { if generation == self.generation { self.busy = false; self.status = "Selected EFI mounted. Review the target before installation." } }
+                DispatchQueue.main.async { if generation == self.generation { self.busy = false; self.canCancel = true; self.status = "Selected EFI mounted. Review the target before installation." } }
             } catch { DispatchQueue.main.async { if generation == self.generation { self.finish(error) } } }
         }
     }
 
     private func finish(_ error: Error?) {
-        busy = false; task = nil; session?.finishTasksAndInvalidate(); session = nil
+        busy = false; canCancel = true; task = nil; session?.finishTasksAndInvalidate(); session = nil
         if let error = error { status = error.localizedDescription }
     }
 
@@ -264,17 +285,30 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
         ["api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"].contains(url.host ?? "")
     }
 
-    private func fetch(_ url: URL, limit: Int) throws -> Data {
+    private func beginOperation() -> OperationCancellation {
+        cancellation?.cancel()
+        let cancellation = OperationCancellation()
+        self.cancellation = cancellation
+        return cancellation
+    }
+
+    private func fetch(_ url: URL, limit: Int, cancellation: OperationCancellation) throws -> Data {
+        try cancellation.check()
         let response = UpdateResponse(limit: limit)
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 20; config.timeoutIntervalForResource = 25
         let session = URLSession(configuration: config, delegate: response, delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
         let task = session.dataTask(with: url)
         task.resume()
-        guard response.completed.wait(timeout: .now() + 30) == .success else {
-            task.cancel(); session.invalidateAndCancel(); throw SupportError.message("The update download timed out.")
+        let deadline = ProcessInfo.processInfo.systemUptime + 30
+        while response.completed.wait(timeout: .now() + .milliseconds(100)) != .success {
+            try cancellation.check()
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
+                throw SupportError.message("The update download timed out.")
+            }
         }
-        session.finishTasksAndInvalidate()
+        try cancellation.check()
         if let error = response.error { throw error }
         return response.data
     }
@@ -325,7 +359,7 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                     }
                 } catch { DispatchQueue.main.async { if generation == self.generation { self.finish(error) } } }
             }
-        } catch { DispatchQueue.main.async { self.finish(error) } }
+        } catch { finish(error) }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -333,7 +367,7 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
     }
 
     private func removeStage() { if let stage = stage { try? FileManager.default.removeItem(at: stage) }; stage = nil }
-    deinit { session?.invalidateAndCancel() }
+    deinit { cancellation?.cancel(); session?.invalidateAndCancel() }
 }
 
 private final class UpdateResponse: NSObject, URLSessionDataDelegate {

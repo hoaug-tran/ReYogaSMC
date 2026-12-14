@@ -18,6 +18,26 @@ enum UpdateTransaction {
         let appHash: String
         let driverHash: String
         let driverName: String
+
+        var canRestore: Bool {
+            ["prepared", "staging-driver", "replacing-driver", "staging-app", "replacing-app",
+             "restoring", "recovery-required", "installed", "restored"].contains(phase)
+        }
+    }
+
+    static func readState(_ file: URL, requireRoot: Bool = true) throws -> State {
+        let descriptor = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else { throw SupportError.message("No update backup is available.") }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? handle.close() }
+        var attributes = stat()
+        guard fstat(descriptor, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
+              !requireRoot || (attributes.st_uid == 0 && attributes.st_mode & 0o022 == 0),
+              attributes.st_size > 0, attributes.st_size <= 65536,
+              let data = try handle.read(upToCount: 65537), data.count == attributes.st_size else {
+            throw SupportError.message("The update backup failed verification.")
+        }
+        return try JSONDecoder().decode(State.self, from: data)
     }
 
     static func digest(_ folder: URL) throws -> String {
@@ -122,8 +142,11 @@ enum UpdateTransaction {
             state.phase = "restored"; try save(state)
         }
         if manager.fileExists(atPath: journal.path) {
-            var previous = try JSONDecoder().decode(State.self, from: Data(contentsOf: journal))
+            var previous = try readState(journal, requireRoot: geteuid() == 0)
             guard previous.partition == partition else { throw SupportError.message("Select the partition used for the pending update.") }
+            guard previous.driverName == installedDriver.lastPathComponent else {
+                throw SupportError.message("The recovery configuration no longer matches the backup.")
+            }
             if previous.phase == "backing-up" {
                 guard try digest(installedApp) == previous.oldAppHash, try digest(installedDriver) == previous.oldDriverHash else {
                     throw SupportError.message("The installation changed during update preparation.")

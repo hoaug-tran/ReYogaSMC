@@ -81,6 +81,19 @@ for failure in ["", "staging-driver", "replacing-driver", "verified-driver", "st
         try manager.createDirectory(at: path, withIntermediateDirectories: true)
         try Data(value.utf8).write(to: path.appendingPathComponent("data"))
     }
+    var journalFixture = UpdateTransaction.State(phase: "installed", version: "2.3.0", partition: "partition", oldAppHash: "a", oldDriverHash: "b", appHash: "c", driverHash: "d", driverName: installedDriver.lastPathComponent)
+    for phase in ["prepared", "staging-driver", "replacing-driver", "staging-app", "replacing-app", "restoring", "recovery-required", "installed", "restored"] {
+        journalFixture.phase = phase; check(journalFixture.canRestore)
+    }
+    for phase in ["backing-up", "unknown", ""] { journalFixture.phase = phase; check(!journalFixture.canRestore) }
+    let input = work.appendingPathComponent("state-input.json")
+    try JSONEncoder().encode(journalFixture).write(to: input)
+    check(try UpdateTransaction.readState(input, requireRoot: false).phase == journalFixture.phase)
+    let link = work.appendingPathComponent("state-link.json")
+    try manager.createSymbolicLink(at: link, withDestinationURL: input)
+    do { _ = try UpdateTransaction.readState(link, requireRoot: false); fatalError("Symlink journal accepted") } catch {}
+    try Data(repeating: 0x20, count: 65537).write(to: input)
+    do { _ = try UpdateTransaction.readState(input, requireRoot: false); fatalError("Oversized journal accepted") } catch {}
     let oldApp = try UpdateTransaction.digest(installed), oldDriver = try UpdateTransaction.digest(installedDriver)
     let payload = UpdateTransaction.Payload(version: "2.3.0", appHash: try UpdateTransaction.digest(app), driverHash: try UpdateTransaction.digest(driver))
     do {
@@ -102,6 +115,13 @@ for failure in ["", "staging-driver", "replacing-driver", "verified-driver", "st
             try UpdateTransaction.apply(payload: payload, app: app, driver: driver, installedApp: installed, installedDriver: installedDriver, stateFolder: state, partition: "other", rollback: true)
             fatalError("Wrong recovery partition accepted")
         } catch {}
+        let otherDriver = work.appendingPathComponent("Other.kext")
+        try manager.copyItem(at: installedDriver, to: otherDriver)
+        do {
+            try UpdateTransaction.apply(payload: payload, app: app, driver: driver, installedApp: installed, installedDriver: otherDriver, stateFolder: state, partition: "partition", rollback: true)
+            fatalError("Recovery accepted a different driver entry on the same partition")
+        } catch {}
+        check(try UpdateTransaction.digest(otherDriver) == payload.driverHash)
         var journal = try JSONDecoder().decode(UpdateTransaction.State.self, from: Data(contentsOf: state.appendingPathComponent("state.json")))
         journal.phase = "replacing-driver"
         try JSONEncoder().encode(journal).write(to: state.appendingPathComponent("state.json"))
