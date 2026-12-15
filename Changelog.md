@@ -4,27 +4,29 @@
 
 ### Added
 
-- Add system performance monitoring with overall and logical CPU graphs, memory, storage, physical and virtual network interfaces, sensor history, bounded local CSV recording and connection/profile events.
-- Expand sensor discovery with published SMC temperatures and read-only NVMe SMART readings when supported. Add Overview sensor selection and menu bar readings/profile controls.
-- Add coordinated, signature-verified app and EFI driver updates with explicit target confirmation, verified backups and recovery for interrupted transactions. Keep OpenCore inspection read-only and reject Vault-managed installation targets.
-- Add an option to hide the window at login while preserving manual opening and menu bar access (#18).
-- Add an app language selector and complete Simplified Chinese message and privacy catalogs alongside English and Vietnamese.
-- Add optional sensor colors, battery charge and Low Power Mode indicators, export progress that separates authorization from collection, and a bounded live application log.
-- Add the Legion Y7000 2025 profile (83LY, 83DG / PTCN / CB-01 / 17aa:38cb, 17aa:38cd), independent VirtualSMC sensor publication and legacy GameZone temperature getter fallback (#17). Model recognition does not verify firmware writes.
+- Add live performance monitoring for CPU (overall and logical), memory, storage, network, and sensor history, with local CSV recording up to 300 samples.
+- Add discovery for published AppleSMC temperatures and read-only NVMe SMART drive temperatures. Add Overview sensor pinning and menu bar readings with power profile controls.
+- Add signed, Ed25519-verified app and EFI driver updates with EFI partition selection, read-only OpenCore inspection, verified backups, and recovery for interrupted transactions. Vault targets remain manual.
+- Add **Hide window when logging in** under Startup so login launches stay in the menu bar while manual launches open the window (#18).
+- Add an app language picker (`System language`, English, Tiếng Việt, 简体中文) and complete Simplified Chinese (`zh-Hans`) localization and privacy descriptions.
+- Add Subtle/Colorful sensor styles, battery charge and Low Power Mode indicators, an interactive fan-curve graph with profile-scoped drafts, and a bounded live log in Diagnostics.
+- Separate administrator authorization from collection progress during diagnostic export and skip unprivileged reruns for commands already collected with privileges.
+- Add the Lenovo Legion Y7000 2025 profile (`83LY`/`83DG`, `PTCN`, `CB-01`, `17aa:38cb`/`17aa:38cd`) with ACPI `_SUB` extraction, dynamic leaf resolution, and Game Zone temperature fallback (#17). Model recognition does not verify writes.
 
 ### Fixed
 
-- Correct fan discovery and SMC fan counts, bound invalid WMI fan numbers and preserve independent native ACPI readings when WMI fan data is incomplete.
-- Preserve fan-curve drafts across power-profile changes, recapture reloaded Legion factory tables without writing the previous profile's curve, reject terminal control failures despite matching telemetry and cancel stale controls and authorization callbacks after sleep or disconnect.
-- Correct notification-port ownership, allocation failure cleanup, ACPI response validation and partial initialization/teardown paths.
-- Validate update responses, release destinations, package bounds and privileged installation targets.
-- Require administrator access for legacy raw EC, fan and thermal-protection registry requests; reject firmware operations while asleep and stop RGB effects before returning lighting to hardware control.
+- Fix fan discovery and VirtualSMC fan counts, cap invalid WMI fan numbers, and keep independent native ACPI readings when WMI data is partial. Guard GPU thermal mirror evaluation.
+- Reject firmware commands during sleep, cancel stale controls and authorization callbacks on disconnect or sleep, and stop RGB software effects before sleep.
+- Preserve fan-curve drafts across power-profile changes, recapture reloaded Legion factory tables without writing the prior profile's curve, and reject terminal control failures even when telemetry matches.
+- Harden notification-port ownership, allocation-failure cleanup, ACPI response validation, and partial initialization/teardown paths.
+- Require administrator privileges for legacy raw EC, fan, numeric DYTC, PSC, and thermal-protection registry requests. Validate update HTTP responses, release hosts, archive bounds, and privileged handoffs.
+- Remove an undeclared compiler dependency in `HardwareProfiles`, track helpers and localized resources in release checks, and stabilize `macos-15-intel` CI builds across all branches.
 
 ### Changed
 
-- Organize Settings by appearance/language, startup, updates, diagnostics, compatibility and shortcuts. Group EFI mounting and OpenCore inspection with aligned actions. Show installed versions and the last successful release check; require confirmation before resetting shortcut mappings.
-- Refine sensor grouping, variable-count layouts, charge-threshold fields, sidebar alignment, contextual help and fan curve editing. History charts include a bounded curve and matching area fill, with gaps for missing samples.
-- Match firmware profiles using reviewed machine identity and required ACPI declarations rather than binary table hashes. This does not enable unverified writes.
+- Reorganize Settings into appearance/language, startup, updates, diagnostics, compatibility, and shortcuts. Group EFI mounting with OpenCore inspection, show app/driver versions and last check time, and confirm before resetting shortcuts.
+- Match native firmware profiles by machine identity, BIOS family, OEM table ID, PCI/ACPI subsystem IDs, and required ACPI declarations instead of binary DSDT hashes. Unverified firmware writes stay disabled.
+- Refine sensor grouping, adaptive Overview card layouts, ThinkPad charge-threshold fields, sidebar alignment, contextual help, and history charts with explicit gaps for missing samples.
 
 ## 2.2.1
 

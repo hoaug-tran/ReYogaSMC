@@ -1,18 +1,17 @@
 ## Description
 
-Describe the changes proposed in this pull request and the rationale behind them.
+Describe the changes in this pull request, the problem they address, and key implementation decisions.
 
-## Subsystem & Hardware
+## Subsystem and hardware
 
-- Target hardware: (e.g. ThinkPad HKEY, IdeaPad ACPI, Legion WMI, App UI, Core)
-- Tested models & BIOS:
-- ACPI / WMI methods or protocol references:
+- Affected subsystems (for example: ThinkPad HKEY, IdeaPad ACPI, Legion WMI, App UI, Monitoring, Updates, Core):
+- Tested models and BIOS versions:
+- ACPI/WMI methods or protocol references:
 
 ## Checklist
 
-- [ ] I have not hardcoded machine identifiers or unreviewed firmware hashes.
-- [ ] No experimental raw EC RAM table writes are enabled without hardware write validation.
-- [ ] All automated support tests pass (`bash Scripts/test-support.sh` and `python3 -B -m unittest discover -s Tests`).
-- [ ] Code formatting adheres to project rules (`python3 -B Scripts/check_format.py`).
-- [ ] Both English (`en.lproj`) and Vietnamese (`vi.lproj`) localization strings are updated if UI text changed.
-- [ ] Documentation (`README.md`, `Docs/compatibility.md`) and `Changelog.md` updated if applicable.
+- [ ] No hardcoded machine identifiers or unreviewed firmware assumptions were added.
+- [ ] Experimental EC/MMIO fan writes remain disabled (`verified_writes = 0`) unless backed by target-hardware write and recovery validation.
+- [ ] Relevant automated checks pass (`python3 -B -m unittest discover -s Tests`, `python3 -B Scripts/generate_firmware_profiles.py --check`, `python3 -B Scripts/check_format.py`, and `bash Scripts/test-support.sh` on macOS).
+- [ ] All user-facing strings are updated in `en.lproj`, `vi.lproj`, and `zh-Hans.lproj` when UI text changed.
+- [ ] Relevant documentation (`README.md`, `Docs/`, `HardwareProfiles/README.md`) and the pending section in `Changelog.md` are updated where applicable.

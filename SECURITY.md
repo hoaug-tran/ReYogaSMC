@@ -1,20 +1,42 @@
-# Security reports
+# Security policy
 
-Do not publish credentials, personal firmware dumps or a working exploit in an ordinary issue. Use GitHub's private vulnerability reporting when enabled. Otherwise open an issue requesting a private contact without including the sensitive details.
+## Reporting a vulnerability
 
-Include affected versions, the relevant interface, impact and a minimal reproduction. Hardware shutdown and cooling failures should be reported promptly; stop using the affected control while it is investigated.
+Do not post credentials, unredacted firmware dumps, or working exploits in public issues or discussions. Use GitHub's private vulnerability reporting when available. Otherwise, open an issue requesting a private contact channel without including sensitive details.
 
-ThinkPad fan authorization uses a root launch daemon installed with the system administrator dialog. Its root-owned launch job pins the requesting app's code hash and macOS user. Each XPC request validates the live peer signature using its OS audit token; the kernel matches the entire token, including PID version, against the registered app userclient. Grants end with that userclient and do not permit raw EC access. The helper accepts no shell commands, file paths, firmware offsets or caller-supplied identities. App updates require renewed approval because development packages use ad-hoc signatures.
+Include the affected versions, subsystem or interface, impact, and a minimal reproduction. Report unexpected hardware shutdowns or loss of cooling promptly, and stop using the affected control while it is investigated.
 
-Legacy registry requests for raw EC reads, fan writes, numeric DYTC commands, PSC and thermal-protection overrides require an administrator. This does not expand the fan broker's authorization. Firmware requests are rejected during sleep; closing a sleeping userclient releases its session without repeating the power transition's firmware restoration.
+## Privilege boundaries
 
-Update recovery remains available for interrupted replacement and failed restoration, separately from the installed-version reboot notice. Recovery verifies a bounded, root-owned journal and the original partition and driver destination before using verified backups.
+### Fan-authorization broker
 
-To remove the persistent authorization, quit ReYogaSMC first so cooling can return to Auto, then run:
+ThinkPad fan control authorization uses a root launch daemon (`org.reyoga.ReYogaSMC.FanAuthorization`) installed after macOS administrator approval:
+
+- Its root-owned launch job pins the requesting app's code hash and macOS user.
+- Each XPC request verifies the live peer signature through its OS audit token.
+- The kernel matches the full audit token (including PID version) against the registered app userclient so a reused PID cannot inherit a grant.
+- Grants expire when that userclient closes and never permit raw EC access.
+- The broker accepts no shell commands, file paths, firmware offsets, or caller-supplied identities.
+
+Because ad-hoc development builds change code hashes on rebuild, updating or re-signing the app requires administrator approval again.
+
+To remove persistent fan authorization, quit ReYogaSMC first so cooling returns to BIOS Auto, then run:
 
 ```sh
 sudo launchctl bootout system/org.reyoga.ReYogaSMC.FanAuthorization
 sudo rm -f /Library/LaunchDaemons/org.reyoga.ReYogaSMC.FanAuthorization.plist /Library/PrivilegedHelperTools/org.reyoga.ReYogaSMC.FanAuthorization
 ```
 
-Removing the app alone does not remove this system authorization. Reinstalling or opening the app again can request approval to reinstall the helper.
+Deleting `ReYogaSMC.app` alone does not remove this launch daemon. Reopening the app can request administrator approval to install it again.
+
+### Legacy registry requests and sleep transitions
+
+Legacy IORegistry requests for raw EC reads, fan writes, numeric DYTC commands, PSC commands, and thermal-protection overrides require administrator privileges. This does not widen the fan-authorization broker's scope.
+
+The driver rejects firmware control requests while macOS is asleep. Closing a sleeping userclient releases its session without repeating the power transition's firmware restoration.
+
+### Signed updates and recovery
+
+Coordinated app and EFI driver updates verify an Ed25519 release signature before extraction and again inside the root-owned one-shot installer (`org.reyoga.ReYogaSMC.UpdateInstaller`). No downloaded installer script is executed, no persistent daemon is installed, and OpenCore Vault targets are rejected without modifying files.
+
+Update recovery remains available for interrupted replacements and failed restorations independently of the staged-update reboot notice. Recovery verifies a bounded, root-owned transaction journal (`/Library/Application Support/ReYogaSMC/Update/Backup/state.json`), backup digests, and the original partition UUID and driver filename before restoring files. See [Updates and EFI recovery](Docs/updates-and-recovery.md) for the full contract.

@@ -2,124 +2,138 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Assets/Brand/readme-dark.svg">
-  <img src="Assets/Brand/readme-light.svg" alt="ReYogaSMC" width="520">
+  <img src="Assets/Brand/readme-light.svg" alt="ReYogaSMC" width="480">
 </picture>
 
-[![Build](https://github.com/hoaug-tran/ReYogaSMC/actions/workflows/main.yml/badge.svg?branch=main)](https://github.com/hoaug-tran/ReYogaSMC/actions/workflows/main.yml)
-[![Release](https://img.shields.io/github/v/release/hoaug-tran/ReYogaSMC)](https://github.com/hoaug-tran/ReYogaSMC/releases/latest)
-[![License](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
+<p>Sensors, hotkeys, fan control, and hardware management for Lenovo and HP laptops on macOS.</p>
 
-Laptop sensors, hotkeys and hardware controls for macOS.
+<p>
+  <a href="https://github.com/hoaug-tran/ReYogaSMC/actions/workflows/main.yml"><img src="https://github.com/hoaug-tran/ReYogaSMC/actions/workflows/main.yml/badge.svg?branch=main" alt="Build"></a>
+  <a href="https://github.com/hoaug-tran/ReYogaSMC/releases/latest"><img src="https://img.shields.io/github/v/release/hoaug-tran/ReYogaSMC?style=flat-square" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0-blue?style=flat-square" alt="License"></a>
+</p>
 
-[Download](https://github.com/hoaug-tran/ReYogaSMC/releases/latest) | [Install](#installation) | [Compatibility](Docs/compatibility.md) | [Changelog](Changelog.md)
+<p>
+  <a href="https://github.com/hoaug-tran/ReYogaSMC/releases/latest">Download</a> |
+  <a href="#installation">Install</a> |
+  <a href="Docs/compatibility.md">Compatibility</a> |
+  <a href="Docs/monitoring-and-diagnostics.md">Monitoring</a> |
+  <a href="Docs/updates-and-recovery.md">Updates</a> |
+  <a href="Changelog.md">Changelog</a>
+</p>
+
+<br>
+
+<a href="Assets/Screenshots/overview.png">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="Assets/Screenshots/overview.png">
+    <source media="(prefers-color-scheme: light)" srcset="Assets/Screenshots/overview-light.png">
+    <img src="Assets/Screenshots/overview.png" alt="ReYogaSMC Overview showing CPU, GPU, storage, memory proximity, fan speeds, battery state, and power profile controls" width="740">
+  </picture>
+</a>
+
+<p><sub>Preview of Overview on a Lenovo Legion 7 16ACHg6 fixture. Available controls depend on your laptop and firmware.</sub></p>
 
 </div>
 
-ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](https://github.com/zhen-zen). It includes a VirtualSMC plugin, Lenovo ACPI/WMI controls, HP WMI sensor support and a macOS app in English, Vietnamese and Simplified Chinese.
-
-<p align="center">
-  <a href="Assets/Screenshots/overview.png"><img src="Assets/Screenshots/overview.png" alt="Temperatures, fan readings and battery status on a Lenovo Legion 7" width="900"></a>
-</p>
+ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](https://github.com/zhen-zen). It includes a VirtualSMC plugin, Lenovo ACPI/WMI controls, HP WMI sensor support and a macOS app in English and Vietnamese. Simplified Chinese (`zh-Hans`) is also included.
 
 ## Features
 
-Features depend on the interfaces exposed by each laptop's firmware.
+ReYogaSMC pairs a VirtualSMC plugin (`ReYogaSMC.kext`) with a native macOS app (`ReYogaSMC.app`) covering Overview, Performance, Device, Cooling, Battery, Lighting, Diagnostics, and Settings. Battery telemetry, AppleSMC temperatures, read-only NVMe SMART drive temperatures, and supported USB RGB controllers work even without a VPC driver loaded.
 
-| Device or interface            | Functions                                                                                                  |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| ThinkPad HKEY                  | Hotkeys, Fn Lock, keyboard backlight, charge thresholds, DYTC power profiles, mute LEDs and EC fan control |
-| IdeaPad, Yoga, Legion and LOQ  | Battery conservation, rapid charge, power profiles, fan readings, backlight and USB power                  |
-| Legion Game Zone WMI           | Full Speed, CPU power limits, display overdrive, touchpad/Win key lock and supported logo/port lights      |
-| HP WMI and Intel HID           | Mapped sensors and supported hotkey events                                                                 |
-| AppleSmartBattery and AppleSMC | Battery capacity, health and electrical readings; available CPU/GPU temperatures                           |
-| ITE c968 USB RGB (`048d:c968`) | Lighting modes, zone colors and per-key color import                                                       |
+| Interface                      | What works                                                                                                        | Notes                                                                                             |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| ThinkPad HKEY & EC             | Hotkeys, Fn Lock, keyboard backlight, charge thresholds, DYTC power profiles, mute LEDs, fan modes, Custom Curve  | Manual fan control requires EC helpers and root fan authorization                                 |
+| IdeaPad, Yoga, Legion, LOQ     | Battery conservation, rapid charge, keyboard backlight, Fn Lock, Always-On USB, native ACPI sensors               | Generic controls work directly; native sensors use [HardwareProfiles](HardwareProfiles/README.md) |
+| Legion Game Zone WMI           | Power profiles, Full Speed fan toggle, Display Overdrive, Touchpad/Win lock, Y-Logo/port lights, CPU power limits | CPU power limits require `-reycpupower`; experimental MMIO fan curves stay off                    |
+| HP WMI & Intel HID             | Mapped temperature and fan sensors, supported hotkey events                                                       | Limited to mapped HP sensor schemas and `ReYogaHIDD` events                                       |
+| AppleSMC & NVMe SMART          | CPU/GPU and additional SMC temperatures, battery health/electrical readings, read-only NVMe temperatures          | CPU/GPU SMC keys depend on optional sensor kexts                                                  |
+| ITE c968 USB RGB (`048d:c968`) | Static, Breathing, Spectrum, and Factory modes, zone colors, per-key JSON import                                  | Requires Input Monitoring permission and a single matching controller                             |
 
-The app groups controls into Overview, Device, Cooling, Battery, Lighting, Diagnostics and Settings. Battery, SMC temperatures and supported USB RGB controllers can work without a VPC driver connection. Updates are downloaded and installed manually.
+App features also include 1 Hz live performance graphs (CPU, memory, storage, network, sensors) with local CSV recording, menu bar telemetry and profile switching, hidden launch at login, in-app language switching (`en`, `vi`, `zh-Hans`), read-only OpenCore inspection, and signed app/kext updates with rollback.
 
-### ThinkPad fan control
+Recognizing a laptop model or reading a sensor never enables unverified firmware writes. Unsupported or unvalidated controls stay locked and show the exact reason in Cooling or Diagnostics.
 
-| Mode         | Action                                                    |
-| ------------ | --------------------------------------------------------- |
-| BIOS Auto    | Return fan control to firmware immediately                |
-| Manual       | Choose a fan level, then select Apply                     |
-| Custom Curve | Edit temperature points and fan levels, then select Apply |
-| Full Speed   | Request the firmware's Full Speed mode immediately        |
+## Screenshots
 
-Manual control needs working EC read/write helpers. Custom Curve also needs the driver watchdog and a fresh CPU temperature. The app must remain open while a curve runs. Sleep, lost readings, disconnect or app shutdown stops the curve and requests BIOS Auto. The driver watchdog also requests Auto if updates stop.
-
-The matching app and kext use a macOS administrator dialog to install a root fan-authorization helper. Authorization survives app restarts and reboot; passwords are never saved. Updating or re-signing the app, or using another macOS account, requires authorization again. Cancelling leaves fan controls unavailable; retry with **Authorize Fan Control…** in Cooling. The helper grants only fan access to the authenticated app connection, not raw EC access.
-
-**Restore fan mode at startup** restores confirmed Auto, Manual or Full Speed choices for the same firmware identity. Choices are saved when commands succeed, rather than only when quitting. With restoration enabled, a saved Custom Curve waits for fresh temperature data before resuming.
-
-Curve points are saved by firmware and fan. Without restoration enabled, restart the curve explicitly after sleep or reconnect. Full Speed is a firmware mode; it does not promise a fixed RPM.
-
-### Application settings
-
-Settings includes login behavior, language, sensor colors, update checks, diagnostics and shortcut reset. Enable **Hide window when logging in** to keep the app in the menu bar at login. Manual launches and reopening the app still show its window. This option does not change fan restoration settings.
-
-Language follows macOS unless you choose English, Tiếng Việt or 简体中文 in Settings. A language change takes effect after quitting and reopening the app; it does not restart active hardware controls.
-
-Updates shows the installed app and loaded driver separately. Release checks never install automatically. A verified app/driver update requires an embedded release verification key, an explicit EFI target and administrator approval. OpenCore inspection is read-only; mounting, installation and recovery require separate confirmations. See [contribution and signing instructions](CONTRIBUTING.md#coordinated-app-and-efi-driver-updates) for package requirements.
-
-### Performance monitoring
-
-Performance samples system activity once per second while its window is visible. Overall CPU usage uses macOS host counters; logical processor graphs use individual processor counters. They describe CPU utilization, not clock speed or benchmark performance. Opening the page collects a fresh counter pair before displaying rates; pauses and sleep leave gaps rather than invented readings.
-
-Network shows physical interfaces by default and prefers macOS's primary interface when it is in that list. Enable **Show virtual interfaces** for VPN and other virtual links. Disconnected or missing counters remain unavailable rather than zero. **Record CSV** captures up to 300 samples for comparison or troubleshooting; **Save CSV** writes them to a local file. No recording is uploaded.
-
-Diagnostics separates administrator authorization from collection progress. Commands already captured by a successful privileged collection are not repeated without privileges. Cancelled or failed authorization retains the unprivileged fallback.
-
-### Legion and IdeaPad fan behavior on macOS
-
-Available controls depend on the reviewed firmware interface and its reported capabilities. Full Speed requires a supported command and confirmed firmware readback. A model match or readable fan sensor alone never enables writes.
-
-Experimental custom fan curves remain restricted to separately validated firmware profiles. An offline GPU sensor is not used to infer a different thermal policy. The app does not install ACPI patches or enable raw EC writes automatically.
-
-See [compatibility](Docs/compatibility.md) for control limits and unavailable states.
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <a href="Assets/Screenshots/performance.png">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="Assets/Screenshots/performance.png">
+          <source media="(prefers-color-scheme: light)" srcset="Assets/Screenshots/performance-light.png">
+          <img src="Assets/Screenshots/performance.png" alt="Performance view showing CPU utilization history and CSV recording">
+        </picture>
+      </a>
+      <br><sub>Performance monitoring and local CSV recording</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="Assets/Screenshots/cooling-thinkpad.png">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="Assets/Screenshots/cooling-thinkpad.png">
+          <source media="(prefers-color-scheme: light)" srcset="Assets/Screenshots/cooling-thinkpad-light.png">
+          <img src="Assets/Screenshots/cooling-thinkpad.png" alt="ThinkPad Cooling view with interactive Custom Curve editor">
+        </picture>
+      </a>
+      <br><sub>ThinkPad Cooling with interactive Custom Curve</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <a href="Assets/Screenshots/device.png">
+        <img src="Assets/Screenshots/device.png" alt="Legion Device controls">
+      </a>
+      <br><sub>Legion Device controls and hotkey permissions</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="Assets/Screenshots/device-thinkpad.png">
+        <img src="Assets/Screenshots/device-thinkpad.png" alt="ThinkPad Device charge thresholds">
+      </a>
+      <br><sub>ThinkPad charge thresholds and Fn Lock</sub>
+    </td>
+  </tr>
+</table>
 
 <details>
-<summary>More screenshots</summary>
+<summary>More screenshots (Legion Cooling, Battery, Lighting, Diagnostics, Settings)</summary>
 
-Screenshots show a Legion 7 16ACHg6 as an example. Other machines expose different controls.
+| Legion Cooling                                                                      | Battery                                                                             |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| [![Legion Cooling](Assets/Screenshots/cooling.png)](Assets/Screenshots/cooling.png) | [![Battery report](Assets/Screenshots/battery.png)](Assets/Screenshots/battery.png) |
 
-| Device                                                                             | Battery                                                                               |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [![Device controls](Assets/Screenshots/device.png)](Assets/Screenshots/device.png) | [![Battery readings](Assets/Screenshots/battery.png)](Assets/Screenshots/battery.png) |
+| Lighting & RGB                                                                              | Diagnostics                                                                              |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [![Lighting and USB RGB](Assets/Screenshots/lighting.png)](Assets/Screenshots/lighting.png) | [![Diagnostics](Assets/Screenshots/diagnostics.png)](Assets/Screenshots/diagnostics.png) |
 
-| Cooling                                                                               | Lighting                                                                                 |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| [![Cooling controls](Assets/Screenshots/cooling.png)](Assets/Screenshots/cooling.png) | [![Lighting controls](Assets/Screenshots/lighting.png)](Assets/Screenshots/lighting.png) |
-
-[![Diagnostics](Assets/Screenshots/diagnostics.png)](Assets/Screenshots/diagnostics.png)
+<p align="center">
+  <a href="Assets/Screenshots/settings.png">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="Assets/Screenshots/settings.png">
+      <source media="(prefers-color-scheme: light)" srcset="Assets/Screenshots/settings-light.png">
+      <img src="Assets/Screenshots/settings.png" alt="Settings with language, login startup, signed updates, and OpenCore inspection" width="540">
+    </picture>
+  </a>
+</p>
 
 </details>
 
-## Requirements
-
-- macOS 11 or newer on x86_64 hardware and OpenCore.
-- [Lilu](https://github.com/acidanthera/Lilu) and [VirtualSMC](https://github.com/acidanthera/VirtualSMC).
-- Matching ReYogaSMC app and kext versions.
-- Firmware support for the controls you want to use.
-
-CPU/GPU sensor plugins are optional; they are not required for hotkeys or battery controls.
-
 ## Installation
 
-Keep a working EFI backup before changing kexts or ACPI tables.
+Requires macOS 11 or newer on `x86_64` with OpenCore, [Lilu](https://github.com/acidanthera/Lilu), and [VirtualSMC](https://github.com/acidanthera/VirtualSMC). Keep a bootable EFI backup before changing kexts or ACPI tables.
 
-1. Download the kext and app from [Releases](https://github.com/hoaug-tran/ReYogaSMC/releases/latest). Use RELEASE builds for normal use and DEBUG builds when collecting logs.
+1. Download the matching kext and app archives from [Releases](https://github.com/hoaug-tran/ReYogaSMC/releases/latest) (`RELEASE` for normal use, `DEBUG` for kernel logs).
 
-   | Archive                               | Contents                   |
-   | ------------------------------------- | -------------------------- |
-   | `ReYogaSMC-<version>-RELEASE.zip`     | Release kext               |
-   | `ReYogaSMC-<version>-DEBUG.zip`       | Debug kext                 |
-   | `ReYogaSMC-App-<version>-RELEASE.zip` | App and login helper       |
-   | `ReYogaSMC-App-<version>-DEBUG.zip`   | Debug app and login helper |
+   | Archive                               | Contents                                 |
+   | ------------------------------------- | ---------------------------------------- |
+   | `ReYogaSMC-<version>-RELEASE.zip`     | Release `ReYogaSMC.kext`                 |
+   | `ReYogaSMC-<version>-DEBUG.zip`       | Debug `ReYogaSMC.kext`                   |
+   | `ReYogaSMC-App-<version>-RELEASE.zip` | Release `ReYogaSMC.app` and login helper |
+   | `ReYogaSMC-App-<version>-DEBUG.zip`   | Debug `ReYogaSMC.app` and login helper   |
 
-   Download `SHA256SUMS.txt` alongside the archives and run `shasum -a 256 -c SHA256SUMS.txt`. Missing archives are reported separately; the archives you downloaded must match their checksums.
-
-2. Quit any older YogaSMC app. Remove old YogaSMC/ReYogaSMC kext entries before adding the replacement. Do not load `YogaSMC.kext` or `ReYogaSMCAlter.kext` alongside `ReYogaSMC.kext`.
-3. Copy `ReYogaSMC.kext` to `EFI/OC/Kexts` and add it under `Kernel → Add` in `config.plist`. Load dependencies in this order:
+2. Quit any older YogaSMC/ReYogaSMC app and remove legacy kext entries. Never load `YogaSMC.kext` or `ReYogaSMCAlter.kext` alongside `ReYogaSMC.kext`.
+3. Copy `ReYogaSMC.kext` into `EFI/OC/Kexts` and enable it under `Kernel -> Add` in `config.plist` in this order:
 
    ```text
    Lilu.kext
@@ -127,61 +141,59 @@ Keep a working EFI backup before changing kexts or ACPI tables.
    ReYogaSMC.kext
    ```
 
-4. Copy `ReYogaSMC.app` to `/Applications`. Replace the old app and remove unused `YogaSMCNC.app`, `ReYogaSMCNC.app` or `YogaSMCPane.prefPane` installations.
-5. Restart macOS, open the app and check **Diagnostics** for the driver version, available controls and sensor sources.
+4. Move `ReYogaSMC.app` into `/Applications` and remove old `YogaSMCNC.app`, `ReYogaSMCNC.app`, or `YogaSMCPane.prefPane` copies.
+5. Reboot, launch `ReYogaSMC.app`, and check Diagnostics to confirm the loaded driver version and sensor sources.
 
-Kexts are unsigned. The app and its helper are ad-hoc signed by the build scripts. Follow OpenCore's requirements for third-party kexts; app installation does not install or load a kext.
+Kexts are unsigned; app builds are ad-hoc signed. Installing `ReYogaSMC.app` does not install or load `ReYogaSMC.kext`.
 
 ### Permissions and startup
 
-Enable **Start with macOS** in Settings. On macOS 13 and newer, approve the app in System Settings → Login Items if requested. macOS 11/12 uses the bundled login helper.
+Keep the app in `/Applications`. Replacing an ad-hoc signed build may require granting macOS permissions again.
 
-The keyboard mapper needs Accessibility and Input Monitoring permission. Bluetooth actions may request Bluetooth access. Keep the app in `/Applications` and reopen it if macOS requests a restart. Replacing an ad-hoc signed app can require permission approval again.
+- Enable **Start with macOS** in Settings to launch at login (approve in System Settings -> Login Items on macOS 13+). Enable **Hide window when logging in** to stay in the menu bar on login while keeping manual opens normal.
+- Keyboard hotkeys need Accessibility and Input Monitoring. Bluetooth hotkeys request Bluetooth access. ITE c968 USB RGB needs Input Monitoring.
+- ThinkPad manual fan modes install a root fan-authorization helper (`org.reyoga.ReYogaSMC.FanAuthorization`) via the macOS administrator dialog. It stores no password and grants fan session access only. See [SECURITY.md](SECURITY.md) to remove it.
 
-## Hardware support
+## ThinkPad ACPI helpers
 
-ThinkPad controls use HKEY and EC methods; they do not need an IdeaPad/Legion JSON profile. Generic IdeaPad/Yoga battery and keyboard controls also use firmware methods directly.
+If Cooling reports missing EC read/write helpers on a ThinkPad:
 
-Model-specific sensors and USB RGB layouts use [hardware profiles](HardwareProfiles/README.md). A recognized model name does not enable writes. Current ACPI profiles leave raw manual fan writes disabled; thermal profiles and firmware Full Speed are separate controls.
+1. Open Diagnostics and click **Generate ThinkPad SSDT...**.
+2. Pick an output location. The app inspects running tables and exports `.dsl` source, compiled `.aml`, and an analysis file.
+3. Review the output, keep existing EC/battery patches, and add the `.aml` under OpenCore `ACPI -> Add`.
+4. Reboot and click **Verify ThinkPad SSDT** in Diagnostics.
 
-- [Compatibility and control limits](Docs/compatibility.md)
-- [Profile fields and model list](HardwareProfiles/README.md)
-- [Collect a hardware report](Docs/hardware-tool.md)
+The app uses an installed `iasl` first (`/usr/local/bin/iasl`, `/opt/homebrew/bin/iasl`, `PATH`, `~/bin/iasl`, `IASLPath`, or MaciASL's compiler) and otherwise downloads a pinned macOS binary verified by SHA-256 into its own cache. Generated tables are never installed automatically.
 
-### ThinkPad ACPI helpers
+## Documentation
 
-If Cooling reports missing EC helpers:
-
-1. Open **Diagnostics → Generate ThinkPad SSDT…**.
-2. Choose an output file. The app checks running tables and existing helpers, then exports source, compiled AML and an analysis file.
-3. Review the result and back up your EFI. Keep required EC and battery patches. Remove or replace overlapping helper declarations only after checking them.
-4. Add the generated AML to OpenCore's `ACPI → Add`, restart and select **Verify ThinkPad SSDT**.
-
-The app uses an installed `iasl` first, including `/usr/local/bin/iasl`, `/opt/homebrew/bin/iasl`, `PATH`, `~/bin/iasl`, a configured `IASLPath` or MaciASL's bundled stable compiler. If none is found, it downloads a pinned macOS binary and checks SHA-256. It never overwrites your installed compiler.
-
-Verification needs the generation record for the current firmware. An older hand-written SSDT may provide working helpers without that record. Generated files are never installed automatically.
-
-Other samples are listed in [ACPI patches](Docs/compatibility.md#acpi-patches). Do not load a sample unchanged on another machine.
+| Guide                                                                    | Contents                                                                                                   |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| [Compatibility](Docs/compatibility.md)                                   | ThinkPad, Legion, IdeaPad, and HP limits, optional sensor kexts, ACPI samples, and boot arguments          |
+| [Monitoring and diagnostics](Docs/monitoring-and-diagnostics.md)         | Performance metrics, 1 Hz sampling, CSV export format, menu bar controls, diagnostic archive, and live log |
+| [Updates and EFI recovery](Docs/updates-and-recovery.md)                 | Release checks, signed app/kext updates, read-only OpenCore inspection, Vault limits, and recovery         |
+| [Hardware report tool](Docs/hardware-tool.md)                            | Collecting ACPI tables, Windows probes, and read-only EC snapshots for device support                      |
+| [Hardware profiles](HardwareProfiles/README.md)                          | Shipped ACPI and USB RGB profiles, schema fields, and profile regeneration                                 |
+| [Legion fan control contracts](Docs/Legion-Custom-Fan-Curve-Research.md) | MMIO offsets, write-authorization gates, and recovery rules for the experimental Legion backend            |
+| [Contributing](CONTRIBUTING.md)                                          | Code layout, build/test commands, signing, update packaging, and CI                                        |
+| [Security policy](SECURITY.md)                                           | Vulnerability reporting, privilege boundaries, and helper removal                                          |
 
 ## Troubleshooting
 
-| Problem                                   | Check                                                                                         |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Driver missing                            | OpenCore entry, dependency order, matching versions and kernel log                            |
-| Temperature unavailable                   | Active sensor source in Diagnostics; add the appropriate optional SMC sensor plugin if needed |
-| Fan controls unavailable                  | EC helper status, driver protocol and Safe Mode; use the reason shown in Cooling              |
-| Power profile read error                  | Refresh the connection and retry; export diagnostics if firmware still returns no valid mode  |
-| Verify says no generated SSDT is recorded | Generate for this firmware first; follow the helper steps above                               |
-| Start with macOS needs approval           | App location, signature and Login Items settings                                              |
-| Hotkey mapping is inactive                | Accessibility/Input Monitoring permissions and a supported mapping                            |
+| Problem                     | Check                                                                                                             |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Driver missing              | OpenCore `Kernel -> Add` entry, load order (`Lilu` -> `VirtualSMC` -> `ReYogaSMC`), matching versions, kernel log |
+| CPU or GPU temp missing     | Sensor sources in Diagnostics; add `SMCProcessor`, `SMCAMDProcessor`, or `SMCRadeonSensors` if needed             |
+| Fan controls locked         | EC helper status, protocol version, Safe Mode (`-reysafe`), and the reason shown in Cooling                       |
+| Power profile read error    | Refresh and retry; export diagnostics if firmware still returns no valid mode                                     |
+| Verify SSDT finds no record | Generate the SSDT for the current firmware first                                                                  |
+| Login item blocked          | Confirm app is in `/Applications` and check System Settings -> Login Items                                        |
 
-Enable **Detailed Logging**, repeat the failing action once, then use **Diagnostics → Export diagnostics**. Review the archive before sharing it. Reports can include device identifiers, firmware tables and local paths.
-
-Open an [issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose) with the model, BIOS, macOS, app/kext versions, requested action and observed result. Stop testing a control that causes shutdown or loss of cooling. Report security problems through [SECURITY.md](SECURITY.md).
+For bug reports, turn on **Detailed logging** in Settings, reproduce the issue once, and run **Diagnostics -> Export diagnostics**. Review `ReYoga-diagnostics.zip` before attaching it because logs and ACPI tables can include machine identifiers or local paths. Open an [issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose) with your laptop model, BIOS, macOS, app/kext versions, action, and observed result. Stop testing any control that causes shutdown or loss of cooling.
 
 ## Build from source
 
-Use macOS with Xcode and its command-line tools:
+Requires macOS with Xcode and Command Line Tools:
 
 ```sh
 git clone https://github.com/hoaug-tran/ReYogaSMC.git
@@ -191,14 +203,14 @@ bash Scripts/build.sh Debug
 bash Scripts/build.sh Release
 ```
 
-Builds are written under `build/`. Dependency versions and checksums are pinned in [Scripts/dependencies.json](Scripts/dependencies.json). Packaging, signing, tests and contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
+Outputs go to `build/`. Pinned dependency versions and checksums live in [Scripts/dependencies.json](Scripts/dependencies.json). See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, signing, and packaging.
 
 ## Credits and license
 
-- [YogaSMC](https://github.com/zhen-zen/YogaSMC) by Zhen; original author and license notices are retained.
-- [Acidanthera](https://github.com/acidanthera) for Lilu, VirtualSMC, MacKernelSDK and MaciASL.
-- Protocol references: Linux [thinkpad_acpi](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/lenovo/thinkpad_acpi.c), [ideapad-laptop](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/lenovo/ideapad-laptop.c), [LenovoLegionLinux](https://github.com/johnfanv2/LenovoLegionLinux), [LenovoLegionToolkit](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit) and [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB).
-- Optional sensors: [SMCAMDProcessor](https://github.com/trulyspinach/SMCAMDProcessor) and [SMCRadeonSensors](https://github.com/ChefKissInc/SMCRadeonSensors).
+- [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](https://github.com/zhen-zen); original copyright and license notices are preserved.
+- [Acidanthera](https://github.com/acidanthera) for Lilu, VirtualSMC, MacKernelSDK, and MaciASL.
+- Protocol references: Linux [thinkpad_acpi](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/lenovo/thinkpad_acpi.c), [ideapad-laptop](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/lenovo/ideapad-laptop.c), [LenovoLegionLinux](https://github.com/johnfanv2/LenovoLegionLinux), [LenovoLegionToolkit](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit), and [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB).
+- Optional sensor kexts: [SMCAMDProcessor](https://github.com/trulyspinach/SMCAMDProcessor) and [SMCRadeonSensors](https://github.com/ChefKissInc/SMCRadeonSensors).
 - ACPI tools: [ACPICA](https://github.com/open-acpica/acpica).
 
 Licensed under [GPL v2.0](LICENSE).

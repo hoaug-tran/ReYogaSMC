@@ -180,7 +180,7 @@
 
 "EVENT_PREFIX" = "Sự kiện ";
 
-/* Restored workspace controls */
+/* Hardware, battery, fan, and lighting controls */
 "BACKLIGHT_LOW" = "Thấp";
 "BACKLIGHT_HIGH" = "Cao";
 "BATTERY_CHARGE" = "Mức pin";

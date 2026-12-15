@@ -29,7 +29,7 @@ body:
     id: os-versions
     attributes:
       label: macOS, OpenCore & ReYogaSMC Versions
-      placeholder: e.g. macOS Sonoma 14.5, OpenCore 1.0.0, ReYogaSMC 2.2.2 (Release)
+      placeholder: e.g. macOS Sequoia 15.4, OpenCore 1.0.3, ReYogaSMC 2.2.1 (Release)
     validations:
       required: true
   - type: dropdown
@@ -38,12 +38,14 @@ body:
       label: Affected Subsystem
       options:
         - Fan Control & Telemetry (RPM, Full Speed, Custom Curve)
+        - Performance Monitoring & CSV Recording
         - Battery & Charging (Conservation Mode, Rapid Charge, Thresholds)
         - Power Profiles (DYTC Performance / Balanced / Quiet)
         - Keyboard Backlight & Function Hotkeys
         - Lighting & RGB (ITE USB RGB / Logo / Ports)
-        - Temperature Sensors (CPU / GPU / Ambient)
-        - ReYogaSMCApp UI & Settings
+        - Temperature Sensors (CPU / GPU / SMC / NVMe SMART)
+        - Updates, EFI Inspection & Recovery
+        - ReYogaSMCApp UI, Menu Bar & Settings
         - Kernel Driver (Panic, Boot Loop, Sleep/Wake)
     validations:
       required: true

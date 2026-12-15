@@ -178,7 +178,7 @@
 
 "EVENT_PREFIX" = "Event ";
 
-/* Restored workspace controls */
+/* Hardware, battery, fan, and lighting controls */
 "BACKLIGHT_LOW" = "Low";
 "BACKLIGHT_HIGH" = "High";
 "BATTERY_CHARGE" = "Battery charge";

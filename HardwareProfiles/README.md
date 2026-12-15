@@ -1,12 +1,12 @@
 # Hardware profiles
 
-Profiles describe model-specific ACPI sensors and USB RGB layouts. ThinkPad HKEY controls and generic IdeaPad/Yoga ACPI features do not need a profile from this directory.
+Hardware profiles describe model-specific ACPI sensor layouts and USB RGB controllers. ThinkPad HKEY controls and generic IdeaPad/Yoga ACPI features (conservation mode, rapid charge, keyboard backlight, Fn Lock, Always-On USB) do not require a profile from this directory.
 
-A model-name match does not grant write access. Current ACPI profiles leave raw manual fan writes disabled. See [compatibility](../Docs/compatibility.md) for runtime requirements and [CONTRIBUTING.md](../CONTRIBUTING.md#change-device-support) for validation steps.
+A model match never grants write access. All shipped ACPI profiles keep `verified_writes` disabled (`0`). See [Compatibility](../Docs/compatibility.md) for runtime behavior and [CONTRIBUTING.md](../CONTRIBUTING.md#change-device-support) for hardware validation requirements.
 
-## ACPI models
+## Shipped ACPI profiles
 
-The table lists profile identity data, not a guarantee for every BIOS revision. Open a JSON file for its firmware references and fields.
+The table lists reviewed profile identity metadata, not a guarantee across every BIOS revision. Open each JSON file for its firmware references, ACPI paths, and sensor fields.
 
 | Profile                                             | Model                           | Machine types          | BIOS families |
 | --------------------------------------------------- | ------------------------------- | ---------------------- | ------------- |
@@ -34,41 +34,39 @@ The table lists profile identity data, not a guarantee for every BIOS revision. 
 | [thinkpad-e14-gen5-amd](thinkpad-e14-gen5-amd.json) | Lenovo ThinkPad E14 Gen 5 (AMD) | 21JR, 21JS             | R2CE          |
 | [yoga-slim7-gen5](yoga-slim7-gen5.json)             | Lenovo Yoga Slim 7 14ARE05      | 82A2, 82A8             | DMCN, EMCN    |
 
-## Fields
+## Profile schema fields
 
-All profiles use `schema_version: 1`, a unique `id`, a display `name`, a `kind` and source URLs.
+Every profile requires `schema_version: 1`, a unique `id`, a display `name`, a `kind`, and source reference URLs.
 
-| Field                          | Meaning                                                                      |
-| ------------------------------ | ---------------------------------------------------------------------------- |
-| `kind`                         | `acpi` for firmware sensors; `rgb` for USB lighting                          |
-| `machine_types`                | Four-character Lenovo machine types                                          |
-| `bios_families`                | Expected BIOS prefixes                                                       |
-| `oem_table_ids`                | Expected DSDT OEM table IDs                                                  |
-| `pci_subsystem_ids`            | Optional model-specific Lenovo subsystem IDs, in `17aa:xxxx` form            |
-| `ec_path`                      | Absolute ACPI path to the embedded controller                                |
-| `native_telemetry`             | Named sensor fields and their scales                                         |
-| `rpm_scale`                    | Fan reading multiplier: 1 or 100                                             |
-| `required_patterns`, `offsets` | Required declarations and addresses for a raw-offset bridge                  |
-| `ec_base`, `ec_size`           | Memory-mapped EC window, where used                                          |
-| `verified_writes`              | Write-validation flag; keep 0 until target writes and recovery are confirmed |
+| Field                          | Meaning                                                                              |
+| ------------------------------ | ------------------------------------------------------------------------------------ |
+| `kind`                         | `acpi` for firmware sensors and bridges; `rgb` for USB lighting                      |
+| `machine_types`                | Four-character Lenovo machine types                                                  |
+| `bios_families`                | Expected four-character BIOS version prefixes                                        |
+| `oem_table_ids`                | Expected DSDT OEM table IDs                                                          |
+| `pci_subsystem_ids`            | Optional model-specific Lenovo PCI/ACPI subsystem IDs (`17aa:xxxx`)                  |
+| `ec_path`                      | Absolute ACPI path to the Embedded Controller                                        |
+| `native_telemetry`             | Named ACPI sensor fields and scales                                                  |
+| `rpm_scale`                    | Fan reading multiplier (`1` or `100`)                                                |
+| `required_patterns`, `offsets` | Required ACPI declarations and addresses for a raw-offset bridge                     |
+| `ec_base`, `ec_size`           | Memory-mapped EC region bounds, where applicable                                     |
+| `verified_writes`              | Write-validation flag; must remain `0` until target writes and recovery are verified |
 
-Native named-field sensors and bridges match via hardware identity (machine type, BIOS family, OEM table ID and PCI subsystem ID) without firmware hashes. A model match does not enable raw-offset writes; manual fan writes remain disabled.
+Native named-field sensors and bridges match using hardware identity (machine type, BIOS family, OEM table ID, and PCI/ACPI `_SUB` subsystem IDs) without requiring binary DSDT hashes. Machine types and PCI subsystem IDs must uniquely identify one model. Shared USB controller IDs do not identify a laptop. Conflicting or unknown identities keep model-specific access disabled.
 
-Machine types and PCI IDs must not name different models. Shared USB controller IDs do not identify a laptop. Unknown or conflicting identities keep model-specific access unavailable.
+## USB RGB profiles
 
-## USB RGB
+[ite-c968-gen6.json](ite-c968-gen6.json) defines the ITE c968 Gen 6 USB HID controller layout (`VID 0x048D`, `PID 0xC968`, usage page `0xFF89`, usage `0x07`). It specifies the 192-byte feature report, interface pair, lighting zones, effects, and LED IDs.
 
-The [ITE c968 Gen 6 profile](ite-c968-gen6.json) describes HID matching, report sizes, zones, effects and LED IDs. Matching uses VID `0x048D`, PID `0xC968`, usage page `0xFF89`, usage `0x07` and a 192-byte feature report, together with the required interface pair.
-
-Numeric LED IDs are stable. Existing name aliases remain accepted by color imports. Reviewed keyboard mappings use the `hotkeys` section in the relevant laptop profile.
+Numeric LED IDs are stable. Legacy name aliases remain accepted when importing color JSON maps. Reviewed keyboard hotkey mappings live in the `hotkeys` section of the relevant laptop profile.
 
 ## Model-name catalog
 
-[catalogs/models.json](catalogs/models.json) maps machine types and PCI subsystem IDs to names. It is used for display identity. Adding a name does not add a firmware backend or enable a control.
+[catalogs/models.json](catalogs/models.json) maps Lenovo machine types and PCI subsystem IDs to display names. Adding a display name never enables a firmware backend or control.
 
-## Generate and check
+## Regenerate and validate profiles
 
-After editing an ACPI profile:
+After editing any ACPI profile JSON, regenerate `ReYogaSMC/ReYogaFirmwareProfiles.hpp` and run the profile tests:
 
 ```sh
 python3 Scripts/generate_firmware_profiles.py
@@ -76,4 +74,4 @@ python3 Scripts/generate_firmware_profiles.py --check
 python3 -B -m unittest Tests.test_profile_schemas Tests.test_firmware_profiles Tests.test_firmware_identity
 ```
 
-The generator updates `ReYogaSMC/ReYogaFirmwareProfiles.hpp`. Edit the JSON source, not the header. Tests reject duplicate identities, conflicting model names and unsupported sensor scales.
+Never edit `ReYogaSMC/ReYogaFirmwareProfiles.hpp` manually. The test suite rejects duplicate machine or PCI identities, conflicting model names, and unsupported sensor scales.
