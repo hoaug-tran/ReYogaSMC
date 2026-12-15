@@ -16,6 +16,7 @@ public struct HardwareControlsActions {
 
 public struct HardwareControlsView: View {
     @ObservedObject var manager: HardwareManager
+    @StateObject private var systemMonitor = SystemMonitor()
     @ObservedObject private var export: ExportActivity
     @AppStorage("ControlsPage") private var savedPage = 0
     @AppStorage("PerformanceSection") private var performanceSection = "cpu"
@@ -151,7 +152,7 @@ public struct HardwareControlsView: View {
                         case .battery: BatteryReportPage(manager: manager)
                         case .lighting: LightingControlsPage(manager: manager)
                         case .diagnostics: DiagnosticsPage(manager: manager)
-                        case .performance: PerformancePage(manager: manager)
+                        case .performance: PerformancePage(manager: manager, monitor: systemMonitor)
                         }
                     }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 }.frame(maxHeight: .infinity).layoutPriority(1)

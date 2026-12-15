@@ -61,6 +61,8 @@ struct DeviceCounters: Equatable, Identifiable {
     let name: String
     let received: UInt64
     let sent: UInt64
+    var isVirtual = false
+    var counterEpoch: String? = nil
 }
 
 struct DeviceRate: Equatable, Identifiable {
@@ -68,6 +70,7 @@ struct DeviceRate: Equatable, Identifiable {
     let name: String
     let receivedBytesPerSecond: Double?
     let sentBytesPerSecond: Double?
+    var isVirtual = false
 }
 
 struct VolumeCapacity: Equatable, Identifiable {
@@ -86,6 +89,7 @@ struct SystemCounters {
     let volumes: [VolumeCapacity]
     let errors: [String]
     var physicalCores: Int? = nil
+    var overallCPU: CPUTicks? = nil
 }
 
 struct ThermalReading: Equatable, Identifiable {
@@ -127,32 +131,34 @@ struct SystemMetricsHistory {
         let elapsed = previous.map { counters.uptime - $0.uptime } ?? 0
         let continuous = elapsed > 0 && elapsed <= 3
         var logical: [Double?] = []
-        var totalBusy: UInt64 = 0, totalTicks: UInt64 = 0
         if let cpu = counters.cpu {
             logical = [Double?](repeating: nil, count: cpu.count)
             if continuous, let before = previous?.cpu, before.count == cpu.count, !cpu.isEmpty {
-                var allValid = true
                 for index in cpu.indices {
-                    guard let delta = cpu[index].difference(from: before[index]) else { allValid = false; continue }
+                    guard let delta = cpu[index].difference(from: before[index]) else { continue }
                     logical[index] = Double(delta.busy) * 100 / Double(delta.total)
-                    totalBusy += delta.busy; totalTicks += delta.total
                 }
-                if !allValid { totalTicks = 0 }
             }
         }
+        let overall: Double?
+        if continuous, let current = counters.overallCPU, let before = previous?.overallCPU,
+           let delta = current.difference(from: before) {
+            overall = Double(delta.busy) * 100 / Double(delta.total)
+        } else { overall = nil }
         func rates(_ devices: [DeviceCounters], before: [DeviceCounters]) -> [DeviceRate] {
             devices.map { device in
                 let old = continuous ? before.first { $0.id == device.id } : nil
-                guard let old = old, device.received >= old.received, device.sent >= old.sent else {
-                    return DeviceRate(id: device.id, name: device.name, receivedBytesPerSecond: nil, sentBytesPerSecond: nil)
+                guard let old = old, device.counterEpoch == old.counterEpoch,
+                      device.received >= old.received, device.sent >= old.sent else {
+                    return DeviceRate(id: device.id, name: device.name, receivedBytesPerSecond: nil, sentBytesPerSecond: nil, isVirtual: device.isVirtual)
                 }
                 return DeviceRate(id: device.id, name: device.name,
                     receivedBytesPerSecond: Double(device.received - old.received) / elapsed,
-                    sentBytesPerSecond: Double(device.sent - old.sent) / elapsed)
+                    sentBytesPerSecond: Double(device.sent - old.sent) / elapsed, isVirtual: device.isVirtual)
             }
         }
         let sample = SystemSample(id: counters.uptime,
-            cpuPercent: totalTicks > 0 ? Double(totalBusy) * 100 / Double(totalTicks) : nil,
+            cpuPercent: overall,
             logicalCPUPercent: logical, memory: counters.memory,
             networks: rates(counters.networks, before: previous?.networks ?? []),
             disks: rates(counters.disks, before: previous?.disks ?? []), volumes: counters.volumes,

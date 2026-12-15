@@ -31,6 +31,36 @@ class SystemMetricsTests(unittest.TestCase):
         self.build_and_run(['ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift'],
                            (ROOT / 'Tests/system_metrics.swift').read_text(encoding='utf-8'))
 
+    def test_overall_cpu_uses_host_counters(self):
+        self.build_and_run(['ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift'], r'''
+import Foundation
+func sample(_ time: Double, user: UInt32, idle: UInt32) -> SystemCounters {
+    var value = SystemCounters(uptime: time, cpu: [CPUTicks(user: 0, system: 0, nice: 0, idle: idle)],
+        memory: nil, networks: [], disks: [], volumes: [], errors: [])
+    value.overallCPU = CPUTicks(user: user, system: 0, nice: 0, idle: idle)
+    return value
+}
+var history = SystemMetricsHistory()
+history.append(sample(1, user: 0, idle: 0), thermal: [], profile: nil)
+history.append(sample(2, user: 40, idle: 60), thermal: [], profile: nil)
+precondition(history.samples.last?.cpuPercent == 40, "Overall load ignored host CPU counters")
+precondition(history.samples.last?.logicalCPUPercent == [0], "Overall counters changed a logical processor reading")
+''')
+
+    def test_numeric_metric_formatting(self):
+        source = (ROOT / 'ReYogaSMCApp/Views/Components/MetricHistoryChart.swift').read_text(encoding='utf-8')
+        formatting = function(source, 'enum MetricFormat')
+        self.build_and_run(['ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift'], '''import Foundation
+enum Message { case commonUnavailable }
+func loc(_ key: Message) -> String { "Unavailable" }
+func localizedMessage(_ source: String, _ value: String) -> String { String(format: source, value) }
+''' + formatting + r'''
+precondition(MetricFormat.bytes(0).first == "0", "Byte count spelled out zero")
+precondition(MetricFormat.rate(0).first == "0", "Transfer rate spelled out zero")
+precondition(MetricFormat.rate(0.1).first == "0", "Sub-byte rate spelled out zero")
+precondition(MetricFormat.rate(nil) == "Unavailable", "Missing reading became zero")
+''')
+
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS file inspection required')
     def test_opencore_inspection_is_bounded_and_read_only(self):
         self.build_and_run(['ReYogaSMCApp/Preferences/Services/EFIInstallation.swift'], r'''
@@ -119,11 +149,28 @@ let malformed = withUnsafeBytes(of: &invalid) { Data($0) }
 precondition(SystemMetricsReader.networkCounters(malformed) == nil)
 invalid.ifm_msglen = UInt16(MemoryLayout<if_msghdr>.size + 20)
 precondition(SystemMetricsReader.networkCounters(withUnsafeBytes(of: &invalid) { Data($0) }) == nil)
+var link = if_msghdr2()
+link.ifm_msglen = UInt16(MemoryLayout<if_msghdr2>.size)
+link.ifm_version = UInt8(RTM_VERSION); link.ifm_type = UInt8(RTM_IFINFO2)
+link.ifm_flags = IFF_UP; link.ifm_index = UInt16(if_nametoindex("lo0"))
+link.ifm_data.ifi_ibytes = 100; link.ifm_data.ifi_lastchange.tv_sec = 1
+let linkBefore = SystemMetricsReader.networkCounters(withUnsafeBytes(of: &link) { Data($0) })!.first!
+link.ifm_data.ifi_ibytes = 200; link.ifm_data.ifi_lastchange.tv_sec = 2
+let linkAfter = SystemMetricsReader.networkCounters(withUnsafeBytes(of: &link) { Data($0) })!.first!
+precondition(linkBefore.id == linkAfter.id, "Link change made a selected interface disappear")
+precondition(linkBefore.counterEpoch != linkAfter.counterEpoch)
+var linkHistory = SystemMetricsHistory()
+linkHistory.append(SystemCounters(uptime: 1, cpu: nil, memory: nil, networks: [linkBefore], disks: [], volumes: [], errors: []), thermal: [], profile: nil)
+linkHistory.append(SystemCounters(uptime: 2, cpu: nil, memory: nil, networks: [linkAfter], disks: [], volumes: [], errors: []), thermal: [], profile: nil)
+precondition(linkHistory.samples.last?.networks.first?.receivedBytesPerSecond == nil, "Link reset inherited the old counter baseline")
 let monitor = SystemMonitor()
 func wait(_ seconds: Double) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
 monitor.start { ([], nil) }
 wait(2.3)
 precondition(monitor.samples.last?.cpuPercent != nil)
+monitor.start { ([], nil) }
+wait(0.3)
+precondition(monitor.samples.last?.cpuPercent != nil, "Repeated start reset a live monitor baseline")
 monitor.beginRecording()
 wait(1.1)
 precondition(monitor.recording && monitor.recordedSamples > 0)
@@ -147,13 +194,13 @@ wait(1.2)
 precondition(!monitor.running && monitor.samples.count == count, "Hidden monitor still sampled")
 monitor.start { ([], nil) }
 wait(0.4)
-precondition(monitor.samples.last?.cpuPercent == nil, "Resume must start a new baseline")
+precondition(monitor.samples.last?.cpuPercent != nil, "Resume did not collect a fresh baseline pair")
 NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
 wait(0.1)
 precondition(!monitor.running)
 NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
 wait(0.4)
-precondition(monitor.running && monitor.samples.last?.cpuPercent == nil)
+precondition(monitor.running && monitor.samples.last?.cpuPercent != nil)
 monitor.stop()
 print("PASS live host counters, malformed network buffers and monitor stop/resume/sleep/wake")
 ''')

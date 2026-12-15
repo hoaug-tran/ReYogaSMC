@@ -3,10 +3,16 @@ import AppKit
 
 struct PerformancePage: View {
     @ObservedObject var manager: HardwareManager
-    @StateObject private var monitor = SystemMonitor()
+    @ObservedObject var monitor: SystemMonitor
     @AppStorage("PerformanceSection") private var section = "cpu"
     @AppStorage("LogicalCPUCharts") private var logical = false
-    @State private var device = ""
+    @State private var networkDevice = ""
+    @State private var storageDevice = ""
+    @State private var showAllInterfaces = false
+    private var device: String {
+        get { activeSection == "network" ? networkDevice : storageDevice }
+        nonmutating set { if activeSection == "network" { networkDevice = newValue } else { storageDevice = newValue } }
+    }
     @State private var sensor = ""
     @State private var paused = false
     @State private var exporting = false
@@ -25,7 +31,7 @@ struct PerformancePage: View {
             }.pickerStyle(SegmentedPickerStyle()).labelsHidden().accessibilityLabel(localizedMessage("Performance category"))
             HStack(alignment: .firstTextBaseline) {
                 HStack(spacing: 5) {
-                    Text(localizedMessage(paused ? "Sampling paused" : monitor.samples.count < 2 ? "Collecting data..." : "Last 60 seconds"))
+                    Text(localizedMessage(paused ? "Sampling paused" : monitor.warmingUp ? "Collecting data..." : "Last 60 seconds"))
                         .font(.caption).foregroundColor(.secondary)
                     ContextHelp(title: "Performance", message: "History is collected while this page is open. Pausing, sleep and missing readings leave gaps.")
                 }
@@ -36,17 +42,23 @@ struct PerformancePage: View {
                 }
             }
             HStack(spacing: 8) {
-                Button(localizedMessage(monitor.recording ? "Stop recording" : "Record session")) {
+                Button(localizedMessage(monitor.recording ? "Stop recording" : "Record CSV")) {
                     if monitor.recording { monitor.endRecording() } else { monitor.beginRecording() }
                 }.disabled(exporting)
                 if monitor.recordedSamples > 0 {
                     Text(localizedMessage("%@ samples", String(monitor.recordedSamples))).font(.caption).foregroundColor(.secondary)
                     Button(localizedMessage("Save CSV...")) { saveRecording() }.disabled(exporting)
                 }
-                ContextHelp(title: "Record session", message: "Records up to 300 samples while this page is visible. Sleep and pauses leave gaps. Nothing is uploaded.")
+                ContextHelp(title: "Record CSV", message: "Records up to five minutes of CPU, memory, storage, network and sensor readings for comparison or troubleshooting. Save CSV exports the recording to a file. Nothing is uploaded.")
             }
             if !exportStatus.isEmpty { Text(localizedMessage(exportStatus)).font(.caption).foregroundColor(.secondary) }
-            if activeSection == "cpu" { cpu }
+            if monitor.samples.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(localizedMessage("Collecting data...")).font(.callout).foregroundColor(.secondary)
+                }.frame(maxWidth: .infinity, minHeight: 160, alignment: .leading)
+            }
+            else if activeSection == "cpu" { cpu }
             else if activeSection == "memory" { memory }
             else if activeSection == "sensors" { sensors }
             else { transfers }
@@ -58,7 +70,6 @@ struct PerformancePage: View {
         }
         .onAppear { if !paused { start() } }
         .onDisappear { monitor.endRecording(); monitor.stop() }
-        .onChange(of: section) { _ in device = "" }
         .background(SamplingWindowVisibility { visible in
             guard !ReYogaConstants.isRendering else { return }
             if visible && !paused { start() } else { monitor.stop() }
@@ -121,7 +132,7 @@ struct PerformancePage: View {
             } else {
                 chart(title: "Total CPU usage", ceiling: 100, value: MetricFormat.percent(latest?.cpuPercent)) { $0.cpuPercent }.frame(height: 160)
             }
-            chartFooter(maximum: "100%")
+            chartFooter()
             HStack {
                 if let cores = latest?.physicalCores { Text(localizedMessage("Physical cores: %@", String(cores))) }
                 Spacer()
@@ -136,7 +147,7 @@ struct PerformancePage: View {
             chart(title: "Memory used", ceiling: Double(latest?.memory?.physicalBytes ?? 1), value: MetricFormat.bytes(latest?.memory?.usedBytes), color: AppTheme.memory) {
                 $0.memory.map { Double($0.usedBytes) }
             }.frame(height: 160)
-            chartFooter(maximum: MetricFormat.bytes(latest?.memory?.physicalBytes))
+            chartFooter()
             ControlSection(localizedMessage("Memory details"), help: "Used memory is not memory pressure. macOS can reuse cached files when applications need memory.") {
                 ReportValueRow(localizedMessage("Physical memory"), MetricFormat.bytes(latest?.memory?.physicalBytes))
                 ReportValueRow(localizedMessage("Wired memory"), MetricFormat.bytes(latest?.memory?.wiredBytes))
@@ -147,15 +158,33 @@ struct PerformancePage: View {
         }
     }
 
-    private var availableDevices: [DeviceRate] { activeSection == "network" ? latest?.networks ?? [] : latest?.disks ?? [] }
-    private var selectedDevice: DeviceRate? { device.isEmpty ? availableDevices.first : availableDevices.first { $0.id == device } }
+    private var availableDevices: [DeviceRate] {
+        guard activeSection == "network" else { return latest?.disks ?? [] }
+        let devices = latest?.networks ?? []
+        guard !showAllInterfaces else { return devices }
+        return devices.filter { !$0.isVirtual || $0.id == device }
+    }
+    private var selectedDevice: DeviceRate? {
+        if device.isEmpty { return availableDevices.first }
+        if let live = availableDevices.first(where: { $0.id == device }) { return live }
+        let historical = monitor.samples.reversed().lazy.compactMap { sample in
+            (activeSection == "network" ? sample.networks : sample.disks).first { $0.id == device }
+        }.first
+        return historical.map { DeviceRate(id: $0.id, name: $0.name, receivedBytesPerSecond: nil,
+            sentBytesPerSecond: nil, isVirtual: $0.isVirtual) }
+    }
 
     private var transfers: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if activeSection == "network" {
+                Toggle(localizedMessage("Show virtual interfaces"), isOn: $showAllInterfaces).font(.caption)
+            }
             if !availableDevices.isEmpty || !device.isEmpty {
                 HStack(spacing: 5) {
                     Picker(localizedMessage("Device"), selection: Binding(get: { device.isEmpty ? availableDevices.first?.id ?? "" : device }, set: { device = $0 })) {
-                        if !device.isEmpty && selectedDevice == nil { Text(localizedMessage("Selected device unavailable")).tag(device) }
+                        if !device.isEmpty && !availableDevices.contains(where: { $0.id == device }) {
+                            Text(localizedMessage("Selected device unavailable")).tag(device)
+                        }
                         ForEach(availableDevices) { item in Text(verbatim: item.name).tag(item.id) }
                     }
                     ContextHelp(title: activeSection == "network" ? "Network" : "Storage", message: activeSection == "network" ?
@@ -196,7 +225,7 @@ struct PerformancePage: View {
             chart(title: title, ceiling: ceiling, value: MetricFormat.rate(value), color: received ? incomingColor : AppTheme.gpu) {
                 rate($0, id: device.id, received: received)
             }.frame(height: 95)
-            chartFooter(maximum: MetricFormat.rate(ceiling))
+            chartFooter()
         }
     }
 
@@ -312,11 +341,11 @@ struct PerformancePage: View {
                            events: profileChanges.map { (time: $0.id, label: localizedMessage("Observed power profile: %@", localizedMessage(controlValueLabel("SmartFanMode", target: $0.profile ?? 0)))) })
     }
 
-    private func chartFooter(maximum: String) -> some View {
+    private func chartFooter() -> some View {
         HStack {
             Text(localizedMessage("60 seconds ago"))
             Spacer()
-            Text(localizedMessage("Scale: %@", maximum))
+            Text(localizedMessage("Now"))
         }.font(.system(size: 10)).foregroundColor(.secondary)
     }
 }

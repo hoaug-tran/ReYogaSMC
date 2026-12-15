@@ -1093,3 +1093,11 @@
 "Verified package: %@. Choose an EFI target below to continue." = "Gói đã xác minh: %@. Chọn phân vùng EFI bên dưới để tiếp tục.";
 "EFI target and recovery" = "Phân vùng EFI và khôi phục";
 "The hardware operation was cancelled." = "Thao tác phần cứng đã bị hủy.";
+"Show virtual interfaces" = "Hiện giao diện mạng ảo";
+"Now" = "Hiện tại";
+"Record CSV" = "Ghi dữ liệu CSV";
+"Records up to five minutes of CPU, memory, storage, network and sensor readings for comparison or troubleshooting. Save CSV exports the recording to a file. Nothing is uploaded." = "Ghi tối đa năm phút dữ liệu CPU, bộ nhớ, ổ đĩa, mạng và cảm biến để so sánh hoặc tìm lỗi. Chọn Lưu CSV để xuất dữ liệu thành tệp. Không tải dữ liệu lên mạng.";
+"EFI and OpenCore" = "EFI và OpenCore";
+"Waiting for administrator approval..." = "Đang chờ quyền quản trị...";
+"Collecting privileged diagnostics..." = "Đang thu thập chẩn đoán cần quyền quản trị...";
+"Custom curves require a verified writable firmware profile. Boot arguments and a read-only ACPI bridge do not enable fan writes." = "Đường cong tùy chỉnh cần hồ sơ firmware đã xác minh quyền ghi. Boot-args và cầu nối ACPI chỉ đọc không cho phép ghi điều khiển quạt.";

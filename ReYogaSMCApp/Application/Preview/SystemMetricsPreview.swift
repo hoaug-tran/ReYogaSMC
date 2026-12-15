@@ -20,6 +20,8 @@ enum SystemMetricsPreview {
                 disks: [DeviceCounters(id: "preview-disk", name: "disk0", received: UInt64(second) * 2000000, sent: UInt64(second) * 600000)],
                 volumes: [VolumeCapacity(id: "preview-volume", name: "Macintosh HD", totalBytes: 512 * 1024 * 1024 * 1024, availableBytes: 190 * 1024 * 1024 * 1024)], errors: [])
             counters.physicalCores = 8
+            counters.overallCPU = CPUTicks(user: cpu.reduce(0) { $0 &+ $1.user }, system: 0, nice: 0,
+                idle: cpu.reduce(0) { $0 &+ $1.idle })
             history.append(counters, thermal: [
                 ThermalReading(id: "cpu", name: "CPU", source: "SMC / TC0P", value: 50 + Double(second % 16), unit: "°C"),
                 ThermalReading(id: "fan:0", name: "Fan 1", source: "ThinkVPC", value: 2400 + Double(second * 10), unit: "RPM"),

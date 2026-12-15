@@ -8,6 +8,7 @@ final class SystemMonitor: ObservableObject {
     @Published private(set) var running = false
     @Published private(set) var recording = false
     @Published private(set) var recordedSamples = 0
+    @Published private(set) var warmingUp = false
     private var recorded: [SystemSample] = []
     private let queue = DispatchQueue(label: "org.reyogasmc.system-metrics", qos: .utility)
     private let reader = SystemMetricsReader()
@@ -33,6 +34,7 @@ final class SystemMonitor: ObservableObject {
     }
 
     func start(capture: @escaping () -> (thermal: [ThermalReading], profile: Int?)) {
+        if running { self.capture = capture; return }
         stop()
         self.capture = capture
         guard !suspended else { return }
@@ -43,6 +45,7 @@ final class SystemMonitor: ObservableObject {
         }
         #endif
         running = true
+        warmingUp = true
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.sample() }
         timer.tolerance = 0.1
         RunLoop.main.add(timer, forMode: .common)
@@ -74,7 +77,7 @@ final class SystemMonitor: ObservableObject {
     private func invalidate() {
         timer?.invalidate(); timer = nil
         generation &+= 1
-        inFlight = false; running = false
+        inFlight = false; running = false; warmingUp = false
         queue.async { [self] in reader.reset(); history.resetBaseline() }
     }
 
@@ -82,12 +85,18 @@ final class SystemMonitor: ObservableObject {
         guard running, !inFlight, let context = capture?() else { return }
         inFlight = true
         let generation = generation
+        let warmup = warmingUp
         queue.async { [self] in
             history.append(reader.read(), thermal: context.thermal, profile: context.profile)
+            if warmup {
+                Thread.sleep(forTimeInterval: 0.2)
+                history.append(reader.read(), thermal: context.thermal, profile: context.profile)
+            }
             let samples = history.samples
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.running, generation == self.generation else { return }
                 self.inFlight = false
+                self.warmingUp = false
                 self.samples = samples
                 if self.recording, let latest = samples.last {
                     self.recorded.append(latest); self.recordedSamples = self.recorded.count

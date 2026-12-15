@@ -2,6 +2,7 @@ import Foundation
 import Darwin
 import IOKit
 import IOKit.storage
+import SystemConfiguration
 
 final class SystemMetricsReader {
     private var volumes: [VolumeCapacity] = []
@@ -13,7 +14,8 @@ final class SystemMetricsReader {
         defer { mach_port_deallocate(mach_task_self_, host) }
         var errors: [String] = []
         let cpu = readCPU(host)
-        if cpu == nil { errors.append("CPU counters unavailable") }
+        let overallCPU = readOverallCPU(host)
+        if cpu == nil || overallCPU == nil { errors.append("CPU counters unavailable") }
         let memory = readMemory(host)
         if memory == nil { errors.append("Memory counters unavailable") }
         let networks = readNetworks()
@@ -28,10 +30,23 @@ final class SystemMetricsReader {
         var result = SystemCounters(uptime: uptime, cpu: cpu, memory: memory,
             networks: networks ?? [], disks: disks ?? [], volumes: volumes, errors: errors)
         result.physicalCores = integer("hw.physicalcpu").flatMap { $0 > 0 ? Int(exactly: $0) : nil }
+        result.overallCPU = overallCPU
         return result
     }
 
     func reset() { nextVolumeRead = 0 }
+
+    private func readOverallCPU(_ host: host_t) -> CPUTicks? {
+        var load = host_cpu_load_info()
+        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &load) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics(host, HOST_CPU_LOAD_INFO, $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return nil }
+        return CPUTicks(user: load.cpu_ticks.0, system: load.cpu_ticks.1, nice: load.cpu_ticks.3, idle: load.cpu_ticks.2)
+    }
 
     private func integer(_ name: String) -> UInt64? {
         var value: UInt64 = 0, size = MemoryLayout<UInt64>.size
@@ -91,7 +106,28 @@ final class SystemMetricsReader {
         let capacity = size
         let result = data.withUnsafeMutableBytes { sysctl(&mib, u_int(mib.count), $0.baseAddress, &size, nil, 0) }
         guard result == 0, size <= capacity else { return nil }
-        return Self.networkCounters(data.prefix(size))
+        guard let counters = Self.networkCounters(data.prefix(size)) else { return nil }
+        let global = SCDynamicStoreCopyValue(nil, "State:/Network/Global/IPv4" as CFString) as? [String: Any]
+        let ipv6 = SCDynamicStoreCopyValue(nil, "State:/Network/Global/IPv6" as CFString) as? [String: Any]
+        let primary = global?["PrimaryInterface"] as? String ?? ipv6?["PrimaryInterface"] as? String
+        let interfaces = SCNetworkInterfaceCopyAll() as? [SCNetworkInterface] ?? []
+        let physical = Set(interfaces.compactMap { interface -> String? in
+            let type = SCNetworkInterfaceGetInterfaceType(interface)
+            guard type == kSCNetworkInterfaceTypeEthernet || type == kSCNetworkInterfaceTypeIEEE80211 ||
+                  type == kSCNetworkInterfaceTypeWWAN || type == kSCNetworkInterfaceTypeFireWire else { return nil }
+            return SCNetworkInterfaceGetBSDName(interface) as String?
+        })
+        let names = interfaces.reduce(into: [String: String]()) { names, interface in
+            if let device = SCNetworkInterfaceGetBSDName(interface) as String?,
+               let label = SCNetworkInterfaceGetLocalizedDisplayName(interface) as String? {
+                names[device] = label == device ? device : label + " (" + device + ")"
+            }
+        }
+        return counters.sorted {
+            if ($0.name == primary) != ($1.name == primary) { return $0.name == primary }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }.map { DeviceCounters(id: $0.id, name: names[$0.name] ?? $0.name, received: $0.received, sent: $0.sent,
+                               isVirtual: !physical.contains($0.name), counterEpoch: $0.counterEpoch) }
     }
 
     static func networkCounters(_ data: Data) -> [DeviceCounters]? {
@@ -117,10 +153,11 @@ final class SystemMetricsReader {
                     var name = [CChar](repeating: 0, count: Int(IF_NAMESIZE))
                     if if_indextoname(UInt32(details.ifm_index), &name) != nil {
                         let label = String(cString: name)
-                        // Link identity keeps a replacement interface from inheriting old rates.
-                        let identity = "\(details.ifm_index):\(details.ifm_data.ifi_type):\(details.ifm_data.ifi_lastchange.tv_sec):\(details.ifm_data.ifi_lastchange.tv_usec):\(label)"
+                        // Link state changes must not invalidate selection of the same interface.
+                        let identity = "\(details.ifm_index):\(details.ifm_data.ifi_type):\(label)"
                         devices.append(DeviceCounters(id: identity, name: label,
-                            received: details.ifm_data.ifi_ibytes, sent: details.ifm_data.ifi_obytes))
+                            received: details.ifm_data.ifi_ibytes, sent: details.ifm_data.ifi_obytes,
+                            counterEpoch: "\(details.ifm_data.ifi_lastchange.tv_sec):\(details.ifm_data.ifi_lastchange.tv_usec)"))
                     }
                 }
             }

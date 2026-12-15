@@ -5,9 +5,14 @@ func require(_ condition: @autoclosure () -> Bool, _ message: String) {
 }
 
 func counters(_ time: Double, _ cpu: [CPUTicks]?, received: UInt64 = 0, sent: UInt64 = 0, identity: String = "link") -> SystemCounters {
-    SystemCounters(uptime: time, cpu: cpu, memory: nil,
+    var result = SystemCounters(uptime: time, cpu: cpu, memory: nil,
         networks: [DeviceCounters(id: identity, name: "en0", received: received, sent: sent)],
         disks: [], volumes: [], errors: [])
+    result.overallCPU = cpu.map { values in
+        CPUTicks(user: values.reduce(0) { $0 &+ $1.user }, system: values.reduce(0) { $0 &+ $1.system },
+                 nice: values.reduce(0) { $0 &+ $1.nice }, idle: values.reduce(0) { $0 &+ $1.idle })
+    }
+    return result
 }
 
 let zero = CPUTicks(user: 0, system: 0, nice: 0, idle: 0)

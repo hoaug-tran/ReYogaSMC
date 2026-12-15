@@ -15,7 +15,6 @@ struct MetricHistoryChart: View {
     @AppStorage("ColorStyle") private var colorStyle = AppTheme.ColorStyle.subtle
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         GeometryReader { geometry in
@@ -36,7 +35,7 @@ struct MetricHistoryChart: View {
                         path.addLine(to: CGPoint(x: x, y: geometry.size.height))
                     }
                 }.stroke(Color.primary.opacity(contrast == .increased ? 0.3 : 0.08), lineWidth: 0.5)
-                paths.line.stroke(color, style: StrokeStyle(lineWidth: contrast == .increased ? 1.5 : max(0.75, 1 / displayScale), lineCap: .round, lineJoin: .round))
+                paths.line.stroke(color, style: StrokeStyle(lineWidth: contrast == .increased ? 2 : 1.25, lineCap: .round, lineJoin: .round))
                 if let last = points.last {
                     ForEach(events.indices, id: \.self) { index in
                         let event = events[index]
@@ -103,12 +102,19 @@ enum MetricFormat {
 
     static func bytes(_ value: UInt64?) -> String {
         guard let value = value else { return loc(.commonUnavailable) }
-        return ByteCountFormatter.string(fromByteCount: Int64(clamping: value), countStyle: .binary)
+        return byteCount(Int64(clamping: value), style: .binary)
     }
 
     static func rate(_ value: Double?) -> String {
         guard let value = value, value.isFinite, value >= 0, value < Double(Int64.max) else { return loc(.commonUnavailable) }
-        return localizedMessage("%@/s", ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .decimal))
+        return localizedMessage("%@/s", byteCount(Int64(value), style: .decimal))
+    }
+
+    private static func byteCount(_ value: Int64, style: ByteCountFormatter.CountStyle) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = style
+        formatter.allowsNonnumericFormatting = false
+        return formatter.string(fromByteCount: value)
     }
 
     static func sensor(_ reading: ThermalReading) -> String {
