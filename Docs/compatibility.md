@@ -1,94 +1,73 @@
 # Compatibility
 
-ReYogaSMC targets specific firmware interfaces, not every feature on every laptop. Check Diagnostics in the app for the loaded driver, sensor sources, and the reason any control is unavailable.
+ReYogaSMC binds to specific firmware interfaces rather than promising uniform support across every laptop model. Open Diagnostics in the app to check the loaded driver, sensor sources, and the exact reason any control is unavailable.
 
-A recognized model name, profile match, or readable sensor never authorizes firmware writes.
+> [!NOTE]
+> A recognized model name, profile match, or readable sensor never authorizes firmware writes.
 
 ## ThinkPad
 
-ThinkPad controls use HKEY and EC methods directly and do not need a JSON profile from `HardwareProfiles/`.
+ThinkPad controls talk to HKEY and EC methods directly and do not require a JSON profile from `HardwareProfiles/`.
 
-| Feature             | Requirements and limits                                                                                                         |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Charge thresholds   | Start 0-99%, stop 1-100%. Firmware must support the command and ordering.                                                       |
-| Battery selection   | Shown only when firmware supports individual battery addressing.                                                                |
-| Power profiles      | Requires a supported DYTC MMC or PSC interface and readable mode. Polling preserves lap mode; wake restores the active profile. |
-| Fan RPM             | Requires EC helpers or native fan reads. Failed reads show unavailable; a stopped fan reads 0 RPM.                              |
-| Manual / Full Speed | Requires ThinkPad fan protocol v1, EC read/write helpers, root fan authorization, and confirmed readback.                       |
-| Custom Curve        | Requires Manual fan prerequisites, the driver watchdog (`ThinkFanCurveVersion = 1`), and fresh CPU temperature data.            |
-| Mute LEDs           | Speaker mute LED needs `GSMS`/`SSMS` (`MuteLEDSupport`) and CoreAudio output observation. Mic mute LED needs `MMTG`/`MMTS`.     |
+- Charge thresholds accept start 0-99% and stop 1-100% when supported by firmware. Dual-battery selection appears only when firmware exposes individual battery addressing.
+- Power profiles require a DYTC MMC or PSC interface with readable state. Polling preserves lap mode (CQL), and wake restores the active profile. When CQL masks DYTC readback on PSC models with unreadable ACPI fields, the driver keeps the configured profile active rather than dropping controls.
+- Speaker mute LED sync requires firmware `GSMS`/`SSMS` (`MuteLEDSupport`) and CoreAudio output mute observation. Mic mute LED sync requires `MMTG`/`MMTS`.
+- Fan RPM reads use EC helpers or native fan methods; failed reads show unavailable, while a stopped fan reads 0 RPM.
+- Manual and Full Speed fan modes need ThinkPad fan protocol v1, EC read/write helpers, root fan authorization, and confirmed mode readback. Level 0 requires both the app's fan-stop preference and `-reyfanstop`.
+- Custom Curve also requires the driver watchdog (`ThinkFanCurveVersion = 1`) and fresh CPU temperature data while the app stays open. Stale readings, app exit, disconnect, or sleep stop the curve and request BIOS Auto, and the watchdog falls back to Auto if updates stop.
 
-### Power profiles and thermal protection
+Enabling **Restore fan mode at startup** restores confirmed Auto, Manual, or Full Speed selections for the same firmware identity. Saved curve drafts are stored per firmware and fan; with startup restore enabled, a saved Custom Curve waits for fresh temperature data before resuming.
 
-ReYogaSMC never substitutes an unrequested power profile. When lap mode (CQL) masks DYTC readback on PSC platforms with unreadable ACPI fields, the driver keeps the configured profile so controls stay usable. If readback fails for other reasons, the current mode stays unavailable.
-
-Firmware skin temperature protection (STP) and lap mode (CQL) stay enabled by default. On desk setups where sticky 600 MHz (STP) or 14 W (CQL) throttling happens after boot or wake, add `-reynolap` or `-reynostp`. Both flags request clearing those states on startup, wake, and polling on supported firmware. Leave both unset to keep firmware protection active.
-
-### Fan control and watchdogs
-
-Manual fan control and Custom Curve install a root fan-authorization broker (`org.reyoga.ReYogaSMC.FanAuthorization`) via the macOS administrator dialog. It pins the app's code hash and macOS user, verifies XPC peer audit tokens, and grants fan sessions only, never raw EC access. See [SECURITY.md](../SECURITY.md) to remove it.
-
-Fan level 0 requires both the app's fan-stop preference and `-reyfanstop`. BIOS Auto and Full Speed are separate firmware modes; Full Speed does not guarantee a fixed RPM.
-
-Custom curves require the app to stay open. Stale temperature readings, app exit, driver disconnect, or sleep stop the curve and request BIOS Auto. The driver watchdog also requests Auto if curve updates stop. Failed restoration remains an error.
-
-Enable **Restore fan mode at startup** in Cooling to restore confirmed Auto, Manual, or Full Speed modes for the same firmware identity. Saved curve drafts are keyed by firmware and fan. With startup restoration enabled, a saved Custom Curve waits for fresh temperature data before resuming; otherwise restart it manually after wake or reconnect.
+> [!TIP]
+> Firmware skin temperature protection (STP) and lap mode (CQL) stay active by default. On desk setups affected by sticky 600 MHz (STP) or 14 W (CQL) throttling after boot or wake, add `-reynolap` or `-reynostp` to request clearing those states on supported firmware.
 
 ## IdeaPad, Yoga, Legion, and LOQ
 
-Generic battery, keyboard backlight, Fn Lock, and Always-On USB controls use standard IdeaPad ACPI methods without Game Zone WMI. Conservation mode uses the firmware's charge target, which varies by model.
+Generic battery conservation, rapid charge, keyboard backlight, Fn Lock, and Always-On USB controls use standard IdeaPad ACPI methods and work without Game Zone WMI. Conservation mode uses the firmware's charge target, which varies by model.
 
-Native ACPI sensors use [HardwareProfiles](../HardwareProfiles/README.md). Matching requires a Lenovo DSDT, matching OEM table ID, and a unique machine-type or PCI/ACPI `_SUB` subsystem ID match. Reported BIOS families must agree; conflicting identities disable model-specific access. Each sensor is validated independently, with WMI fallback where supported.
+Native ACPI sensors use [HardwareProfiles](../HardwareProfiles/README.md). Matching requires a Lenovo DSDT, matching OEM table ID, and a unique machine type or PCI/ACPI `_SUB` subsystem ID. Reported BIOS families must agree, and conflicting identities disable model-specific access. Each sensor is checked independently, falling back to WMI where supported.
 
-### Legion Game Zone WMI limits
+On Legion Game Zone WMI firmware:
 
-| Control           | Requirements and limits                                                                                                                                                                                                                                            |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Full Speed        | Needs firmware capability and confirmed readback. A zero transport return alone is not confirmation.                                                                                                                                                               |
-| Thermal policy    | Shared cooling loops, offline dGPUs, and EC policies differ across models and BIOS versions. An offline GPU sensor never changes thermal policy or unlocks writes.                                                                                                 |
-| Custom fan curves | The experimental IdeaVPC MMIO curve engine stays off on all shipped profiles (`verified_writes = 0`). Model matches, readable RPM, boot args, and read-only bridges do not enable writes. See [Legion fan control contracts](Legion-Custom-Fan-Curve-Research.md). |
-| CPU power limits  | Disabled by default, including getters. Add `-reycpupower` to allow sustained and boost wattage requests. Firmware range, step, and readback checks still apply; saved limits stay bound to the edited power profile.                                              |
+- Full Speed requires firmware capability and confirmed readback; a zero transport return alone does not confirm activation.
+- CPU power limits stay disabled by default, including getters. Add `-reycpupower` to allow sustained and boost wattage requests within firmware range, step, and readback checks. Saved limits stay bound to the edited power profile.
+- Shared cooling loops, offline dGPUs, and EC policies vary by model and BIOS; an offline GPU sensor never changes thermal policy or unlocks writes.
+
+> [!WARNING]
+> The experimental IdeaVPC MMIO custom fan-curve backend stays disabled on all shipped profiles (`verified_writes = 0`). Machine identity, readable RPM, boot arguments, and read-only ACPI bridges do not enable fan writes. See [Legion fan control contracts](Legion-Custom-Fan-Curve-Research.md).
 
 ## HP WMI and Intel HID
 
-HP WMI exports mapped numeric sensors and supported events. It parses legacy and modern sensor packages, decimal modifiers, Celsius/Fahrenheit/Kelvin units, RPM, and length-prefixed UTF-16LE strings, rejecting invalid lengths, encodings, or types.
-
-Only mapped HP sensor names are exported, and the separate Elite x2 brightness interface is not implemented. Intel HID support covers the events handled by `ReYogaHIDD`.
+HP WMI exports mapped numeric sensors and supported events across legacy and modern sensor packages, handling decimal modifiers, Celsius/Fahrenheit/Kelvin units, RPM, and length-prefixed UTF-16LE strings while rejecting malformed responses. Only mapped sensor names are exported, and the Elite x2 brightness interface is not implemented. Intel HID covers the events handled by `ReYogaHIDD`.
 
 ## Sensors and lighting
 
-The app prefers valid AppleSMC temperatures and falls back to firmware readings. Battery, AppleSMC, NVMe SMART, and USB RGB sources work without a loaded VPC driver.
+The app prefers valid AppleSMC temperatures and falls back to firmware readings. Battery, AppleSMC, NVMe SMART, and USB RGB sources remain active without a VPC driver.
 
-| Hardware          | Optional SMC provider                                                                                                |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------- |
-| AMD Ryzen CPU     | [SMCAMDProcessor](https://github.com/trulyspinach/SMCAMDProcessor) (detects `SMCAMDProcessor` and `SMCProcessorAMD`) |
-| Intel CPU         | [SMCProcessor](https://github.com/acidanthera/VirtualSMC)                                                            |
-| Supported AMD GPU | [SMCRadeonSensors](https://github.com/ChefKissInc/SMCRadeonSensors)                                                  |
+Optional SMC sensor kexts: [SMCAMDProcessor](https://github.com/trulyspinach/SMCAMDProcessor) for AMD Ryzen (detects both `SMCAMDProcessor` and `SMCProcessorAMD`), [SMCProcessor](https://github.com/acidanthera/VirtualSMC) for Intel, and [SMCRadeonSensors](https://github.com/ChefKissInc/SMCRadeonSensors) for supported AMD GPUs. Integrated GPUs do not always publish a separate temperature key.
 
-An integrated GPU does not always expose a separate temperature key. The app also discovers published AppleSMC `T*` temperature keys (up to 256 keys, refreshed every 5 seconds, including `TM0P`, `TM0D`, `TH0a`, `TH0b`, `TA0P`, and `TPCD`) and read-only NVMe SMART drive temperatures (up to 32 drives, refreshed every 30 seconds). No guessed EC addresses are probed and no SMART writes occur.
+The app also discovers published AppleSMC `T*` temperature keys (up to 256 keys, refreshed every 5 seconds, including `TM0P`, `TM0D`, `TH0a`, `TH0b`, `TA0P`, and `TPCD`) and read-only NVMe SMART drive temperatures (up to 32 drives, refreshed every 30 seconds). No guessed EC addresses are probed and no SMART writes occur.
 
-The ITE c968 USB RGB controller (`048d:c968`) requires the HID interfaces and 192-byte feature report defined in [ite-c968-gen6.json](../HardwareProfiles/ite-c968-gen6.json). Multiple matching controllers leave RGB unavailable. Sent reports confirm USB transport, not physical LED output. Breathing and Spectrum run while the app is open and stop before sleep.
+The ITE c968 USB RGB controller (`048d:c968`) requires the HID interfaces and 192-byte feature report in [ite-c968-gen6.json](../HardwareProfiles/ite-c968-gen6.json). Multiple matching controllers leave RGB unavailable. Sent reports confirm USB transport, not physical LED color. Breathing and Spectrum run while the app is open and stop before sleep.
 
-Visible readings refresh every 500 ms; background firmware refreshes run every 2 seconds. Stale snapshots disable firmware controls while keeping independent battery, SMC, and USB sources active.
+Visible readings refresh every 500 ms and background firmware refreshes run every 2 seconds. Stale snapshots lock firmware controls while independent battery, SMC, and USB sources keep running.
 
 ## ACPI patch samples
 
-On ThinkPad laptops, use **Diagnostics -> Generate ThinkPad SSDT...** instead of copying samples by hand. Files under `ReYogaSMC/ACPIExamples/` are manual review examples, not universal patches:
+Use **Diagnostics -> Generate ThinkPad SSDT...** on ThinkPads when possible. Files in `ReYogaSMC/ACPIExamples/` are review samples, not universal drop-in patches:
 
-| Sample                                                           | Purpose                                                        |
-| ---------------------------------------------------------------- | -------------------------------------------------------------- |
-| [SSDT-ThinkPad.dsl](../ReYogaSMC/ACPIExamples/SSDT-ThinkPad.dsl) | ThinkPad EC helpers and Darwin OS flags                        |
-| [SSDT-ECRW.dsl](../ReYogaSMC/ACPIExamples/SSDT-ECRW.dsl)         | Standalone Darwin-scoped EC byte read/write helpers            |
-| [SSDT-THINK.dsl](../ReYogaSMC/ACPIExamples/SSDT-THINK.dsl)       | Legacy ThinkPad OS flags, LEDs, and thermal fields             |
-| [SSDT-RCSM.dsl](../ReYogaSMC/ACPIExamples/SSDT-RCSM.dsl)         | IdeaPad/Yoga lid-query switch (needs matching renamed queries) |
-| [SSDT-WMIS.dsl](../ReYogaSMC/ACPIExamples/SSDT-WMIS.dsl)         | Return a missing WMI status in the shown namespace             |
-| [SSDT-YVPC.dsl](../ReYogaSMC/ACPIExamples/SSDT-YVPC.dsl)         | Example VPC matching device under a reviewed EC path           |
+- [SSDT-ThinkPad.dsl](../ReYogaSMC/ACPIExamples/SSDT-ThinkPad.dsl) - ThinkPad EC read/write helpers and Darwin OS flags.
+- [SSDT-ECRW.dsl](../ReYogaSMC/ACPIExamples/SSDT-ECRW.dsl) - Standalone Darwin-scoped EC byte read/write helpers.
+- [SSDT-THINK.dsl](../ReYogaSMC/ACPIExamples/SSDT-THINK.dsl) - Legacy ThinkPad OS flags, LEDs, and thermal fields.
+- [SSDT-RCSM.dsl](../ReYogaSMC/ACPIExamples/SSDT-RCSM.dsl) - IdeaPad/Yoga lid-query switch (requires matching renamed queries).
+- [SSDT-WMIS.dsl](../ReYogaSMC/ACPIExamples/SSDT-WMIS.dsl) - Wrapper returning a missing WMI status in the shown namespace.
+- [SSDT-YVPC.dsl](../ReYogaSMC/ACPIExamples/SSDT-YVPC.dsl) - Example VPC matching device under a reviewed EC path.
 
-Check paths, offsets, and existing methods against your DSDT before loading any sample. Do not remove required battery patches to fix a compile error.
+Check device paths, offsets, and existing methods against your DSDT before loading any sample, and never strip required battery patches to silence a compiler conflict.
 
 ## Boot arguments
 
-Add only the arguments you need under `NVRAM -> Add -> 7C436110-AB2A-4BBB-A880-FE41995C9F82 -> boot-args`:
+Add only what your setup needs under `NVRAM -> Add -> 7C436110-AB2A-4BBB-A880-FE41995C9F82 -> boot-args`:
 
 | Argument        | Scope             | Effect                                                                               |
 | --------------- | ----------------- | ------------------------------------------------------------------------------------ |
@@ -101,7 +80,7 @@ Add only the arguments you need under `NVRAM -> Add -> 7C436110-AB2A-4BBB-A880-F
 | `-reyfanstop`   | ThinkPad, IdeaVPC | Allow fan level 0 when the app's fan-stop option is also enabled                     |
 | `-reynosmc`     | IdeaSMC           | Skip publishing IdeaPad/Legion fan and temperature keys to VirtualSMC                |
 | `-reynosensors` | IdeaSMC           | Same as `-reynosmc`; disables IdeaSMC sensor key publication                         |
-| `-ideabr`       | IdeaVPC           | Enable the IdeaPad/Legion brightness polling timer                                   |
+| `-ideabr`       | IdeaVPC           | Enable the IdeaPad/Legion display brightness polling timer                           |
 | `-reytrace`     | IdeaVPC, WMI      | Log firmware call entry/exit (128 calls per WMI instance, initial IdeaVPC refreshes) |
 
-Remove `-reytrace` after collecting logs. A user-space timeout cannot cancel an ACPI method stuck in firmware.
+Remove `-reytrace` after collecting logs. A user-space timeout cannot abort an ACPI method stuck inside firmware.
