@@ -142,10 +142,10 @@ def prepare_prerelease(changelog, version, prerelease, tag, revision, messages):
     return header + body + '\n'
 
 
-def plan(ref=None, prerelease_channel=None, prerelease_number=None):
-    ref = (os.environ.get('GITHUB_REF', '') if ref is None else ref).strip()
-    prerelease_channel = (os.environ.get('PRERELEASE_CHANNEL', '') if prerelease_channel is None else prerelease_channel).strip()
-    prerelease_number = (os.environ.get('PRERELEASE_NUMBER', '') if prerelease_number is None else prerelease_number).strip()
+def plan(ref='', prerelease_channel='', prerelease_number=''):
+    ref = (ref or '').strip()
+    prerelease_channel = (prerelease_channel or '').strip()
+    prerelease_number = (prerelease_number or '').strip()
     current = project_version((ROOT / PROJECT).read_text(encoding='utf-8'))
     tags = [tag for tag in git('tag', '--merged', 'HEAD').splitlines() if re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag)]
     latest = max(tags, key=lambda tag: version_tuple(tag[1:])) if tags else None
@@ -280,7 +280,11 @@ def main():
             verify_snapshot(path)
         return
     if args.command == 'plan':
-        result = plan()
+        result = plan(
+            ref=os.environ.get('GITHUB_REF', ''),
+            prerelease_channel=os.environ.get('PRERELEASE_CHANNEL', ''),
+            prerelease_number=os.environ.get('PRERELEASE_NUMBER', ''),
+        )
         path = ROOT / args.plan
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')

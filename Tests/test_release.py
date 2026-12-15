@@ -227,7 +227,8 @@ class ReleaseTests(unittest.TestCase):
                 git('commit', '-m', 'feat(driver): add control')
                 self.assertEqual(release.plan()['version'], '2.1.0')
                 (root / release.PROJECT).write_text('CURRENT_PROJECT_VERSION = 2.0.1;', encoding='utf-8')
-                self.assertEqual(release.plan()['version'], '2.0.1', 'An explicit patch version must override automatic feature bumps')
+                with patch.dict('os.environ', {'GITHUB_REF': 'refs/tags/v9.9.9-beta.1', 'PRERELEASE_CHANNEL': 'beta'}):
+                    self.assertEqual(release.plan()['version'], '2.0.1', 'An explicit patch version must override automatic feature bumps')
 
     def test_prerelease_validation_planning_and_notes(self):
         for valid in ('', 'alpha.1', 'beta.1', 'beta.12', 'rc.1'):
