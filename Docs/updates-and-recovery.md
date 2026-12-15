@@ -6,7 +6,7 @@ ReYogaSMC separates release checks from installation. Nothing downloads or insta
 
 **Settings -> Updates** shows the installed app build, the loaded driver version, and the last successful check time.
 
-- **Automatically check for updates** checks GitHub Releases at most once every 24 hours (1-hour retry floor) by numeric repository ID over HTTPS (`api.github.com` / `github.com`), capped at 1 MiB.
+- **Automatically check for updates** checks GitHub Releases at most once every 24 hours (1-hour retry floor) by numeric repository ID over HTTPS (`api.github.com` / `github.com`), capped at 1 MiB. Pre-releases are skipped by GitHub's `/releases/latest` endpoint, while users running a pre-release build (for example `2.2.2-beta.1`) are notified as soon as the final stable release (`v2.2.2`) publishes.
 - **Check Now** runs immediately and shows **View Release** when a newer tag is available.
 
 Manual updates work on every build, including OpenCore Vault setups and builds without a release verification key:

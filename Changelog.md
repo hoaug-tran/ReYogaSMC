@@ -7,6 +7,7 @@
 - Add live performance monitoring for CPU (overall and logical), memory, storage, network, and sensor history, with local CSV recording up to 300 samples.
 - Add discovery for published AppleSMC temperatures and read-only NVMe SMART drive temperatures. Add Overview sensor pinning and menu bar readings with power profile controls.
 - Add signed, Ed25519-verified app and EFI driver updates with EFI partition selection, read-only OpenCore inspection, verified backups, and recovery for interrupted transactions. Vault targets remain manual.
+- Add automated `alpha`, `beta`, and `rc` pre-release publishing in CI (tag push or manual dispatch) with in-app pre-release version display (`X.Y.Z-beta.N`) and automatic upgrade detection to the final stable release.
 - Add **Hide window when logging in** under Startup so login launches stay in the menu bar while manual launches open the window (#18).
 - Add an app language picker (`System language`, English, Tiếng Việt, 简体中文) and complete Simplified Chinese (`zh-Hans`) localization and privacy descriptions.
 - Add Subtle/Colorful sensor styles, battery charge and Low Power Mode indicators, an interactive fan-curve graph with profile-scoped drafts, and a bounded live log in Diagnostics.

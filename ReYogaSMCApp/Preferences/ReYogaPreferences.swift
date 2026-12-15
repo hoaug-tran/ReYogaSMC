@@ -113,7 +113,7 @@ final class ReYogaPreferences: ObservableObject {
         checking = true; updateStatus = "Checking published releases…"; releaseURL = nil
         defaults.set(Date(), forKey: "LastUpdateAttempt")
         let generation = updateGeneration
-        let current = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0"
+        let current = ReleaseService.installedVersion() ?? "0"
         updateTask = ReleaseService.check(request: request, currentVersion: current) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self = self, !self.stopped, generation == self.updateGeneration else { return }

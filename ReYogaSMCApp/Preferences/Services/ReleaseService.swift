@@ -65,6 +65,30 @@ enum ReleaseService {
         }
     }
 
+    static func formatVersion(_ shortVersion: String?, prerelease: String?) -> String? {
+        guard let base = shortVersion?.trimmingCharacters(in: .whitespacesAndNewlines), !base.isEmpty else {
+            return nil
+        }
+        let tag = prerelease?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return tag.isEmpty ? base : "\(base)-\(tag)"
+    }
+
+    static func installedVersion(bundle: Bundle = .main) -> String? {
+        formatVersion(bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                      prerelease: bundle.object(forInfoDictionaryKey: "ReYogaPrereleaseTag") as? String)
+    }
+
+    static func isStableVersion(_ candidate: String, newerThan currentVersion: String) -> Bool {
+        let parts = currentVersion.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        let base = String(parts[0])
+        let hasPrerelease = parts.count == 2 && !parts[1].isEmpty
+        switch candidate.compare(base, options: .numeric) {
+        case .orderedDescending: return true
+        case .orderedSame: return hasPrerelease
+        case .orderedAscending: return false
+        }
+    }
+
     static func request(repository: String?) -> URLRequest? {
         guard let repository = repository, !repository.isEmpty,
               repository.allSatisfy({ $0 >= "0" && $0 <= "9" }), let identity = UInt64(repository), identity > 0,
@@ -116,7 +140,7 @@ enum ReleaseService {
         let components = version.split(separator: ".", omittingEmptySubsequences: false)
         let numeric = !components.isEmpty && components.allSatisfy { !$0.isEmpty && $0.allSatisfy { $0 >= "0" && $0 <= "9" } }
         guard numeric else { return .unversioned(tag: tag, url: url) }
-        return version.compare(currentVersion, options: .numeric) == .orderedDescending
+        return isStableVersion(version, newerThan: currentVersion)
             ? .available(tag: tag, url: url) : .upToDate
     }
 }

@@ -121,6 +121,10 @@ class ProjectStructureTests(unittest.TestCase):
         self.assertIn('needs: [test, build]', release)
         self.assertIn("github.ref == 'refs/heads/main'", release)
         self.assertIn("github.event_name != 'pull_request'", release)
+        self.assertIn('REYOGA_PRERELEASE_TAG="$BUILD_PRERELEASE"', build)
+        self.assertIn('--prerelease', release)
+        plist = (ROOT / 'ReYogaSMCApp/Info.plist').read_text(encoding='utf-8')
+        self.assertIn('<key>ReYogaPrereleaseTag</key>', plist)
 
     def test_ci_routes_pr_and_main_without_duplicate_develop_push_builds(self):
         workflow = (ROOT / '.github/workflows/main.yml').read_text(encoding='utf-8')

@@ -102,8 +102,8 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                 let data = try self.fetch(asset("update.json"), limit: 65536, cancellation: cancellation)
                 let signature = try self.fetch(asset("update.sig"), limit: 64, cancellation: cancellation)
                 let manifest = try UpdateManifest.verified(data, signature: signature, publicKey: key)
-                let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-                guard manifest.version.compare(current, options: .numeric) == .orderedDescending else { throw SupportError.message("No newer signed installer is available.") }
+                let current = ReleaseService.installedVersion() ?? "0"
+                guard ReleaseService.isStableVersion(manifest.version, newerThan: current) else { throw SupportError.message("No newer signed installer is available.") }
                 let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ReYogaUpdate-" + UUID().uuidString)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
                 try data.write(to: folder.appendingPathComponent("update.json"), options: .atomic)

@@ -24,7 +24,7 @@ public final class HardwareManager: ObservableObject {
         ["Lenovo Laptop", "Unknown Laptop"].contains(modelName) ? localizedMessage(modelName) : modelName
     }
     public var appBuild: String {
-        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? localizedMessage("Unknown")
+        ReleaseService.installedVersion() ?? localizedMessage("Unknown")
     }
     public var appRevision: String {
         (Bundle.main.object(forInfoDictionaryKey: "ReYogaGitRevision") as? String) ?? localizedMessage("Unknown revision")
