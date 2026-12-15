@@ -1033,7 +1033,7 @@
 "Show virtual interfaces" = "显示虚拟网络接口";
 "Now" = "现在";
 "Record CSV" = "记录 CSV";
-"Records up to five minutes of CPU, memory, storage, network and sensor readings for comparison or troubleshooting. Save CSV exports the recording to a file. Nothing is uploaded." = "最多记录五分钟的 CPU、内存、存储、网络和传感器数据，用于比较或排查问题。选择保存 CSV 可导出到文件。不会上传任何数据。";
+"Records up to 300 samples for comparison or troubleshooting. Save CSV writes CPU, memory, storage, network and sensor readings to a local file. Nothing is uploaded." = "最多记录 300 个样本，用于比较或排查问题。保存 CSV 会将 CPU、内存、存储、网络和传感器数据写入本地文件。不会上传任何数据。";
 "EFI and OpenCore" = "EFI 与 OpenCore";
 "Waiting for administrator approval..." = "正在等待管理员授权...";
 "Collecting privileged diagnostics..." = "正在采集需要管理员权限的诊断...";

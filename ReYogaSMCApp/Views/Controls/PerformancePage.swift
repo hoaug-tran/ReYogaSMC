@@ -49,7 +49,7 @@ struct PerformancePage: View {
                     Text(localizedMessage("%@ samples", String(monitor.recordedSamples))).font(.caption).foregroundColor(.secondary)
                     Button(localizedMessage("Save CSV...")) { saveRecording() }.disabled(exporting)
                 }
-                ContextHelp(title: "Record CSV", message: "Records up to five minutes of CPU, memory, storage, network and sensor readings for comparison or troubleshooting. Save CSV exports the recording to a file. Nothing is uploaded.")
+                ContextHelp(title: "Record CSV", message: "Records up to 300 samples for comparison or troubleshooting. Save CSV writes CPU, memory, storage, network and sensor readings to a local file. Nothing is uploaded.")
             }
             if !exportStatus.isEmpty { Text(localizedMessage(exportStatus)).font(.caption).foregroundColor(.secondary) }
             if monitor.samples.isEmpty {

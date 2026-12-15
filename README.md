@@ -65,7 +65,7 @@ Updates shows the installed app and loaded driver separately. Release checks nev
 
 Performance samples system activity once per second while its window is visible. Overall CPU usage uses macOS host counters; logical processor graphs use individual processor counters. They describe CPU utilization, not clock speed or benchmark performance. Opening the page collects a fresh counter pair before displaying rates; pauses and sleep leave gaps rather than invented readings.
 
-Network selects the primary physical interface first and labels it with its macOS interface name. Enable **Show virtual interfaces** for VPN and other virtual links. Disconnected or missing counters remain unavailable rather than zero. **Record CSV** captures up to 300 samples for comparison or troubleshooting; **Save CSV** writes them to a local file. No recording is uploaded.
+Network shows physical interfaces by default and prefers macOS's primary interface when it is in that list. Enable **Show virtual interfaces** for VPN and other virtual links. Disconnected or missing counters remain unavailable rather than zero. **Record CSV** captures up to 300 samples for comparison or troubleshooting; **Save CSV** writes them to a local file. No recording is uploaded.
 
 Diagnostics separates administrator authorization from collection progress. Commands already captured by a successful privileged collection are not repeated without privileges. Cancelled or failed authorization retains the unprivileged fallback.
 

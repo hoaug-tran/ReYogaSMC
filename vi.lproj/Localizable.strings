@@ -1096,7 +1096,7 @@
 "Show virtual interfaces" = "Hiện giao diện mạng ảo";
 "Now" = "Hiện tại";
 "Record CSV" = "Ghi dữ liệu CSV";
-"Records up to five minutes of CPU, memory, storage, network and sensor readings for comparison or troubleshooting. Save CSV exports the recording to a file. Nothing is uploaded." = "Ghi tối đa năm phút dữ liệu CPU, bộ nhớ, ổ đĩa, mạng và cảm biến để so sánh hoặc tìm lỗi. Chọn Lưu CSV để xuất dữ liệu thành tệp. Không tải dữ liệu lên mạng.";
+"Records up to 300 samples for comparison or troubleshooting. Save CSV writes CPU, memory, storage, network and sensor readings to a local file. Nothing is uploaded." = "Ghi tối đa 300 mẫu để so sánh hoặc tìm lỗi. Chọn Lưu CSV để lưu dữ liệu CPU, bộ nhớ, ổ đĩa, mạng và cảm biến thành tệp tại máy. Không tải dữ liệu lên mạng.";
 "EFI and OpenCore" = "EFI và OpenCore";
 "Waiting for administrator approval..." = "Đang chờ quyền quản trị...";
 "Collecting privileged diagnostics..." = "Đang thu thập chẩn đoán cần quyền quản trị...";

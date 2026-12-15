@@ -1094,7 +1094,7 @@
 "Show virtual interfaces" = "Show virtual interfaces";
 "Now" = "Now";
 "Record CSV" = "Record CSV";
-"Records up to five minutes of CPU, memory, storage, network and sensor readings for comparison or troubleshooting. Save CSV exports the recording to a file. Nothing is uploaded." = "Records up to five minutes of CPU, memory, storage, network and sensor readings for comparison or troubleshooting. Save CSV exports the recording to a file. Nothing is uploaded.";
+"Records up to 300 samples for comparison or troubleshooting. Save CSV writes CPU, memory, storage, network and sensor readings to a local file. Nothing is uploaded." = "Records up to 300 samples for comparison or troubleshooting. Save CSV writes CPU, memory, storage, network and sensor readings to a local file. Nothing is uploaded.";
 "EFI and OpenCore" = "EFI and OpenCore";
 "Waiting for administrator approval..." = "Waiting for administrator approval...";
 "Collecting privileged diagnostics..." = "Collecting privileged diagnostics...";
