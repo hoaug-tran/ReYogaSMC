@@ -4,12 +4,12 @@
 
 ### Added
 
-- Add system performance monitoring with overall and logical CPU graphs, memory, storage, network and sensor history, bounded CSV recording and connection/profile events.
+- Add system performance monitoring with overall and logical CPU graphs, memory, storage, physical and virtual network interfaces, sensor history, bounded local CSV recording and connection/profile events.
 - Expand sensor discovery with published SMC temperatures and read-only NVMe SMART readings when supported. Add Overview sensor selection and menu bar readings/profile controls.
 - Add coordinated, signature-verified app and EFI driver updates with explicit target confirmation, verified backups and recovery for interrupted transactions. Keep OpenCore inspection read-only and reject Vault-managed installation targets.
 - Add an option to hide the window at login while preserving manual opening and menu bar access (#18).
 - Add an app language selector and complete Simplified Chinese message and privacy catalogs alongside English and Vietnamese.
-- Add optional sensor colors, battery charge and Low Power Mode indicators, export progress and a bounded live application log.
+- Add optional sensor colors, battery charge and Low Power Mode indicators, export progress that separates authorization from collection, and a bounded live application log.
 - Add the Legion Y7000 2025 profile (83LY, 83DG / PTCN / CB-01 / 17aa:38cb, 17aa:38cd), independent VirtualSMC sensor publication and legacy GameZone temperature getter fallback (#17). Model recognition does not verify firmware writes.
 
 ### Fixed
@@ -19,13 +19,11 @@
 - Correct notification-port ownership, allocation failure cleanup, ACPI response validation and partial initialization/teardown paths.
 - Validate update responses, release destinations, package bounds and privileged installation targets.
 - Require administrator access for legacy raw EC, fan and thermal-protection registry requests; reject firmware operations while asleep and stop RGB effects before returning lighting to hardware control.
-- Use host counters for overall CPU usage, preserve monitoring history across navigation and network selection across link changes, and format zero byte counts numerically. Prefer the primary physical network interface while keeping virtual interfaces available.
 
 ### Changed
 
-- Organize Settings by appearance/language, startup, updates, diagnostics, compatibility and shortcuts. Show installed versions and the last successful release check; require confirmation before resetting shortcut mappings.
+- Organize Settings by appearance/language, startup, updates, diagnostics, compatibility and shortcuts. Group EFI mounting and OpenCore inspection with aligned actions. Show installed versions and the last successful release check; require confirmation before resetting shortcut mappings.
 - Refine sensor grouping, variable-count layouts, charge-threshold fields, sidebar alignment, contextual help and fan curve editing. History charts include a bounded curve and matching area fill, with gaps for missing samples.
-- Group EFI mounting and OpenCore inspection in one aligned section, strengthen graph lines and clarify local CSV recording. Report diagnostics collection immediately after authorization and avoid repeating commands already captured with administrator access.
 - Match firmware profiles using reviewed machine identity and required ACPI declarations rather than binary table hashes. This does not enable unverified writes.
 
 ## 2.2.1
