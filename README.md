@@ -15,7 +15,7 @@ Laptop sensors, hotkeys and hardware controls for macOS.
 
 </div>
 
-ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](https://github.com/zhen-zen). It includes a VirtualSMC plugin, Lenovo ACPI/WMI controls, HP WMI sensor support and a macOS app in English and Vietnamese.
+ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](https://github.com/zhen-zen). It includes a VirtualSMC plugin, Lenovo ACPI/WMI controls, HP WMI sensor support and a macOS app in English, Vietnamese and Simplified Chinese.
 
 <p align="center">
   <a href="Assets/Screenshots/overview.png"><img src="Assets/Screenshots/overview.png" alt="Temperatures, fan readings and battery status on a Lenovo Legion 7" width="900"></a>
@@ -60,6 +60,14 @@ Settings includes login behavior, language, sensor colors, update checks, diagno
 Language follows macOS unless you choose English, Tiếng Việt or 简体中文 in Settings. A language change takes effect after quitting and reopening the app; it does not restart active hardware controls.
 
 Updates shows the installed app and loaded driver separately. Release checks never install automatically. A verified app/driver update requires an embedded release verification key, an explicit EFI target and administrator approval. OpenCore inspection is read-only; mounting, installation and recovery require separate confirmations. See [contribution and signing instructions](CONTRIBUTING.md#coordinated-app-and-efi-driver-updates) for package requirements.
+
+### Performance monitoring
+
+Performance samples system activity once per second while its window is visible. Overall CPU usage uses macOS host counters; logical processor graphs use individual processor counters. They describe CPU utilization, not clock speed or benchmark performance. Opening the page collects a fresh counter pair before displaying rates; pauses and sleep leave gaps rather than invented readings.
+
+Network selects the primary physical interface first and labels it with its macOS interface name. Enable **Show virtual interfaces** for VPN and other virtual links. Disconnected or missing counters remain unavailable rather than zero. **Record CSV** captures up to 300 samples for comparison or troubleshooting; **Save CSV** writes them to a local file. No recording is uploaded.
+
+Diagnostics separates administrator authorization from collection progress. Commands already captured by a successful privileged collection are not repeated without privileges. Cancelled or failed authorization retains the unprivileged fallback.
 
 ### Legion and IdeaPad fan behavior on macOS
 
