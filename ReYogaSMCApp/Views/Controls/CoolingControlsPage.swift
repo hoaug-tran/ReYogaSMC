@@ -49,6 +49,12 @@ struct CoolingControlsPage: View {
             if manager.providerClass == "ThinkVPC" || manager.thinkFanCurveSupported || manager.fanHelper != nil {
                 ThinkPadFanPanel(manager: manager)
             }
+            if manager.providerClass == "IdeaVPC", !manager.thinkFanCurveSupported {
+                unavailableCoolingCard("Custom Fan Curve", icon: "chart.xyaxis.line",
+                    detail: manager.featureStatus["CustomFanCurve"]?.reason == "Legion custom fan curve unavailable" ?
+                        "Custom curves require a verified writable firmware profile. Boot arguments and a read-only ACPI bridge do not enable fan writes." :
+                        manager.featureStatus["CustomFanCurve"]?.reason ?? "No verified manual fan interface", tint: AppTheme.cpu)
+            }
             if hasCPUPowerControls { CPUPowerControls(manager: manager) }
             else {
                 unavailableCoolingCard(loc(.coolingSectionCpuPower), icon: "bolt.fill",

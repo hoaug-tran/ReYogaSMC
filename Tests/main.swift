@@ -509,6 +509,26 @@ func testDiagnostics() throws {
     let collectedEcho = try DiagnosticCollector.run("/bin/echo", ["diagnostic-check"], name: "echo", folder: collectorFolder)
     require(collectedEcho["state"] as? String == "completed", "Diagnostic collector did not capture success")
     require(collectedEcho["exitStatus"] as? Int == 0, "Successful process exit must satisfy the ZIP export guard")
+    var liveProgress = false
+    let progressResult = try DiagnosticCollector.run("/bin/sh",
+        ["-c", "printf 'REYOGA_DIAGNOSTICS_AUTHORIZED\\n' >&2; sleep 1; printf done"],
+        name: "progress", folder: collectorFolder, onStandardError: { data in
+            if String(data: data, encoding: .utf8)?.contains("REYOGA_DIAGNOSTICS_AUTHORIZED") == true {
+                liveProgress = (try? Data(contentsOf: collectorFolder.appendingPathComponent("progress.txt")))?.isEmpty == true
+            }
+        })
+    require(liveProgress && progressResult["state"] as? String == "completed", "Diagnostic progress arrived only after collection ended")
+    #if os(macOS)
+    liveProgress = false
+    _ = try DiagnosticCollector.run("/usr/bin/osascript",
+        ["-e", "log \"REYOGA_DIAGNOSTICS_AUTHORIZED\"\ndelay 1\nreturn \"done\""],
+        name: "applescript-progress", folder: collectorFolder, onStandardError: { data in
+            if String(data: data, encoding: .utf8)?.contains("REYOGA_DIAGNOSTICS_AUTHORIZED") == true {
+                liveProgress = (try? Data(contentsOf: collectorFolder.appendingPathComponent("applescript-progress.txt")))?.isEmpty == true
+            }
+        })
+    require(liveProgress, "AppleScript authorization marker was buffered until completion")
+    #endif
     let collectedFailure = try DiagnosticCollector.run("/bin/sh", ["-c", "exit 7"], name: "failure", folder: collectorFolder)
     require(collectedFailure["exitStatus"] as? Int == 7 && collectedFailure["state"] as? String == "command_failed",
             "Failed process exit must retain its code")

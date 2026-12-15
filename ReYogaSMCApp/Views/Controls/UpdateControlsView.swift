@@ -5,7 +5,7 @@ struct UpdateControlsView: View {
     let loadedDriver: String
     @StateObject private var updater = UpdateCoordinator()
     @State private var selected = ""
-    @State private var showTarget = false
+    @State private var showTarget = ReYogaConstants.reviewExpanded
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -26,15 +26,19 @@ struct UpdateControlsView: View {
                 Text(localizedMessage("Verified package: %@. Choose an EFI target below to continue.", updater.preparedVersion))
                     .font(.caption).fixedSize(horizontal: false, vertical: true)
             }
-            DisclosureGroup(localizedMessage("EFI target and recovery"), isExpanded: $showTarget) {
+            DisclosureGroup(localizedMessage("EFI and OpenCore"), isExpanded: $showTarget) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Button(localizedMessage("Find EFI partitions")) { updater.discoverPartitions() }.disabled(updater.busy)
+                    Button { updater.discoverPartitions() } label: {
+                        SymbolLabel(localizedMessage("Find EFI partitions"), systemImage: "externaldrive")
+                    }.buttonStyle(BorderlessButtonStyle()).foregroundColor(.accentColor).disabled(updater.busy)
                     if !updater.partitions.isEmpty {
                         Picker(localizedMessage("EFI target"), selection: $selected) {
                             Text(localizedMessage("Select a partition")).tag("")
                             ForEach(updater.partitions) { partition in Text(verbatim: partition.device + " (" + partition.uuid + ")").tag(partition.id) }
                         }
-                        Button(localizedMessage("Mount selected EFI...")) { mount() }.disabled(selected.isEmpty || updater.busy)
+                        Button { mount() } label: {
+                            SymbolLabel(localizedMessage("Mount selected EFI..."), systemImage: "externaldrive.badge.plus")
+                        }.buttonStyle(BorderlessButtonStyle()).foregroundColor(.accentColor).disabled(selected.isEmpty || updater.busy)
                     }
                     if !updater.preparedVersion.isEmpty {
                         Button(localizedMessage("Install app and driver...")) { confirm(restoring: false) }.disabled(selected.isEmpty || updater.busy)
@@ -42,8 +46,11 @@ struct UpdateControlsView: View {
                     if UpdateCoordinator.recoveryAvailable {
                         Button(localizedMessage("Restore previous version...")) { confirm(restoring: true) }.disabled(selected.isEmpty || updater.busy)
                     }
-                }.padding(.top, 10)
+                    Divider().padding(.vertical, 2)
+                    DriverInstallationView()
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
             }.font(.system(size: 12))
+                .frame(maxWidth: .infinity, alignment: .leading)
             if !updater.status.isEmpty {
                 Text(localizedMessage(updater.status)).font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -51,7 +58,7 @@ struct UpdateControlsView: View {
                 SymbolLabel(localizedMessage("Driver update staged: %@. Restart to load it, then verify the loaded version in Diagnostics.", pending), systemImage: "arrow.clockwise")
                     .font(.caption)
             }
-        }.onChange(of: updater.preparedVersion) { version in
+        }.frame(maxWidth: .infinity, alignment: .leading).onChange(of: updater.preparedVersion) { version in
             if !version.isEmpty { showTarget = true }
         }.onDisappear { updater.cancel() }
     }

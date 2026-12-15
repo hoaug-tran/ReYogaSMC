@@ -82,10 +82,6 @@ struct SettingsPage: View {
                     }
                     Divider().padding(.vertical, 2)
                     UpdateControlsView(loadedDriver: manager.driverVersion)
-                    Divider().padding(.vertical, 2)
-                    DisclosureGroup(localizedMessage("Inspect OpenCore configuration")) {
-                        DriverInstallationView().padding(.top, 10)
-                    }.font(.system(size: 12, weight: .medium))
                 }.padding(.vertical, 4)
             }
             ControlSection(loc(.settingsLoggingHeader), help: loc(.settingsDetailedLoggingDesc)) {

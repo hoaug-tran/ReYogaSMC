@@ -26,7 +26,8 @@ enum DiagnosticSnapshot {
 
 enum DiagnosticCollector {
     static func run(_ executable: String, _ arguments: [String], name: String, folder: URL,
-                    timeout: TimeInterval = 15, maximumBytes: Int = 4 * 1024 * 1024) throws -> [String: Any] {
+                    timeout: TimeInterval = 15, maximumBytes: Int = 4 * 1024 * 1024,
+                    onStandardError: ((Data) -> Void)? = nil) throws -> [String: Any] {
         let output = folder.appendingPathComponent(name + ".txt")
         let errors = folder.appendingPathComponent(name + ".stderr.txt")
         guard FileManager.default.createFile(atPath: output.path, contents: nil),
@@ -37,6 +38,16 @@ enum DiagnosticCollector {
         defer { try? stdout.close() }
         let stderr = try FileHandle(forWritingTo: errors)
         defer { try? stderr.close() }
+        let errorReader = try FileHandle(forReadingFrom: errors)
+        defer { try? errorReader.close() }
+        var streamedBytes = 0
+        func streamProgress() {
+            guard let onStandardError = onStandardError, streamedBytes < maximumBytes else { return }
+            let available = (try? errorReader.read(upToCount: min(4096, maximumBytes - streamedBytes))) ?? Data()
+            guard !available.isEmpty else { return }
+            streamedBytes += available.count
+            onStandardError(available)
+        }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -55,6 +66,7 @@ enum DiagnosticCollector {
         }
         var stopped: String?
         while process.isRunning {
+            streamProgress()
             let elapsed = ProcessInfo.processInfo.systemUptime - start
             let outputSize = (try? FileManager.default.attributesOfItem(atPath: output.path)[.size] as? NSNumber)?.intValue ?? 0
             let errorSize = (try? FileManager.default.attributesOfItem(atPath: errors.path)[.size] as? NSNumber)?.intValue ?? 0
@@ -71,6 +83,7 @@ enum DiagnosticCollector {
             Thread.sleep(forTimeInterval: 0.05)
         }
         process.waitUntilExit()
+        streamProgress()
         var truncatedStreams: [String] = []
         for file in [output, errors] {
             let handle = try FileHandle(forWritingTo: file)
@@ -90,7 +103,7 @@ enum DiagnosticCollector {
         result["stderr"] = errors.lastPathComponent
         return result
     }
-    static func collectPrivileged(to folder: URL) throws -> [String: Any] {
+    static func collectPrivileged(to folder: URL, progress: @escaping (String) -> Void = { _ in }) throws -> [String: Any] {
         let commands: [(String, String)] = [
             ("dmesg", "/sbin/dmesg"),
             ("kernel-reyoga", "/usr/bin/log show --last 30m --style compact --info --debug --predicate 'process == \"kernel\" AND eventMessage CONTAINS[c] \"RYSMC\"'"),
@@ -103,16 +116,29 @@ enum DiagnosticCollector {
         }.joined(separator: "; ")
         let escaped = command.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
-        let script = "do shell script \"" + escaped + "\" with administrator privileges"
+        // do shell script buffers its output; the script reports authorization before collecting it.
+        let script = "do shell script \"/usr/bin/true\" with administrator privileges\n" +
+            "log \"REYOGA_DIAGNOSTICS_AUTHORIZED\"\n" +
+            "do shell script \"" + escaped + "\" with administrator privileges"
+        var progressBuffer = Data()
+        var authorizationReported = false
         var result = try run("/usr/bin/osascript", ["-e", script], name: "administrator-collection",
-            folder: folder, timeout: 180, maximumBytes: 8 * 1024 * 1024)
+            folder: folder, timeout: 180, maximumBytes: 8 * 1024 * 1024, onStandardError: { data in
+                guard !authorizationReported else { return }
+                progressBuffer.append(data)
+                if String(data: progressBuffer, encoding: .utf8)?.contains("REYOGA_DIAGNOSTICS_AUTHORIZED") == true {
+                    authorizationReported = true
+                    progress("Collecting privileged diagnostics...")
+                }
+                if progressBuffer.count > 4096 { progressBuffer = Data(progressBuffer.suffix(128)) }
+            })
         result["privileged"] = true
         result["authorization"] = "macOS administrator dialog; password never read or stored by app"
         result["scope"] = commands.map { $0.0 }
         result["limitations"] = "powermetrics is a five-second export-time sample, not a benchmark trace. Individual command failures are retained in output. Cancellation or authorization failure leaves unprivileged diagnostics available."
         return result
     }
-    static func collect(to folder: URL, progress: (String) -> Void = { _ in }) throws {
+    static func collect(to folder: URL, progress: @escaping (String) -> Void = { _ in }) throws {
         let commands: [(String, String, [String])] = [
             ("kernel-reyoga", "/usr/bin/log", ["show", "--last", "30m", "--style", "compact", "--info", "--debug", "--predicate", "process == \"kernel\" AND eventMessage CONTAINS[c] \"RYSMC\""]),
             ("dmesg", "/sbin/dmesg", []),
@@ -124,10 +150,13 @@ enum DiagnosticCollector {
             ("sip", "/usr/bin/csrutil", ["status"])
         ]
         var manifest: [[String: Any]] = []
-        progress("Waiting for administrator approval and collecting privileged diagnostics…")
-        manifest.append(try collectPrivileged(to: folder))
+        progress("Waiting for administrator approval...")
+        let privileged = try collectPrivileged(to: folder, progress: progress)
+        manifest.append(privileged)
+        let collectedWithPrivileges = privileged["state"] as? String == "completed"
         progress("Collecting system diagnostics…")
         for (name, executable, arguments) in commands {
+            if collectedWithPrivileges && ["kernel-reyoga", "dmesg", "loaded-kexts"].contains(name) { continue }
             manifest.append(try run(executable, arguments, name: name, folder: folder))
         }
         for provider in ["ThinkVPC", "IdeaVPC", "DYVPC", "ReYogaHIDD", "ReYogaSMC"] {

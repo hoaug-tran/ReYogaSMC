@@ -10,8 +10,9 @@ struct DriverInstallationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 5) {
-                Button(localizedMessage(inspecting ? "Inspecting configuration..." : "Inspect OpenCore configuration...")) { chooseConfiguration() }
-                    .disabled(inspecting)
+                Button { chooseConfiguration() } label: {
+                    SymbolLabel(localizedMessage(inspecting ? "Inspecting configuration..." : "Inspect OpenCore configuration..."), systemImage: "doc.text.magnifyingglass")
+                }.buttonStyle(BorderlessButtonStyle()).foregroundColor(.accentColor).disabled(inspecting)
                 ContextHelp(title: "OpenCore configuration", message: "Read-only inspection of a config.plist you select. No partition is mounted and no files are changed.")
             }
             if !error.isEmpty {
@@ -41,7 +42,8 @@ struct DriverInstallationView: View {
                 Text(localizedMessage("This folder is not confirmed as the current boot source. A version difference alone does not prove that a restart will load this driver."))
                     .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-        }.onDisappear { generation = UUID(); inspecting = false }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+            .onDisappear { generation = UUID(); inspecting = false }
     }
 
     private func chooseConfiguration() {
