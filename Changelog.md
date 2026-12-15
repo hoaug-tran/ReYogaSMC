@@ -4,21 +4,30 @@
 
 ### Added
 
-- Add native hardware profile and platform support for Lenovo Legion Y7000 2025 (83LY, 83DG / PTCN / CB-01 / 17aa:38cb, 17aa:38cd) #17.
-- Support VirtualSMC sensor key publication (fan RPM and CPU/GPU temperatures) when a valid hardware profile is present, even without GameZone WMI fan methods or when WMI reports different sensor interfaces.
-- Add fallback to legacy GameZone getters (`GAME_ZONE_WMI_GET_TMP_CPU`, `GAME_ZONE_WMI_GET_TMP_GPU`) in `IdeaWMIGameZone` when ACPI WMAB lacks modern fan sensor methods (7/8/1/2).
+- Add live performance monitoring for CPU (overall and logical), memory, storage, network, and sensor history, with local CSV recording up to 300 samples.
+- Add discovery for published AppleSMC temperatures and read-only NVMe SMART drive temperatures. Add Overview sensor pinning and menu bar readings with power profile controls.
+- Add signed, Ed25519-verified app and EFI driver updates with EFI partition selection, read-only OpenCore inspection, verified backups, and recovery for interrupted transactions. Vault targets remain manual.
+- Add automated `alpha`, `beta`, and `rc` pre-release publishing in CI (tag push or manual dispatch) with in-app pre-release version display (`X.Y.Z-beta.N`) and automatic upgrade detection to the final stable release.
+- Add **Hide window when logging in** under Startup so login launches stay in the menu bar while manual launches open the window (#18).
+- Add an app language picker (`System language`, English, Tiếng Việt, 简体中文) and complete Simplified Chinese (`zh-Hans`) localization and privacy descriptions.
+- Add Subtle/Colorful sensor styles, battery charge and Low Power Mode indicators, an interactive fan-curve graph with profile-scoped drafts, and a bounded live log in Diagnostics.
+- Separate administrator authorization from collection progress during diagnostic export and skip unprivileged reruns for commands already collected with privileges.
+- Add the Lenovo Legion Y7000 2025 profile (`83LY`/`83DG`, `PTCN`, `CB-01`, `17aa:38cb`/`17aa:38cd`) with ACPI `_SUB` extraction, dynamic leaf resolution, and Game Zone temperature fallback (#17). Model recognition does not verify writes.
 
 ### Fixed
 
-- Fix Legion GameZone fan discovery: replace usage of `LENOVO_FAN_TABLE_DATA` curve trip points count (which reported 10–15 instances instead of physical fans) with verified fan speed queries, bounding physical fan count to valid laptop limits (1–2).
-- Fix VirtualSMC `KeyFNum` publication in `IdeaSMC`: export the actual exported fan count rather than the total sensor count (`sensorCount`), preventing non-fan sensors from inflating the SMC fan count.
-- Guard against invalid or out-of-range (> 2) fan numbers reported by WMI in `IdeaVPC` and `IdeaSMC`.
-- Protect native ACPI profile and bridge fan readings from being suppressed by incomplete WMI fan counts.
+- Fix fan discovery and VirtualSMC fan counts, cap invalid WMI fan numbers, and keep independent native ACPI readings when WMI data is partial. Guard GPU thermal mirror evaluation.
+- Reject firmware commands during sleep, cancel stale controls and authorization callbacks on disconnect or sleep, and stop RGB software effects before sleep.
+- Preserve fan-curve drafts across power-profile changes, recapture reloaded Legion factory tables without writing the prior profile's curve, and reject terminal control failures even when telemetry matches.
+- Harden notification-port ownership, allocation-failure cleanup, ACPI response validation, and partial initialization/teardown paths.
+- Require administrator privileges for legacy raw EC, fan, numeric DYTC, PSC, and thermal-protection registry requests. Validate update HTTP responses, release hosts, archive bounds, and privileged handoffs.
+- Remove an undeclared compiler dependency in `HardwareProfiles`, track helpers and localized resources in release checks, and stabilize `macos-15-intel` CI builds across all branches.
 
 ### Changed
 
-- Decouple hardware profile matching from AML and DSDT table checksums/hashes (`amlHashes`, `reviewed_aml_hashes`, `reviewed_dsdt_hashes`): match profiles reliably across BIOS updates and downgrades using hardware identity (machine type, BIOS family, DSDT OEM table ID, and PCI subsystem IDs).
-- Update profile generation scripts, schema validation, driver structures, and Swift matching to rely on hardware identity and required ACPI declarations instead of binary table hashes.
+- Reorganize Settings into appearance/language, startup, updates, diagnostics, compatibility, and shortcuts. Group EFI mounting with OpenCore inspection, show app/driver versions and last check time, and confirm before resetting shortcuts.
+- Match native firmware profiles by machine identity, BIOS family, OEM table ID, PCI/ACPI subsystem IDs, and required ACPI declarations instead of binary DSDT hashes. Unverified firmware writes stay disabled.
+- Refine sensor grouping, adaptive Overview card layouts, ThinkPad charge-threshold fields, sidebar alignment, contextual help, and history charts with explicit gaps for missing samples.
 
 ## 2.2.1
 

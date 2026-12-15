@@ -127,7 +127,15 @@ private final class StatusHUD {
         if let screen = NSScreen.main {
             window.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX-size.width/2, y: screen.visibleFrame.minY+80))
         }
-        window.alphaValue = 1; window.orderFrontRegardless()
+        let animateAppearance = !window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        window.alphaValue = animateAppearance ? 0 : 1
+        window.orderFrontRegardless()
+        if animateAppearance {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.12
+                window.animator().alphaValue = 1
+            }
+        }
         let work = DispatchWorkItem { [weak self] in
             guard let self = self, self.generation == current else { return }
             if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { window.orderOut(nil); return }

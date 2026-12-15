@@ -4,13 +4,31 @@ import IOKit
 
 final class SMCTemperatureReader {
     struct Reading { let celsius: Double; let key: String; let source: String }
+    struct AdditionalReading: Equatable, Identifiable {
+        let key: String
+        let celsius: Double
+        var sampledAt: TimeInterval? = nil
+        var source = "SMC"
+        var deviceName: String? = nil
+        var id: String { key }
+        var title: String { Self.labels[key] ?? key }
+        // VirtualSMC SMCSensorKeys and DYSMC's published temperature mappings.
+        static let labels = ["TM0P": "Memory proximity", "TM0D": "Memory DIMM 0",
+                             "TH0a": "Storage sensor A", "TH0b": "Storage sensor B",
+                             "TA0P": "Ambient temperature", "TPCD": "Platform temperature"]
+    }
     private var connection: io_connect_t = 0
     private var keys: [String] = []
     private var cpuKeys: [String] = []
     private var cpuProvider = "SMC"
     private var gpuProvider = "SMC"
     private var info: [String: (size: Int, type: String)] = [:]
+    private var additionalKeys: [String] = []
+    private var additionalReadings: [AdditionalReading] = []
+    private var additionalSampleTime: TimeInterval = -.infinity
     private var nextDiscovery = Date.distantPast
+    private var storageReadings: [AdditionalReading] = []
+    private var storageSampleTime: TimeInterval = -.infinity
     private(set) var reason = "SMC discovery pending"
     private(set) var cpuReason = "SMC discovery pending"
     private func providerExists(_ name: String) -> Bool {
@@ -81,10 +99,15 @@ final class SMCTemperatureReader {
         return (descriptor.type, Array(result[48..<(48 + descriptor.size)]))
     }
     static func decodeTemperature(type: String, bytes: [UInt8]) -> Double? {
-        guard type == "sp78", bytes.count == 2 else { return nil }
-        let raw = Int16(bitPattern: UInt16(bytes[0]) << 8 | UInt16(bytes[1]))
-        let value = Double(raw) / 256
-        return value > 0 && value < 150 ? value : nil
+        let value: Double
+        if type == "sp78", bytes.count == 2 {
+            let raw = Int16(bitPattern: UInt16(bytes[0]) << 8 | UInt16(bytes[1]))
+            value = Double(raw) / 256
+        } else if type == "flt ", bytes.count == 4 {
+            let bits = bytes.enumerated().reduce(UInt32(0)) { $0 | UInt32($1.element) << UInt32($1.offset * 8) }
+            value = Double(Float(bitPattern: bits))
+        } else { return nil }
+        return value.isFinite && value > 0 && value < 150 ? value : nil
     }
     private func discover() throws {
         if connection == 0 {
@@ -106,6 +129,11 @@ final class SMCTemperatureReader {
             if key.range(of: "^TG[0-9A-F][DP]$", options: .regularExpression) != nil { keys.append(key) }
         }
         keys.sort()
+        // Enumerate published temperature keys only; never probe guessed EC addresses.
+        additionalKeys = Set(available.filter { key in
+            key.utf8.count == 4 && key.hasPrefix("T") && key.utf8.allSatisfy { (33...126).contains($0) }
+        }).sorted()
+        guard additionalKeys.count <= 256 else { throw SupportError.message("Too many published temperature sensors") }
 
         cpuProvider = Self.cpuTemperatureProvider(
             hasSMCAMDProcessor: providerExists("SMCAMDProcessor"),
@@ -124,9 +152,9 @@ final class SMCTemperatureReader {
 
     private func temperature(_ sensor: Sensor) -> (reading: Reading?, reason: String) {
         do {
-            if connection == 0 || (cpuKeys.isEmpty && keys.isEmpty) {
+            if connection == 0 || Date() >= nextDiscovery {
                 if Date() >= nextDiscovery {
-                    nextDiscovery = Date().addingTimeInterval(10)
+                    nextDiscovery = Date().addingTimeInterval(60)
                     try discover()
                 }
             }
@@ -167,9 +195,35 @@ final class SMCTemperatureReader {
         cpuReason = result.reason
         return result.reading
     }
+    func additionalTemperatures(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> [AdditionalReading] {
+        guard connection != 0 else { return [] }
+        guard now - additionalSampleTime >= 5 else { return additionalReadings }
+        additionalSampleTime = now
+        additionalReadings = additionalKeys.compactMap { key in
+            guard let value = try? read(key), let temperature = Self.decodeTemperature(type: value.0, bytes: value.1) else { return nil }
+            return AdditionalReading(key: key, celsius: temperature, sampledAt: now)
+        }
+        return additionalReadings
+    }
+    func invalidateAdditionalTemperatures() {
+        additionalReadings = []; additionalSampleTime = -.infinity
+        storageReadings = []; storageSampleTime = -.infinity
+    }
+    func storageTemperatures(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> [AdditionalReading] {
+        guard now - storageSampleTime >= 30 else { return storageReadings }
+        storageSampleTime = now
+        storageReadings = ReYogaReadStorageTemperatures().compactMap { item in
+            guard let key = item["id"] as? String, let value = item["celsius"] as? Double,
+                  value.isFinite, value > 0, value < 150 else { return nil }
+            return AdditionalReading(key: key, celsius: value, sampledAt: now, source: "NVMe SMART", deviceName: item["name"] as? String)
+        }
+        return storageReadings
+    }
     func close() {
         if connection != 0 { IOServiceClose(connection) }
         connection = 0; keys = []; cpuKeys = []; info = [:]
+        additionalKeys = []; invalidateAdditionalTemperatures()
+        storageReadings = []; storageSampleTime = -.infinity
     }
     deinit { close() }
 }

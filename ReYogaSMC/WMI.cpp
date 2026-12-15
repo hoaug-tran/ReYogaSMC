@@ -59,8 +59,10 @@ void le_uuid_dec(uuid_t *in, uuid_t *out) {
     auto destination = reinterpret_cast<UInt8 *>(out);
     for (unsigned i = 0; i < 4; ++i)
         destination[i] = source[3 - i];
-    destination[4] = source[5]; destination[5] = source[4];
-    destination[6] = source[7]; destination[7] = source[6];
+    destination[4] = source[5];
+    destination[5] = source[4];
+    destination[6] = source[7];
+    destination[7] = source[6];
     memcpy(destination + 8, source + 8, 8);
 }
 

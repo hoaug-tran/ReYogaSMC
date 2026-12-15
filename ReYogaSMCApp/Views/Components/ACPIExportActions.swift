@@ -2,7 +2,7 @@ import AppKit
 
 enum ACPIExportActions {
     static func generateBridge(manager: HardwareManager) {
-        guard manager.canGenerateACPIBridge else { return }
+        guard manager.canGenerateACPIBridge, !manager.exportActivity.running, !manager.acpiAnalysisBusy else { return }
         let service = manager.service
         let identity = manager.connectionIdentity
         let live = service != 0 && getNumber("ACPIExportVersion", service) == 1
@@ -22,13 +22,18 @@ enum ACPIExportActions {
         guard save.runModal() == .OK, let output = save.url else { return }
         // Modal panels run a nested event loop; recheck the connection before retaining its service.
         guard manager.connectionIdentity == identity, manager.service == service, !manager.isShuttingDown else { return }
-        let completion: (Result<URL, Error>) -> Void = showResult
-        if let input = input { ACPIExport.exportBridge(input: input, output: output, completion: completion) }
-        else { ACPIExport.exportLiveBridge(service: service, output: output, completion: completion) }
+        guard let identifier = manager.exportActivity.begin("Preparing ACPI export…") else { return }
+        let progress = manager.exportActivity.progress(for: identifier)
+        let completion: (Result<URL, Error>) -> Void = { [weak manager] result in
+            manager?.exportActivity.finish(result, identifier: identifier)
+            showResult(result)
+        }
+        if let input = input { ACPIExport.exportBridge(input: input, output: output, progress: progress, completion: completion) }
+        else { ACPIExport.exportLiveBridge(service: service, output: output, progress: progress, completion: completion) }
     }
 
     static func generateThinkPadSSDT(manager: HardwareManager) {
-        guard manager.canGenerateThinkPadSSDT else { return }
+        guard manager.canGenerateThinkPadSSDT, !manager.exportActivity.running else { return }
         let identity = manager.connectionIdentity
         let save = NSSavePanel()
         save.allowedFileTypes = ["dsl"]

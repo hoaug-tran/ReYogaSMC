@@ -52,7 +52,10 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(release.bump('2.0.0', ['fix: protocol\n\nBREAKING CHANGE: new selectors']), '3.0.0')
 
     def test_shipped_changes_only(self):
-        for path in ['ReYogaSMC/WMI.cpp', 'ReYogaSMCApp/Views/Controls/HardwareControlsView.swift', 'Scripts/dependencies.json']:
+        for path in ['ReYogaSMC/WMI.cpp', 'ReYogaSMCApp/Views/Controls/HardwareControlsView.swift', 'ReYogaSMCFanHelper/main.m',
+                     'ReYogaSMCUpdateInstaller/main.swift', 'Scripts/dependencies.json', 'en.lproj/InfoPlist.strings',
+                     'vi.lproj/InfoPlist.strings', 'zh-Hans.lproj/InfoPlist.strings',
+                     'zh-Hans.lproj/Localizable.strings']:
             self.assertTrue(release.shipped(path), path)
         for path in ['README.md', 'Tests/test_release.py', '.github/workflows/main.yml', 'HardwareProfiles/README.md', 'Scripts/release.py', 'Scripts/check_format.py', 'Scripts/test-support.sh']:
             self.assertFalse(release.shipped(path), path)
@@ -225,3 +228,127 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(release.plan()['version'], '2.1.0')
                 (root / release.PROJECT).write_text('CURRENT_PROJECT_VERSION = 2.0.1;', encoding='utf-8')
                 self.assertEqual(release.plan()['version'], '2.0.1', 'An explicit patch version must override automatic feature bumps')
+
+    def test_prerelease_validation_planning_and_notes(self):
+        for valid in ('', 'alpha.1', 'beta.1', 'beta.12', 'rc.1'):
+            self.assertEqual(release.validate_prerelease(valid), valid)
+        for invalid in ('beta', 'beta.0', 'beta.-1', 'dev.1', '2.2.2-beta.1', 'alpha.01'):
+            with self.assertRaises(ValueError, msg=invalid):
+                release.validate_prerelease(invalid)
+        self.assertEqual(release.parse_prerelease_ref('refs/tags/v2.2.2-beta.1'), ('2.2.2', 'beta.1'))
+        self.assertIsNone(release.parse_prerelease_ref('refs/tags/v2.2.2'))
+        self.assertIsNone(release.parse_prerelease_ref('refs/heads/develop'))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            def git(*args):
+                return subprocess.check_output(['git', *args], cwd=root, text=True, stderr=subprocess.DEVNULL).strip()
+            git('init')
+            git('config', 'user.name', 'Test')
+            git('config', 'user.email', 'test@example.invalid')
+            (root / release.PROJECT).parent.mkdir(parents=True)
+            (root / release.PROJECT).write_text('CURRENT_PROJECT_VERSION = 2.2.1;', encoding='utf-8')
+            source = root / 'ReYogaSMC/driver.cpp'
+            source.parent.mkdir()
+            source.write_text('int value = 1;', encoding='utf-8')
+            git('add', release.PROJECT.as_posix(), 'ReYogaSMC/driver.cpp')
+            git('commit', '-m', 'fix(driver): release 2.2.1')
+            git('tag', 'v2.2.1')
+            (root / release.PROJECT).write_text('CURRENT_PROJECT_VERSION = 2.2.2;', encoding='utf-8')
+            source.write_text('int value = 2;', encoding='utf-8')
+            git('add', release.PROJECT.as_posix(), 'ReYogaSMC/driver.cpp')
+            git('commit', '-m', 'feat(app): add monitoring')
+
+            with patch.object(release, 'ROOT', root):
+                first = release.plan(ref='refs/heads/develop', prerelease_channel='beta', prerelease_number='')
+                self.assertEqual(first['version'], '2.2.2')
+                self.assertEqual(first['prerelease'], 'beta.1')
+                self.assertEqual(first['tag'], 'v2.2.2-beta.1')
+                self.assertTrue(first['publish'])
+
+                git('tag', 'v2.2.2-beta.1')
+                second = release.plan(ref='refs/heads/develop', prerelease_channel='beta', prerelease_number='')
+                self.assertEqual(second['prerelease'], 'beta.2')
+                self.assertEqual(second['tag'], 'v2.2.2-beta.2')
+
+                rc = release.plan(ref='refs/heads/develop', prerelease_channel='rc', prerelease_number='')
+                self.assertEqual(rc['prerelease'], 'rc.1')
+                self.assertEqual(rc['tag'], 'v2.2.2-rc.1')
+
+                from_tag = release.plan(ref='refs/tags/v2.2.2-beta.1', prerelease_channel='', prerelease_number='')
+                self.assertEqual(from_tag['version'], '2.2.2')
+                self.assertEqual(from_tag['prerelease'], 'beta.1')
+                self.assertEqual(from_tag['tag'], 'v2.2.2-beta.1')
+                self.assertTrue(from_tag['publish'])
+
+                source.write_text('int value = 3;', encoding='utf-8')
+                git('add', 'ReYogaSMC/driver.cpp')
+                git('commit', '-m', 'fix(app): polish monitoring')
+                with self.assertRaisesRegex(ValueError, 'already points to a different commit'):
+                    release.plan(ref='refs/heads/develop', prerelease_channel='beta', prerelease_number='1')
+                with self.assertRaisesRegex(ValueError, 'exceed latest stable release'):
+                    release.plan(ref='refs/tags/v2.2.1-beta.1', prerelease_channel='', prerelease_number='')
+                with self.assertRaisesRegex(ValueError, 'does not match planned version'):
+                    release.plan(ref='refs/tags/v9.9.9-beta.1', prerelease_channel='', prerelease_number='')
+                with self.assertRaisesRegex(ValueError, 'PRERELEASE_NUMBER requires PRERELEASE_CHANNEL'):
+                    release.plan(ref='refs/heads/develop', prerelease_channel='', prerelease_number='2')
+
+        changelog = '# Releases\n\n## 2.2.2\n\n### Added\n\n- Live monitoring.\n'
+        notes = release.prepare_prerelease(changelog, '2.2.2', 'beta.1', 'v2.2.2-beta.1', 'abcdef1234567890', [])
+        self.assertIn('> [!WARNING]', notes)
+        self.assertIn('`v2.2.2-beta.1`', notes)
+        self.assertIn('`abcdef1`', notes)
+        self.assertIn('- Live monitoring.', notes)
+
+    def test_prerelease_asset_verification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            manifest = release.package_manifest('2.2.2', 'beta.1')
+            expected = {f'{mode}/{product}-2.2.2-beta.1-{mode.upper()}.zip'
+                        for mode in ('Debug', 'Release') for product in ('ReYogaSMC', 'ReYogaSMC-App')}
+            self.assertEqual(set(manifest), expected)
+            for name, required in manifest.items():
+                archive_path = root / name
+                archive_path.parent.mkdir(parents=True, exist_ok=True)
+                with zipfile.ZipFile(archive_path, 'w') as archive:
+                    for member in required:
+                        if member == 'ReYogaSMC.app/Contents/Info.plist':
+                            archive.writestr(member, plistlib.dumps({
+                                'CFBundleShortVersionString': '2.2.2',
+                                'ReYogaPrereleaseTag': 'beta.1',
+                            }))
+                        elif member.endswith('/Info.plist'):
+                            archive.writestr(member, plistlib.dumps({'CFBundleShortVersionString': '2.2.2'}))
+                        else:
+                            archive.writestr(member, b'content')
+            release.verify_assets(root, '2.2.2', prerelease='beta.1')
+
+            app_zip = root / 'Release/ReYogaSMC-App-2.2.2-beta.1-RELEASE.zip'
+            with zipfile.ZipFile(app_zip, 'w') as archive:
+                for member in manifest['Release/ReYogaSMC-App-2.2.2-beta.1-RELEASE.zip']:
+                    if member.endswith('/Info.plist'):
+                        archive.writestr(member, plistlib.dumps({'CFBundleShortVersionString': '2.2.2'}))
+                    else:
+                        archive.writestr(member, b'content')
+            with self.assertRaisesRegex(ValueError, 'Packaged prerelease mismatch'):
+                release.verify_assets(root, '2.2.2', prerelease='beta.1')
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            manifest = release.package_manifest('2.2.2')
+            for name, required in manifest.items():
+                archive_path = root / name
+                archive_path.parent.mkdir(parents=True, exist_ok=True)
+                with zipfile.ZipFile(archive_path, 'w') as archive:
+                    for member in required:
+                        if member == 'ReYogaSMC.app/Contents/Info.plist':
+                            archive.writestr(member, plistlib.dumps({
+                                'CFBundleShortVersionString': '2.2.2',
+                                'ReYogaPrereleaseTag': 'beta.1',
+                            }))
+                        elif member.endswith('/Info.plist'):
+                            archive.writestr(member, plistlib.dumps({'CFBundleShortVersionString': '2.2.2'}))
+                        else:
+                            archive.writestr(member, b'content')
+            with self.assertRaisesRegex(ValueError, 'Packaged prerelease mismatch'):
+                release.verify_assets(root, '2.2.2')

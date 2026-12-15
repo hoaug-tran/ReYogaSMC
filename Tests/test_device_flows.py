@@ -43,18 +43,20 @@ class DeviceFlowTests(unittest.TestCase):
             if match and match[1] not in ('liveBattery', 'batteryDetails', 'driverState'):
                 declarations.append('    var ' + match[1] + match[2].replace('UserDefaults.standard', 'Fixture.defaults'))
         declarations.append(function(manager, 'private struct QueuedControl'))
+        declarations.append(function(manager, 'struct ConnectionEvent'))
         identity = (ROOT / 'ReYogaSMCApp/Hardware/Profiles/LaptopIdentity.swift').read_text(encoding='utf-8')
         # The resolver/catalog loader is production code; live IORegistry discovery is a separate native gate.
         identity = identity[:identity.index('    static func text(')].replace('import IOKit', '') + '\n}\n'
         modules = [
-            'Shared/SupportError.swift', 'Hardware/HardwareFeedback.swift',
+            'Shared/SupportError.swift', 'Shared/OperationCancellation.swift', 'Hardware/HardwareFeedback.swift',
             'Hardware/Controls/HardwareFeatureStatus.swift', 'Hardware/Controls/HardwareSnapshot.swift',
             'Hardware/Controls/HardwareCapabilities.swift', 'Hardware/Controls/SavedHardwareSettings.swift',
             'Hardware/Controls/PowerLimitInput.swift', 'Hardware/Profiles/HardwareProfiles.swift',
             'Hardware/Lighting/SavedRGBSettings.swift', 'Hardware/Fans/ThinkFanHelper.swift',
             'Hardware/Driver/DriverControlTransport.swift',
         ]
-        sources = [identity]
+        reader = (ROOT / 'ReYogaSMCApp/Hardware/Sensors/SMCTemperatureReader.swift').read_text(encoding='utf-8')
+        sources = [identity, 'enum SMCTemperatureReader {\n' + function(reader, 'struct AdditionalReading') + '\n}']
         for path in modules:
             source = (ROOT / 'ReYogaSMCApp' / path).read_text(encoding='utf-8')
             source = source.replace('import IOKit', '').replace(' as CFString', '')

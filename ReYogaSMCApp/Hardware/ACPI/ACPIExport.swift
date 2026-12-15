@@ -48,13 +48,15 @@ enum ACPIExport {
         try aml.write(to: output.deletingPathExtension().appendingPathExtension("aml"), options: .atomic)
         return result
     }
-    static func exportLiveBridge(service: io_service_t, output: URL, completion: @escaping (Result<URL, Error>) -> Void) {
+    static func exportLiveBridge(service: io_service_t, output: URL, progress: @escaping (String) -> Void = { _ in },
+                                 completion: @escaping (Result<URL, Error>) -> Void) {
         guard service != 0, IOObjectRetain(service) == kIOReturnSuccess else {
             completion(.failure(SupportError.message("Driver unavailable"))); return
         }
         DispatchQueue.global(qos: .utility).async {
             defer { IOObjectRelease(service) }
             do {
+                progress("Capturing driver and ACPI metadata…")
                 let transport = IORegistryEntrySetCFProperty(service, "ExportDSDT" as CFString, kCFBooleanTrue)
                 let data = IORegistryEntryCreateCFProperty(service, "ExportedDSDT" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Data
                 _ = IORegistryEntrySetCFProperty(service, "ExportDSDT" as CFString, kCFBooleanFalse)
@@ -64,6 +66,7 @@ enum ACPIExport {
                 let profile = try HardwareProfiles.matchingAML(table, preferredProfileID: preferredID)
                 let source = try HardwareProfiles.render(profile)
                 try source.write(to: output, atomically: true, encoding: .utf8)
+                progress("Resolving compiler and compiling SSDT…")
                 _ = try compileSSDT(output)
                 ReYogaDiagnostics.shared.record("live_acpi_generated", ["profile": profile["id"] ?? "unknown", "compiled": true])
                 DispatchQueue.main.async { completion(.success(output)) }
@@ -108,7 +111,8 @@ enum ACPIExport {
     static func acpiDigest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
-    static func exportThinkPadSSDT(service: io_service_t, output: URL, completion: @escaping (Result<URL, Error>) -> Void) {
+    static func exportThinkPadSSDT(service: io_service_t, output: URL, progress: @escaping (String) -> Void = { _ in },
+                                 completion: @escaping (Result<URL, Error>) -> Void) {
         guard service != 0, IOObjectRetain(service) == kIOReturnSuccess else {
             completion(.failure(SupportError.message("Driver unavailable"))); return
         }
@@ -120,6 +124,7 @@ enum ACPIExport {
             let reportURL = output.deletingPathExtension().appendingPathExtension("analysis.json")
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                progress("Capturing driver and ACPI metadata…")
                 let captured = try captureThinkPadACPI(service: service)
                 guard let ec = captured.evidence["ECPath"] as? String, let hkey = captured.evidence["HKEYPath"] as? String,
                       let ecPath = acpiNamespacePath(ec), let hkeyPath = acpiNamespacePath(hkey) else {
@@ -133,6 +138,7 @@ enum ACPIExport {
                     try table.write(to: input); inputs.append(input.path)
                 }
                 report["stage"] = "compiler"
+                progress("Locating or downloading the verified ACPI compiler…")
                 let compiler = try IASLCompiler.resolve()
                 report["stage"] = "disassembly"
                 var namespace = ThinkPadACPI(), totalSource = 0
@@ -156,6 +162,7 @@ enum ACPIExport {
                 }
                 let dsdtPath = inputs[0]
                 for (index, input) in inputs.enumerated() {
+                    progress("Disassembling ACPI tables…")
                     let dslURL = URL(fileURLWithPath: input).deletingPathExtension().appendingPathExtension("dsl")
                     let isDSDT = (index == 0)
                     let remaining = 60 - (ProcessInfo.processInfo.systemUptime - disassemblyStarted)
@@ -258,6 +265,7 @@ enum ACPIExport {
                     }
                 }
                 report["stage"] = "namespace"
+                progress("Analyzing ACPI namespace…")
                 report["namespace"] = namespace.objects.map { ["path": "\\" + $0.path, "kind": $0.kind,
                     "table": $0.table, "line": $0.line, "arguments": $0.arguments ?? -1] }
                 let template = try String(contentsOf: (HardwareProfiles.directory ?? URL(fileURLWithPath: "HardwareProfiles"))
@@ -274,6 +282,7 @@ enum ACPIExport {
                 let sourceURL = folder.appendingPathComponent("SSDT-ThinkPad.dsl")
                 try plan.source.write(to: sourceURL, atomically: true, encoding: .utf8)
                 report["stage"] = "compile"
+                progress("Compiling and validating SSDT…")
                 report["compilation"] = try compileSSDT(sourceURL, compiler: compiler)
                 report["compileLog"] = try String(contentsOf: sourceURL.deletingPathExtension().appendingPathExtension("compile.log"), encoding: .utf8)
                 let aml = try Data(contentsOf: sourceURL.deletingPathExtension().appendingPathExtension("aml"))
@@ -281,6 +290,7 @@ enum ACPIExport {
                 report["stage"] = "compiled_not_installed"
                 report["generatedSHA256"] = acpiDigest(aml)
                 report["normalizedSHA256"] = acpiDigest(ThinkPadACPI.normalizedAML(aml))
+                progress("Saving export…")
                 try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]).write(to: reportURL, options: .atomic)
                 try plan.source.write(to: output, atomically: true, encoding: .utf8)
                 try aml.write(to: output.deletingPathExtension().appendingPathExtension("aml"), options: .atomic)
@@ -329,16 +339,19 @@ enum ACPIExport {
             }
         }
     }
-    static func exportBridge(input: URL, output: URL, completion: @escaping (Result<URL, Error>) -> Void) {
+    static func exportBridge(input: URL, output: URL, progress: @escaping (String) -> Void = { _ in },
+                             completion: @escaping (Result<URL, Error>) -> Void) {
         DispatchQueue.global(qos: .utility).async {
             do {
                 guard input.resolvingSymlinksInPath().standardizedFileURL != output.resolvingSymlinksInPath().standardizedFileURL else {
                     throw SupportError.message("Choose a different output file to preserve the original DSDT source.")
                 }
                 let source = try HardwareProfiles.readDSDTSource(input)
+                progress("Matching reviewed hardware profiles…")
                 let profile = try HardwareProfiles.matchingDSDT(source)
                 let generated = try HardwareProfiles.render(profile)
                 try generated.write(to: output, atomically: true, encoding: .utf8)
+                progress("Resolving compiler and compiling SSDT…")
                 _ = try compileSSDT(output)
                 ReYogaDiagnostics.shared.record("acpi_generated", ["profile": profile["id"] ?? "unknown",
                     "validation": profile["validation"] ?? "unknown", "compiled": true])

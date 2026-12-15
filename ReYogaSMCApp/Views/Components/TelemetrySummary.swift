@@ -3,54 +3,96 @@ import AppKit
 
 struct TelemetrySummary: View {
     @ObservedObject var manager: HardwareManager
-    var body: some View {
-        HStack(spacing: 8) {
-            thermalTile("CPU", value: manager.cpuTemp, source: manager.cpuTemperatureSource)
-            if manager.gpuTemp > 0 {
-                thermalTile("GPU", value: manager.gpuTemp, source: manager.gpuTemperatureSource)
-            }
-            FanReadout(title: manager.fanLabels[0], rpm: manager.fan1RPM, accentColor: AppTheme.cpu)
-            if manager.hasDualFan { FanReadout(title: manager.fanLabels[1], rpm: manager.fan2RPM, accentColor: AppTheme.gpu) }
+    @AppStorage("PinnedSensorKeys") private var pinned = "*"
+
+    private var readings: [ThermalReading] {
+        let values = manager.sensorReadings
+        let defaults = TelemetryLayout.defaultOptionalSensors(values.map { $0.id })
+        let selected = Set(pinned.split(separator: ",").map(String.init))
+        return values.filter {
+            if $0.id == "cpu" || $0.id == "gpu" || $0.unit == "RPM" { return true }
+            return pinned == "*" ? defaults.contains($0.id) : selected.contains($0.id)
         }
     }
-    private func thermalTile(_ title: String, value: Double, source: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SymbolLabel(title, systemImage: "thermometer").font(.system(size: 11)).foregroundColor(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value > 0 ? String(format: "%.1f", value) : "-").font(.system(size: value > 0 ? 23 : 18, weight: .semibold, design: .rounded))
-                if value > 0 {
-                    Text(localizedMessage("°C")).font(.system(size: 10)).foregroundColor(.secondary)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if readings.isEmpty {
+                Text(localizedMessage("No sensor readings available."))
+                    .font(.callout).foregroundColor(.secondary).padding(.vertical, 8)
+            } else {
+                let values = readings
+                let temperatures = values.filter { $0.unit == "°C" }
+                let fans = values.filter { $0.unit == "RPM" }
+                if !temperatures.isEmpty { rows(temperatures) }
+                if !fans.isEmpty {
+                    if !temperatures.isEmpty { Divider().padding(.vertical, 3) }
+                    rows(fans)
                 }
-            }.foregroundColor(value >= 80 ? .orange : .primary)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
-            .background(Color.primary.opacity(0.025)).cornerRadius(8).help(localizedMessage(source))
-            .accessibilityElement(children: .ignore).accessibilityLabel(localizedMessage(title))
-            .accessibilityValue(localizedMessage(value > 0 ? localizedMessage("%@ degrees Celsius", String(format: "%.1f", value)) : "Unavailable"))
+            }
+            if manager.telemetryStatus == "Telemetry stale - check driver log" {
+                SymbolLabel(manager.telemetryStatus, systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundColor(.primary)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).background(GeometryReader { geometry in
+            Color.clear.onAppear { width = geometry.size.width }
+                .onChange(of: geometry.size.width) { width = $0 }
+        })
+            .transaction { $0.animation = nil }
+    }
+
+    @State private var width: CGFloat = 0
+
+    private func rows(_ values: [ThermalReading]) -> some View {
+        VStack(spacing: 8) {
+            ForEach(TelemetryLayout.rows(count: values.count, width: max(TelemetryLayout.minimumTileWidth, Double(width)),
+                                        minimumTileWidth: values.first?.unit == "°C" ? 108 : TelemetryLayout.minimumTileWidth), id: \.lowerBound) { range in
+                HStack(spacing: 8) {
+                    ForEach(Array(values[range])) { reading in TelemetryTile(reading: reading) }
+                }
+            }
+        }
     }
 }
-private struct FanReadout: View {
-    let title: String
-    let rpm: Int
-    let accentColor: Color
+
+private struct TelemetryTile: View {
+    let reading: ThermalReading
+    @AppStorage("ColorStyle") private var colorStyle = AppTheme.ColorStyle.subtle
+    @Environment(\.colorSchemeContrast) private var contrast
+    private var color: Color { AppTheme.sensorColor(id: reading.id, unit: reading.unit) }
+    private var title: String {
+        switch reading.id {
+        case "smc:TM0P": return "RAM proximity"
+        case "smc:TM0D": return "RAM DIMM 0"
+        case "smc:TH0a": return "Storage A"
+        case "smc:TH0b": return "Storage B"
+        default: return reading.name
+        }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                AnimatedSymbol( "wind").foregroundColor(accentColor)
-                Text(localizedMessage(title)).font(.system(size: 12, weight: .medium))
+                Image(systemName: reading.unit == "RPM" ? "wind" : "thermometer")
+                    .foregroundColor(colorStyle == .colorful ? color : .secondary)
+                Text(localizedMessage(title)).lineLimit(1).minimumScaleFactor(0.85)
+            }.font(.system(size: 12, weight: .medium))
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(MetricFormat.sensorValue(reading))
+                    .font(Font(NSFont.monospacedDigitSystemFont(ofSize: 21, weight: .semibold)))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Text(verbatim: reading.unit).font(.system(size: 10)).foregroundColor(.secondary)
+                if reading.unit == "°C" && reading.value >= 80 {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.caption).foregroundColor(.orange)
+                }
             }
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(localizedMessage(rpm >= 0 ? String(rpm) : "-"))
-                    .font(Font(NSFont.monospacedDigitSystemFont(ofSize: 23, weight: .semibold)))
-                Text(localizedMessage("RPM")).font(.caption).foregroundColor(.secondary)
-            }
-        }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
-            .transaction { $0.animation = nil }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            .background(colorStyle == .colorful ? color.opacity(contrast == .increased ? 0.06 : 0.09) : Color.primary.opacity(0.025)).cornerRadius(8)
+            .help(localizedMessage(reading.name) + "\n" + localizedMessage(reading.source))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(localizedMessage(title))
-            .accessibilityValue(localizedMessage(rpm >= 0 ? localizedMessage("%@ revolutions per minute", String(rpm)) : "Unavailable"))
-            .background(AppTheme.surface)
-            .overlay(RoundedRectangle(cornerRadius: 12).fill(accentColor.opacity(0.045)).allowsHitTesting(false))
-            .cornerRadius(12)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(accentColor.opacity(0.16), lineWidth: 1))
+            .accessibilityLabel(localizedMessage(reading.name))
+            .accessibilityValue(reading.unit == "RPM" ?
+                localizedMessage("%@ revolutions per minute", String(format: "%.0f", reading.value)) :
+                localizedMessage("%@ degrees Celsius", String(format: "%.1f", locale: Locale.current, reading.value)))
+            .accessibilityHint(reading.unit == "°C" && reading.value >= 80 ? localizedMessage("High temperature") : "")
     }
 }

@@ -23,7 +23,7 @@ AREAS = {
     'acpi_capture_generation_verification': ['test_acpi_capture', 'test_acpi_lifecycle', 'test_thinkpad_analysis', 'test_thinkpad_acpi_runtime', 'test_acpi_samples'],
     'backlight': ['test_backlight_policy', 'test_device_flows'],
     'lighting_and_hotkeys_lifecycle': ['test_lighting_lifecycle', 'test_hotkey_lifecycle'],
-    'login_items_policy': ['test_login_item'],
+    'login_items_policy': ['test_login_item', 'test_application_options'],
     'shutdown': ['test_manager_shutdown', 'test_device_flows'],
     'hp_sensors_and_kernel_resources': ['test_hp_sensor_schema', 'test_kernel_allocations'],
     'update_and_release': ['test_release_service', 'test_release', 'test_build_safety'],
@@ -89,6 +89,41 @@ def command(arguments, output, name, environment, timeout=900):
         return {'state': 'failed', 'error': str(error), 'log': str(log)}
 
 
+UI_IMAGES = {
+    f'{name}-{theme}.png'
+    for name in (
+        'overview', 'overview-full', 'performance', 'performance-logical', 'performance-memory', 'performance-network',
+        'performance-storage', 'performance-sensors', 'performance-wide',
+        'device', 'cooling', 'battery', 'battery-wide', 'lighting', 'diagnostics', 'rgb', 'settings',
+        'missing-driver', 'device-full', 'cooling-full', 'battery-full', 'lighting-full', 'diagnostics-full',
+        'settings-full', 'confirm-fan-minimum', 'confirm-cpu-power', 'hud-profile-success', 'hud-fan-success',
+        'hud-fan-error', 'hud-cpu-success', 'hud-cpu-error', 'hud-transport-error', 'hud-battery-error',
+        'hud-rgb-success', 'hud-rgb-error', 'hud-export-success', 'hud-export-error', 'overview-cpu-two-fans', 'performance-full', 'performance-logical-full', 'performance-memory-full', 'performance-storage-full', 'performance-network-full', 'performance-sensors-full',
+    ) + tuple(f'overview-sensors-{count}' for count in range(11)) + tuple(f'overview-sensors-{count}-wide' for count in (3, 5, 7))
+    for theme in ('light', 'dark')
+}
+
+
+def render_ui(output, environment):
+    native_checks = {}
+    for language in ('en', 'vi', 'zh-Hans'):
+        directory = pathlib.Path(tempfile.mkdtemp(prefix='ui-' + language + '-', dir=output))
+        render_environment = dict(environment, REYOGA_UI_FIXTURE=str(ROOT / 'Tests/ui-fixture.json'),
+                                  REYOGA_UI_REVIEW_DIR=str(directory))
+        rendered = command([str(ROOT / 'build/Debug/ReYogaSMC.app/Contents/MacOS/ReYogaSMC'),
+                            '--render-ui', '-AppleLanguages', '(' + language + ')'],
+                           output, 'ui-' + language, render_environment, timeout=180)
+        images = {path.name for path in (directory / 'ReYogaUIReview').glob('*.png') if path.stat().st_size}
+        rendered['images'] = len(images)
+        rendered['missing'] = sorted(UI_IMAGES - images)
+        rendered['unexpected'] = sorted(images - UI_IMAGES)
+        rendered['directory'] = str(directory)
+        if images != UI_IMAGES:
+            rendered['state'] = 'failed'
+        native_checks['ui-' + language] = rendered
+    return native_checks
+
+
 def run(output, native=False):
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -151,19 +186,8 @@ def run(output, native=False):
             if native_checks[name]['state'] != 'passed':
                 break
         if len(native_checks) == 3 and all(item['state'] == 'passed' for item in native_checks.values()):
-            for language in ('en', 'vi'):
-                directory = pathlib.Path(tempfile.mkdtemp(prefix='ui-' + language + '-', dir=output))
-                render_environment = dict(environment, REYOGA_UI_FIXTURE=str(ROOT / 'Tests/ui-fixture.json'),
-                                          REYOGA_UI_REVIEW_DIR=str(directory))
-                rendered = command([str(ROOT / 'build/Debug/ReYogaSMC.app/Contents/MacOS/ReYogaSMC'),
-                                    '--render-ui', '-AppleLanguages', '(' + language + ')'],
-                                   output, 'ui-' + language, render_environment, timeout=180)
-                rendered['images'] = len(list((directory / 'ReYogaUIReview').glob('*.png')))
-                rendered['directory'] = str(directory)
-                if rendered['images'] != 26:
-                    rendered['state'] = 'failed'
-                native_checks['ui-' + language] = rendered
-        report['native'] = {'state': 'passed' if len(native_checks) == 5 and all(item['state'] == 'passed' for item in native_checks.values()) else 'failed',
+            native_checks.update(render_ui(output, environment))
+        report['native'] = {'state': 'passed' if len(native_checks) == 6 and all(item['state'] == 'passed' for item in native_checks.values()) else 'failed',
                             'checks': native_checks}
     report['sourceUnchanged'] = source_snapshot() == before
     matrix_ok = False
@@ -186,7 +210,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=pathlib.Path, default=ROOT / 'build/device-flows')
     parser.add_argument('--native', action='store_true', help='Also require macOS support checks and Debug/Release builds')
+    parser.add_argument('--ui-only', action='store_true', help='Validate an existing signed Debug build')
     args = parser.parse_args()
+    if args.ui_only:
+        args.output.mkdir(parents=True, exist_ok=True)
+        checks = render_ui(args.output.resolve(), os.environ)
+        print(json.dumps(checks, indent=2))
+        return 0 if all(item['state'] == 'passed' for item in checks.values()) else 1
     return run(args.output, native=args.native)
 
 

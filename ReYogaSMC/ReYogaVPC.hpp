@@ -22,6 +22,7 @@ private:
     bool dumpECOffset(UInt32 request);
     // A reentrancy guard, not a lock; hardware requests use commandGate.
     bool DYTCLock{false};
+    bool firmwareAwake{true}; // Command-gate state; recovery runs inside power transitions.
     bool DYTCCommand(DYTC_CMD command, DYTC_RESULT *result, UInt8 function = 0, UInt8 mode = 0, bool enabled = false);
     void initDYTC();
     bool parseDYTC(DYTC_RESULT result);
@@ -99,6 +100,7 @@ protected:
     IOReturn evaluateIntegerParam(const char *method, UInt32 *result, UInt32 argument);
 
 public:
+    bool isFirmwareAwake() const { return firmwareAwake; }
     IOService *probe(IOService *provider, SInt32 *score) APPLE_KEXT_OVERRIDE;
     bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
     void stop(IOService *provider) APPLE_KEXT_OVERRIDE;
@@ -108,6 +110,7 @@ public:
     IOReturn setPowerState(unsigned long state, IOService *device) APPLE_KEXT_OVERRIDE;
 
     ReYogaSMCUserClient *client{nullptr}; // Borrowed; cleared under commandGate.
+    void notifyClient(UInt32 event, UInt32 data = 0);
     // Keep the user-client and ThinkSMC entry points; other families fail closed.
     IOReturn accessThinkFanCurve(UInt32 fan, UInt32 request, UInt8 output[3]);
     IOReturn accessThinkFan(UInt32 fan, UInt32 request, UInt8 output[3]);

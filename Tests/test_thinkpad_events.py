@@ -44,7 +44,8 @@ class ThinkPadEventsTests(unittest.TestCase):
         """Verify ThinkVPC::setPowerState wake branch unmasks hotkey_alter_all_mask with DHKF_MASK_offset."""
         cpp = (ROOT / 'ReYogaSMC/Platform/ThinkVPC.cpp').read_text(encoding='utf-8')
         power_body = function(cpp, 'IOReturn ThinkVPC::setPowerState(')
-        wake_branch = power_body.split('} else {', 1)[1].split('return kIOPMAckImplied;', 1)[0]
+        self.assertIn('self->setPowerStateGated(', power_body)
+        wake_branch = function(cpp, 'IOReturn ThinkVPC::setPowerStateGated(').split('} else {', 1)[1]
 
         self.assertIn('DHKN_MASK_offset', wake_branch)
         self.assertIn('hotkey_all_mask', wake_branch)

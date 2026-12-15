@@ -164,8 +164,7 @@ IOReturn ReYogaHIDD::message(UInt32 type, IOService *provider, void *argument) {
         case 8:  // KEY_RFKILL
         case 14: // KEY_STOPCD
         default:
-            if (client)
-                client->sendNotification(event);
+            notifyClient(event);
             break;
         }
         break;
@@ -207,8 +206,7 @@ IOReturn ReYogaHIDD::message(UInt32 type, IOService *provider, void *argument) {
     case 0xcc: // KEY_CONVERTIBLE_TOGGLE DOWN
     case 0xcd: // KEY_CONVERTIBLE_TOGGLE UP
     default:
-        if (client)
-            client->sendNotification(event);
+        notifyClient(event);
         break;
     }
     return kIOReturnSuccess;

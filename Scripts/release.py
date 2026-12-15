@@ -25,6 +25,31 @@ def version_tuple(value):
     return tuple(map(int, value.split('.')))
 
 
+def validate_prerelease(value):
+    if not value:
+        return ''
+    if not re.fullmatch(r'(?:alpha|beta|rc)\.[1-9][0-9]*', value):
+        raise ValueError('Expected prerelease tag like alpha.1, beta.1, or rc.1')
+    return value
+
+
+def parse_prerelease_ref(ref):
+    match = re.fullmatch(r'refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)-((?:alpha|beta|rc)\.[1-9][0-9]*)', ref or '')
+    return (match.group(1), match.group(2)) if match else None
+
+
+def next_prerelease_number(version, channel):
+    if channel not in ('alpha', 'beta', 'rc'):
+        raise ValueError('Expected prerelease channel alpha, beta, or rc')
+    pattern = re.compile(r'v' + re.escape(version) + r'-' + re.escape(channel) + r'\.([1-9][0-9]*)')
+    numbers = []
+    for tag in git('tag', '-l', f'v{version}-{channel}.*').splitlines():
+        match = pattern.fullmatch(tag.strip())
+        if match:
+            numbers.append(int(match.group(1)))
+    return max(numbers, default=0) + 1
+
+
 def require_clean_source():
     changed = git('diff', '--name-only', 'HEAD').splitlines()
     untracked = git('ls-files', '--others', '--exclude-standard').splitlines()
@@ -67,9 +92,11 @@ def bump(version, messages):
 def shipped(path):
     if path.endswith('.md'):
         return False
-    if path.startswith(('ReYogaSMC/', 'ReYogaSMCApp/', 'ReYogaSMCHelper/', 'HardwareProfiles/')):
+    if path.startswith(('ReYogaSMC/', 'ReYogaSMCApp/', 'ReYogaSMCHelper/', 'ReYogaSMCFanHelper/', 'ReYogaSMCUpdateInstaller/', 'HardwareProfiles/')):
         return True
-    return path in ('en.lproj/Localizable.strings', 'vi.lproj/Localizable.strings', PROJECT.as_posix()) or (
+    localizations = {f'{language}.lproj/{name}.strings'
+                     for language in ('en', 'vi', 'zh-Hans') for name in ('Localizable', 'InfoPlist')}
+    return path in localizations or path == PROJECT.as_posix() or (
         path.startswith('Scripts/') and pathlib.PurePosixPath(path).name not in ('release.py', 'generate_firmware_profiles.py', 'check_format.py', 'test-support.sh'))
 
 
@@ -97,7 +124,28 @@ def prepare(changelog, version, messages):
     return changelog, notes + '\n'
 
 
-def plan():
+def prepare_prerelease(changelog, version, prerelease, tag, revision, messages):
+    version_tuple(version)
+    prerelease = validate_prerelease(prerelease)
+    if not prerelease:
+        raise ValueError('Pre-release notes require a prerelease tag')
+    body = section(changelog, version) or section(changelog, 'Unreleased') or '\n'.join(
+        '- ' + message.splitlines()[0] for message in messages)
+    if not body:
+        raise ValueError('Release notes are empty')
+    short_sha = revision[:7]
+    header = (
+        '> [!WARNING]\n'
+        f'> Pre-release build (`{tag}`, commit `{short_sha}`). '
+        'Test before deploying to a daily-driver EFI and report issues with an exported diagnostics archive.\n\n'
+    )
+    return header + body + '\n'
+
+
+def plan(ref=None, prerelease_channel=None, prerelease_number=None):
+    ref = (os.environ.get('GITHUB_REF', '') if ref is None else ref).strip()
+    prerelease_channel = (os.environ.get('PRERELEASE_CHANNEL', '') if prerelease_channel is None else prerelease_channel).strip()
+    prerelease_number = (os.environ.get('PRERELEASE_NUMBER', '') if prerelease_number is None else prerelease_number).strip()
     current = project_version((ROOT / PROJECT).read_text(encoding='utf-8'))
     tags = [tag for tag in git('tag', '--merged', 'HEAD').splitlines() if re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag)]
     latest = max(tags, key=lambda tag: version_tuple(tag[1:])) if tags else None
@@ -111,11 +159,53 @@ def plan():
     at_tag = latest is not None and git('rev-list', '-n', '1', latest) == revision
     if latest and changed:
         version = current if version_tuple(current) > version_tuple(latest[1:]) else bump(latest[1:], messages)
-    return {'version': version, 'publish': changed or at_tag, 'revision': revision, 'messages': messages}
+    tag_match = parse_prerelease_ref(ref)
+    if tag_match:
+        tag_version, prerelease = tag_match
+        if latest is not None and version_tuple(tag_version) <= version_tuple(latest[1:]):
+            raise ValueError(f'Pre-release version {tag_version} must exceed latest stable release {latest}')
+        if tag_version not in (version, current):
+            raise ValueError(f'Pre-release tag version {tag_version} does not match planned version {version}')
+        version = tag_version
+        tag = f'v{version}-{prerelease}'
+        publish = True
+    elif prerelease_channel:
+        if prerelease_channel not in ('alpha', 'beta', 'rc'):
+            raise ValueError('Expected prerelease channel alpha, beta, or rc')
+        if latest is not None and version_tuple(version) <= version_tuple(latest[1:]):
+            raise ValueError(f'Pre-release version {version} must exceed latest stable release {latest}')
+        if prerelease_number:
+            if not re.fullmatch(r'[1-9][0-9]*', prerelease_number):
+                raise ValueError('Expected a positive integer prerelease number')
+            candidate_tag = f'v{version}-{prerelease_channel}.{prerelease_number}'
+            existing = git('tag', '-l', candidate_tag).splitlines()
+            if existing and git('rev-list', '-n', '1', candidate_tag) != revision:
+                raise ValueError(f'Pre-release tag {candidate_tag} already points to a different commit')
+            prerelease = f'{prerelease_channel}.{prerelease_number}'
+        else:
+            prerelease = f'{prerelease_channel}.{next_prerelease_number(version, prerelease_channel)}'
+        tag = f'v{version}-{prerelease}'
+        publish = True
+    else:
+        if prerelease_number:
+            raise ValueError('PRERELEASE_NUMBER requires PRERELEASE_CHANNEL')
+        prerelease = ''
+        tag = f'v{version}'
+        publish = changed or at_tag
+    return {
+        'version': version,
+        'prerelease': prerelease,
+        'tag': tag,
+        'publish': publish,
+        'revision': revision,
+        'messages': messages,
+    }
 
 
-def package_manifest(version):
+def package_manifest(version, prerelease=''):
     version_tuple(version)
+    prerelease = validate_prerelease(prerelease)
+    archive_version = f'{version}-{prerelease}' if prerelease else version
     executables = {
         'ReYogaSMC': ['ReYogaSMC.kext/Contents/MacOS/ReYogaSMC', 'ReYogaSMC.kext/Contents/Info.plist'],
         'ReYogaSMC-App': ['ReYogaSMC.app/Contents/MacOS/ReYogaSMC',
@@ -123,14 +213,15 @@ def package_manifest(version):
                         'ReYogaSMC.app/Contents/Info.plist',
                         'ReYogaSMC.app/Contents/Library/LoginItems/ReYogaSMCHelper.app/Contents/Info.plist'],
     }
-    return {f'{mode}/{product}-{version}-{mode.upper()}.zip': members
+    return {f'{mode}/{product}-{archive_version}-{mode.upper()}.zip': members
             for mode in ('Debug', 'Release') for product, members in executables.items()}
 
 
-def verify_assets(folder, version=None, require_provenance=False):
+def verify_assets(folder, version=None, prerelease='', require_provenance=False):
     folder = pathlib.Path(folder)
     version = version or os.environ.get('BUILD_VERSION') or project_version((ROOT / PROJECT).read_text(encoding='utf-8'))
-    manifest = package_manifest(version)
+    prerelease = validate_prerelease(prerelease)
+    manifest = package_manifest(version, prerelease)
     expected = set(manifest)
     actual = {path.relative_to(folder).as_posix() for path in folder.rglob('*.zip')}
     if actual != expected:
@@ -154,6 +245,10 @@ def verify_assets(folder, version=None, require_provenance=False):
                     metadata = plistlib.loads(archive.read(member))
                     if metadata.get('CFBundleShortVersionString') != version:
                         raise ValueError('Packaged version mismatch: ' + member)
+                    if member == 'ReYogaSMC.app/Contents/Info.plist':
+                        packaged_prerelease = (metadata.get('ReYogaPrereleaseTag') or '').strip()
+                        if packaged_prerelease != prerelease:
+                            raise ValueError('Packaged prerelease mismatch: ' + member)
             if archive.testzip() is not None:
                 raise ValueError('Corrupt ZIP: ' + name)
         lines.append(hashlib.sha256(path.read_bytes()).hexdigest() + '  ' + path.name)
@@ -169,11 +264,12 @@ def verify_assets(folder, version=None, require_provenance=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('plan', 'prepare', 'verify-assets', 'verify-tag', 'snapshot', 'verify-snapshot'))
+    parser.add_argument('command', choices=('plan', 'prepare', 'prepare-prerelease', 'verify-assets', 'verify-tag', 'snapshot', 'verify-snapshot'))
     parser.add_argument('--snapshot', default='build/source-manifest.json')
     parser.add_argument('--plan', default='build/release-plan.json')
     parser.add_argument('--assets', default='build/packages')
     parser.add_argument('--version')
+    parser.add_argument('--prerelease')
     args = parser.parse_args()
     if args.command in ('snapshot', 'verify-snapshot'):
         path = pathlib.Path(args.snapshot)
@@ -190,16 +286,34 @@ def main():
         path.write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
         if os.environ.get('GITHUB_OUTPUT'):
             with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
-                output.write(f"version={result['version']}\npublish={str(result['publish']).lower()}\n")
-        print(json.dumps({key: result[key] for key in ('version', 'publish', 'revision')}))
+                output.write(
+                    f"version={result['version']}\n"
+                    f"prerelease={result['prerelease']}\n"
+                    f"tag={result['tag']}\n"
+                    f"publish={str(result['publish']).lower()}\n"
+                )
+        print(json.dumps({key: result[key] for key in ('version', 'prerelease', 'tag', 'publish', 'revision')}))
     elif args.command == 'verify-assets':
-        verify_assets(ROOT / args.assets, args.version, require_provenance=True)
+        prerelease = args.prerelease if args.prerelease is not None else os.environ.get('BUILD_PRERELEASE', '')
+        verify_assets(ROOT / args.assets, args.version, prerelease=prerelease, require_provenance=True)
     else:
         require_clean_source()
         result = json.loads((ROOT / args.plan).read_text(encoding='utf-8'))
         version = result['version']
         version_tuple(version)
-        if args.command == 'prepare':
+        if args.command == 'prepare-prerelease':
+            if git('rev-parse', 'HEAD') != result['revision']:
+                raise ValueError('Build revision changed')
+            notes = prepare_prerelease(
+                (ROOT / CHANGELOG).read_text(encoding='utf-8'),
+                version,
+                result.get('prerelease', ''),
+                result.get('tag', ''),
+                result['revision'],
+                result['messages'],
+            )
+            (ROOT / 'build/release-notes.md').write_text(notes, encoding='utf-8')
+        elif args.command == 'prepare':
             if git('rev-parse', 'HEAD') != result['revision']:
                 raise ValueError('Build revision changed')
             path = ROOT / PROJECT

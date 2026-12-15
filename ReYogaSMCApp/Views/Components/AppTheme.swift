@@ -2,6 +2,10 @@ import SwiftUI
 import AppKit
 
 public enum AppTheme {
+    enum ColorStyle: String {
+        case subtle, colorful
+    }
+
     public static let width: CGFloat = 680
     public static let height: CGFloat = 360
     public static let windowWidth: CGFloat = 680
@@ -12,6 +16,17 @@ public enum AppTheme {
     public static var cpu: Color { Colors.cpu }
     public static var gpu: Color { Colors.gpu }
     public static var connected: Color { Colors.connected }
+    static var memory: Color { Colors.memory }
+    static var storage: Color { Colors.storage }
+    static var warning: Color { Colors.warning }
+
+    static func sensorColor(id: String, unit: String) -> Color {
+        if unit == "RPM" || id == "cpu" { return cpu }
+        if id == "gpu" { return gpu }
+        if id == "smc:TM0P" || id == "smc:TM0D" { return memory }
+        if id.hasPrefix("storage:") || id == "smc:TH0a" || id == "smc:TH0b" { return storage }
+        return .secondary
+    }
 
     public static func profile(_ mode: Int) -> Color { Colors.profile(mode) }
     public static func feature(_ icon: String) -> Color { Colors.feature(icon) }
@@ -22,9 +37,13 @@ public enum AppTheme {
         public static let surface = Color(NSColor.controlBackgroundColor)
         public static let windowBackground = Color(NSColor.windowBackgroundColor)
 
-        public static let cpu = adaptive(light: (0.08, 0.55, 0.65), dark: (0.30, 0.76, 0.86))
-        public static let gpu = adaptive(light: (0.83, 0.38, 0.18), dark: (0.97, 0.63, 0.40))
-        public static let connected = adaptive(light: (0.10, 0.55, 0.33), dark: (0.30, 0.78, 0.52))
+        public static let cpu = adaptive(light: (0.06, 0.44, 0.54), dark: (0.30, 0.76, 0.86))
+        public static let gpu = adaptive(light: (0.74, 0.28, 0.10), dark: (0.97, 0.63, 0.40))
+        public static let connected = adaptive(light: (0.08, 0.46, 0.28), dark: (0.30, 0.78, 0.52))
+        static let memory = adaptive(light: (0.47, 0.32, 0.69), dark: (0.73, 0.61, 0.94))
+        static let storage = adaptive(light: (0.18, 0.42, 0.70), dark: (0.43, 0.67, 0.96))
+        static let warning = adaptive(light: (0.60, 0.38, 0.04), dark: (0.98, 0.77, 0.30))
+        static let lowBattery = adaptive(light: (0.78, 0.20, 0.18), dark: (0.98, 0.49, 0.43))
 
         public static func profile(_ mode: Int) -> Color {
             switch mode {
@@ -41,16 +60,24 @@ public enum AppTheme {
         }
 
         public static func batteryProgressColor(_ percent: Int?) -> Color {
-            guard let p = percent else { return accent }
-            if p >= 50 { return connected }
-            if p >= 20 { return Color(red: 0.95, green: 0.70, blue: 0.15) }
-            return Color(red: 0.85, green: 0.22, blue: 0.20)
+            guard let percent = percent, (0...100).contains(percent) else { return .secondary }
+            if percent >= 80 { return connected }
+            if percent >= 40 { return cpu }
+            if percent >= 20 { return warning }
+            return lowBattery
         }
 
         public static func adaptive(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
             Color(NSColor(name: nil) { appearance in
-                let rgb = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-                return NSColor(srgbRed: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+                let match = appearance.bestMatch(from: [.accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua, .darkAqua, .aqua])
+                let isDark = match == .darkAqua || match == .accessibilityHighContrastDarkAqua
+                let rgb = isDark ? dark : light
+                let increasedContrast = match == .accessibilityHighContrastAqua || match == .accessibilityHighContrastDarkAqua
+                func component(_ value: CGFloat) -> CGFloat {
+                    guard increasedContrast else { return value }
+                    return isDark ? value + (1 - value) * 0.12 : value * 0.85
+                }
+                return NSColor(srgbRed: component(rgb.0), green: component(rgb.1), blue: component(rgb.2), alpha: 1)
             })
         }
     }

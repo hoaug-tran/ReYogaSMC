@@ -26,11 +26,15 @@ obj_root="${OBJROOT_PATH:-$build_dir/Intermediates}"
 mkdir -p "$build_dir"
 
 cd "$root"
+update_public_key="${REYOGA_UPDATE_PUBLIC_KEY:-$(sed -n 's/^REYOGA_UPDATE_PUBLIC_KEY = //p' "$root/ReYogaSMCApp/Update.xcconfig")}"
+prerelease_tag="${REYOGA_PRERELEASE_TAG:-}"
 python3 Scripts/release.py snapshot --snapshot "$build_dir/$configuration-source.json"
 xcodebuild -project ReYogaSMC.xcodeproj \
     -scheme BuildAll \
     -configuration "$configuration" \
     CODE_SIGNING_ALLOWED=NO \
+    REYOGA_UPDATE_PUBLIC_KEY="$update_public_key" \
+    REYOGA_PRERELEASE_TAG="$prerelease_tag" \
     -derivedDataPath "$derived_data" \
     SYMROOT="$build_dir" \
     OBJROOT="$obj_root" \

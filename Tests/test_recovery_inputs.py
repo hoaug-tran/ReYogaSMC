@@ -70,7 +70,8 @@ class RecoveryInputTests(unittest.TestCase):
         self.assertIn('read(upToCount: SavedRGBSettings.maximumImportBytes + 1)', manager)
         self.assertIn('guard data.count <= SavedRGBSettings.maximumImportBytes', backend)
         self.assertIn('with administrator privileges', backend)
-        self.assertIn('manifest.append(try collectPrivileged(to: folder))', backend)
+        self.assertIn('let privileged = try collectPrivileged(to: folder, progress: progress)', backend)
+        self.assertIn('manifest.append(privileged)', backend)
         self.assertIn('password never read or stored', backend)
         self.assertNotIn('sudo -S', backend)
 

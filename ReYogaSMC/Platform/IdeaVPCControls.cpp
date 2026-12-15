@@ -254,8 +254,7 @@ bool IdeaVPC::setFnLock(bool enable) {
     DebugLog(toggleSuccess, FnKeyPrompt, (FnlockMode ? HACMD_FNLOCK_ON : HACMD_FNLOCK_OFF), (FnlockMode ? "on" : "off"));
     setProperty(FnKeyPrompt, FnlockMode);
 
-    if (client)
-        client->sendNotification(0x11, FnlockMode);
+    notifyClient(0x11, FnlockMode);
     return true;
 }
 
@@ -327,15 +326,17 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         return setBridgeFan(!strcmp(key, "Fan2TargetRPM") ? 1 : 0, target);
     }
     if (!strcmp(key, "FanControlMode")) {
-        UInt32 result = 0;
-        // Manual is entered by a target-RPM request
-        if (target != 0)
-            return kIOReturnBadArgument;
-        if (ec && ec->validateObject("RYFA") == kIOReturnSuccess) {
-            IOReturn ret = ec->evaluateInteger("RYFA", &result);
-            return ret == kIOReturnSuccess && result != 0 ? kIOReturnIOError : ret;
+        // Manual is entered by a target-RPM request.
+        return target == 0 ? restorePlatformFansGated() : kIOReturnBadArgument;
+    }
+    if (!strcmp(key, "CustomFanCurve")) {
+        if (boolean != nullptr) {
+            if (!boolean->getValue()) {
+                return restorePlatformFansGated();
+            }
+            return isLegionFanCurveSupported() ? kIOReturnSuccess : kIOReturnUnsupported;
         }
-        return kIOReturnSuccess;
+        return kIOReturnBadArgument;
     }
     if (!strcmp(key, smartFanPrompt)) {
         if (number == nullptr || target < 1 || target > 3)
@@ -353,12 +354,14 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
             return kIOReturnIOError;
         auto currentFullFan = getProperty(fullFanPrompt);
         const bool keepFullFan = currentFullFan && currentFullFan == kOSBooleanTrue;
-        if (!keepFullFan && legionBridge && ec && ec->validateObject("RYFA") == kIOReturnSuccess) {
-            UInt32 result = 0;
-            ec->evaluateInteger("RYFA", &result);
+        if (customFanCurveActive || legionRecoveryPending || !keepFullFan) {
+            const IOReturn status = restorePlatformFansGated();
+            if (status != kIOReturnSuccess)
+                return status;
         }
         if (!wmig || !wmig->setGameZoneData(GAME_ZONE_WMI_SET_SMARTFAN_MODE, target))
             return kIOReturnIOError;
+        factoryCurveCaptured = false;
         if (keepFullFan && legionBridge && ec && ec->validateObject("RYFF") == kIOReturnSuccess) {
             auto argument = OSNumber::withNumber(1ULL, 32);
             if (argument != nullptr) {
@@ -586,6 +589,7 @@ void IdeaVPC::restoreUserControls() {
     commandGate->runAction([](OSObject *owner, void *, void *, void *, void *) -> IOReturn {
         auto self = static_cast<IdeaVPC *>(owner);
         self->restorePowerLimits();
+        self->restorePlatformFansGated();
         if (self->legionBridge && self->ec && self->ec->validateObject("RYFA") == kIOReturnSuccess) {
             UInt32 result = 0;
             if (self->ec->evaluateInteger("RYFA", &result) != kIOReturnSuccess || result != 0)

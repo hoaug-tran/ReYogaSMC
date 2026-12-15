@@ -161,9 +161,11 @@ class BootSafetyTests(unittest.TestCase):
     def test_wake_stp_recovery_and_thinkpad_power_state_wiring(self):
         think = source('ReYogaSMC/Platform/ThinkVPC.cpp')
         power_body = function(think, 'IOReturn ThinkVPC::setPowerState(')
-        wake_branch = power_body.split('} else {', 1)[1].split('return kIOPMAckImplied;', 1)[0]
+        self.assertIn('commandGate->runAction', power_body)
+        self.assertIn('self->stopping', power_body)
+        self.assertIn('self->setPowerStateGated(', power_body)
+        wake_branch = function(think, 'IOReturn ThinkVPC::setPowerStateGated(').split('} else {', 1)[1]
         self.assertIn('restoreThermalOnWake()', wake_branch)
-        self.assertIn('commandGate->runAction', wake_branch)
         self.assertIn('DHKF_MASK_offset', wake_branch)
         self.assertIn('hotkey_alter_all_mask', wake_branch)
 
@@ -178,10 +180,10 @@ class BootSafetyTests(unittest.TestCase):
 
         restore_body = function(vpc, 'bool ReYogaVPC::restoreThermalOnWake(')
         self.assertIn('if (!DYTCCap)', restore_body)
-        self.assertIn('if (DYTCCap & BIT(DYTC_FUNCTION_STP))', restore_body)
-        self.assertIn('clearedSTP = clearSTP()', restore_body)
-        self.assertIn('if (DYTCCap & BIT(DYTC_FUNCTION_CQL))', restore_body)
-        self.assertIn('clearedCQL = clearCQL()', restore_body)
+        self.assertIn('requestSTP = disableSTPMode && (DYTCCap & BIT(DYTC_FUNCTION_STP))', restore_body)
+        self.assertIn('clearedSTP = requestSTP && clearSTP()', restore_body)
+        self.assertIn('requestCQL = disableLapMode && (DYTCCap & BIT(DYTC_FUNCTION_CQL))', restore_body)
+        self.assertIn('clearedCQL = requestCQL && clearCQL()', restore_body)
         self.assertIn('supportsThermalProfiles()', restore_body)
         self.assertIn('setThermalProfile(', restore_body)
         self.assertIn('setProperty("LastThermalWakeRecovery", diagnostic)', restore_body)
@@ -189,9 +191,9 @@ class BootSafetyTests(unittest.TestCase):
         init_body = function(vpc, 'void ReYogaVPC::initDYTC(')
         self.assertIn('disableLapMode = PE_parse_boot_argn("-reynolap"', init_body)
         self.assertIn('disableSTPMode = PE_parse_boot_argn("-reynostp"', init_body)
-        self.assertIn('if (DYTCCap & BIT(DYTC_FUNCTION_STP))', init_body)
+        self.assertIn('if (disableSTPMode && (DYTCCap & BIT(DYTC_FUNCTION_STP)) && !clearSTP())', init_body)
         self.assertIn('clearSTP()', init_body)
-        self.assertIn('if (DYTCCap & BIT(DYTC_FUNCTION_CQL))', init_body)
+        self.assertIn('if (disableLapMode && (DYTCCap & BIT(DYTC_FUNCTION_CQL)) && !clearCQL())', init_body)
         self.assertIn('clearCQL()', init_body)
 
     def test_standalone_ssdtless_and_hotkey_migration(self):

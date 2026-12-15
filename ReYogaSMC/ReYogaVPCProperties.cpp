@@ -11,7 +11,7 @@ void ReYogaVPC::setPropertiesGated(OSObject *props) {
     const char *exports[] = {"ExportACPITables", "ExportDSDT"};
     for (const char *key : exports) {
         auto requested = OSDynamicCast(OSBoolean, dict->getObject(key));
-        if (requested) {
+        if (requested != nullptr) {
             setPropertyGated(key, requested);
             return;
         }
@@ -29,7 +29,7 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
         return;
     if (!strcmp(key, "ExportACPITables")) {
         auto requested = OSDynamicCast(OSBoolean, rawValue);
-        if (!requested) {
+        if (requested == nullptr) {
             AlwaysLog(valueInvalid, key);
             return;
         }
@@ -42,7 +42,7 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
     }
     if (!strcmp(key, "ExportDSDT")) {
         auto requested = OSDynamicCast(OSBoolean, rawValue);
-        if (!requested) {
+        if (requested == nullptr) {
             AlwaysLog(valueInvalid, key);
             return;
         }
@@ -69,7 +69,7 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
             return;
         }
         auto value = OSDynamicCast(OSBoolean, rawValue);
-        if (!value) {
+        if (value == nullptr) {
             AlwaysLog(valueInvalid, clamshellPrompt);
             return;
         }
@@ -80,7 +80,7 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
             toggleClamshell();
     } else if (!strcmp(key, backlightPrompt)) {
         auto value = OSDynamicCast(OSNumber, rawValue);
-        if (!value || value->unsigned64BitValue() > 2) {
+        if (value == nullptr || value->unsigned64BitValue() > 2) {
             AlwaysLog(valueInvalid, backlightPrompt);
             return;
         }
@@ -91,7 +91,7 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
         setUserBacklight(value->unsigned32BitValue());
     } else if (!strcmp(key, autoBacklightPrompt)) {
         auto value = OSDynamicCast(OSNumber, rawValue);
-        if (!value) {
+        if (value == nullptr) {
             AlwaysLog(valueInvalid, autoBacklightPrompt);
             return;
         }
@@ -105,7 +105,7 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
         }
     } else if (!strcmp(key, backlightTimeoutPrompt)) {
         auto value = OSDynamicCast(OSNumber, rawValue);
-        if (!value || value->unsigned64BitValue() > maximumBacklightTimeoutSeconds) {
+        if (value == nullptr || value->unsigned64BitValue() > maximumBacklightTimeoutSeconds) {
             AlwaysLog(valueInvalid, backlightTimeoutPrompt);
             return;
         }
@@ -117,7 +117,7 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
             rememberBacklight(backlightLevel);
     } else if (!strcmp(key, FnKeyPrompt)) {
         auto value = OSDynamicCast(OSBoolean, rawValue);
-        if (!value) {
+        if (value == nullptr) {
             AlwaysLog(valueInvalid, FnKeyPrompt);
             return;
         }
@@ -133,7 +133,7 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
             return;
         }
         auto value = OSDynamicCast(OSNumber, rawValue);
-        if (!value) {
+        if (value == nullptr) {
             AlwaysLog(valueInvalid, "ReadECOffset");
             return;
         }
@@ -157,7 +157,7 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
             return;
         }
         auto value = OSDynamicCast(OSNumber, rawValue);
-        if (!value) {
+        if (value == nullptr) {
             AlwaysLog(valueInvalid, DYTCPSCPrompt);
             return;
         }
@@ -178,6 +178,10 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
         }
         OSNumber *raw = OSDynamicCast(OSNumber, rawValue);
         if (raw != nullptr) {
+            if (raw->unsigned64BitValue() > UINT32_MAX) {
+                AlwaysLog(valueInvalid, DYTCPrompt);
+                return;
+            }
             DYTC_CMD cmd = {.raw = raw->unsigned32BitValue()};
             DYTC_RESULT res;
             if (DYTCCommand(cmd, &res) && parseDYTC(res))
@@ -257,12 +261,24 @@ IOReturn ReYogaVPC::setProperties(OSObject *props) {
         return kIOReturnNotReady;
     if (getProperty("SafeMode") == kOSBooleanTrue)
         return kIOReturnNotPermitted;
-    if (!OSDynamicCast(OSDictionary, props))
+    auto properties = OSDynamicCast(OSDictionary, props);
+    if (!properties)
         return kIOReturnBadArgument;
+    // Legacy diagnostics have no authenticated app session or bounded control request.
+    bool administratorRequired = properties->getObject(fanSpeedPrompt) ||
+                                 properties->getObject("ReadECOffset") || properties->getObject("ReadECName") ||
+                                 properties->getObject("ClearSTP") || properties->getObject("ClearCQL") ||
+                                 properties->getObject("RestoreThermalOnWake") || properties->getObject(DYTCPSCPrompt) ||
+                                 OSDynamicCast(OSNumber, properties->getObject(DYTCPrompt));
+    if (administratorRequired &&
+        IOUserClient::clientHasPrivilege(current_task(), kIOClientPrivilegeAdministrator) != kIOReturnSuccess)
+        return kIOReturnNotPermitted;
     return commandGate->runAction([](OSObject *owner, void *properties, void *, void *, void *) -> IOReturn {
         auto self = static_cast<ReYogaVPC *>(owner);
         if (self->stopping || self->isInactive())
             return kIOReturnNotAttached;
+        if (!self->isFirmwareAwake())
+            return kIOReturnNotReady;
         self->setPropertiesGated(static_cast<OSObject *>(properties));
         return kIOReturnSuccess;
     },

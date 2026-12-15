@@ -88,9 +88,9 @@ void ReYogaVPC::initDYTC() {
 
     DYTCRevision = result.query.rev;
 
-    DYTCCap = BIT(DYTC_FUNCTION_STD) | BIT(DYTC_FUNCTION_CQL);
+    DYTCCap = BIT(DYTC_FUNCTION_STD);
     if (DYTCRevision < 5)
-        DYTCCap |= BIT(DYTC_FUNCTION_MMC);
+        DYTCCap |= BIT(DYTC_FUNCTION_MMC) | BIT(DYTC_FUNCTION_CQL);
 
     DYTCVersion = OSDictionary::withCapacity(3);
     if (!DYTCVersion) {
@@ -121,10 +121,10 @@ void ReYogaVPC::initDYTC() {
     if (disableSTPMode)
         setProperty("NoSTPMode", true);
 
-    if (DYTCCap & BIT(DYTC_FUNCTION_STP))
-        clearSTP();
-    if (DYTCCap & BIT(DYTC_FUNCTION_CQL))
-        clearCQL();
+    if (disableSTPMode && (DYTCCap & BIT(DYTC_FUNCTION_STP)) && !clearSTP())
+        AlwaysLog("DYTC STP clear failed");
+    if (disableLapMode && (DYTCCap & BIT(DYTC_FUNCTION_CQL)) && !clearCQL())
+        AlwaysLog("DYTC CQL clear failed");
 
     setProperty("DYTC", DYTCVersion);
 }
@@ -411,20 +411,27 @@ bool ReYogaVPC::updateDYTC() {
     if (!DYTCCap)
         return true;
 
+    auto unavailable = [&]() {
+        if (DYTCVersion)
+            setProperty("DYTC", DYTCVersion);
+        return false;
+    };
     DYTC_RESULT result;
     if (!DYTCCommand(dytc_get_cmd, &result))
-        return false;
+        return unavailable();
 
     if (disableSTPMode && (DYTCCap & BIT(DYTC_FUNCTION_STP)) &&
         (result.get.funcmode == DYTC_FUNCTION_STP || (result.get.func_sta & BIT(DYTC_FUNCTION_STP)) != 0)) {
-        if (clearSTP())
-            DYTCCommand(dytc_get_cmd, &result);
+        if (!clearSTP() || !DYTCCommand(dytc_get_cmd, &result) ||
+            result.get.funcmode == DYTC_FUNCTION_STP || (result.get.func_sta & BIT(DYTC_FUNCTION_STP)))
+            return unavailable();
     }
 
     if (disableLapMode && (DYTCCap & BIT(DYTC_FUNCTION_CQL)) &&
         (result.get.funcmode == DYTC_FUNCTION_CQL || (result.get.func_sta & BIT(DYTC_FUNCTION_CQL)) != 0)) {
-        if (clearCQL())
-            DYTCCommand(dytc_get_cmd, &result);
+        if (!clearCQL() || !DYTCCommand(dytc_get_cmd, &result) ||
+            result.get.funcmode == DYTC_FUNCTION_CQL || (result.get.func_sta & BIT(DYTC_FUNCTION_CQL)))
+            return unavailable();
     }
 
     // X1C7 X1C7 X1C7 X1C7 X1C7 X1C7 X1C7 X1C7
@@ -452,7 +459,7 @@ bool ReYogaVPC::updateDYTC() {
         }
     }
 
-    return parseDYTC(result);
+    return parseDYTC(result) || unavailable();
 }
 
 bool ReYogaVPC::setThermalProfile(UInt32 profile) {
@@ -474,7 +481,7 @@ bool ReYogaVPC::setThermalProfile(UInt32 profile) {
         const bool enableAmt = (profile == 2);
         DYTC_RESULT result;
         const int amtMode = enableAmt ? DYTC_MODE_AMT_ENABLE : DYTC_MODE_AMT_DISABLE;
-        DYTCCommand(dytc_set_cmd, &result, DYTC_FUNCTION_AMT, amtMode, enableAmt);
+        return DYTCCommand(dytc_set_cmd, &result, DYTC_FUNCTION_AMT, amtMode, enableAmt);
     }
     return true;
 }
@@ -540,15 +547,15 @@ bool ReYogaVPC::clearCQL() {
 bool ReYogaVPC::restoreThermalOnWake() {
     if (!DYTCCap)
         return false;
-    bool clearedSTP = false;
-    if (DYTCCap & BIT(DYTC_FUNCTION_STP))
-        clearedSTP = clearSTP();
-    bool clearedCQL = false;
-    if (DYTCCap & BIT(DYTC_FUNCTION_CQL))
-        clearedCQL = clearCQL();
-    const bool success = supportsThermalProfiles() ? setThermalProfile((activeThermalProfile >= 1 && activeThermalProfile <= 3) ? activeThermalProfile : 2)
-                                                   : updateDYTC();
-    auto diagnostic = OSDictionary::withCapacity(7);
+    const bool requestSTP = disableSTPMode && (DYTCCap & BIT(DYTC_FUNCTION_STP));
+    const bool requestCQL = disableLapMode && (DYTCCap & BIT(DYTC_FUNCTION_CQL));
+    const bool clearedSTP = requestSTP && clearSTP();
+    const bool clearedCQL = requestCQL && clearCQL();
+    const UInt32 requested = activeThermalProfile;
+    const bool restore = supportsThermalProfiles() && requested >= 1 && requested <= 3;
+    const bool success = (!requestSTP || clearedSTP) && (!requestCQL || clearedCQL) &&
+                         (restore ? setThermalProfile(requested) : updateDYTC());
+    auto diagnostic = OSDictionary::withCapacity(10);
     if (diagnostic) {
         UInt64 uptime = 0, nanoseconds = 0;
         clock_get_uptime(&uptime);
@@ -558,7 +565,10 @@ bool ReYogaVPC::restoreThermalOnWake() {
         ReYogaProperty::setBoolean(diagnostic, "STPCleared", clearedSTP);
         ReYogaProperty::setBoolean(diagnostic, "CQLCapable", (DYTCCap & BIT(DYTC_FUNCTION_CQL)) != 0);
         ReYogaProperty::setBoolean(diagnostic, "CQLCleared", clearedCQL);
-        ReYogaProperty::setNumber(diagnostic, "RestoredProfile", activeThermalProfile, 32);
+        ReYogaProperty::setBoolean(diagnostic, "STPRequested", requestSTP);
+        ReYogaProperty::setBoolean(diagnostic, "CQLRequested", requestCQL);
+        if (restore && success)
+            ReYogaProperty::setNumber(diagnostic, "RestoredProfile", activeThermalProfile, 32);
         ReYogaProperty::setBoolean(diagnostic, "Success", success);
         setProperty("LastThermalWakeRecovery", diagnostic);
         diagnostic->release();

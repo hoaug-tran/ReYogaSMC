@@ -40,7 +40,7 @@ final class ReYogaDiagnostics {
 enum Fixture {
     static let suite = "ReYogaDeviceFlows-" + UUID().uuidString
     static let defaults = UserDefaults(suiteName: suite)!
-    enum Reply { case matched, failed, transportError, wrongID, pending, superseded, pendingNeverCompletes }
+    enum Reply { case matched, legacyMatched, rejected, wrongProperty, oversizedStatus, malformedStatus, malformedPending, oversizedPending, rejectedAfterPending, terminalAfterPending, malformedAfterPending, confirmedAfterPending, refreshFailed, failed, transportError, wrongID, pending, superseded, pendingNeverCompletes }
     static var reply: Reply = .matched
     static var snapshot: [String: Any] = [:]
     static var requests: [NSDictionary] = []
@@ -62,8 +62,9 @@ func IORegistryEntrySetCFProperty(_ service: UInt32, _ name: String, _ value: NS
     Fixture.requests.append(value)
     if Fixture.reply == .transportError { return -1 }
     let key = value["Property"] as! String
-    let pending = Fixture.reply == .pending || Fixture.reply == .superseded || Fixture.reply == .pendingNeverCompletes
-    if Fixture.reply == .matched {
+    let pending = [.pending, .superseded, .pendingNeverCompletes, .oversizedPending, .rejectedAfterPending,
+                   .terminalAfterPending, .malformedAfterPending, .confirmedAfterPending].contains(Fixture.reply)
+    if Fixture.reply == .matched || Fixture.reply == .legacyMatched || Fixture.reply == .refreshFailed {
         Fixture.snapshot[key] = value["Value"]
         let maskKey = ["ConservationMode": "ConservationStateMask", "RapidChargeMode": "RapidChargeStateMask"][key]
         if let maskKey = maskKey, let mask = Fixture.snapshot[maskKey] as? Int, let raw = Fixture.snapshot["BatteryModeRaw"] as? Int {
@@ -73,11 +74,31 @@ func IORegistryEntrySetCFProperty(_ service: UInt32, _ name: String, _ value: NS
     }
     Fixture.snapshot["LastControlResult"] = ["RequestID": Fixture.reply == .wrongID ? "other-request" : value["RequestID"]!,
         "Property": key, "Status": Fixture.reply == .matched || Fixture.reply == .pendingNeverCompletes ? 0 : 1,
-        "Reason": "Fixture firmware result", "ReadbackPending": pending]
+        "Reason": "Fixture firmware result", "ReadbackPending": pending || Fixture.reply == .refreshFailed]
+    if Fixture.reply == .oversizedPending {
+        var reply = Fixture.snapshot["LastControlResult"] as! [String: Any]
+        reply["Status"] = 4_294_967_296
+        Fixture.snapshot["LastControlResult"] = reply
+    }
+    if [.malformedStatus, .malformedPending, .legacyMatched].contains(Fixture.reply) {
+        Fixture.snapshot[key] = value["Value"]
+        var reply: [String: Any] = ["RequestID": value["RequestID"]!, "Status": 0]
+        if Fixture.reply == .malformedStatus { reply["Status"] = true }
+        if Fixture.reply == .malformedPending { reply["ReadbackPending"] = 1 }
+        Fixture.snapshot["LastControlResult"] = reply
+    }
+    if [.wrongProperty, .oversizedStatus, .rejected].contains(Fixture.reply) {
+        Fixture.snapshot[key] = value["Value"]
+        Fixture.snapshot["LastControlResult"] = ["RequestID": value["RequestID"]!,
+            "Property": Fixture.reply == .wrongProperty ? "Other" : key,
+            "Status": Fixture.reply == .oversizedStatus ? 4_294_967_296 : 0,
+            "CommandStatus": Fixture.reply == .rejected ? 1 : 0]
+    }
     return 0
 }
-func sendBoolean(_ key: String, _ value: Bool, _ service: UInt32) -> Int32 {
+func sendBoolean(_ key: String, _ value: Bool, _ service: UInt32) -> Bool {
     precondition(service == 1)
+    if Fixture.reply == .refreshFailed { return false }
     Fixture.booleanRequests.append((key, value))
     if key == "Update", let request = Fixture.requests.last {
         Fixture.polls += 1
@@ -85,9 +106,21 @@ func sendBoolean(_ key: String, _ value: Bool, _ service: UInt32) -> Int32 {
             Fixture.snapshot["LastControlResult"] = ["RequestID": "new-request", "Status": 1]
         } else if Fixture.reply == .pending && Fixture.polls == 2 {
             Fixture.snapshot[request["Property"] as! String] = request["Value"]
+        } else if [.terminalAfterPending, .malformedAfterPending, .confirmedAfterPending].contains(Fixture.reply) {
+            Fixture.snapshot[request["Property"] as! String] = request["Value"]
+            Fixture.snapshot["LastControlResult"] = ["RequestID": request["RequestID"]!, "Property": request["Property"]!,
+                "Status": Fixture.reply == .confirmedAfterPending ? 0 : 1,
+                "ReadbackPending": Fixture.reply == .malformedAfterPending ? "false" as Any : false,
+                "Reason": "Terminal fixture failure"]
+        } else if Fixture.reply == .oversizedPending || Fixture.reply == .rejectedAfterPending {
+            Fixture.snapshot[request["Property"] as! String] = request["Value"]
+            if Fixture.reply == .rejectedAfterPending {
+                Fixture.snapshot["LastControlResult"] = ["RequestID": request["RequestID"]!, "Property": request["Property"]!,
+                    "Status": 1, "CommandStatus": 1]
+            }
         }
     }
-    return 0
+    return true
 }
 func IOConnectCallMethod(_ connection: UInt32, _ selector: UInt32,
                          _ input: UnsafePointer<UInt64>?, _ count: UInt32,
@@ -117,6 +150,7 @@ final class HardwareManager {
     var driverState = DriverState.ready
     var service: UInt32 = 1
     var isShuttingDown = false, connectionGeneration: UInt64 = 0
+    var monitoringSuspended = false, sleepGeneration: UInt64 = 0
     var controlsRestoreAttempted = true, initialized = false
     var restoredPreferenceIdentity: String? = nil
     var preferenceIdentity = "", restoreOrigin = "startup"
@@ -130,6 +164,7 @@ final class HardwareManager {
     var cpuUsesSMC = false, gpuUsesSMC = false
     var detectedIdentity = LaptopIdentity(name: "Unknown Laptop", source: "Fixture")
     let hardwareQueue = DispatchQueue(label: "device-flow-hardware")
+    var controlCancellation = OperationCancellation()
     var lighting = LightingBoundary()
     var feedbackEvents: [HardwareFeedback] = []
     func feedback(_ event: HardwareFeedback) { feedbackEvents.append(event) }
@@ -271,7 +306,7 @@ for entry in cases {
 
 // Transport failures and stale replies must not become saved state.
 let baseline = cases.first { $0["id"] as? String == "thinkpad-t490" }!["snapshot"] as! [String: Any]
-for reply in [Fixture.Reply.failed, .transportError, .wrongID, .superseded, .pendingNeverCompletes] {
+for reply in [Fixture.Reply.failed, .wrongProperty, .oversizedStatus, .malformedStatus, .malformedPending, .oversizedPending, .rejectedAfterPending, .terminalAfterPending, .malformedAfterPending, .rejected, .refreshFailed, .transportError, .wrongID, .superseded, .pendingNeverCompletes] {
     Fixture.reset(baseline); Fixture.reply = reply
     Fixture.snapshot["BacklightLevel"] = 0
     let manager = HardwareManager(); manager.receive(Fixture.snapshot)
@@ -283,6 +318,18 @@ Fixture.reset(baseline); Fixture.reply = .pending
 Fixture.snapshot["BacklightLevel"] = 0
 let pending = HardwareManager(); pending.receive(Fixture.snapshot); pending.setKeyboardBacklight(2); pending.drain()
 check(pending.saved().values["BacklightLevel"]?.value == 2 && Fixture.polls == 2, "Delayed readback did not complete")
+Fixture.reset(baseline); Fixture.reply = .rejectedAfterPending
+let rejection = DriverControlTransport.perform(key: "BacklightLevel", targetValue: 2, requestID: "rejected", service: 1)
+check(!rejection.confirmed && rejection.reason == "Firmware error", "Late firmware rejection reason lost")
+Fixture.reset(baseline); Fixture.reply = .terminalAfterPending
+let terminal = DriverControlTransport.perform(key: "BacklightLevel", targetValue: 2, requestID: "terminal", service: 1)
+check(!terminal.confirmed && terminal.reason == "Terminal fixture failure", "Terminal failure overridden by matching telemetry")
+Fixture.reset(baseline); Fixture.reply = .confirmedAfterPending
+let confirmed = DriverControlTransport.perform(key: "BacklightLevel", targetValue: 2, requestID: "confirmed", service: 1)
+check(confirmed.confirmed && Fixture.polls == 1, "Valid final legacy confirmation rejected")
+Fixture.reset(baseline); Fixture.reply = .legacyMatched
+let legacy = DriverControlTransport.perform(key: "BacklightLevel", targetValue: 2, requestID: "legacy", service: 1)
+check(legacy.confirmed, "Legacy response with omitted optional fields rejected")
 
 // An old completion with the same numeric handle must not publish in a new generation.
 Fixture.reset(baseline)
@@ -346,6 +393,12 @@ check(Fixture.requests.count == restoredCount, "Equal-value restore repeated a w
 let isolated = HardwareManager(); var other = Fixture.snapshot; other["FirmwareDSDTSHA256"] = "different-firmware"
 isolated.receive(other); isolated.controlsRestoreAttempted = false; isolated.receive(other); isolated.drain()
 check(isolated.saved().values.isEmpty && Fixture.requests.count == restoredCount, "Preferences crossed firmware identity")
+
+Fixture.reset(baseline)
+let sleepingControls = HardwareManager(); sleepingControls.receive(baseline)
+sleepingControls.monitoringSuspended = true
+sleepingControls.setKeyboardBacklight(1); sleepingControls.drain()
+check(Fixture.requests.isEmpty && !sleepingControls.isApplying, "Suspended session accepted a firmware command")
 
 // Every known catalog identity is a name lookup, not permission to write.
 let catalogURL = HardwareProfiles.directory!.appendingPathComponent("catalogs/models.json")

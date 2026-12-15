@@ -76,7 +76,7 @@ print("PASS English/Vietnamese fan reason and unchanged protocol identifier")
         expected = {key for key in info if key.endswith('UsageDescription')}
         project = (ROOT / 'ReYogaSMC.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
         self.assertIn('InfoPlist.strings in Resources', project)
-        for language in ('en', 'vi'):
+        for language in ('en', 'vi', 'zh-Hans'):
             path = f'{language}.lproj/InfoPlist.strings'
             pairs = [(json.loads('"' + key + '"'), json.loads('"' + value + '"'))
                      for key, value in ENTRY.findall((ROOT / path).read_text(encoding='utf-8'))]
@@ -104,16 +104,19 @@ print("PASS English/Vietnamese fan reason and unchanged protocol identifier")
             self.assertEqual(dict(catalog('vi'))['SIDEBAR_TAB_OVERVIEW'], 'Tổng quan')
 
     def test_languages_have_identical_keys_without_duplicates(self):
-        english, vietnamese = catalog('en'), catalog('vi')
-        for entries in (english, vietnamese):
+        english = dict(catalog('en'))
+        for language in ('en', 'vi', 'zh-Hans'):
+            entries = catalog(language)
             self.assertEqual(len(entries), len(dict(entries)), 'Duplicate localization key')
-        self.assertEqual(set(dict(english)), set(dict(vietnamese)))
+            self.assertEqual(set(english), set(dict(entries)), language)
+            self.assertTrue(all(value.strip() for _, value in entries), language)
 
     def test_translations_preserve_format_arguments(self):
-        vietnamese = dict(catalog('vi'))
-        for key, english in catalog('en'):
-            with self.subTest(key=key):
-                self.assertEqual(FORMAT.findall(english.replace('%%', '')), FORMAT.findall(vietnamese[key].replace('%%', '')))
+        for language in ('vi', 'zh-Hans'):
+            translated = dict(catalog(language))
+            for key, english in catalog('en'):
+                with self.subTest(language=language, key=key):
+                    self.assertEqual(FORMAT.findall(english.replace('%%', '')), FORMAT.findall(translated[key].replace('%%', '')))
 
     def test_literal_app_message_templates_exist_in_both_catalogs(self):
         keys = set(dict(catalog('en')))

@@ -8,22 +8,23 @@ enum FanAuthorization {
     private static let label = "org.reyoga.ReYogaSMC.FanAuthorization"
 
     // No password or bearer token is stored. The root-owned launch job pins this app build and user.
-    static func authorize(service: io_service_t, completion: @escaping (Result<Void, Error>) -> Void) {
+    static func authorize(service: io_service_t, isCurrent: @escaping () -> Bool,
+                          completion: @escaping (Result<Void, Error>) -> Void) {
         var identity: UInt64 = 0
         guard IORegistryEntryGetRegistryEntryID(service, &identity) == kIOReturnSuccess else {
             completion(.failure(SupportError.message("Driver unavailable"))); return
         }
         ReYogaAuthorizeFan(identity) { status in
-            if status == kIOReturnSuccess {
-                DispatchQueue.main.async { completion(.success(())) }
-                return
-            }
             DispatchQueue.main.async {
+                guard isCurrent() else { return }
+                if status == kIOReturnSuccess { completion(.success(())); return }
                 do {
                     try install()
+                    guard isCurrent() else { return }
                     // launchd starts on demand; one bounded retry follows installation.
                     ReYogaAuthorizeFan(identity) { retry in
                         DispatchQueue.main.async {
+                            guard isCurrent() else { return }
                             if retry == kIOReturnSuccess { completion(.success(())) }
                             else { completion(.failure(SupportError.message(String(format: localizedMessage(
                                 "Fan authorization failed (0x%08x). Reconnect the driver and retry authorization."), retry)))) }

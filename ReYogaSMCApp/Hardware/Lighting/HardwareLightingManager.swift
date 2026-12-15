@@ -9,6 +9,7 @@ final class HardwareLightingManager: ObservableObject {
     private(set) var matchedProfileID: String?
     // Main-thread lifecycle and discovery snapshots; backend state stays on hardwareQueue.
     private var isShutdown = false
+    private var isSuspended = false
     private var discoveryGeneration: UInt64 = 0
 
     private let hardwareQueue: DispatchQueue
@@ -21,6 +22,7 @@ final class HardwareLightingManager: ObservableObject {
     private var rgbRestoredProfile: String?
     private var effectGeneration: UInt64 = 0
     private var hardwareStopped = false
+    private var publicationCancellation = OperationCancellation()
     private var rgbPerKey: Data?
 
     func ownsLighting(_ key: String, settings: SavedRGBSettings?) -> Bool {
@@ -34,7 +36,7 @@ final class HardwareLightingManager: ObservableObject {
     }
 
     func detect(retry: Bool = false, completion: @escaping (String?) -> Void) {
-        guard !isShutdown, !rgbApplying else { return }
+        guard !isShutdown, !isSuspended, !rgbApplying else { return }
         discoveryGeneration &+= 1
         let generation = discoveryGeneration
         rgbApplying = true
@@ -68,9 +70,26 @@ final class HardwareLightingManager: ObservableObject {
         rgbApplying = false
     }
 
+    func prepareForSleep() {
+        guard !isShutdown, !isSuspended else { return }
+        isSuspended = true
+        discoveryGeneration &+= 1
+        rgbApplying = false
+        hardwareQueue.sync {
+            self.publicationCancellation.cancel()
+            self.publicationCancellation = OperationCancellation()
+            self.stopRGBEffect()
+            do { try self.rgbController.restoreHardwareMode() }
+            catch { ReYogaDiagnostics.shared.record("rgb_sleep_restore_failed", ["error": error.localizedDescription]) }
+        }
+    }
+
+    func restoreAfterWake() { isSuspended = false }
+
     private func publish(_ update: @escaping () -> Void) {
+        let cancellation = publicationCancellation
         DispatchQueue.main.async {
-            guard !self.isShutdown else { return }
+            guard !self.isShutdown, !self.isSuspended, !cancellation.isCancelled else { return }
             update()
         }
     }
@@ -86,7 +105,7 @@ final class HardwareLightingManager: ObservableObject {
     }
 
     func releaseFactoryLighting() {
-        guard !isShutdown else { return }
+        guard !isShutdown, !isSuspended else { return }
         hardwareQueue.async {
             guard !self.hardwareStopped else { return }
             do { try self.rgbController.restoreHardwareMode(force: true) }
@@ -170,7 +189,7 @@ final class HardwareLightingManager: ObservableObject {
         }
     }
     private func restoreSavedRGB() {
-        guard !isShutdown, rgbStatus.available, !rgbApplying,
+        guard !isShutdown, !isSuspended, rgbStatus.available, !rgbApplying,
               let profile = matchedProfileID, rgbRestoredProfile != profile,
               let data = UserDefaults.standard.data(forKey: "AppliedRGBSettings"),
               data.count <= SavedRGBSettings.maximumSavedBytes,
@@ -218,7 +237,7 @@ final class HardwareLightingManager: ObservableObject {
         }
     }
     private func rgbAction(_ title: String, action: @escaping () throws -> Void) {
-        guard !isShutdown else { return }
+        guard !isShutdown, !isSuspended else { return }
         guard rgbStatus.available, !rgbApplying else { feedback(.rgbUnavailable(rgbStatus.reason)); return }
         rgbApplying = true
         hardwareQueue.async {

@@ -36,7 +36,7 @@ inline OSDictionary *makeControlResult(const ControlEnvelope &envelope, OSObject
     status = commandStatus;
     if (status == kIOReturnSuccess && (!actual || !actual->isEqualTo(envelope.value)))
         status = kIOReturnIOError;
-    auto result = OSDictionary::withCapacity(12);
+    OSDictionary *result = OSDictionary::withCapacity(12);
     if (!result)
         return nullptr;
     bool complete = result->setObject("RequestID", envelope.requestID) &&

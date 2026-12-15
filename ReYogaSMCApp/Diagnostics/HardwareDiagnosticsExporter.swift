@@ -12,12 +12,13 @@ enum HardwareDiagnosticsExporter {
     static func snapshot(for manager: HardwareManager, cpuSampleTime: TimeInterval) -> HardwareDiagnosticSnapshot {
         let metadata: [String: Any] = ["schemaVersion": 1, "model": manager.modelName, "smbiosModel": manager.smbiosModel, "modelSource": manager.modelSource, "modelWarning": manager.modelWarning, "cpu": manager.cpuBrand,
             "macOS": ProcessInfo.processInfo.operatingSystemVersionString,
-            "appVersion": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") ?? "unknown",
+            "appVersion": ReleaseService.installedVersion() ?? "unknown",
             "bundleID": Bundle.main.bundleIdentifier ?? "unknown", "installationPath": Bundle.main.bundlePath,
             "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess(),
             "rgbReason": manager.rgbStatus.reason, "hotkeyProfile": manager.hotkeyProfileID, "telemetry": manager.telemetryStatus, "battery": manager.batterySummary,
             "batteryProviderFields": manager.liveBattery?.rawFields ?? [:],
             "cpuTemperature": manager.cpuTemp, "cpuTemperatureSource": manager.cpuTemperatureSource,
+            "additionalTemperatures": manager.additionalTemperatures.map { ["key": $0.key, "celsius": $0.celsius] },
             "cpuSampleUptime": cpuSampleTime, "thinkFanCurveSupported": manager.thinkFanCurveSupported,
             "fanAuthorization": ["busy": manager.thinkFanAuthorizationBusy, "error": manager.thinkFanAuthorizationError],
             "thinkFanCurves": [manager.fanHelper, manager.fanHelper2]
@@ -31,12 +32,17 @@ enum HardwareDiagnosticsExporter {
     }
 
     static func export(queue: DispatchQueue, to output: URL, capture: () -> HardwareDiagnosticSnapshot,
+                       progress: @escaping (String) -> Void = { _ in },
                        completion: @escaping (Result<URL, Error>) -> Void) {
         let snapshot = capture()
         let metadata = snapshot.metadata
         let handle = snapshot.service
-        if handle != 0 { IOObjectRetain(handle) }
+        if handle != 0, IOObjectRetain(handle) != kIOReturnSuccess {
+            completion(.failure(SupportError.message("Driver unavailable")))
+            return
+        }
         queue.async {
+            progress("Capturing driver and ACPI metadata…")
             defer { if handle != 0 { IOObjectRelease(handle) } }
             let keys = ["DYTC", "LastDYTCGet", "LastDYTCCommand", "LastDYTCMutation", "LastDYTCReadback", "LastThermalWakeRecovery", "Battery 0", "Battery 1", "IOClass", "SafeMode", "NativeTelemetryProfile", "NativeTelemetryReason", "FirmwareDSDTSHA256", "SensorSources", "BatteryIndex", "ChargeStartThreshold", "ChargeStopThreshold", "BatteryModeRaw", "ConservationMode", "RapidChargeMode", "BatteryStateSchemaVersion", "ConservationStateMask", "RapidChargeStateMask", "VersionInfo", "FeatureStatus", "SensorStatus", "LastControlResult", "ControlProtocolVersion",
                         "ACPIBridgeVersion", "ACPIBridgeProfile", "ACPIBridgeProfileName", "ProfileMatchState", "ProfileMatchStage", "ProfileMatchReason", "ProfileMatchProfilesChecked", "ProfileMatchOEMMatches", "FirmwareDSDTOEMTableID", "FirmwareDSDTLength", "FirmwareDSDTChecksum", "FirmwareMachineType", "FirmwareBIOSFamily", "FirmwareIdentityConflict", "ACPIBridgeReason", "ThinkFanProtocolVersion", "ThinkFanAuthorizationVersion", "ThinkFanStatus", "ThinkFanAccessFailed", "CPUPowerPendingProfile", "CPUPowerRestoreReason", "FanRestoreReason", "HardwareProfile", "HardwareProfileName", "PowerLimitRanges", "YLogoRawState", "YLogoRawBrightness", "PortLightingRawState", "PortLightingRawBrightness", "FanFullSpeedRaw", "FanFullSpeedECResult", "FanFullSpeedCommandBackend", "LightingControlOwner", "LogoLightingCapability", "PortLightingCapability", "LightingCommandStage", "SensorSampleSequence", "SensorSampleTimeMS",
@@ -65,7 +71,7 @@ enum HardwareDiagnosticsExporter {
                     report["ACPIExportError"] = String(format: localizedMessage("DSDT unavailable (0x%08x)"), status)
                 }
             }
-            ReYogaDiagnostics.shared.export(report, to: output, completion: completion)
+            ReYogaDiagnostics.shared.export(report, to: output, progress: progress, completion: completion)
         }
     }
 }

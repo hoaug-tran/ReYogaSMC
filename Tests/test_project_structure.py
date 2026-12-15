@@ -46,7 +46,7 @@ class ProjectStructureTests(unittest.TestCase):
     def test_each_app_source_is_registered_in_xcode(self):
         project = (ROOT / 'ReYogaSMC.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
         sources = project_sources(project, '6F0A987325343357002F9F65')
-        expected = [path.relative_to(ROOT).as_posix() for path in (ROOT / 'ReYogaSMCApp').rglob('*.swift')]
+        expected = [path.relative_to(ROOT).as_posix() for path in (ROOT / 'ReYogaSMCApp').rglob('*') if path.suffix in ('.swift', '.m')]
         expected.append('ReYogaSMCFanHelper/FanAuthorizationClient.m')
         self.assertCountEqual(sources, expected)
 
@@ -114,19 +114,25 @@ class ProjectStructureTests(unittest.TestCase):
         self.assertIn("if: failure() && github.event_name != 'pull_request'", build)
         self.assertIn('name: ReYogaSMC-development', build)
         self.assertIn('if-no-files-found: error', build)
-        self.assertNotIn('--render-ui', build)
+        self.assertIn('Scripts/check_device_flows.py --ui-only', build)
+        self.assertIn('make -j2 acpiexec', workflow)
+        self.assertIn('Scripts/check_device_flows.py --output', workflow)
         release = workflow.split('  release:\n', 1)[1]
         self.assertIn('needs: [test, build]', release)
         self.assertIn("github.ref == 'refs/heads/main'", release)
         self.assertIn("github.event_name != 'pull_request'", release)
+        self.assertIn('REYOGA_PRERELEASE_TAG="$BUILD_PRERELEASE"', build)
+        self.assertIn('--prerelease', release)
+        plist = (ROOT / 'ReYogaSMCApp/Info.plist').read_text(encoding='utf-8')
+        self.assertIn('<key>ReYogaPrereleaseTag</key>', plist)
 
     def test_ci_routes_pr_and_main_without_duplicate_develop_push_builds(self):
         workflow = (ROOT / '.github/workflows/main.yml').read_text(encoding='utf-8')
         events = workflow.split('permissions:', 1)[0]
-        self.assertIn('push:\n    branches: [main, develop]\n', events)
-        self.assertIn('pull_request:\n    branches: [main, develop]\n', events)
+        self.assertIn('push:\n', events)
+        self.assertIn('pull_request:\n', events)
         self.assertIn('workflow_dispatch:', events)
-        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' }}", workflow)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}", workflow)
 
     def test_brand_generator_updates_shipped_icns(self):
         generator = (ROOT / 'Scripts/render-brand.swift').read_text(encoding='utf-8')

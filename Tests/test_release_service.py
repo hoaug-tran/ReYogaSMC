@@ -1,4 +1,5 @@
 """Compile the production release policy without networking or app UI."""
+import os
 import pathlib
 import shutil
 import subprocess
@@ -14,6 +15,25 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
 class ReleaseServiceTests(unittest.TestCase):
+    def test_preview_flags_are_debug_only(self):
+        source = ROOT / 'ReYogaSMCApp/Shared/ReYogaConstants.swift'
+        with tempfile.TemporaryDirectory() as directory:
+            main = pathlib.Path(directory) / 'main.swift'
+            main.write_text("""
+#if DEBUG
+precondition(ReYogaConstants.isRendering && ReYogaConstants.reviewExpanded && ReYogaConstants.isCheckingDriver)
+#else
+precondition(!ReYogaConstants.isRendering && !ReYogaConstants.reviewExpanded && !ReYogaConstants.isCheckingDriver)
+#endif
+""")
+            for flags in (['-D', 'DEBUG'], ['-O']):
+                with self.subTest(flags=flags):
+                    binary = main.with_suffix('.exe')
+                    subprocess.run(['swiftc', '-swift-version', '5', *flags, str(source), str(main), '-o', str(binary)],
+                                   check=True, timeout=60)
+                    subprocess.run([str(binary), '--render-ui', '--check-missing-driver'], timeout=10,
+                                   env=dict(os.environ, REYOGA_UI_EXPANDED='1'), check=True)
+
     def test_failed_attempt_retry_and_stop_cancel_late_publication(self):
         source = (ROOT / 'ReYogaSMCApp/Preferences/ReYogaPreferences.swift').read_text()
         policy = (ROOT / 'ReYogaSMCApp/Preferences/Services/ReleaseService.swift').read_text()
@@ -33,6 +53,7 @@ func localizedMessage(_ key:String,_ args:CVarArg...)->String{String(format:key,
 func showOSDRaw(_ message:String,duration:UInt32){hud += 1}
 enum ReleaseService {
     static var completions:[(ReleaseCheckResult)->Void]=[]
+    static func installedVersion()->String?{"0"}
     static func request(repository:String?)->URLRequest?{URLRequest(url:URL(string:"https://fixture.invalid")!)}
     static func check(request:URLRequest,currentVersion:String,completion:@escaping(ReleaseCheckResult)->Void)->FakeTask{
         completions.append(completion);return FakeTask()
@@ -44,6 +65,7 @@ final class ReYogaPreferences {
     var updateGeneration:UInt64=0
     var stopped=false,checking=false,automaticUpdates=true
     var updateStatus=""
+    var lastUpdateCheck:Date?
     init(_ defaults:UserDefaults){self.defaults=defaults}
     func due(){checkIfDue()}
     // METHODS
@@ -58,6 +80,7 @@ do {
     prefs.due();precondition(ReleaseService.completions.count==1)
     ReleaseService.completions[0](.httpFailure(503));drainMain()
     precondition(defaults.object(forKey:"LastUpdateCheck")==nil,"Failed attempt suppressed retry for a day")
+    precondition(prefs.lastUpdateCheck==nil,"Failed check published a successful timestamp")
     prefs.due();precondition(ReleaseService.completions.count==1,"Failure retry ignored cooldown")
     defaults.set(Date.distantPast,forKey:"LastUpdateAttempt")
     prefs.due();precondition(ReleaseService.completions.count==2)
@@ -65,6 +88,12 @@ do {
     prefs.stop();precondition(task.cancelled)
     ReleaseService.completions[1](.available(tag:"v9.9.9",url:URL(string:"https://github.com/fixture/release")!));drainMain()
     precondition(prefs.releaseURL==nil && prefs.updateStatus==oldStatus && hud==0,"Stopped request published or showed HUD")
+    precondition(prefs.lastUpdateCheck==nil,"Stopped request published a successful timestamp")
+    let active=ReYogaPreferences(defaults)
+    active.checkForUpdates(manual:false)
+    ReleaseService.completions[2](.upToDate);drainMain()
+    precondition(active.lastUpdateCheck != nil && active.lastUpdateCheck == defaults.object(forKey:"LastUpdateCheck") as? Date,
+                 "Successful timestamp did not match persisted state")
 }
 print("PASS production update retry and cancellation")
 '''.replace('ENUM', function(policy, 'enum ReleaseCheckResult')).replace('// METHODS', methods)
@@ -85,7 +114,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-for repository: String? in [nil, "", "invalid", "-1"] {
+for repository: String? in [nil, "", "invalid", "-1", "0", "+1", "18446744073709551616"] {
     assert(ReleaseService.request(repository: repository) == nil)
 }
 let request = ReleaseService.request(repository: "123")!
@@ -94,9 +123,10 @@ assert(request.timeoutInterval == 20)
 assert(request.value(forHTTPHeaderField: "Accept") == "application/vnd.github+json")
 
 func result(status: Int = 200, tag: String = "v2.2.0",
-            link: String = "https://github.com/example/project/releases/tag/v2.2.0",
-            error: Error? = nil) -> ReleaseCheckResult {
-    let data = try! JSONSerialization.data(withJSONObject: ["tag_name": tag, "html_url": link])
+            link: String? = nil,
+            error: Error? = nil, apiLink: String = "https://api.github.com/repos/example/project/releases/42") -> ReleaseCheckResult {
+    let data = try! JSONSerialization.data(withJSONObject: ["tag_name": tag, "url": apiLink,
+        "html_url": link ?? "https://github.com/example/project/releases/tag/\(tag)"])
     let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
     return ReleaseService.parse(data: data, response: response, error: error, currentVersion: "2.1.1")
 }
@@ -106,11 +136,46 @@ for tag in ["v2.1.1", "2.0.9"] {
 }
 guard case .available = result(tag: "2.10.0") else { fatalError("numeric ordering lost") }
 guard case .unversioned = result(tag: "v2.2.0-beta") else { fatalError("prerelease policy changed") }
+assert(ReleaseService.formatVersion("2.2.2", prerelease: nil) == "2.2.2")
+assert(ReleaseService.formatVersion("2.2.2", prerelease: "") == "2.2.2")
+assert(ReleaseService.formatVersion("2.2.2", prerelease: "beta.1") == "2.2.2-beta.1")
+assert(ReleaseService.formatVersion("2.2.2", prerelease: " rc.2 ") == "2.2.2-rc.2")
+assert(ReleaseService.formatVersion("", prerelease: "beta.1") == nil)
+assert(ReleaseService.isStableVersion("2.2.2", newerThan: "2.2.2-beta.1"))
+assert(ReleaseService.isStableVersion("2.2.2", newerThan: "2.2.2-rc.1"))
+assert(!ReleaseService.isStableVersion("2.2.2", newerThan: "2.2.2"))
+assert(!ReleaseService.isStableVersion("2.2.1", newerThan: "2.2.2-beta.1"))
+assert(ReleaseService.isStableVersion("2.10.0", newerThan: "2.2.2-beta.1"))
+let stableResponse = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+let stable222 = try! JSONSerialization.data(withJSONObject: ["tag_name": "v2.2.2",
+    "url": "https://api.github.com/repos/example/project/releases/44",
+    "html_url": "https://github.com/example/project/releases/tag/v2.2.2"])
+guard case .available(let stableTag, _) = ReleaseService.parse(data: stable222, response: stableResponse, error: nil, currentVersion: "2.2.2-beta.1"),
+      stableTag == "v2.2.2" else { fatalError("beta did not upgrade to stable release") }
+let older221 = try! JSONSerialization.data(withJSONObject: ["tag_name": "v2.2.1",
+    "url": "https://api.github.com/repos/example/project/releases/41",
+    "html_url": "https://github.com/example/project/releases/tag/v2.2.1"])
+guard case .upToDate = ReleaseService.parse(data: older221, response: stableResponse, error: nil, currentVersion: "2.2.2-beta.1") else {
+    fatalError("beta offered older stable downgrade")
+}
 guard case .noPublicRelease = result(status: 404) else { fatalError("404 policy lost") }
 guard case .httpFailure(503) = result(status: 503) else { fatalError("HTTP error hidden") }
 guard case .transportFailure = result(error: URLError(.timedOut)) else { fatalError("transport failure hidden") }
+guard case .available = result(link: "https://github.com/renamed/new-project/releases/tag/v2.2.0",
+    apiLink: "https://api.github.com/repos/renamed/new-project/releases/43") else { fatalError("repository rename rejected") }
+for apiLink in ["https://api.github.com/repos/other/project/releases/42",
+                "https://api.github.com/repos/example/project/issues/42", "https://evil.test/repos/example/project/releases/42",
+                "http://api.github.com/repos/example/project/releases/42", "https://api.github.com/repos/example/project/releases/0",
+                "https://user@api.github.com/repos/example/project/releases/42", "https://api.github.com/repos/example/project/releases/42?next=1"] {
+    guard case .invalidResponse = result(apiLink: apiLink) else { fatalError("unrelated release identity accepted") }
+}
 for link in ["http://github.com/example/project/releases/tag/v3", "https://github.com.evil.test/a/b/releases/tag/v3",
-             "https://github.com/example/project/issues/1", "not a URL"] {
+             "https://github.com/example/project/issues/1", "not a URL",
+             "https://github.com/example/project/releases/download/v2.2.0",
+             "https://github.com/example/project/releases/tag/v9.0.0",
+             "https://user@github.com/example/project/releases/tag/v2.2.0",
+             "https://github.com:444/example/project/releases/tag/v2.2.0",
+             "https://github.com/example/project/releases/tag/v2.2.0?other=true"] {
     guard case .invalidResponse = result(link: link) else { fatalError("untrusted release URL accepted") }
 }
 let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
@@ -118,6 +183,10 @@ for data: Data? in [nil, Data("not JSON".utf8), Data("{}".utf8)] {
     guard case .invalidResponse = ReleaseService.parse(data: data, response: response, error: nil,
         currentVersion: "2.1.1") else { fatalError("invalid response accepted") }
 }
+let large = try! JSONSerialization.data(withJSONObject: ["tag_name": "v3", "html_url": "https://github.com/example/project/releases/tag/v3",
+    "body": String(repeating: "a", count: 1024 * 1024)])
+guard case .invalidResponse = ReleaseService.parse(data: large, response: response, error: nil,
+    currentVersion: "2.1.1") else { fatalError("oversized metadata accepted") }
 print("PASS release request, versions, failures and URL boundaries")
 '''
         with tempfile.TemporaryDirectory() as directory:

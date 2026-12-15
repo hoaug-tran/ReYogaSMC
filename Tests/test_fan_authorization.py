@@ -36,11 +36,12 @@ struct IOExternalMethodArguments {
 };
 class ReYogaSMCUserClient;
 struct Provider {
-    ReYogaSMCUserClient *client=nullptr; bool opened=true, stopping=false; int writes=0, reads=0;
+    ReYogaSMCUserClient *client=nullptr; bool opened=true, stopping=false, awake=true; int writes=0, reads=0, restores=0;
+    bool isFirmwareAwake() const { return awake; }
     bool isOpen(ReYogaSMCUserClient *owner) { return opened && owner==client; }
     int accessThinkFan(UInt32, UInt32 request, UInt8 *) { if(request!=0x100) ++writes; else ++reads; return 0; }
     int accessThinkFanCurve(UInt32, UInt32, UInt8 *) { ++writes; return 0; }
-    void restoreUserControls() {} void close(ReYogaSMCUserClient *) { opened=false; }
+    void restoreUserControls() { ++restores; } void close(ReYogaSMCUserClient *) { opened=false; }
 };
 class ReYogaSMCUserClient : public OSObject {
 public:
@@ -94,7 +95,10 @@ int main() {
     assert(app.methodReadEC(&app,nullptr,&args)==kIOReturnNotPermitted);
     // Closing the temporary broker must not revoke or close the GUI's provider claim.
     assert(broker.closeGated()==0 && app.fanAuthorized_ && provider.opened);
-    assert(app.closeGated()==0 && !app.fanAuthorized_);
+    provider.awake=false;
+    const int restores=provider.restores;
+    assert(app.closeGated()==0 && !app.fanAuthorized_ && provider.restores==restores);
+    provider.awake=true;
     provider.opened=true;
     assert(app.thinkFanGated(0,4,reply,Mode::Direct)==kIOReturnNotPermitted);
 }
@@ -107,6 +111,61 @@ int main() {
             build = subprocess.run([shutil.which('g++') or shutil.which('clang++'), '-std=c++14', '-Wall', '-Wextra', '-Werror', '-I',
                                     str(ROOT / 'ReYogaSMC'), str(path / 'main.cpp'), '-o', str(executable)],
                                    capture_output=True, text=True, timeout=60)
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+
+    @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
+    def test_stale_authorization_never_installs_or_retries(self):
+        source = (ROOT / 'ReYogaSMCApp/System/FanAuthorization.swift').read_text(encoding='utf-8')
+        method = function(source, 'static func authorize(')
+        fixture = r'''import Foundation
+import Dispatch
+typealias io_service_t = UInt32
+let kIOReturnSuccess: Int32 = 0
+var pending: [(Int32) -> Void] = []
+var current = true, invalidateDuringInstall = false
+var completions = 0
+func IORegistryEntryGetRegistryEntryID(_ service: UInt32, _ identity: inout UInt64) -> Int32 { identity = 42; return 0 }
+func ReYogaAuthorizeFan(_ identity: UInt64, completion: @escaping (Int32) -> Void) { pending.append(completion) }
+func localizedMessage(_ source: String) -> String { source }
+enum SupportError: Error { case message(String) }
+enum FanAuthorization {
+    static var installs = 0
+    static func install() throws { installs += 1; if invalidateDuringInstall { current = false } }
+    METHOD
+}
+func drain() {
+    var done = false; DispatchQueue.main.async { done = true }
+    let deadline = Date().addingTimeInterval(2)
+    while !done && Date() < deadline { _ = RunLoop.current.run(mode: .default, before: deadline) }
+    precondition(done)
+}
+FanAuthorization.authorize(service: 1, isCurrent: { current }) { _ in completions += 1 }
+current = false; pending.removeFirst()(-1); drain()
+precondition(FanAuthorization.installs == 0 && completions == 0 && pending.isEmpty)
+current = true; invalidateDuringInstall = true
+FanAuthorization.authorize(service: 1, isCurrent: { current }) { _ in completions += 1 }
+pending.removeFirst()(-1); drain()
+precondition(FanAuthorization.installs == 1 && completions == 0 && pending.isEmpty)
+current = true; invalidateDuringInstall = false
+FanAuthorization.authorize(service: 1, isCurrent: { current }) { _ in completions += 1 }
+pending.removeFirst()(-1); drain()
+precondition(FanAuthorization.installs == 2 && pending.count == 1)
+current = false; pending.removeFirst()(0); drain()
+precondition(completions == 0)
+current = true
+FanAuthorization.authorize(service: 1, isCurrent: { current }) { _ in completions += 1 }
+pending.removeFirst()(0); drain()
+precondition(FanAuthorization.installs == 2 && completions == 1)
+print("PASS stale authorization before install, before retry, after retry and current success")
+'''.replace('METHOD', method)
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory)
+            (path / 'main.swift').write_text(fixture, encoding='utf-8')
+            executable = path / 'authorization'
+            build = subprocess.run(['swiftc', '-swift-version', '5', str(path / 'main.swift'), '-o', str(executable)], capture_output=True, text=True, timeout=60)
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

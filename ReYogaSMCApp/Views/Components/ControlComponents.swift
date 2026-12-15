@@ -1,6 +1,26 @@
 import SwiftUI
 import AppKit
 
+struct SidebarMaterial: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        if reduceTransparency || contrast == .increased { Color(NSColor.controlBackgroundColor) }
+        else { SidebarVisualEffect() }
+    }
+}
+
+private struct SidebarVisualEffect: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
 struct StateAnimation<Value: Equatable>: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let value: Value
@@ -52,6 +72,23 @@ struct FeedbackButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { FeedbackButtonBody(configuration: configuration) }
 }
 
+struct NavigationButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        NavigationButtonBody(configuration: configuration)
+    }
+}
+
+private struct NavigationButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    @State private var hovering = false
+    var body: some View {
+        configuration.label
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(hovering ? 0.04 : 0)))
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .onHover { hovering = $0 }
+    }
+}
+
 private struct FeedbackButtonBody: View {
     let configuration: ButtonStyleConfiguration
     @State private var hovering = false
@@ -60,7 +97,7 @@ private struct FeedbackButtonBody: View {
     var body: some View {
         configuration.label
             .environment(\.symbolPressed, configuration.isPressed)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(enabled && hovering ? 0.045 : 0)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(enabled && hovering ? 0.08 : 0)))
             .opacity(configuration.isPressed ? 0.82 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
             .modifier(StateAnimation(value: configuration.isPressed))
@@ -70,21 +107,44 @@ private struct FeedbackButtonBody: View {
 }
 
 struct ControlSection<Content: View>: View {
+    @Environment(\.colorSchemeContrast) private var contrast
     let title: String
     let content: Content
     let fillsRow: Bool
-    init(_ title: String, fillsRow: Bool = false, @ViewBuilder content: () -> Content) {
-        self.title = title; self.fillsRow = fillsRow; self.content = content()
+    let help: String?
+    init(_ title: String, help: String? = nil, fillsRow: Bool = false, @ViewBuilder content: () -> Content) {
+        self.title = title; self.help = help; self.fillsRow = fillsRow; self.content = content()
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(localizedMessage(title)).font(.system(size: 12, weight: .semibold)).foregroundColor(.secondary).accessibilityAddTraits(.isHeader)
+            HStack(spacing: 5) {
+                Text(localizedMessage(title)).font(.system(size: 12, weight: .semibold)).foregroundColor(.secondary).accessibilityAddTraits(.isHeader)
+                if let help = help { ContextHelp(title: title, message: help) }
+            }
             VStack(alignment: .leading, spacing: 0) { content }
                 .frame(maxWidth: .infinity, maxHeight: fillsRow ? .infinity : nil, alignment: .topLeading)
                 .padding(10).background(AppTheme.surface)
                 .cornerRadius(12)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.045), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(contrast == .increased ? 0.4 : 0.045), lineWidth: 1))
         }.frame(maxWidth: .infinity, maxHeight: fillsRow ? .infinity : nil, alignment: .topLeading)
+    }
+}
+
+struct ContextHelp: View {
+    let title: String
+    let message: String
+    @State private var presented = false
+    var body: some View {
+        Button(action: { presented.toggle() }) {
+            Image(systemName: "questionmark.circle").font(.system(size: 12))
+                .foregroundColor(.secondary).frame(width: 18, height: 18).contentShape(Rectangle())
+        }.buttonStyle(PlainButtonStyle())
+            .help(localizedMessage(message))
+            .accessibilityLabel(localizedMessage("Help for %@", localizedMessage(title)))
+            .popover(isPresented: $presented, arrowEdge: .bottom) {
+                Text(localizedMessage(message)).font(.system(size: 12))
+                    .fixedSize(horizontal: false, vertical: true).padding(14).frame(width: 300, alignment: .leading)
+            }
     }
 }
 
@@ -103,7 +163,7 @@ private struct FeatureRow: View {
                     Text(localizedMessage("fn"))
                         .font(.system(size: 11, weight: .bold, design: .rounded))
                 } else {
-                    AnimatedSymbol( icon)
+                    AnimatedSymbol(icon)
                         .font(.system(size: 12, weight: .medium))
                 }
             }

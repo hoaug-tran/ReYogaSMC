@@ -5,12 +5,12 @@ import IOKit
 
 // Explicit entry point; release startup never interprets review-only arguments.
 enum ApplicationReviewHarness {
-    static var isRendering: Bool { CommandLine.arguments.contains("--render-ui") }
+    static var isRendering: Bool { ReYogaConstants.isRendering }
 
     static func startIfRequested(manager: HardwareManager, hasDriverConnection: @escaping () -> Bool,
                                  setupWindows: () -> Void) -> Bool {
         if isRendering { renderUIReview(manager: manager); return true }
-        guard CommandLine.arguments.contains("--check-missing-driver") else { return false }
+        guard ReYogaConstants.isCheckingDriver else { return false }
         manager.setDriverState(.missing, message: "ReYogaSMC.kext is required. Install a compatible driver and restart macOS.")
         setupWindows()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -22,9 +22,11 @@ enum ApplicationReviewHarness {
     }
 
     private static func renderUIReview(manager: HardwareManager) {
-        if let path = ProcessInfo.processInfo.environment["REYOGA_UI_FIXTURE"],
-           let data = FileManager.default.contents(atPath: path),
-           let fixture = (try? JSONSerialization.jsonObject(with: data)) as? NSDictionary {
+        let fixture: NSDictionary? = ProcessInfo.processInfo.environment["REYOGA_UI_FIXTURE"].flatMap { path in
+            guard let data = FileManager.default.contents(atPath: path) else { return nil }
+            return (try? JSONSerialization.jsonObject(with: data)) as? NSDictionary
+        }
+        if let fixture = fixture {
             manager.loadUIFixture(fixture)
         } else {
             let service = IOServiceGetMatchingService(kIOMasterPortDefault, IOServiceMatching("IdeaVPC"))
@@ -34,35 +36,47 @@ enum ApplicationReviewHarness {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let suite = "org.reyoga.UIReview." + UUID().uuidString
         let reviewDefaults = UserDefaults(suiteName: suite)!
+        let options = fixture?["UIReview"] as? [String: Any] ?? [:]
+        let highContrast = options["IncreaseContrast"] as? Bool == true
+        reviewDefaults.set(options["ColorStyle"] as? String ?? AppTheme.ColorStyle.subtle.rawValue, forKey: "ColorStyle")
         reviewDefaults.set(3200.0, forKey: "FanDraft1")
         reviewDefaults.set(3000.0, forKey: "FanDraft2")
-        let modes = ["overview", "device", "cooling", "battery", "battery-wide", "lighting", "diagnostics", "rgb", "settings", "missing-driver",
-                     "device-full", "cooling-full", "battery-full", "lighting-full", "diagnostics-full", "settings-full"]
+        let modes = ["overview", "overview-full", "performance", "performance-logical", "performance-memory", "performance-network", "performance-storage", "performance-sensors", "performance-wide", "device", "cooling", "battery", "battery-wide", "lighting", "diagnostics", "rgb", "settings", "missing-driver",
+                     "device-full", "cooling-full", "battery-full", "lighting-full", "diagnostics-full", "settings-full",
+                     "overview-cpu-two-fans", "performance-full", "performance-logical-full", "performance-memory-full", "performance-storage-full", "performance-network-full", "performance-sensors-full"] + (0...10).map { "overview-sensors-\($0)" } + [3, 5, 7].map { "overview-sensors-\($0)-wide" }
         var jobs = [() -> Void]()
         for dark in [false, true] {
             let theme = dark ? "dark" : "light"
-            let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let appearance = NSAppearance(named: highContrast ?
+                (dark ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua) : (dark ? .darkAqua : .aqua))
             for (name, prompt, symbol) in [
-                ("profile-success", "Power Profile: Balanced", "speedometer"),
-                ("fan-success", "Fan 1: 3200 RPM minimum", "wind"),
-                ("fan-error", "Fan 1: requested 3200 RPM, measured 2900. The minimum has not been reached.", "exclamationmark.triangle"),
-                ("cpu-success", "CPU Boost Power: 65 W", "bolt.fill"),
-                ("cpu-error", "CPU Boost Power: Firmware did not confirm the requested state", "exclamationmark.triangle"),
-                ("transport-error", "IOKit transport failed (0xe00002c7)", "exclamationmark.triangle"),
-                ("battery-error", "Conservation: Firmware did not confirm the requested state", "battery.75"),
-                ("rgb-success", "Static: sent to controller", "lightbulb"),
-                ("rgb-error", "RGB: macOS denied HID access. Enable Input Monitoring for ReYogaSMC, then retry discovery.", "exclamationmark.triangle"),
-                ("export-success", "SSDT compiled - review it and add it to OpenCore before rebooting", "checkmark.circle"),
-                ("export-error", "No unique compatible hardware profile matches. Export diagnostics for firmware review.", "exclamationmark.triangle")
+                ("profile-success", localizedMessage("Power profile: Balanced"), "speedometer"),
+                ("fan-success", localizedMessage("%@: %@", localizedMessage("Fan 1"), localizedMessage("%@ RPM minimum", "3200")), "wind"),
+                ("fan-error", localizedMessage("%@: requested %@ RPM, measured %@. The minimum has not been reached.", localizedMessage("Fan 1"), "3200", "2900"), "exclamationmark.triangle"),
+                ("cpu-success", localizedMessage("%@: %@", localizedMessage("CPU Boost Power Limit"), "65 W"), "bolt.fill"),
+                ("cpu-error", localizedMessage("%@: %@", localizedMessage("CPU Boost Power Limit"), localizedMessage("Firmware error")), "exclamationmark.triangle"),
+                ("transport-error", String(format: localizedMessage("IOKit transport failed (0x%08x)"), UInt32(0xe00002c7)), "exclamationmark.triangle"),
+                ("battery-error", localizedMessage("Conservation: Firmware did not confirm the requested state"), "battery.75"),
+                ("rgb-success", localizedMessage("%@: sent to controller", localizedMessage("Static")), "lightbulb"),
+                ("rgb-error", localizedMessage("%@: %@", "RGB", localizedMessage("macOS denied HID access. Enable Input Monitoring for ReYogaSMC, then retry discovery.")), "exclamationmark.triangle"),
+                ("export-success", localizedMessage("SSDT compiled - review it and add it to OpenCore before rebooting"), "checkmark.circle"),
+                ("export-error", localizedMessage("No unique compatible hardware profile matches. Export diagnostics for firmware review."), "exclamationmark.triangle")
             ] {
                 jobs.append {
                     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 64), styleMask: [.borderless], backing: .buffered, defer: false)
                     window.isOpaque = false; window.backgroundColor = .clear; window.appearance = appearance
                     let view = HUDContentView(frame: window.contentLayoutRect)
                     window.contentView = view
-                    window.setContentSize(view.configure(prompt: localizedMessage(prompt), image: NSImage(systemSymbolName: symbol, accessibilityDescription: prompt)))
-                    view.layoutSubtreeIfNeeded()
-                    save(view, to: directory.appendingPathComponent("hud-\(name)-\(theme).png"))
+                    window.setContentSize(view.configure(prompt: prompt, image: NSImage(systemSymbolName: symbol, accessibilityDescription: prompt)))
+                    window.center()
+                    window.orderFrontRegardless()
+                    window.displayIfNeeded()
+                    // Glass and vibrancy are composited outside the cached view bitmap.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        defer { window.orderOut(nil) }
+                        let file = directory.appendingPathComponent("hud-\(name)-\(theme).png")
+                        captureHUD(window, to: file)
+                    }
                 }
             }
             jobs.append {
@@ -113,16 +127,27 @@ enum ApplicationReviewHarness {
             }
             for mode in modes {
                 jobs.append {
-                    if let path = ProcessInfo.processInfo.environment["REYOGA_UI_FIXTURE"],
-                       let data = FileManager.default.contents(atPath: path),
-                       let fixture = (try? JSONSerialization.jsonObject(with: data)) as? NSDictionary {
+                    reviewDefaults.set("*", forKey: "PinnedSensorKeys")
+                    if let fixture = fixture {
                         manager.loadUIFixture(fixture)
+                        reviewDefaults.set((fixture["UIReview"] as? [String: Any])?["LiveLog"] as? Bool ?? false,
+                                           forKey: "ShowLiveDiagnosticLog")
                         if let review = fixture["UIReview"] as? [String: Any], let draft = review["PowerDraft"] as? String {
                             reviewDefaults.set(draft, forKey: "PowerDraft.CPUBoostPower")
                             reviewDefaults.set(draft, forKey: "PowerDraft.CPUSustainedPower")
                         }
                     }
                     if mode == "missing-driver" { manager.loadMissingDriverPreview() }
+                    if mode.hasPrefix("overview-sensors-"), let count = Int(mode.split(separator: "-")[2]) {
+                        manager.loadSensorLayoutPreview(count: count)
+                        reviewDefaults.set(["TM0P", "TM0D", "TH0a", "TH0b", "TA0P", "TPCD"].map { "smc:" + $0 }.joined(separator: ","), forKey: "PinnedSensorKeys")
+                    }
+                    if mode == "overview-cpu-two-fans" {
+                        manager.loadSensorLayoutPreview(count: 4, includesGPU: false)
+                    }
+                    reviewDefaults.set(mode.hasPrefix("performance-logical") || mode == "performance-wide", forKey: "LogicalCPUCharts")
+                    let performanceSection = mode.replacingOccurrences(of: "performance-", with: "").replacingOccurrences(of: "-full", with: "")
+                    reviewDefaults.set(["memory", "network", "storage", "sensors"].contains(performanceSection) ? performanceSection : "cpu", forKey: "PerformanceSection")
                     let size = NSSize(width: mode == "rgb" ? 420 : mode.hasSuffix("-wide") ? 1040 : AppTheme.windowWidth,
                                       height: mode == "rgb" ? 480 : mode.hasSuffix("-full") ? (mode.hasPrefix("diagnostics") ? 3000 : 2000) : mode.hasSuffix("-wide") ? 760 : AppTheme.windowHeight)
                     let root = ReYogaReviewView(mode: mode, manager: manager)
@@ -153,6 +178,31 @@ enum ApplicationReviewHarness {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { next(index + 1) }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { next(0) }
+    }
+
+    private static func captureHUD(_ window: NSWindow, to url: URL) {
+        guard window.isVisible,
+              let image = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber),
+                                                  [.boundsIgnoreFraming, .bestResolution]) else {
+            print("Cannot capture HUD window: \(url.lastPathComponent)")
+            return
+        }
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        var darkest: CGFloat = 1
+        var lightest: CGFloat = 0
+        // Sample the text area only. A rounded border or an icon alone is insufficient.
+        for y in stride(from: bitmap.pixelsHigh / 5, to: bitmap.pixelsHigh * 4 / 5, by: 2) {
+            for x in stride(from: bitmap.pixelsWide / 4, to: bitmap.pixelsWide * 9 / 10, by: 2) {
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.genericGray) else { continue }
+                darkest = min(darkest, color.whiteComponent)
+                lightest = max(lightest, color.whiteComponent)
+            }
+        }
+        guard lightest - darkest > 0.2, let data = bitmap.representation(using: .png, properties: [:]) else {
+            print("Empty HUD text area: \(url.lastPathComponent)")
+            return
+        }
+        do { try data.write(to: url) } catch { print("HUD capture failed: \(error)") }
     }
 
     private static func save(_ view: NSView, to url: URL) {

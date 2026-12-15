@@ -68,13 +68,13 @@ bool ReYogaBaseService::start(IOService *provider) {
                                                  propertyMatch,
                                                  notificationHandler,
                                                  this,
-                                                 0, 10000);
+                                                 &_publishNotify, 10000);
 
         _terminateNotify = addMatchingNotification(gIOTerminatedNotification,
                                                    propertyMatch,
                                                    notificationHandler,
                                                    this,
-                                                   0, 10000);
+                                                   &_terminateNotify, 10000);
 
         propertyMatch->release();
     }
@@ -123,7 +123,7 @@ void ReYogaBaseService::free() {
 }
 
 void ReYogaBaseService::dispatchMessageGated(int *message, void *data) {
-    if (stopping)
+    if (stopping || !_notificationServices || !_notificationServices->getCount())
         return;
     OSCollectionIterator *i = OSCollectionIterator::withCollection(_notificationServices);
 
@@ -136,10 +136,6 @@ void ReYogaBaseService::dispatchMessageGated(int *message, void *data) {
 }
 
 void ReYogaBaseService::dispatchMessage(int message, void *data) {
-    if (!_notificationServices || _notificationServices->getCount() == 0) {
-        AlwaysLog("No available notification consumer");
-        return;
-    }
     if (!commandGate)
         return;
     commandGate->runAction([](OSObject *owner, void *message, void *data, void *, void *) -> IOReturn {
@@ -149,28 +145,28 @@ void ReYogaBaseService::dispatchMessage(int message, void *data) {
                            &message, data);
 }
 
-void ReYogaBaseService::notificationHandlerGated(IOService *newService, IONotifier *notifier) {
+void ReYogaBaseService::notificationHandlerGated(IOService *newService, bool published) {
     if (stopping || !newService || !_notificationServices)
         return;
-    if (notifier == _publishNotify) {
+    if (published) {
         DebugLog("Notification consumer published: %s", newService->getName());
         _notificationServices->setObject(newService);
-    }
-
-    if (notifier == _terminateNotify) {
+    } else {
         DebugLog("Notification consumer terminated: %s", newService->getName());
         _notificationServices->removeObject(newService);
     }
 }
 
-bool ReYogaBaseService::notificationHandler(void *refCon, IOService *newService, IONotifier *notifier) {
+bool ReYogaBaseService::notificationHandler(void *refCon, IOService *newService, IONotifier *) {
     if (!commandGate)
         return false;
-    commandGate->runAction([](OSObject *owner, void *service, void *notifier, void *, void *) -> IOReturn {
-        static_cast<ReYogaBaseService *>(owner)->notificationHandlerGated(static_cast<IOService *>(service), static_cast<IONotifier *>(notifier));
+    // Existing matches can arrive before addMatchingNotification returns its notifier.
+    commandGate->runAction([](OSObject *owner, void *service, void *role, void *, void *) -> IOReturn {
+        auto self = static_cast<ReYogaBaseService *>(owner);
+        self->notificationHandlerGated(static_cast<IOService *>(service), role == &self->_publishNotify);
         return kIOReturnSuccess;
     },
-                           newService, notifier);
+                           newService, refCon);
     return true;
 }
 

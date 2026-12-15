@@ -36,7 +36,7 @@ final class HardwareHotkeyManager: ObservableObject {
             hotkeyStatus = "Hotkey privacy access is missing. Check Accessibility and Input Monitoring, then enable the mapper again."
             feedback(.message(hotkeyStatus, durationMilliseconds: 3000))
         }
-        if driverReady, !CommandLine.arguments.contains("--render-ui"), !restoreAttempted && !profileID.isEmpty {
+        if driverReady, !ReYogaConstants.isRendering, !restoreAttempted && !profileID.isEmpty {
             restoreAttempted = true
             if UserDefaults.standard.bool(forKey: "LegionHotkeysEnabled") {
                 if accessibility && input { setEnabled(true, profileID: profileID, driverReady: driverReady) }

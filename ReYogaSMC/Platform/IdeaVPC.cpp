@@ -70,7 +70,7 @@ bool IdeaVPC::start(IOService *provider) {
     if (!telemetryPoller) {
         telemetryPoller = IOTimerEventSource::timerEventSource(this, [](OSObject *owner, IOTimerEventSource *timer) {
             auto self = OSDynamicCast(IdeaVPC, owner);
-            if (self && self->telemetryAwake) {
+            if (self && !self->stopping && self->telemetryAwake) {
                 // The PCI subsystem ID used for identity (dGPU 17aa:3a58) may
                 // not be published yet when initVPC runs; retry matching.
                 if (!self->nativeProfile && self->profileRetriesLeft) {
@@ -79,6 +79,7 @@ bool IdeaVPC::start(IOService *provider) {
                         if ((self->profileRetriesLeft-- % 4) == 0) {
                             self->initNativeProfile();
                             self->initBridge();
+                            self->syncLegionFanCapability();
                             if (self->nativeProfile) {
                                 self->setProperty("ProfileMatchDeferred", true);
                                 self->updateAll();
@@ -192,6 +193,7 @@ bool IdeaVPC::initVPC() {
     }
     initNativeProfile();
     initBridge();
+    syncLegionFanCapability();
     setProperty("ControlProtocolVersion", 1, 32);
     setProperty("TelemetryIntervalMS", telemetryIntervalMS, 32);
     setProperty("FeaturePollingVersion", 1, 32);
@@ -236,8 +238,7 @@ IOReturn IdeaVPC::message(UInt32 type, IOService *provider, void *argument) {
     case kSMC_YogaEvent: {
         UInt32 mode = *(reinterpret_cast<UInt32 *>(argument));
         DebugLog("message: %s Yoga mode 0x%x", provider->getName(), mode);
-        if (client)
-            client->sendNotification(0x10, mode); // Since vpc_bit is less than 16
+        notifyClient(0x10, mode); // Since vpc_bit is less than 16
         if (backlightCap && automaticBacklightMode & BIT(1)) {
             updateKeyboard();
             if (mode != 1) {
@@ -464,8 +465,7 @@ void IdeaVPC::updateVPC(UInt32 event) {
                 break;
             }
 
-            if (client != nullptr)
-                client->sendNotification(vpc_bit, data);
+            notifyClient(vpc_bit, data);
         }
     }
 
@@ -571,18 +571,19 @@ IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
     if (state == 0) {
         telemetryAwake = false;
         restorePowerLimits();
+        restorePlatformFansGated();
+        if (legionFanWatchdog)
+            legionFanWatchdog->cancelTimeout();
         if (telemetryPoller)
             telemetryPoller->cancelTimeout();
-        if (legionBridge) {
-            UInt32 result = 0;
-            ec->evaluateInteger("RYFA", &result);
-        }
     }
     IOReturn ret = super::setPowerState(state, device);
     if (state != 0) {
         telemetryAwake = true;
+        if (legionRecoveryPending)
+            restorePlatformFansGated();
         auto currentFullFan = getProperty(fullFanPrompt);
-        if (currentFullFan && currentFullFan == kOSBooleanTrue) {
+        if (!legionRecoveryPending && currentFullFan == kOSBooleanTrue) {
             if (legionBridge && ec && ec->validateObject("RYFF") == kIOReturnSuccess) {
                 auto argument = OSNumber::withNumber(1ULL, 32);
                 if (argument != nullptr) {

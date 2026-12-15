@@ -17,7 +17,8 @@ class LightingLifecycleTests(unittest.TestCase):
     def test_discovery_retry_and_shutdown(self):
         source = (ROOT / 'ReYogaSMCApp/Hardware/Lighting/HardwareLightingManager.swift').read_text(encoding='utf-8')
         methods = '\n'.join(function(source, signature) for signature in (
-            'func detect(', 'func beginShutdown(', 'private func publish(', 'func shutdownOnHardwareQueue('))
+            'func detect(', 'func beginShutdown(', 'private func publish(', 'func shutdownOnHardwareQueue(',
+            'func prepareForSleep(', 'func restoreAfterWake('))
         fixture = r'''
 import Foundation
 import Dispatch
@@ -53,11 +54,13 @@ final class HardwareLightingManager {
     var rgbApplying = false
     var matchedProfileID: String?
     private var isShutdown = false
+    private var isSuspended = false
     private var discoveryGeneration: UInt64 = 0
     private let hardwareQueue: DispatchQueue
     private let rgbController: FakeController
     private var rgbRestoredProfile: String? = "previous-profile"
     private var hardwareStopped = false
+    private var publicationCancellation = OperationCancellation()
     var restoredSettings = 0
     private let feedback: (HardwareFeedback) -> Void = { event in
         if case let .rgbDiscovery(available, reason) = event { hudMessages.append(available ? "RGB controller ready" : reason) }
@@ -76,7 +79,7 @@ final class HardwareLightingManager {
         dispatchPrecondition(condition: .onQueue(.main))
         restoredSettings += 1
     }
-    func enqueuePublication(_ update: @escaping () -> Void) { publish(update) }
+    func enqueuePublication(_ update: @escaping () -> Void) { hardwareQueue.sync { publish(update) } }
     var restoredProfile: String? { rgbRestoredProfile }
     // LIFECYCLE_METHODS
 }
@@ -91,6 +94,33 @@ func drainMainQueue() {
     }
     precondition(drained, "Main queue did not drain")
 }
+
+func testSleepAndWake() {
+    let queue = DispatchQueue(label: "test.lighting.sleep")
+    let controller = FakeController(queue: queue)
+    let manager = HardwareLightingManager(queue: queue, controller: controller)
+    var stalePublication = false
+    manager.enqueuePublication { stalePublication = true }
+    manager.prepareForSleep()
+    manager.restoreAfterWake()
+    drainMainQueue()
+    precondition(!stalePublication, "Pre-sleep lighting state was published after wake")
+    manager.detect { _ in fatalError("Sleeping discovery published") }
+    queue.sync {}
+    manager.prepareForSleep()
+    drainMainQueue()
+    let operations = controller.trace.count
+    manager.detect { _ in fatalError("Suspended discovery started") }
+    queue.sync {}; drainMainQueue()
+    precondition(controller.trace.count == operations && !manager.rgbApplying)
+    manager.restoreAfterWake()
+    var completed = false
+    manager.detect { _ in completed = true }
+    queue.sync {}; drainMainQueue()
+    precondition(completed && manager.restoredSettings == 1)
+    manager.beginShutdown(); queue.sync { manager.shutdownOnHardwareQueue() }
+}
+testSleepAndWake()
 
 func testQueuedDiscoveryAfterShutdown() {
     let queue = DispatchQueue(label: "test.lighting.pending-shutdown")
@@ -167,7 +197,8 @@ print("PASS RGB lifecycle: queued completion, retry ordering, publication guards
             main = folder / 'main.swift'
             main.write_text((ROOT / 'ReYogaSMCApp/Hardware/HardwareFeedback.swift').read_text(encoding='utf-8') + '\n' + fixture, encoding='utf-8')
             executable = folder / 'lighting-lifecycle.exe'
-            build = subprocess.run([shutil.which('swiftc'), '-swift-version', '5', str(main), '-o', str(executable)],
+            build = subprocess.run([shutil.which('swiftc'), '-swift-version', '5',
+                                    str(ROOT / 'ReYogaSMCApp/Shared/OperationCancellation.swift'), str(main), '-o', str(executable)],
                                    capture_output=True, text=True, timeout=60)
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)

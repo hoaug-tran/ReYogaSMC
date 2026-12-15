@@ -6,6 +6,7 @@ let kRYSMCUCThinkFan = 5
 let kRYSMCUCThinkFanCurve = 6
 let notReady = Int32(bitPattern: 0xe00002d8)
 enum ReYogaConstants {
+    static let isRendering = false
     static let suiteName = "ReYogaFanTests-\(UUID().uuidString)"
     static let hardwareDefaults = UserDefaults(suiteName: suiteName)!
 }
@@ -22,6 +23,7 @@ func IOConnectCallMethod(_ connection: UInt32, _ selector: UInt32,
                          _ scalarOutput: UnsafeMutablePointer<UInt64>?, _ scalarCount: UnsafeMutablePointer<UInt32>?,
                          _ output: UnsafeMutableRawPointer?, _ size: UnsafeMutablePointer<Int>?) -> Int32 {
     precondition(connection == 1 && (selector == 5 || selector == 6) && count == 2 && input![0] <= 1)
+    FanFixture.beforeTransaction?()
     FanFixture.requestedFans.append(input![0])
     FanFixture.requests.append(input![1])
     FanFixture.selectors.append(selector)
@@ -34,6 +36,7 @@ func IOConnectCallMethod(_ connection: UInt32, _ selector: UInt32,
 
 // shortcut: transport fixture runs suites serially; use per-connection fixtures before parallel execution.
 enum FanFixture {
+    static var beforeTransaction: (() -> Void)?
     static var messages: [String] = []
     static var responses: [(Int32, [UInt8], Int)] = []
     static var requests: [UInt64] = []
@@ -127,6 +130,20 @@ func testFanAccessAndSnapshots() {
     fan.setAutomatic()
     precondition(FanFixture.requests.last == 0x84 && fan.level == 7 && fan.isAutomatic && !fan.isFullSpeed)
 
+    let polling = ThinkFanHelper(connection: 1, isMainFan: true)
+    FanFixture.responses = [(0, [0x60, 0x09, 3], 3), (0, [0, 0, 0x84], 3)]
+    let epoch = polling.pollGeneration
+    let delayed = polling.readPoll()!
+    polling.setAutomatic()
+    polling.acceptPoll(delayed, generation: epoch)
+    precondition(polling.isAutomatic && polling.rpm == 0, "Delayed read replaced Auto")
+    polling.setPollingPaused(true)
+    precondition(polling.readPoll() == nil, "Paused fan reached IOKit")
+    polling.setPollingPaused(false)
+    FanFixture.responses = [(0, [0x60, 0x09, 3], 3)]
+    polling.update()
+    precondition(polling.level == 3 && polling.rpm == 2400)
+
     let synchronized = ThinkFanSnapshot(["SensorSampleTimeMS": 100_000,
         "Fan1": ["RPM": 7000, "Control": 0x47], "Fan2": ["RPM": 0, "Control": 0x84]])!
     precondition(synchronized.isCurrent(at: 100.5, after: 100))
@@ -135,7 +152,15 @@ func testFanAccessAndSnapshots() {
     precondition(!synchronized.isCurrent(at: 99, after: 0), "Future samples must be rejected")
     fan.acceptSnapshot(synchronized.main)
     precondition(fan.enable && fan.rpm == 7000 && fan.isFullSpeed && fan.level == 7)
+    #if canImport(Combine)
+    let beforeRepeat = publishedUpdates
+    fan.acceptSnapshot(synchronized.main)
+    precondition(publishedUpdates == beforeRepeat, "An unchanged sample invalidated the fan controls")
+    #endif
     fan.acceptSnapshot(synchronized.secondary)
+    #if canImport(Combine)
+    precondition(publishedUpdates > beforeRepeat, "Changed readings must still reach the controls")
+    #endif
     precondition(fan.enable && fan.rpm == 0 && fan.isAutomatic && fan.level == 7)
     fan.acceptSnapshot(ThinkFanReading(["RPM": 6696]))
     precondition(!fan.enable && fan.rpm == 6696, "Read-only RPM does not grant control permission")
@@ -177,4 +202,37 @@ func testFanAccessAndSnapshots() {
     print("PASS real ThinkFanHelper: transient failure, polling recovery, Auto, missing RPM, invalid replies, restore")
 }
 
+func testInitialFanReadDoesNotBlockMainOrSurvivePause() {
+    FanFixture.reset()
+    let fan = ThinkFanHelper(connection: 1, isMainFan: true)
+    let entered = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0)
+    FanFixture.beforeTransaction = {
+        precondition(!Thread.isMainThread, "Startup query blocked main")
+        entered.signal()
+        precondition(resume.wait(timeout: .now() + 2) == .success)
+    }
+    FanFixture.responses = [(0, [0x60, 0x09, 0x84], 3)]
+    var completed = false
+    fan.update { completed = true }
+    precondition(entered.wait(timeout: .now() + 2) == .success)
+    precondition(!completed && fan.rpm == nil)
+    resume.signal()
+    fan.setPollingPaused(true)
+    FanFixture.beforeTransaction = nil
+    let deadline = Date().addingTimeInterval(0.05)
+    while Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.005)) }
+    precondition(!completed && fan.rpm == nil, "Paused startup result was accepted")
+    fan.setPollingPaused(false)
+    FanFixture.responses = [(0, [0x60, 0x09, 0x84], 3)]
+    fan.update { precondition(Thread.isMainThread); completed = true }
+    let completionDeadline = Date().addingTimeInterval(2)
+    while !completed && Date() < completionDeadline { RunLoop.current.run(until: Date().addingTimeInterval(0.005)) }
+    precondition(completed && fan.rpm == 2400 && fan.isAutomatic)
+    precondition(FanFixture.requests == [0x100, 0x100])
+    fan.setPollingPaused(true)
+    FanFixture.finish()
+    print("PASS startup fan query off main and obsolete completion rejected")
+}
+
 testFanAccessAndSnapshots()
+testInitialFanReadDoesNotBlockMainOrSurvivePause()

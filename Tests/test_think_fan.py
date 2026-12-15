@@ -15,6 +15,49 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 class ThinkFanTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
+    def test_curve_plot_coordinates_resize_and_sparse_drafts(self):
+        source = (ROOT / 'ReYogaSMCApp/Views/Controls/CoolingControlsPage.swift').read_text(encoding='utf-8')
+        geometry = function(source, 'struct CurvePlotGeometry')
+        fixture = r'''
+import Foundation
+GEOMETRY
+for width: CGFloat in [160, 280, 490, 900] {
+    for temperatures in [[50, 95], [50, 55, 62, 95], Array(stride(from: 30, through: 93, by: 7))] {
+        let lower = Double(temperatures.first!), upper = Double(temperatures.last!)
+        let plot = CurvePlotGeometry(size: CGSize(width: width, height: 132), domain: lower...upper)
+        assert(plot.x(lower) == plot.inset)
+        assert(abs(plot.x(upper) - (width - plot.inset)) < 0.001)
+        assert(plot.x(lower - 20) == plot.inset)
+        assert(abs(plot.x(upper + 20) - (width - plot.inset)) < 0.001)
+        for temperature in temperatures {
+            assert(plot.temperature(at: plot.x(Double(temperature))) == temperature)
+        }
+        assert(abs(plot.x((lower + upper) / 2) - width / 2) < 0.001)
+        assert((30...Int(lower)).contains(plot.temperature(at: -100)))
+        assert((Int(upper)...95).contains(plot.temperature(at: width + 100)))
+        for level in Array(1...7) + [0x47] {
+            assert(plot.level(at: plot.y(level)) == level)
+        }
+        assert(plot.level(at: -100) == 0x47)
+        assert(plot.level(at: 1000) == 1)
+    }
+}
+let uneven = CurvePlotGeometry(size: CGSize(width: 448, height: 132), domain: 50...95)
+assert(abs((uneven.x(55) - uneven.x(50)) / (uneven.x(95) - uneven.x(50)) - 5 / 45) < 0.001)
+print("PASS plot domain, nonuniform spacing, inverse transforms, levels and resize")
+'''.replace('GEOMETRY', geometry)
+        with tempfile.TemporaryDirectory() as folder:
+            folder = pathlib.Path(folder)
+            swift = folder / 'main.swift'
+            swift.write_text(fixture, encoding='utf-8')
+            executable = folder / 'plot'
+            build = subprocess.run(['swiftc', '-swift-version', '5', str(swift), '-o', str(executable)],
+                                   capture_output=True, text=True, timeout=60)
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
     def test_transient_failure_and_auto_recovery(self):
         with tempfile.TemporaryDirectory() as directory:
             directory = pathlib.Path(directory)

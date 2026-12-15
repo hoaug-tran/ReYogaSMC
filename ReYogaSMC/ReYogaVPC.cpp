@@ -295,7 +295,8 @@ IOReturn ReYogaVPC::setPowerState(unsigned long powerStateOrdinal, IOService *wh
         return kIOPMAckImplied;
     return commandGate->runAction([](OSObject *owner, void *ordinal, void *device, void *, void *) -> IOReturn {
         return static_cast<ReYogaVPC *>(owner)->setBacklightPowerState(*static_cast<unsigned long *>(ordinal), static_cast<IOService *>(device));
-    }, &powerStateOrdinal, whatDevice);
+    },
+                                  &powerStateOrdinal, whatDevice);
 }
 
 IOReturn ReYogaVPC::setBacklightPowerState(unsigned long powerStateOrdinal, IOService *whatDevice) {
@@ -305,6 +306,8 @@ IOReturn ReYogaVPC::setBacklightPowerState(unsigned long powerStateOrdinal, IOSe
         return kIOPMAckImplied;
     if (super::setPowerState(powerStateOrdinal, whatDevice) != kIOPMAckImplied)
         return kIOReturnInvalid;
+
+    firmwareAwake = powerStateOrdinal != 0;
 
     if (!backlightCap)
         return kIOPMAckImplied;
@@ -422,6 +425,18 @@ IOReturn ReYogaVPC::evaluateIntegerParam(const char *objectName, UInt32 *resultI
     }
     params[0]->release();
     return ret;
+}
+
+void ReYogaVPC::notifyClient(UInt32 event, UInt32 data) {
+    if (!commandGate)
+        return;
+    commandGate->runAction([](OSObject *owner, void *event, void *data, void *, void *) -> IOReturn {
+        auto self = static_cast<ReYogaVPC *>(owner);
+        if (self->stopping || self->isInactive() || !self->client)
+            return kIOReturnNotReady;
+        return self->client->sendNotification(*static_cast<UInt32 *>(event), *static_cast<UInt32 *>(data));
+    },
+                           &event, &data);
 }
 
 // Preserve public entry points used by the user client and ThinkSMC.

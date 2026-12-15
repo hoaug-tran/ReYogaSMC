@@ -6,6 +6,16 @@ cd "$root"
 mkdir -p build
 cp -R HardwareProfiles build/
 sources=(
+    ReYogaSMCApp/Shared/OperationCancellation.swift
+    ReYogaSMCApp/Preferences/ApplicationOptions.swift
+    ReYogaSMCApp/Views/Components/TelemetryLayout.swift
+    ReYogaSMCApp/Views/Components/MetricCurve.swift
+    ReYogaSMCApp/Diagnostics/SystemMetricsCSV.swift
+    ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift
+    ReYogaSMCApp/Preferences/Services/UpdateArchive.swift
+    ReYogaSMCApp/Preferences/Services/UpdateManifest.swift
+    ReYogaSMCApp/Preferences/Services/UpdateTransaction.swift
+    ReYogaSMCApp/Preferences/Services/EFIInstallation.swift
     ReYogaSMCApp/Shared/LocalizedKey.swift
     ReYogaSMCApp/Views/Controls/ControlPresentation.swift
     ReYogaSMCApp/Hardware/Controls/SavedHardwareSettings.swift
@@ -26,6 +36,7 @@ sources=(
     ReYogaSMCApp/Hardware/Sensors/SMCTemperatureReader.swift
     ReYogaSMCApp/Hardware/Sensors/BatterySnapshot.swift
     ReYogaSMCApp/Diagnostics/DiagnosticCollector.swift
+    ReYogaSMCApp/Diagnostics/ExportActivity.swift
     ReYogaSMCApp/Hardware/ACPI/IASLCompiler.swift
     ReYogaSMCApp/Hardware/ACPI/ACPIExport.swift
     ReYogaSMCApp/Hardware/ACPI/ThinkPadACPI.swift
@@ -47,9 +58,12 @@ sources=(
     Tests/main.swift
 )
 clang -fobjc-arc -fblocks -Wall -Wextra -Werror -c ReYogaSMCFanHelper/FanAuthorizationClient.m -o build/FanAuthorizationClient.o
-swiftc -import-objc-header ReYogaSMCApp/Hardware/Driver/ReYogaSMC-Bridging-Header.h "${sources[@]}" build/FanAuthorizationClient.o -o build/SupportTests
+clang -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-deprecated-declarations -c ReYogaSMCApp/Hardware/Sensors/StorageTemperatureReader.m -o build/StorageTemperatureReader.o
+swiftc -import-objc-header ReYogaSMCApp/Hardware/Driver/ReYogaSMC-Bridging-Header.h "${sources[@]}" build/FanAuthorizationClient.o build/StorageTemperatureReader.o -o build/SupportTests
 REYOGA_LOCALIZATION_ROOT="$root" build/SupportTests
 clang++ -std=c++14 -fsyntax-only Tests/control_validation.cpp
 clang++ -std=c++14 -fsyntax-only Tests/notification_abi.cpp
 clang++ -target x86_64-apple-macosx11.0 -std=c++14 -fsyntax-only -DKERNEL -DKERNEL_PRIVATE \
     -I MacKernelSDK/Headers Tests/notification_abi.cpp
+
+bash Scripts/build-update-installer.sh build/ReYogaSMCUpdateInstaller

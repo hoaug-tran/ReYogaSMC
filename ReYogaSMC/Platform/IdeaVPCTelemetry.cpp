@@ -4,6 +4,7 @@
 #include "IdeaVPC.hpp"
 #include "SensorDescriptors.hpp"
 #include "../WMI/IdeaWMI.hpp"
+#include <Headers/kern_util.hpp>
 
 UInt16 extractBatteryCycle(OSObject *raw) {
     UInt16 ret = 0xffff;
@@ -349,14 +350,7 @@ void IdeaVPC::updateFeatureStatus() {
         setProperty("FanCoolingCapability", coolingCapability, 32);
     else
         removeProperty("FanCoolingCapability");
-    bool ok = false;
-    UInt32 fullSpeedStatus = 0;
-    if (legionBridge && ec && ec->evaluateInteger("RYFS", &fullSpeedStatus) == kIOReturnSuccess) {
-        ok = true;
-        state = (fullSpeedStatus & 1) != 0;
-    } else if (wmig && wmig->getFanFullSpeed(&state)) {
-        ok = true;
-    }
+    bool ok = wmig && wmig->getFanFullSpeed(&state);
     const bool wmiCoolingSupported = wmig && wmig->supportsFanFullSpeed() && (!coolingCapabilityRead || coolingCapability != 0);
     const bool bridgeCoolingSupported = legionBridge && ec && ec->validateObject("RYFF") == kIOReturnSuccess;
     const bool coolingSupported = wmiCoolingSupported || bridgeCoolingSupported;
@@ -458,6 +452,8 @@ void IdeaVPC::updateFeatureStatus() {
     add("GPUOverclock", false, "No verified macOS graphics overclock backend is available for this firmware", "Graphics driver required");
     add("HybridGraphics", false, "Graphics topology changes require compatible graphics drivers and a reboot; not exposed as a live toggle", "Boot configuration");
     add("CPUOverclock", false, "No verified overclock interface for this CPU/firmware", "Unavailable");
+    const bool customCurve = isLegionFanCurveSupported();
+    add("CustomFanCurve", customCurve, customCurve ? "" : "Legion custom fan curve unavailable", "EC MMIO");
     if (ranges) {
         setProperty("PowerLimitRanges", ranges);
         ranges->release();
@@ -477,8 +473,6 @@ void IdeaVPC::updateTelemetry() {
     auto sources = OSDictionary::withCapacity(4);
     static_assert(sizeof(nativeProfile->fields) / sizeof(nativeProfile->fields[0]) == ReYogaSensor::Count,
                   "Sensor descriptors must match the generated profile schema");
-    UInt32 cpuTempValue = 0;
-    bool hasCpuTemp = false;
     for (unsigned i = ReYogaSensor::Fan1; i < ReYogaSensor::Count; ++i) {
         const auto &sensor = ReYogaSensor::descriptors[i];
         UInt32 value = 0;
@@ -570,20 +564,6 @@ void IdeaVPC::updateTelemetry() {
                 ok = i == ReYogaSensor::CPU ? wmig->getCPUTemperature(&value) : wmig->getGPUTemperature(&value);
             ok = ok && valid(value);
         }
-        if (i == ReYogaSensor::CPU && ok) {
-            cpuTempValue = value;
-            hasCpuTemp = true;
-        } else if (i == ReYogaSensor::GPU && !ok && hasCpuTemp && cpuTempValue > 0) {
-            value = cpuTempValue;
-            ok = true;
-            source = "CPU thermal mirror";
-            if (legionBridge) {
-                if (ec)
-                    ec->evaluateObject("RYT1");
-            } else if (ec) {
-                ec->evaluateObject("TGPU");
-            }
-        }
         if (sources)
             ReYogaProperty::setString(sources, sensor.property, ok ? source : "Unavailable");
         if (ok)
@@ -602,7 +582,7 @@ void IdeaVPC::updateTelemetry() {
         sources->release();
     }
     setProperty("TelemetrySource", legionBridge ? (legionBridgeVersion >= 2 ? "ACPI bridge / precise EC RPM" : "ACPI bridge / firmware RPM resolution") : nativeProfile ? "Native ACPI / reviewed field units"
-                                                                                                                                                             : "WMI / firmware RPM resolution");
+                                                                                                                                                                        : "WMI / firmware RPM resolution");
     if (legionBridge) {
         UInt32 value = 0;
         if (ec->evaluateInteger("RYFM", &value) == kIOReturnSuccess)
@@ -631,8 +611,15 @@ void IdeaVPC::updateTelemetry() {
         auto previous = OSDynamicCast(OSNumber, getProperty(smartFanPrompt));
         const bool changed = previous == nullptr || previous->unsigned32BitValue() != profile;
         setProperty(smartFanPrompt, profile, 32);
-        if (changed && sampleSequence % 4 != 0)
-            updateFeatureStatus();
+        if (changed) {
+            if (customFanCurveActive || legionFanLease.active()) {
+                restorePlatformFansGated(true);
+            } else {
+                factoryCurveCaptured = false;
+            }
+            if (sampleSequence % 4 != 0)
+                updateFeatureStatus();
+        }
     }
     setProperty("CPUPowerModified", powerLimitsSaved);
     if (powerLimitsSaved)

@@ -18,7 +18,7 @@ class HPSensorSchemaTests(unittest.TestCase):
     def test_legacy_modern_raw_strings_and_boundaries(self):
         source = (ROOT / 'ReYogaSMC/SMC/DYSMC.cpp').read_text()
         methods = '\n'.join(function(source, signature) for signature in
-            ('static OSString *sensorString(', 'static bool readNumericSensor('))
+            ('static LIBKERN_RETURNS_NOT_RETAINED OSString *sensorString(', 'static bool readNumericSensor('))
         fixture = r'''
 #include <cassert>
 #include <string>
@@ -26,6 +26,7 @@ class HPSensorSchemaTests(unittest.TestCase):
 #include <cstdint>
 #include "ReYogaSMC/ControlValidation.hpp"
 using UInt32=uint32_t; using SInt32=int32_t;
+#define LIBKERN_RETURNS_NOT_RETAINED
 #define OSDynamicCast(type,object) dynamic_cast<type*>(object)
 struct OSObject { unsigned refs=1; virtual ~OSObject(){} void release(){if(!--refs)delete this;} void retain(){++refs;} };
 struct OSNumber:OSObject { uint64_t n; OSNumber(uint64_t value):n(value){} uint64_t unsigned64BitValue(){return n;} unsigned unsigned32BitValue(){return n;} };

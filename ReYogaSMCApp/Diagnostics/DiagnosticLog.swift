@@ -3,12 +3,17 @@ import os.log
 
 final class ReYogaDiagnostics {
     static let shared = ReYogaDiagnostics()
-    let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/ReYogaSMC", isDirectory: true)
+    let directory: URL
     private let queue = DispatchQueue(label: "org.reyogasmc.diagnostics", qos: .utility)
+    private let exportQueue = DispatchQueue(label: "org.reyogasmc.diagnostics.export", qos: .utility)
     private let sessionID = UUID().uuidString
     private let log = OSLog(subsystem: "org.reyogasmc", category: "hardware")
-    func export(_ report: [String: Any], to output: URL, completion: @escaping (Result<URL, Error>) -> Void) {
-        queue.async {
+    init(directory: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/ReYogaSMC", isDirectory: true)) {
+        self.directory = directory
+    }
+    func export(_ report: [String: Any], to output: URL, progress: @escaping (String) -> Void = { _ in },
+                completion: @escaping (Result<URL, Error>) -> Void) {
+        exportQueue.async {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ReYoga-" + UUID().uuidString)
             defer { try? FileManager.default.removeItem(at: folder) }
             do {
@@ -19,13 +24,17 @@ final class ReYogaDiagnostics {
                 }
                 let data = try PropertyListSerialization.data(fromPropertyList: DiagnosticSnapshot.value(metadata), format: .xml, options: 0)
                 try data.write(to: folder.appendingPathComponent("report.plist"))
-                for name in ["events.jsonl", "events.1.jsonl", "events.2.jsonl", "events.3.jsonl"] {
-                    let source = self.directory.appendingPathComponent(name)
-                    if FileManager.default.fileExists(atPath: source.path) {
-                        try FileManager.default.copyItem(at: source, to: folder.appendingPathComponent(name))
+                progress("Copying recent application logs…")
+                try self.queue.sync {
+                    for name in ["events.jsonl", "events.1.jsonl", "events.2.jsonl", "events.3.jsonl"] {
+                        let source = self.directory.appendingPathComponent(name)
+                        if FileManager.default.fileExists(atPath: source.path) {
+                            try FileManager.default.copyItem(at: source, to: folder.appendingPathComponent(name))
+                        }
                     }
                 }
-                try DiagnosticCollector.collect(to: folder)
+                try DiagnosticCollector.collect(to: folder, progress: progress)
+                progress("Checking application signature…")
                 let signing = try DiagnosticCollector.run("/usr/bin/codesign", ["-d", "-r-", "--verbose=4", Bundle.main.bundlePath],
                     name: "signing", folder: folder, timeout: 15, maximumBytes: 1024 * 1024)
                 try String(describing: signing["exitStatus"] ?? signing["state"] ?? "unknown")
@@ -35,6 +44,7 @@ final class ReYogaDiagnostics {
                 let packageLogs = FileManager.default.temporaryDirectory.appendingPathComponent("ReYogaPackage-" + UUID().uuidString)
                 try FileManager.default.createDirectory(at: packageLogs, withIntermediateDirectories: true)
                 defer { try? FileManager.default.removeItem(at: packageLogs) }
+                progress("Packaging diagnostic archive…")
                 let zip = try DiagnosticCollector.run("/usr/bin/ditto", ["-c", "-k", "--keepParent", folder.path, temporaryArchive.path],
                     name: "package", folder: packageLogs, timeout: 30)
                 guard zip["state"] as? String == "completed", zip["exitStatus"] as? Int == 0 else {
@@ -42,6 +52,7 @@ final class ReYogaDiagnostics {
                     throw SupportError.message("Could not package diagnostics. Open Logs to inspect the local files.")
                 }
                 let archive = try Data(contentsOf: temporaryArchive)
+                progress("Saving export…")
                 try archive.write(to: output, options: .atomic)
                 DispatchQueue.main.async { completion(.success(output)) }
             } catch {
@@ -49,6 +60,35 @@ final class ReYogaDiagnostics {
                 DispatchQueue.main.async { completion(.failure(error)) }
             }
         }
+    }
+    func recentLog(completion: @escaping (Result<String, Error>) -> Void) {
+        queue.async {
+            let result = Result { () throws -> String in
+                let file = self.directory.appendingPathComponent("events.jsonl")
+                guard FileManager.default.fileExists(atPath: file.path) else { return "" }
+                return try Self.readRecentLog(file)
+            }
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+
+    static func readRecentLog(_ file: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        let end = try handle.seekToEnd()
+        let start = end > 64 * 1024 ? end - 64 * 1024 : 0
+        try handle.seek(toOffset: start)
+        var data = try handle.read(upToCount: 64 * 1024) ?? Data()
+        if start > 0 {
+            guard let newline = data.firstIndex(of: 0x0a) else { return "" }
+            data = Data(data.dropFirst(newline + 1))
+        }
+        if data.last != 0x0a {
+            guard let newline = data.lastIndex(of: 0x0a) else { return "" }
+            data = Data(data.prefix(newline + 1))
+        }
+        guard let text = String(data: data, encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+        return text.split(separator: "\n").suffix(100).joined(separator: "\n")
     }
     func record(_ event: String, _ details: [String: Any]) {
         let captured = Date()

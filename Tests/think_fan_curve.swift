@@ -144,3 +144,73 @@ func testFanCurveRecovery() {
 
 testFanCurvePolicy()
 testFanCurveRecovery()
+
+func testProfileDraftOwnership() {
+    FanFixture.reset()
+    defer { FanFixture.finish() }
+    let fan = ThinkFanHelper(connection: 1, isMainFan: true)
+    fan.loadCurve(key: "ProfileDraftTest")
+    fan.switchPowerProfile(1, temperature: 60, supported: true)
+    var edited = ThinkFanCurvePolicy.defaults
+    edited[0].temperature = 45
+    fan.saveCurveDraft(edited)
+    let before = FanFixture.requests.count
+    fan.switchPowerProfile(2, temperature: 60, supported: true)
+    precondition(fan.savedCurveDraft(forProfile: 1) == edited, "Profile switch overwrote a newer edited draft")
+    var second = ThinkFanCurvePolicy.defaults
+    second[0].temperature = 48
+    fan.saveCurveDraft(second)
+    for _ in 0..<3 {
+        fan.switchPowerProfile(1, temperature: 60, supported: true)
+        precondition(fan.savedCurveDraft == edited && fan.curvePoints == edited)
+        fan.switchPowerProfile(2, temperature: 60, supported: true)
+        precondition(fan.savedCurveDraft == second)
+    }
+    precondition(FanFixture.requests.count == before, "Draft changes activated firmware control")
+    fan.switchPowerProfile(0, temperature: 60, supported: true)
+    precondition(fan.currentPowerProfile == 2 && fan.savedCurveDraft == second)
+    let reconnected = ThinkFanHelper(connection: 1, isMainFan: true)
+    reconnected.loadCurve(key: "ProfileDraftTest")
+    reconnected.switchPowerProfile(1, temperature: 60, supported: true)
+    precondition(reconnected.savedCurveDraft == edited && !reconnected.curveEnabled)
+    fan.defaults.set(Data("invalid".utf8), forKey: "ProfileDraftTest.Profile3")
+    fan.switchPowerProfile(3, temperature: 60, supported: true)
+    precondition(fan.savedCurveDraft == ThinkFanCurvePolicy.defaults, "Missing profile inherited another profile's applied curve")
+    fan.saveCurveDraft(ThinkFanCurvePolicy.defaults)
+    fan.prepareForSleep(savePreference: false)
+    precondition(fan.savedCurveDraft(forProfile: 1) == edited && fan.savedCurveDraft(forProfile: 2) == second)
+    func waitForCurve() {
+        let deadline = Date().addingTimeInterval(2)
+        while fan.curveRequestPending && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        precondition(!fan.curveRequestPending)
+    }
+    fan.switchPowerProfile(1, temperature: 45, supported: true)
+    fan.acceptSnapshot(ThinkFanReading(["RPM": 2400, "Control": 0x84]))
+    FanFixture.responses = [(0, [0x60, 0x09, 4], 3)]
+    fan.startCurve(temperature: 45, supported: true)
+    waitForCurve()
+    precondition(fan.curveEnabled)
+    var newer = edited
+    newer[0].temperature = 43
+    fan.saveCurveDraft(newer)
+    FanFixture.responses = [(0, [0x60, 0x09, 4], 3)]
+    fan.switchPowerProfile(2, temperature: 45, supported: true)
+    waitForCurve()
+    precondition(fan.savedCurveDraft(forProfile: 1) == newer, "Active curve replaced the edited draft")
+    FanFixture.responses = [(0, [0x60, 0x09, 4], 3)]
+    fan.switchPowerProfile(1, temperature: 45, supported: true)
+    waitForCurve()
+    precondition(fan.curvePoints == newer && fan.savedCurveDraft == newer)
+    FanFixture.responses = [(0, [0x60, 0x09, 0x84], 3)]
+    fan.prepareForSleep(savePreference: false)
+    precondition(!fan.curveEnabled && fan.savedCurveDraft == newer)
+    FanFixture.responses = [(notReady, [0, 0, 0], 3), (0, [0x60, 0x09, 0x84], 3)]
+    fan.startCurve(temperature: 45, supported: true)
+    waitForCurve()
+    precondition(!fan.curveEnabled && fan.savedCurveDraft == newer, "Rejected Apply lost the edited draft")
+    print("PASS profile-specific draft ownership without firmware writes")
+}
+
+testProfileDraftOwnership()

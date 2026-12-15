@@ -123,6 +123,11 @@ IOReturn ReYogaSMCUserClient::dispatchGated(
         return kIOReturnBadArgument;
     }
 
+    if (call->selector != kRYSMCUCOpen && call->selector != kRYSMCUCClose &&
+        !self->provider_->isFirmwareAwake()) {
+        return kIOReturnNotReady;
+    }
+
     if (call->selector != kRYSMCUCOpen &&
         call->selector != kRYSMCUCClose &&
         self->provider_->getProperty("SafeMode") == kOSBooleanTrue) {
@@ -159,7 +164,7 @@ IOReturn ReYogaSMCUserClient::methodReadEC(
         static_cast<UInt8 *>(arguments->structureOutput), &length);
 
     arguments->structureOutputSize =
-        status == kIOReturnSuccess ? length : 0;
+        status == kIOReturnSuccess ? static_cast<uint32_t>(length) : 0;
 
     return status;
 }
@@ -234,7 +239,7 @@ IOReturn ReYogaSMCUserClient::closeGated() {
         return kIOReturnSuccess;
     }
 
-    if (!provider_->stopping)
+    if (!provider_->stopping && provider_->isFirmwareAwake())
         provider_->restoreUserControls();
     provider_->close(this);
 
@@ -335,20 +340,14 @@ IOReturn ReYogaSMCUserClient::registerNotificationPort(
     }
 
     if (!provider_ || isInactive() || !provider_->commandGate) {
-        releaseNotificationPort(port);
         return kIOReturnNotAttached;
     }
 
     NotificationRegistration registration{
         this, port, type, static_cast<uint64_t>(refCon)};
-    const IOReturn status = provider_->commandGate->runAction(
+    // MIG destroys the incoming send right on error; only success transfers it.
+    return provider_->commandGate->runAction(
         registerPortGated, &registration);
-
-    if (status != kIOReturnSuccess) {
-        releaseNotificationPort(port);
-    }
-
-    return status;
 }
 
 IOReturn ReYogaSMCUserClient::registerPortGated(
