@@ -112,6 +112,8 @@ def prepare(changelog, version, messages):
         if pending:
             raise ValueError('Move pending changes to the versioned changelog section')
         return changelog, existing + '\n'
+    if not pending and re.search(r'^## ' + re.escape(version) + r'-(?:alpha|beta|rc)\.[1-9][0-9]*\s*$', changelog, re.M):
+        raise ValueError(f'Add separate stable release notes for {version}')
     notes = pending or '\n'.join('- ' + message.splitlines()[0] for message in messages)
     if not notes:
         raise ValueError('Release notes are empty')
@@ -124,15 +126,17 @@ def prepare(changelog, version, messages):
     return changelog, notes + '\n'
 
 
-def prepare_prerelease(changelog, version, prerelease, tag, revision, messages):
+def prepare_prerelease(changelog, version, prerelease, tag, revision):
     version_tuple(version)
     prerelease = validate_prerelease(prerelease)
     if not prerelease:
         raise ValueError('Pre-release notes require a prerelease tag')
-    body = section(changelog, version) or section(changelog, 'Unreleased') or '\n'.join(
-        '- ' + message.splitlines()[0] for message in messages)
+    heading = f'{version}-{prerelease}'
+    if tag != 'v' + heading:
+        raise ValueError('Pre-release tag does not match the changelog version')
+    body = section(changelog, heading)
     if not body:
-        raise ValueError('Release notes are empty')
+        raise ValueError(f'Release notes are missing for {heading}')
     short_sha = revision[:7]
     header = (
         '> [!WARNING]\n'
@@ -314,19 +318,18 @@ def main():
                 result.get('prerelease', ''),
                 result.get('tag', ''),
                 result['revision'],
-                result['messages'],
             )
             (ROOT / 'build/release-notes.md').write_text(notes, encoding='utf-8')
         elif args.command == 'prepare':
             if git('rev-parse', 'HEAD') != result['revision']:
                 raise ValueError('Build revision changed')
+            changelog_path = ROOT / CHANGELOG
+            changelog, notes = prepare(changelog_path.read_text(encoding='utf-8'), version, result['messages'])
             path = ROOT / PROJECT
             text = path.read_text(encoding='utf-8')
             text = re.sub(r'CURRENT_PROJECT_VERSION = [0-9.]+;', f'CURRENT_PROJECT_VERSION = {version};', text)
             path.write_text(text, encoding='utf-8')
-            path = ROOT / CHANGELOG
-            text, notes = prepare(path.read_text(encoding='utf-8'), version, result['messages'])
-            path.write_text(text, encoding='utf-8')
+            changelog_path.write_text(changelog, encoding='utf-8')
             (ROOT / 'build/release-notes.md').write_text(notes, encoding='utf-8')
         else:
             tag = 'v' + version
