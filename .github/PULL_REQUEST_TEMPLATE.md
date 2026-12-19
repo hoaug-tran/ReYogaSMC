@@ -11,7 +11,7 @@ Describe the changes in this pull request, the problem they address, and key imp
 ## Checklist
 
 - [ ] No hardcoded machine identifiers or unreviewed firmware assumptions were added.
-- [ ] Experimental EC/MMIO fan writes remain disabled (`verified_writes = 0`) unless backed by target-hardware write and recovery validation.
+- [ ] Hardware controls use supported firmware protocols with capability/range validation, readback and recovery; no raw-MMIO fan writer or per-profile write-enable flag.
 - [ ] Relevant automated checks pass (`python3 -B -m unittest discover -s Tests`, `python3 -B Scripts/generate_firmware_profiles.py --check`, `python3 -B Scripts/check_format.py`, and `bash Scripts/test-support.sh` on macOS).
 - [ ] All user-facing strings are updated in `en.lproj`, `vi.lproj`, and `zh-Hans.lproj` when UI text changed.
 - [ ] Relevant documentation (`README.md`, `Docs/`, `HardwareProfiles/README.md`) and the pending section in `Changelog.md` are updated where applicable.

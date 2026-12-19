@@ -36,24 +36,24 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 
 ## What it does
 
-ReYogaSMC pairs a kernel driver (`ReYogaSMC.kext`) with a macOS app (`ReYogaSMC.app`) covering Overview, Performance, Device, Cooling, Battery, Lighting, Diagnostics, and Settings.
+ReYogaSMC pairs a kernel driver (`ReYogaSMC.kext`) with a macOS app (`ReYogaSMC.app`) covering Overview, Monitoring, Cooling, Battery, Keyboard & Lighting, Diagnostics, and Settings.
 
 - ThinkPad (HKEY and EC): hotkeys, Fn Lock, keyboard backlight, charge thresholds, DYTC power profiles, speaker/mic mute LEDs, manual fan modes, and an interactive Custom Curve with a kernel watchdog.
-- IdeaPad, Yoga, Legion, and LOQ: conservation mode, rapid charge, keyboard backlight, Fn Lock, Always-On USB, native ACPI sensors via [HardwareProfiles](HardwareProfiles/README.md), and Game Zone WMI controls (power profiles, Full Speed, Display Overdrive, Touchpad/Win lock, Y-Logo/port lights, and opt-in CPU power limits via `-reycpupower`).
+- IdeaPad, Yoga, Legion, and LOQ: conservation mode, rapid charge, keyboard backlight, Fn Lock, Always-On USB, native ACPI sensors via [HardwareProfiles](HardwareProfiles/README.md), and Game Zone WMI controls (power profiles, Full Speed, Display Overdrive, Touchpad control, Y-Logo/port lights, and opt-in CPU power limits via `-reycpupower`).
 - HP WMI and Intel HID: mapped temperature and fan RPM sensors alongside supported hotkey events.
 - Independent telemetry and lighting: AppleSmartBattery wear and electrical metrics, AppleSMC temperatures, read-only NVMe SMART drive temperatures, and ITE c968 USB RGB (`048d:c968`) work even without a VPC driver loaded.
 - App tools: 1 Hz CPU, memory, storage, network, and sensor history with local CSV export (up to 300 samples), menu bar readings and profile switching, hidden launch at login, in-app language selection, read-only OpenCore `config.plist` inspection, and signed app/kext updates with rollback.
 
 > [!NOTE]
-> Recognizing a laptop model or reading a sensor never authorizes firmware writes. Unverified controls, including the experimental Legion MMIO fan backend (`verified_writes = 0`), stay locked and show the exact reason in Cooling or Diagnostics.
+> Recognizing a laptop model or reading a sensor never authorizes firmware writes. Controls require a supported firmware protocol, validated values and confirmed readback. Raw-MMIO fan writes have been removed; unsupported controls show their reason in Cooling or Diagnostics.
 
 ## Screenshots
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/performance-dark.png"><img src="Assets/Screenshots/performance-dark.png" alt="Performance monitoring with CPU history and CSV recording"></a>
-      <br><sub>Performance monitoring and local CSV recording</sub>
+      <a href="Assets/Screenshots/performance-dark.png"><img src="Assets/Screenshots/performance-dark.png" alt="System monitoring with CPU history and CSV recording"></a>
+      <br><sub>System monitoring and local CSV recording</sub>
     </td>
     <td align="center" width="50%">
       <a href="Assets/Screenshots/cooling-thinkpad-dark.png"><img src="Assets/Screenshots/cooling-thinkpad-dark.png" alt="ThinkPad Cooling with interactive Custom Curve editor"></a>
@@ -62,18 +62,18 @@ ReYogaSMC pairs a kernel driver (`ReYogaSMC.kext`) with a macOS app (`ReYogaSMC.
   </tr>
   <tr>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/device-legion-dark.png"><img src="Assets/Screenshots/device-legion-dark.png" alt="Legion Device controls and hotkey permissions"></a>
-      <br><sub>Legion Device controls and hotkey permissions</sub>
+      <a href="Assets/Screenshots/device-legion-dark.png"><img src="Assets/Screenshots/device-legion-dark.png" alt="Keyboard shortcuts and hotkey permissions"></a>
+      <br><sub>Keyboard shortcuts and hotkey permissions</sub>
     </td>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/device-thinkpad-dark.png"><img src="Assets/Screenshots/device-thinkpad-dark.png" alt="ThinkPad charge thresholds and Fn Lock"></a>
-      <br><sub>ThinkPad charge thresholds and Fn Lock</sub>
+      <a href="Assets/Screenshots/device-thinkpad-dark.png"><img src="Assets/Screenshots/device-thinkpad-dark.png" alt="ThinkPad charging controls and battery health"></a>
+      <br><sub>ThinkPad charging controls and battery health</sub>
     </td>
   </tr>
 </table>
 
 <details>
-<summary>More screenshots: Legion Cooling, Battery, Lighting, Diagnostics, Settings</summary>
+<summary>More screenshots: Legion Cooling, Battery, Overview, Diagnostics, Settings</summary>
 
 <table>
   <tr>
@@ -88,8 +88,8 @@ ReYogaSMC pairs a kernel driver (`ReYogaSMC.kext`) with a macOS app (`ReYogaSMC.
   </tr>
   <tr>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/lighting-dark.png"><img src="Assets/Screenshots/lighting-dark.png" alt="Keyboard backlight, device LEDs, and USB RGB"></a>
-      <br><sub>Lighting and USB RGB</sub>
+      <a href="Assets/Screenshots/overview-dark.png"><img src="Assets/Screenshots/overview-dark.png" alt="Overview with sensor readings and power profile selection"></a>
+      <br><sub>Overview and power profiles</sub>
     </td>
     <td align="center" width="50%">
       <a href="Assets/Screenshots/diagnostics-dark.png"><img src="Assets/Screenshots/diagnostics-dark.png" alt="Diagnostics identity, driver build, and telemetry sources"></a>
@@ -128,7 +128,8 @@ ReYogaSMC requires macOS 11 or newer on `x86_64` with OpenCore, [Lilu](https://g
 Kexts are unsigned and app builds are ad-hoc signed. Installing the app does not install or load the kext, and replacing an ad-hoc signed build can require granting macOS permissions again.
 
 - Launch at login: turn on **Start with macOS** in Settings (approve in System Settings -> Login Items on macOS 13+). Turn on **Hide window when logging in** to keep the app in the menu bar on login while manual launches still open the window.
-- Permissions: keyboard remapping needs Accessibility and Input Monitoring; Bluetooth hotkeys request Bluetooth access; ITE c968 USB RGB needs Input Monitoring.
+- Function Key Mapping is opt-in in Keyboard. F1–F20, media keys, recorded shortcuts, and supported firmware keys can launch apps, control media/brightness, or send up to 16 complete shortcuts. Mappings apply to all keyboards. Use Record input when a function key sends a media event. Firmware-swallowed Fn combinations cannot be intercepted; passive HID mappings cannot suppress the original action. Secure Keyboard Entry pauses interception.
+- Permissions: Function Key Mapping needs Accessibility; Input Monitoring is optional for observe-only HID/macro keys; Bluetooth hotkeys request Bluetooth access; ITE c968 USB RGB needs Input Monitoring.
 - ThinkPad fan control: selecting Manual or Custom Curve requests administrator approval to install `org.reyoga.ReYogaSMC.FanAuthorization`. It stores no password and grants fan session access only. See [SECURITY.md](SECURITY.md) for removal steps.
 
 > [!TIP]

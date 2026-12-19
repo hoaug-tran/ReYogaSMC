@@ -4,6 +4,7 @@
 
 - Isolate release notes by exact prerelease or stable version; require separate curated stable notes instead of copying beta history.
 - Remove the Windows-only PowerShell parser test from the shared suite; retain portable export and evidence validation.
+- Refresh screenshots and compatibility guidance for the reorganized beta.2 interface.
 - Centralize privacy controls in Settings, reserve mapping recovery for missing Accessibility, consolidate help at section headings, and make recording another key distinct from editing a function key. Extend localized UI fixtures to recording, permissions, conflict, paused and unavailable states.
 - Align monitoring tabs with chart width, consolidate recording/export controls, remove redundant page copy, and add reported CPU, process, memory, storage, network and driver-published GPU details. Standardize privacy-settings controls and distinguish HID input access from system monitoring.
 - Group keyboard backlight and idle timeout with Fn Lock above lighting and remapping. Replace the long mapping table with a compact function-key grid, focused editors and a list of user overrides.
