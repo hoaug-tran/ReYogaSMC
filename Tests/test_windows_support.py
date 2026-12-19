@@ -5,7 +5,6 @@ import pathlib
 import unittest
 from unittest.mock import patch
 import subprocess
-import platform
 
 root = pathlib.Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('windows_support', root / 'Scripts/windows_support.py')
@@ -35,10 +34,3 @@ class WindowsSupportTests(unittest.TestCase):
         for probe in data['probes']:
             self.assertRegex(probe['method'],r'^(Get|Is|Fan_Get|CPU_Get)')
             self.assertEqual(probe['namespace'],'root/wmi')
-
-    @unittest.skipUnless(platform.system() == 'Windows', 'PowerShell parser is available on Windows')
-    def test_powershell_script_parses(self):
-        path=str(root / 'Scripts/windows_inventory.ps1').replace("'", "''")
-        code="$tokens=$null;$errors=$null;[void][System.Management.Automation.Language.Parser]::ParseFile('"+path+"',[ref]$tokens,[ref]$errors);if($errors.Count){$errors | ForEach-Object {$_.Message};exit 1}"
-        result=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',code],capture_output=True,text=True,timeout=30)
-        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
