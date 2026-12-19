@@ -2,7 +2,7 @@
 
 Hardware profiles describe model-specific ACPI sensor layouts and USB RGB controllers. ThinkPad HKEY controls and generic IdeaPad/Yoga ACPI features (conservation mode, rapid charge, keyboard backlight, Fn Lock, Always-On USB) do not require a profile from this directory.
 
-A model match never grants write access. All shipped ACPI profiles keep `verified_writes` disabled (`0`). See [Compatibility](../Docs/compatibility.md) for runtime behavior and [CONTRIBUTING.md](../CONTRIBUTING.md#change-device-support) for hardware validation requirements.
+A model match never grants write access. ACPI hardware profiles are read-only named-field telemetry and hardware identity definitions; raw EC MMIO fan writes and raw-offset AML bridges are retired. See [Compatibility](../Docs/compatibility.md) for runtime behavior and [CONTRIBUTING.md](../CONTRIBUTING.md#change-device-support) for hardware validation requirements.
 
 ## Shipped ACPI profiles
 
@@ -46,11 +46,9 @@ Every profile requires `schema_version: 1`, a unique `id`, a display `name`, a `
 | `oem_table_ids`                | Expected DSDT OEM table IDs                                                          |
 | `pci_subsystem_ids`            | Optional model-specific Lenovo PCI/ACPI subsystem IDs (`17aa:xxxx`)                  |
 | `ec_path`                      | Absolute ACPI path to the Embedded Controller                                        |
-| `native_telemetry`             | Named ACPI sensor fields and scales                                                  |
-| `rpm_scale`                    | Fan reading multiplier (`1` or `100`)                                                |
-| `required_patterns`, `offsets` | Required ACPI declarations and addresses for a raw-offset bridge                     |
-| `ec_base`, `ec_size`           | Memory-mapped EC region bounds, where applicable                                     |
-| `verified_writes`              | Write-validation flag; must remain `0` until target writes and recovery are verified |
+| `native_telemetry`  | Named ACPI sensor fields and scales                                           |
+| `rpm_scale`         | Fan reading multiplier (`1` or `100`)                                         |
+| `required_patterns` | Optional ACPI declarations required to export the read-only named-field SSDT  |
 
 Native named-field sensors and bridges match using hardware identity (machine type, BIOS family, OEM table ID, and PCI/ACPI `_SUB` subsystem IDs) without requiring binary DSDT hashes. Machine types and PCI subsystem IDs must uniquely identify one model. Shared USB controller IDs do not identify a laptop. Conflicting or unknown identities keep model-specific access disabled.
 

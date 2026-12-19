@@ -218,10 +218,6 @@ bool IdeaVPC::exitVPC() {
         workLoop->removeEventSource(telemetryPoller);
         OSSafeReleaseNULL(telemetryPoller);
     }
-    if (legionBridge) {
-        UInt32 restored = 0;
-        ec->evaluateInteger("RYFA", &restored);
-    }
     if (brightnessPoller) {
         brightnessPoller->disable();
         workLoop->removeEventSource(brightnessPoller);
@@ -571,31 +567,15 @@ IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
     if (state == 0) {
         telemetryAwake = false;
         restorePowerLimits();
-        restorePlatformFansGated();
-        if (legionFanWatchdog)
-            legionFanWatchdog->cancelTimeout();
         if (telemetryPoller)
             telemetryPoller->cancelTimeout();
     }
     IOReturn ret = super::setPowerState(state, device);
     if (state != 0) {
         telemetryAwake = true;
-        if (legionRecoveryPending)
-            restorePlatformFansGated();
         auto currentFullFan = getProperty(fullFanPrompt);
-        if (!legionRecoveryPending && currentFullFan == kOSBooleanTrue) {
-            if (legionBridge && ec && ec->validateObject("RYFF") == kIOReturnSuccess) {
-                auto argument = OSNumber::withNumber(1ULL, 32);
-                if (argument != nullptr) {
-                    OSObject *arguments[] = {argument};
-                    UInt32 ecResult = 0;
-                    ec->evaluateInteger("RYFF", &ecResult, arguments, 1);
-                    argument->release();
-                }
-            } else if (wmig) {
-                wmig->setFanFullSpeed(true);
-            }
-        }
+        if (currentFullFan == kOSBooleanTrue && wmig)
+            wmig->setFanFullSpeed(true);
         updateFeatureStatus();
         updateTelemetry();
         if (telemetryPoller)

@@ -2,6 +2,10 @@
 
 ## 2.2.2
 
+- Keep binary ACPI profile selection working with named-field metadata after removing raw-offset profile fields. Reject ambiguous OEM-only matches.
+- Resolve named ACPI sensor fields without a transitive Lilu string-helper dependency, including ALTER builds.
+- Remove firmware-content hashes and per-profile write-verification flags. Remove the unused raw-MMIO fan writer, raw-offset AML write methods and obsolete writer template; retain named sensor reads, ThinkPad fan controls and supported WMI controls.
+
 ### Added
 
 - Add live performance monitoring for CPU (overall and logical), memory, storage, network, and sensor history, with local CSV recording up to 300 samples.

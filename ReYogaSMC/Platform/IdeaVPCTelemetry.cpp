@@ -3,8 +3,8 @@
 
 #include "IdeaVPC.hpp"
 #include "SensorDescriptors.hpp"
+#include <libkern/libkern.h>
 #include "../WMI/IdeaWMI.hpp"
-#include <Headers/kern_util.hpp>
 
 UInt16 extractBatteryCycle(OSObject *raw) {
     UInt16 ret = 0xffff;
@@ -293,7 +293,7 @@ bool IdeaVPC::isPowerChanged() {
 }
 
 void IdeaVPC::updateFeatureStatus() {
-    auto features = OSDictionary::withCapacity(16);
+    auto features = OSDictionary::withCapacity(18);
     if (!features)
         return;
     auto add = [&](const char *key, bool available, const char *reason, const char *backend) {
@@ -323,7 +323,15 @@ void IdeaVPC::updateFeatureStatus() {
         "ACPI");
     add(alwaysOnUSBStatePrompt, alwaysOnUSBCap && keyboardSetter && getProperty(alwaysOnUSBStatePrompt), alwaysOnUSBCap ? "" : "HALS Always-On USB capability is clear", "ACPI");
     add(FnKeyPrompt, FnlockCap && keyboardSetter && getProperty(FnKeyPrompt), FnlockCap ? "" : "HALS Fn Lock capability is clear", "ACPI");
-    add(backlightPrompt, backlightCap && keyboardSetter && getProperty(backlightPrompt), backlightCap ? "" : "ACPI backlight unavailable; RGB may use USB HID", "ACPI");
+    const bool backlightAvailable = backlightCap && keyboardSetter && getProperty(backlightPrompt);
+    add(backlightPrompt, backlightAvailable, backlightCap ? "" : "ACPI backlight unavailable; RGB may use USB HID", "ACPI");
+    const bool backlightTimeoutAvailable = backlightAvailable && backlightPoller && backlightWakeObserved;
+    add(backlightTimeoutPrompt, backlightTimeoutAvailable,
+        !backlightAvailable ? "ACPI backlight unavailable; RGB may use USB HID"
+        : !backlightPoller ? "Backlight idle timer unavailable"
+        : !backlightWakeObserved ? "Keyboard idle timeout requires a compatible keyboard wake notification"
+                                 : "",
+        "ACPI");
     UInt32 cap = 0, actual = 0;
     auto wmi = [&](const char *key, UInt32 capability, UInt32 getter) {
         cap = actual = 0;
@@ -352,13 +360,11 @@ void IdeaVPC::updateFeatureStatus() {
         removeProperty("FanCoolingCapability");
     bool ok = wmig && wmig->getFanFullSpeed(&state);
     const bool wmiCoolingSupported = wmig && wmig->supportsFanFullSpeed() && (!coolingCapabilityRead || coolingCapability != 0);
-    const bool bridgeCoolingSupported = legionBridge && ec && ec->validateObject("RYFF") == kIOReturnSuccess;
-    const bool coolingSupported = wmiCoolingSupported || bridgeCoolingSupported;
-    const bool coolingAvailable = (ok || bridgeCoolingSupported) && coolingSupported;
+    const bool coolingAvailable = ok && wmiCoolingSupported;
     add(fullFanPrompt, coolingAvailable,
-        !coolingSupported ? "Firmware does not advertise fan cooling control" : ok ? ""
-                                                                                   : "Fan full-speed getter failed or interface missing",
-        legionBridge ? "ACPI Bridge" : "WMI Fan");
+        !wmiCoolingSupported ? "Firmware does not advertise fan cooling control" : ok ? ""
+                                                                                      : "Fan full-speed getter failed or interface missing",
+        "WMI Fan");
     if (coolingAvailable && ok)
         setProperty(fullFanPrompt, state);
     else
@@ -385,20 +391,12 @@ void IdeaVPC::updateFeatureStatus() {
         setProperty(portLightingPrompt, state);
     else
         removeProperty(portLightingPrompt);
-    UInt32 verifiedWrites = 0;
-    const bool fanWrites = legionBridgeVersion >= 2 &&
-                           ec->evaluateInteger("RYVW", &verifiedWrites) == kIOReturnSuccess && verifiedWrites == 1;
-    setProperty("FanWritesValidated", fanWrites);
-    add("FanControlMode", legionBridgeVersion >= 2, legionBridgeVersion >= 2 ? "" : "The active driver has no validated manual fan control for this firmware", "ACPI profile");
-    add("Fan1TargetRPM", fanWrites, fanWrites ? "" : "Manual fan minimums have not been validated for this firmware", "ACPI profile");
-    add("Fan2TargetRPM", fanWrites, fanWrites ? "" : "Manual fan minimums have not been validated for this firmware", "ACPI profile");
-    const char *stepKeys[] = {"Fan1TargetRPMStep", "Fan2TargetRPMStep"};
-    for (unsigned fan = 0; fan < 2; ++fan) {
-        if (legionBridge && nativeProfile)
-            setProperty(stepKeys[fan], nativeProfile->scales[fan], 32);
-        else
-            removeProperty(stepKeys[fan]);
-    }
+    static constexpr const char *kUnsupportedManualFanReason = "Manual fan speed and custom fan curve control is unsupported on this firmware; use firmware thermal profiles or WMI full-speed mode where supported";
+    add("FanControlMode", false, kUnsupportedManualFanReason, "Unavailable");
+    add("Fan1TargetRPM", false, kUnsupportedManualFanReason, "Unavailable");
+    add("Fan2TargetRPM", false, kUnsupportedManualFanReason, "Unavailable");
+    removeProperty("Fan1TargetRPMStep");
+    removeProperty("Fan2TargetRPMStep");
     const char *rawKeys[] = {"YLogoRawState", "YLogoRawBrightness", "PortLightingRawState", "PortLightingRawBrightness", "FanFullSpeedRaw", "LogoLightingCapability", "PortLightingCapability", "LightingCommandStage"};
     for (const char *raw : rawKeys) {
         auto value = wmig ? wmig->getProperty(raw) : nullptr;
@@ -452,8 +450,7 @@ void IdeaVPC::updateFeatureStatus() {
     add("GPUOverclock", false, "No verified macOS graphics overclock backend is available for this firmware", "Graphics driver required");
     add("HybridGraphics", false, "Graphics topology changes require compatible graphics drivers and a reboot; not exposed as a live toggle", "Boot configuration");
     add("CPUOverclock", false, "No verified overclock interface for this CPU/firmware", "Unavailable");
-    const bool customCurve = isLegionFanCurveSupported();
-    add("CustomFanCurve", customCurve, customCurve ? "" : "Legion custom fan curve unavailable", "EC MMIO");
+    add("CustomFanCurve", false, kUnsupportedManualFanReason, "Unavailable");
     if (ranges) {
         setProperty("PowerLimitRanges", ranges);
         ranges->release();
@@ -490,13 +487,12 @@ void IdeaVPC::updateTelemetry() {
         else if (nativeProfile) {
             const char *path = nativeProfile->fields[i];
             if (path && path[0] != '\0') {
-                const char *dot = strrchr(path, '.');
-                const char *leaf = dot ? dot + 1 : path;
+                const char *leaf = ReYogaFirmware::leafName(path);
                 if (ec && leaf[0] != '\0')
                     ok = ec->evaluateInteger(leaf, &value) == kIOReturnSuccess;
                 if (!ok && vpc && leaf[0] != '\0')
                     ok = vpc->evaluateInteger(leaf, &value) == kIOReturnSuccess;
-                if (!ok && dot) {
+                if (!ok && leaf != path) {
                     if (ec)
                         ok = ec->evaluateInteger(path, &value) == kIOReturnSuccess;
                     if (!ok && vpc)
@@ -507,8 +503,8 @@ void IdeaVPC::updateTelemetry() {
                             return (ec && ec->evaluateInteger(candidate, &value) == kIOReturnSuccess) ||
                                    (vpc && vpc->evaluateInteger(candidate, &value) == kIOReturnSuccess);
                         };
-                        const char *intelBridge = strstr(path, "PC00.LPCB");
-                        const char *amdBridge = strstr(path, "PCI0.LPC0");
+                        const char *intelBridge = strnstr(const_cast<char *>(path), "PC00.LPCB", strlen(path));
+                        const char *amdBridge = strnstr(const_cast<char *>(path), "PCI0.LPC0", strlen(path));
                         if (intelBridge && strlen(path) < sizeof(alt)) {
                             const size_t pre = static_cast<size_t>(intelBridge - path);
                             memcpy(alt, path, pre);
@@ -521,8 +517,8 @@ void IdeaVPC::updateTelemetry() {
                             ok = tryEval(alt);
                         }
                         if (!ok) {
-                            const char *pci0 = strstr(path, "PCI0");
-                            const char *pc00 = strstr(path, "PC00");
+                            const char *pci0 = strnstr(const_cast<char *>(path), "PCI0", strlen(path));
+                            const char *pc00 = strnstr(const_cast<char *>(path), "PC00", strlen(path));
                             if (pci0 && !pc00 && strlen(path) < sizeof(alt)) {
                                 const size_t pre = static_cast<size_t>(pci0 - path);
                                 memcpy(alt, path, pre);
@@ -537,7 +533,7 @@ void IdeaVPC::updateTelemetry() {
                         }
                         if (!ok) {
                             const char *target = alt[0] ? alt : path;
-                            const char *ec0 = strstr(target, ".EC0.");
+                            const char *ec0 = strnstr(const_cast<char *>(target), ".EC0.", strlen(target));
                             if (ec0 && strlen(target) < sizeof(alt)) {
                                 char ecAlt[64]{};
                                 const size_t pre = static_cast<size_t>(ec0 - target);
@@ -581,45 +577,15 @@ void IdeaVPC::updateTelemetry() {
         setProperty("SensorSources", sources);
         sources->release();
     }
-    setProperty("TelemetrySource", legionBridge ? (legionBridgeVersion >= 2 ? "ACPI bridge / precise EC RPM" : "ACPI bridge / firmware RPM resolution") : nativeProfile ? "Native ACPI / reviewed field units"
-                                                                                                                                                                        : "WMI / firmware RPM resolution");
-    if (legionBridge) {
-        UInt32 value = 0;
-        if (ec->evaluateInteger("RYFM", &value) == kIOReturnSuccess)
-            setProperty("FanControlMode", value, 32);
-        else
-            removeProperty("FanControlMode");
-        if (ec->evaluateInteger("RYG0", &value) == kIOReturnSuccess && value < 0xFFFF)
-            setProperty("Fan1TargetRPM", value, 32);
-        else
-            removeProperty("Fan1TargetRPM");
-        if (ec->evaluateInteger("RYG1", &value) == kIOReturnSuccess && value < 0xFFFF)
-            setProperty("Fan2TargetRPM", value, 32);
-        else
-            removeProperty("Fan2TargetRPM");
-        if (ec->evaluateInteger("RYM0", &value) == kIOReturnSuccess && value < 0xFFFF)
-            setProperty("Fan1MaxRPM", value, 32);
-        else
-            removeProperty("Fan1MaxRPM");
-        if (ec->evaluateInteger("RYM1", &value) == kIOReturnSuccess && value < 0xFFFF)
-            setProperty("Fan2MaxRPM", value, 32);
-        else
-            removeProperty("Fan2MaxRPM");
-    }
+    setProperty("TelemetrySource", legionBridge ? "ACPI bridge / firmware RPM resolution" : nativeProfile ? "Native ACPI / reviewed field units"
+                                                                                                          : "WMI / firmware RPM resolution");
     UInt32 profile = 0;
     if (wmig && wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &profile) && profile >= 1 && profile <= 3) {
         auto previous = OSDynamicCast(OSNumber, getProperty(smartFanPrompt));
         const bool changed = previous == nullptr || previous->unsigned32BitValue() != profile;
         setProperty(smartFanPrompt, profile, 32);
-        if (changed) {
-            if (customFanCurveActive || legionFanLease.active()) {
-                restorePlatformFansGated(true);
-            } else {
-                factoryCurveCaptured = false;
-            }
-            if (sampleSequence % 4 != 0)
-                updateFeatureStatus();
-        }
+        if (changed && sampleSequence % 4 != 0)
+            updateFeatureStatus();
     }
     setProperty("CPUPowerModified", powerLimitsSaved);
     if (powerLimitsSaved)

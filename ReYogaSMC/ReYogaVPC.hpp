@@ -77,6 +77,7 @@ protected:
     UInt32 backlightLevel{0};
     UInt32 backlightLevelSaved{0};
     bool backlightAutomaticOff{false};
+    bool backlightWakeObserved{false}; // Set only by an actual PS2 key notification.
     UInt32 backlightTimeout{0};
     static constexpr UInt32 maximumBacklightTimeoutSeconds = 3600;
     UInt64 backlightStimulation{0};
@@ -84,6 +85,7 @@ protected:
     virtual bool updateBacklight(bool logChanges = false) { return false; }
     virtual bool setBacklight(UInt32 level) { return false; }
     bool setUserBacklight(UInt32 level);
+    bool setBacklightTimeout(UInt32 seconds);
     void rememberBacklight(UInt32 level);
     void stimulateBacklight();
     IOReturn setBacklightPowerState(unsigned long state, IOService *device);

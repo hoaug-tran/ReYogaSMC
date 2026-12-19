@@ -142,6 +142,9 @@ void ThinkVPC::updateControlStatus() {
     };
     add(FnKeyPrompt, getProperty(FnKeyPrompt) && vpc->validateObject(setMediaKeyStatus) == kIOReturnSuccess, "Fn Lock getter/setter unavailable");
     add(backlightPrompt, backlightCap && vpc->validateObject(setKBDBacklightLevel) == kIOReturnSuccess, "Keyboard backlight not advertised");
+    add(backlightTimeoutPrompt, backlightCap && backlightPoller && getProperty(backlightPrompt) &&
+        vpc->validateObject(setKBDBacklightLevel) == kIOReturnSuccess && backlightWakeObserved,
+        "Keyboard idle timeout requires a compatible keyboard wake notification");
     const char *batteryKeys[] = {"BAT_ANY", "BAT_PRIMARY", "BAT_SECONDARY"};
     auto battery = OSDynamicCast(OSDictionary, getProperty(batteryKeys[batnum]));
     const char *keys[] = {"ChargeStartThreshold", "ChargeStopThreshold"};
@@ -209,6 +212,9 @@ void ThinkVPC::controlRequest(OSDictionary *request) {
         status = kIOReturnBadArgument;
         if (key->isEqualTo(FnKeyPrompt) && boolean) {
             status = setFnLock(boolean->getValue()) ? kIOReturnSuccess : kIOReturnIOError;
+        } else if (key->isEqualTo(backlightTimeoutPrompt) && number &&
+                   number->unsigned64BitValue() <= maximumBacklightTimeoutSeconds) {
+            status = setBacklightTimeout(number->unsigned32BitValue()) ? kIOReturnSuccess : kIOReturnIOError;
         } else if (number && number->unsigned64BitValue() <= 100) {
             UInt32 target = number->unsigned32BitValue();
             if (key->isEqualTo("BatteryIndex") && (target == BAT_PRIMARY ||

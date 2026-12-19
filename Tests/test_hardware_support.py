@@ -180,13 +180,11 @@ class HardwareSupportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             support.match_profile(source, [profile, profile])
 
-    def test_shipped_bridge_refuses_unvalidated_writes(self):
+    def test_bridge_exports_readonly_and_rejects_retired_write_keys(self):
         complete = json.loads((ROOT / 'HardwareProfiles/legion7-16achg6.json').read_text(encoding='utf-8'))
         fixture = copy.deepcopy(complete)
         synthetic_source = 'Method (GBMD, 0, NotSerialized) { Return (Zero) }'
         fixture['required_patterns'] = [r'Method \(GBMD, 0']
-        fixture['verified_writes'] = 0
-        fixture['bridge_kind'] = 'raw-offsets'
 
         telemetry = json.loads((ROOT / 'HardwareProfiles/ideapad-gaming3-gen5.json').read_text(encoding='utf-8'))
 
@@ -194,7 +192,8 @@ class HardwareSupportTests(unittest.TestCase):
             tmp_root = pathlib.Path(tmp)
             hp_dir = tmp_root / 'HardwareProfiles'
             hp_dir.mkdir(parents=True)
-            shutil.copy(ROOT / 'HardwareProfiles/SSDT-ReYoga.template.dsl', hp_dir / 'SSDT-ReYoga.template.dsl')
+            shutil.copy(ROOT / 'HardwareProfiles/SSDT-ReYoga-readonly.template.dsl',
+                        hp_dir / 'SSDT-ReYoga-readonly.template.dsl')
             (hp_dir / 'telemetry-only.json').write_text(json.dumps(telemetry), encoding='utf-8')
 
             with patch.object(support, 'ROOT', tmp_root):
@@ -207,28 +206,19 @@ class HardwareSupportTests(unittest.TestCase):
 
                 source = support.render(candidates[0])
                 self.assertNotIn('{{', source)
-                self.assertEqual(candidates[0].get('verified_writes', 0), 0)
-                self.assertIn('Method (RYVW, 0, Serialized) { Return (0) }', source)
+                self.assertIn('Return (0x52590101)', source)
+                for forbidden in ('OperationRegion', 'RYVW', 'RYFS', 'RYFA', 'RYFF', 'RYER', '0x52590102'):
+                    self.assertNotIn(forbidden, source)
 
-                # Defaulting without verified_writes also fails closed.
-                fixture_default = copy.deepcopy(fixture)
-                fixture_default.pop('verified_writes', None)
-                self.assertIn('Method (RYVW, 0, Serialized) { Return (0) }', support.render(fixture_default))
-
-                ryfs = re.search(r'Method\s*\(RYFS,\s*2,\s*Serialized\)\s*\{(.*?)\s*Method\s*\(RYFA', source, re.DOTALL)
-                self.assertIsNotNone(ryfs)
-                body = ryfs.group(1)
-                gate = 'If (!RYVW ()) { Return (One) }'
-                gate_pos = body.find(gate)
-                self.assertNotEqual(gate_pos, -1)
-                for unsafe in ('RYB0 =', 'RYB1 =', 'RYC0 =', 'RYC1 =', 'RYRC ()', 'RYA0 = One', 'RYA1 = One'):
-                    write_pos = body.find(unsafe)
-                    self.assertNotEqual(write_pos, -1)
-                    self.assertLess(gate_pos, write_pos)
+                for key, value in (('verified_writes', 0), ('verified_writes', 1),
+                                   ('bridge_kind', 'raw-offsets'), ('offsets', {'fan1': 0x140})):
+                    bad = copy.deepcopy(fixture)
+                    bad[key] = value
+                    with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                        support.render(bad)
 
     def test_legion_review_exports_only_named_field_reads(self):
         profile = next(p for p in support.profiles() if p['id'] == 'legion7-16achg6-gkcn')
-        digest = 'c803c21a14bd4063c7dd29ff3a11f3ac04c3aeb8552b89c075bbfff9899e1ed1'
         source = ' '.join(['OEM ID "LENOVO"',
                            'OperationRegion (ERAX, SystemMemory, 0xFE00D400, 0xFF)',
                            'Method (WMB2, 3, NotSerialized)', 'Method (GBMD, 0, NotSerialized)',
@@ -238,14 +228,15 @@ class HardwareSupportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             support.match_profile('OEM ID "OTHER"', [profile])
         bridge = support.render(profile)
-        for token in ('OperationRegion', 'RYFS', 'RYFA', 'RYFF', 'NCMD', '0xFE00D400'):
+        for token in ('OperationRegion', 'RYFS', 'RYFA', 'RYFF', 'RYVW', 'RYER', 'NCMD', '0xFE00D400'):
             self.assertNotIn(token, bridge)
         self.assertIn('Return (0x52590101)', bridge)
         for field in ('FANS', 'FA2S', 'CPUT', 'GPUT'):
             self.assertIn('.' + field + ', FieldUnitObj)', bridge)
         self.assertIn('Return (FANS * 100)', bridge)
-        with self.assertRaises(ValueError):
-            support.render(dict(profile, verified_writes=1))
+        for bad_value in (0, 1):
+            with self.assertRaises(ValueError):
+                support.render(dict(profile, verified_writes=bad_value))
 
     def test_unknown_device_and_bad_compiler_still_export_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:

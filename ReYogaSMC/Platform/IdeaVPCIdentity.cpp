@@ -3,7 +3,6 @@
 
 #include "IdeaVPC.hpp"
 #include "../WMI/IdeaWMI.hpp"
-#include <libkern/crypto/sha2.h>
 #include <IOKit/IODeviceTreeSupport.h>
 
 bool IdeaVPC::initEC() {
@@ -124,7 +123,6 @@ void IdeaVPC::updateBatteryCapability() {
 
 void IdeaVPC::initNativeProfile() {
     nativeProfile = nullptr;
-    dsdtMMIOVerified = false;
     removeProperty("HardwareProfile");
     removeProperty("HardwareProfileName");
     removeProperty("ThinkFanProtocolVersion");
@@ -133,7 +131,6 @@ void IdeaVPC::initNativeProfile() {
     removeProperty("ThinkFanTelemetryVersion");
     removeProperty("CustomFanCurve");
     removeProperty("Dual fan");
-    removeProperty("ECMMIORegionVerified");
     setProperty("NativeTelemetryProfile", false);
     setProperty("ProfileMatchState", "unmatched");
     setProperty("ProfileMatchStage", "start");
@@ -171,23 +168,13 @@ void IdeaVPC::initNativeProfile() {
         return;
     }
 
-    SHA256_CTX context;
-    UInt8 digest[SHA256_DIGEST_LENGTH];
-    SHA256_Init(&context);
-    SHA256_Update(&context, bytes, length);
-    SHA256_Final(digest, &context);
-    char hex[SHA256_DIGEST_STRING_LENGTH] = {};
-    for (unsigned i = 0; i < sizeof(digest); ++i)
-        snprintf(hex + i * 2, sizeof(hex) - i * 2, "%02x", digest[i]);
-    setProperty("FirmwareDSDTSHA256", hex);
-
     char oemTableID[9] = {};
     memcpy(oemTableID, bytes + 16, 8);
     for (int i = 7; i >= 0 && (oemTableID[i] == ' ' || oemTableID[i] == 0); --i)
         oemTableID[i] = 0;
     setProperty("FirmwareDSDTOEMTableID", oemTableID);
     setProperty("ProfileMatchStage", "identity_collected");
-    AlwaysLog("Profile match evidence: DSDT length=%u checksum=0x%02x sha256=%s oem_table_id=%s", length, bytes[9], hex, oemTableID);
+    AlwaysLog("Profile match evidence: DSDT length=%u checksum=0x%02x oem_table_id=%s", length, bytes[9], oemTableID);
 
     ReYogaFirmware::Identity identity;
     ReYogaFirmware::readDSDT(bytes, length, identity);
@@ -348,17 +335,13 @@ void IdeaVPC::initNativeProfile() {
     // Identity and telemetry availability are independent: a powered-off GPU
     // or a missing second fan must not erase an otherwise identified model.
     nativeProfile = candidate;
-    dsdtMMIOVerified = candidate->ecBase != 0 &&
-                       candidate->ecSize >= 0x300 &&
-                       ReYogaFirmware::hasSystemMemoryRegion(bytes, length, candidate->ecBase);
-    setProperty("ECMMIORegionVerified", dsdtMMIOVerified);
     setProperty("HardwareProfile", candidate->id);
     setProperty("HardwareProfileName", candidate->name);
     setProperty("NativeTelemetryProfile", true);
     setProperty("ProfileMatchState", pciMatched ? "pci_matched" : "identity_matched");
     setProperty("ProfileMatchStage", "identified");
     setProperty("ProfileMatchReason", pciMatched ? "PCI subsystem ID and DSDT OEM table matched" : "Machine type and DSDT OEM table matched");
-    setProperty("NativeTelemetryReason", "Sensor reads are validated individually; identity does not validate writes");
+    setProperty("NativeTelemetryReason", "Sensor reads are validated individually; profiles are read-only");
     UInt32 profileFanCount = 0;
     if (candidate->fields[ReYogaSensor::Fan2][0] != '\0')
         profileFanCount = 2;
@@ -366,55 +349,27 @@ void IdeaVPC::initNativeProfile() {
         profileFanCount = 1;
     if (profileFanCount > 0)
         setProperty("Fan number", profileFanCount, 32);
-    AlwaysLog("Profile identified: id=%s machine=%s bios=%s fans=%u dsdt_mmio=%d",
-              candidate->id, identity.machine, identity.bios, profileFanCount, dsdtMMIOVerified ? 1 : 0);
+    AlwaysLog("Profile identified: id=%s machine=%s bios=%s fans=%u",
+              candidate->id, identity.machine, identity.bios, profileFanCount);
 }
 
 void IdeaVPC::syncLegionFanCapability() {
-    if (hasVerifiedLegionCurveProfile() && initLegionFanControls()) {
-        setProperty("ThinkFanProtocolVersion", static_cast<UInt64>(1), 32);
-        setProperty("ThinkFanAuthorizationVersion", static_cast<UInt64>(kRYSMCFanAuthorizationVersion), 32);
-        setProperty("ThinkFanCurveVersion", static_cast<UInt64>(1), 32);
-        setProperty("Dual fan", kOSBooleanTrue);
-        setProperty("Fan number", static_cast<UInt64>(2), 32);
-        setProperty("CustomFanCurve", kOSBooleanTrue);
-        AlwaysLog("Legion custom fan curve enabled for %s (MMIO 0x%llx, size 0x%llx)",
-                  nativeProfile->id,
-                  static_cast<unsigned long long>(mmioPhysBase),
-                  static_cast<unsigned long long>(mmioSize));
-        return;
-    }
-
+    // Manual fan RPM targets and custom fan curves are unsupported on IdeaVPC.
     removeProperty("ThinkFanProtocolVersion");
     removeProperty("ThinkFanAuthorizationVersion");
     removeProperty("ThinkFanCurveVersion");
+    removeProperty("ThinkFanTelemetryVersion");
     removeProperty("CustomFanCurve");
     removeProperty("Dual fan");
-
-    if ((customFanCurveActive || legionRecoveryPending || legionFanLease.active()) &&
-        restorePlatformFansGated() != kIOReturnSuccess)
-        return;
-    if (legionFanWatchdog) {
-        legionFanWatchdog->cancelTimeout();
-        legionFanWatchdog->disable();
-        if (workLoop)
-            workLoop->removeEventSource(legionFanWatchdog);
-        OSSafeReleaseNULL(legionFanWatchdog);
-    }
-    if (mmioBase) {
-        freeMMIOWindow();
-    }
-    factoryCurveCaptured = false;
-    if (hasVerifiedLegionCurveProfile()) {
-        AlwaysLog("Legion custom fan curve initialization failed for %s; failing closed", nativeProfile->id);
-    }
+    removeProperty("ThinkFanStatus");
 }
 
 void IdeaVPC::initBridge() {
     UInt32 bridgeID = 0;
+    // Only the read-only named-field ACPI bridge v1 (0x52590101) is accepted.
     legionBridge = !bridgeDisabled && ec->evaluateInteger("RYID", &bridgeID) == kIOReturnSuccess &&
-                   (bridgeID == 0x52590101 || bridgeID == 0x52590102);
-    legionBridgeVersion = legionBridge ? bridgeID & 0xff : 0;
+                   bridgeID == 0x52590101;
+    legionBridgeVersion = legionBridge ? 1 : 0;
     setProperty("ACPIBridgeVersion", legionBridgeVersion, 32);
     if (!legionBridge)
         return;
@@ -430,7 +385,7 @@ void IdeaVPC::initBridge() {
     auto bridgeProfile = OSDynamicCast(OSString, getProperty("ACPIBridgeProfile"));
     auto conflict = OSDynamicCast(OSBoolean, getProperty("FirmwareIdentityConflict"));
     auto matchState = OSDynamicCast(OSString, getProperty("ProfileMatchState"));
-    if (!nativeProfile || legionBridgeVersion > nativeProfile->bridgeVersion ||
+    if (!nativeProfile ||
         !bridgeProfile || !matchState ||
         (!matchState->isEqualTo("pci_matched") && !matchState->isEqualTo("identity_matched")) ||
         (conflict && conflict->getValue()) || !bridgeProfile->isEqualTo(nativeProfile->id)) {

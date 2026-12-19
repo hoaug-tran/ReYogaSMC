@@ -101,20 +101,33 @@ class BootSafetyTests(unittest.TestCase):
         header = source('ReYogaSMC/ReYogaFirmwareProfiles.hpp')
         import json
         profile = json.loads(source('HardwareProfiles/legion7-16achg6.json'))
-        self.assertEqual(profile.get('bridge_kind', 'named-fields-readonly'), 'named-fields-readonly')
-        self.assertEqual(profile['verified_writes'], 0)
+        for retired in ('verified_writes', 'ec_base', 'ec_size', 'offsets', 'bridge_kind'):
+            self.assertNotIn(retired, profile)
         self.assertIn('17aa:3a58', header)
-        self.assertIn('legionBridgeVersion > nativeProfile->bridgeVersion', source('ReYogaSMC/Platform/IdeaVPCIdentity.cpp'))
+        identity_src = source('ReYogaSMC/Platform/IdeaVPCIdentity.cpp')
+        self.assertIn('bridgeID == 0x52590101', identity_src)
+        for retired_symbol in ('0x52590102', 'RYVW', 'FirmwareDSDTSHA256', 'hasSystemMemoryRegion'):
+            self.assertNotIn(retired_symbol, identity_src)
         template = source('HardwareProfiles/SSDT-ReYoga-readonly.template.dsl')
-        for unsafe in ('OperationRegion', 'RYFS', 'RYFA', 'RYFF'):
+        for unsafe in ('OperationRegion', 'RYFS', 'RYFA', 'RYFF', 'RYVW', 'RYER'):
             self.assertNotIn(unsafe, template)
 
         text = source('ReYogaSMC/Platform/IdeaVPC.cpp')
         for property_name in ('ProfileMatchStage', 'ProfileMatchReason', 'ProfileMatchProfilesChecked',
-                              'ProfileMatchOEMMatches', 'FirmwareDSDTSHA256',
+                              'ProfileMatchOEMMatches',
                               'FirmwareDSDTOEMTableID', 'FirmwareDSDTLength', 'FirmwareDSDTChecksum'):
             self.assertIn(property_name, text)
+        self.assertNotIn('FirmwareDSDTSHA256', text)
         self.assertIn('unsupported firmware is likely', text)
+
+        telemetry = source('ReYogaSMC/Platform/IdeaVPCTelemetry.cpp')
+        controls = source('ReYogaSMC/Platform/IdeaVPCControls.cpp')
+        self.assertIn('backlightTimeoutPrompt', telemetry)
+        self.assertIn('backlightPoller', telemetry)
+        self.assertIn('backlightWakeObserved', telemetry)
+        self.assertIn('backlightTimeoutPrompt', controls)
+        self.assertIn('maximumBacklightTimeoutSeconds', controls)
+        self.assertIn('setBacklightTimeout(target)', controls)
 
         manager = source('ReYogaSMCApp/Hardware/HardwareManager.swift')
         accept = function(manager, 'private func acceptHardwareIdentity(')

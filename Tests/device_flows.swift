@@ -192,7 +192,18 @@ final class HardwareManager {
 func check(_ condition: @autoclosure () -> Bool, _ message: String) { precondition(condition(), message) }
 let file = URL(fileURLWithPath: CommandLine.arguments[1])
 let document = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
-let cases = document["cases"] as! [[String: Any]]
+// Historical snapshots predate structured identity publication. Supply an explicit
+// synthetic identity only at this replay boundary, never as inferred hardware evidence.
+let cases = (document["cases"] as! [[String: Any]]).map { entry -> [String: Any] in
+    var result = entry
+    var snapshot = entry["snapshot"] as! [String: Any]
+    if snapshot["FirmwareMachineType"] == nil {
+        snapshot["FirmwareMachineType"] = "TEST"
+        snapshot["FirmwareDSDTOEMTableID"] = entry["id"]
+    }
+    result["snapshot"] = snapshot
+    return result
+}
 defer { Fixture.defaults.removePersistentDomain(forName: Fixture.suite) }
 var flowRows: [[String: Any]] = []
 let booleans: Set<String> = ["FnlockMode", "ConservationMode", "RapidChargeMode", "YLogoStatus", "PortLighting"]
@@ -212,7 +223,7 @@ for (key, invalid) in [("SmartFanMode", true as Any), ("BacklightLevel", "bad" a
 }
 for invalid: Any in [true, "bad", -1, 4000] {
     let properties: NSDictionary = ["IOClass": "IdeaVPC", "ControlProtocolVersion": 1,
-        "ACPIBridgeVersion": 2, "FanWritesValidated": true, "Fan1TargetRPM": invalid,
+        "ManualFanProtocolVersion": 1, "Fan1TargetRPM": invalid,
         "Fan1MaxRPM": 3000, "Fan1TargetRPMStep": 100,
         "FeatureStatus": ["Fan1TargetRPM": ["Available": true, "Backend": "ACPI profile"]]]
     check(HardwareCapabilities(properties, rgbStatus: noRGB, rgbMode: "Factory", sampleIsStale: false)
@@ -390,7 +401,7 @@ check(restarted.detailedLogging && Fixture.booleanRequests.contains { $0.key == 
 let restoredCount = Fixture.requests.count
 restarted.restartRestore()
 check(Fixture.requests.count == restoredCount, "Equal-value restore repeated a write")
-let isolated = HardwareManager(); var other = Fixture.snapshot; other["FirmwareDSDTSHA256"] = "different-firmware"
+let isolated = HardwareManager(); var other = Fixture.snapshot; other["HardwareProfile"] = "different-firmware"
 isolated.receive(other); isolated.controlsRestoreAttempted = false; isolated.receive(other); isolated.drain()
 check(isolated.saved().values.isEmpty && Fixture.requests.count == restoredCount, "Preferences crossed firmware identity")
 
@@ -421,7 +432,7 @@ for profile in HardwareProfiles.all() {
     let capabilities = HardwareCapabilities(properties, rgbStatus: noRGB, rgbMode: "Factory", sampleIsStale: false)
     check(capabilities.features.values.allSatisfy { !$0.available }, "Profile name enabled unsupported controls")
     profileRows.append(["id": profile["id"]!, "name": profile["name"]!, "kind": profile["kind"]!,
-        "writesVerifiedInProfile": (profile["verified_writes"] as? Int) == 1,
+        "controlsRequireRuntimeCapabilities": true,
         "identityDoesNotAuthorizeWrites": "passed", "hardware": "not_run"])
 }
 let result: [String: Any] = ["cases": flowRows, "catalogMachineTypes": machines.count, "catalogPCIIDs": pcis.count,
