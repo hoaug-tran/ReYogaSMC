@@ -9,6 +9,8 @@ final class SystemMonitor: ObservableObject {
     @Published private(set) var recording = false
     @Published private(set) var recordedSamples = 0
     @Published private(set) var warmingUp = false
+    @Published private(set) var enabled: Bool
+    private let defaults: UserDefaults
     private var recorded: [SystemSample] = []
     private let queue = DispatchQueue(label: "org.reyogasmc.system-metrics", qos: .utility)
     private let reader = SystemMetricsReader()
@@ -20,7 +22,9 @@ final class SystemMonitor: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var suspended = false
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        enabled = defaults.object(forKey: "SystemMonitoringEnabled") as? Bool ?? true
         let center = NSWorkspace.shared.notificationCenter
         observers.append(center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
             self?.suspended = true
@@ -33,14 +37,32 @@ final class SystemMonitor: ObservableObject {
         })
     }
 
+    #if DEBUG
+    private(set) var previewPaused = false
+    private var previewConfigured = false
+    func loadPreview(state: String) {
+        guard ReYogaConstants.isRendering else { return }
+        previewConfigured = true
+        samples = state == "empty" ? [] : SystemMetricsPreview.samples()
+        if state == "gpu-unavailable" { for index in samples.indices { samples[index].graphics = [] } }
+        previewPaused = state == "paused"
+        running = state != "off" && state != "paused"
+        recording = state == "recording"
+        recorded = Array(samples.suffix(12))
+        recordedSamples = recorded.count
+        enabled = state != "off"
+    }
+    #endif
+
     func start(capture: @escaping () -> (thermal: [ThermalReading], profile: Int?)) {
+        guard enabled else { return }
         if running { self.capture = capture; return }
         stop()
         self.capture = capture
         guard !suspended else { return }
         #if DEBUG
         if ReYogaConstants.isRendering {
-            samples = SystemMetricsPreview.samples()
+            if !previewConfigured { samples = SystemMetricsPreview.samples() }
             return
         }
         #endif
@@ -55,8 +77,15 @@ final class SystemMonitor: ObservableObject {
 
     func stop() { capture = nil; invalidate() }
 
+    func setEnabled(_ enabled: Bool) {
+        guard self.enabled != enabled else { return }
+        self.enabled = enabled
+        defaults.set(enabled, forKey: "SystemMonitoringEnabled")
+        if !enabled { endRecording(); stop() }
+    }
+
     func beginRecording() {
-        guard !recording else { return }
+        guard enabled, running, !recording else { return }
         recorded.removeAll(keepingCapacity: true); recordedSamples = 0; recording = true
     }
 

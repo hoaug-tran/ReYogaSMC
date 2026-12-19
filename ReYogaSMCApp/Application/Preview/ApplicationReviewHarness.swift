@@ -41,7 +41,7 @@ enum ApplicationReviewHarness {
         reviewDefaults.set(options["ColorStyle"] as? String ?? AppTheme.ColorStyle.subtle.rawValue, forKey: "ColorStyle")
         reviewDefaults.set(3200.0, forKey: "FanDraft1")
         reviewDefaults.set(3000.0, forKey: "FanDraft2")
-        let modes = ["overview", "overview-full", "performance", "performance-logical", "performance-memory", "performance-network", "performance-storage", "performance-sensors", "performance-wide", "device", "cooling", "battery", "battery-wide", "lighting", "diagnostics", "rgb", "settings", "missing-driver",
+        let modes = ["overview", "overview-full", "performance", "performance-logical", "performance-memory", "performance-gpu", "performance-gpu-full", "performance-gpu-unavailable", "performance-empty", "performance-network", "performance-storage", "performance-sensors", "performance-wide", "performance-off", "keyboard", "keyboard-full", "keyboard-mapping", "keyboard-mapping-full", "keyboard-configured", "keyboard-configured-full", "keyboard-editor", "keyboard-sequence", "keyboard-active", "keyboard-rule-paused", "keyboard-capture", "keyboard-conflict", "keyboard-application", "keyboard-hid", "keyboard-error", "permissions-granted", "permissions-required", "performance-recording", "performance-paused", "performance-buffered-off", "device", "cooling", "battery", "battery-wide", "lighting", "diagnostics", "rgb", "settings", "missing-driver",
                      "device-full", "cooling-full", "battery-full", "lighting-full", "diagnostics-full", "settings-full",
                      "overview-cpu-two-fans", "performance-full", "performance-logical-full", "performance-memory-full", "performance-storage-full", "performance-network-full", "performance-sensors-full"] + (0...10).map { "overview-sensors-\($0)" } + [3, 5, 7].map { "overview-sensors-\($0)-wide" }
         var jobs = [() -> Void]()
@@ -86,8 +86,6 @@ enum ApplicationReviewHarness {
                 alert.informativeText = localizedMessage("This raises the minimum over the factory cooling curve; it does not set an unrestricted fixed speed. Higher minima increase fan noise and power use. Restore Auto returns control to the factory curve.")
                 alert.addButton(withTitle: localizedMessage("Continue"))
                 alert.addButton(withTitle: localizedMessage("Cancel"))
-                alert.showsSuppressionButton = true
-                alert.suppressionButton?.title = localizedMessage("Don’t show this explanation again")
                 alert.window.appearance = appearance
                 alert.layout()
                 alert.window.orderFront(nil)
@@ -109,8 +107,6 @@ enum ApplicationReviewHarness {
                 alert.informativeText = localizedMessage("Higher limits can increase heat, fan noise and battery drain. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile.")
                 alert.addButton(withTitle: localizedMessage("Continue"))
                 alert.addButton(withTitle: localizedMessage("Cancel"))
-                alert.showsSuppressionButton = true
-                alert.suppressionButton?.title = localizedMessage("Don’t show this explanation again")
                 alert.window.appearance = appearance
                 alert.layout()
                 alert.window.orderFront(nil)
@@ -145,12 +141,26 @@ enum ApplicationReviewHarness {
                     if mode == "overview-cpu-two-fans" {
                         manager.loadSensorLayoutPreview(count: 4, includesGPU: false)
                     }
+                    let mappingState = mode == "keyboard-rule-paused" ? "paused-rule" : mode == "keyboard-error" ? "error" :
+                        mode == "keyboard-capture" ? "recording" : mode.hasPrefix("keyboard-configured") ||
+                        ["keyboard-active", "keyboard-conflict", "keyboard-application", "keyboard-hid"].contains(mode) ? "active" : ""
+                    manager.keyMapping.loadPreview(enabled: mode.hasPrefix("keyboard") && !["keyboard", "keyboard-full"].contains(mode),
+                        profile: HardwareProfiles.hotkeys(for: manager.hotkeyProfileID),
+                        configured: mode.hasPrefix("keyboard-configured") || ["keyboard-rule-paused", "keyboard-conflict"].contains(mode), state: mappingState)
                     reviewDefaults.set(mode.hasPrefix("performance-logical") || mode == "performance-wide", forKey: "LogicalCPUCharts")
                     let performanceSection = mode.replacingOccurrences(of: "performance-", with: "").replacingOccurrences(of: "-full", with: "")
-                    reviewDefaults.set(["memory", "network", "storage", "sensors"].contains(performanceSection) ? performanceSection : "cpu", forKey: "PerformanceSection")
+                    reviewDefaults.set(["memory", "gpu", "network", "storage", "sensors"].contains(performanceSection) ? performanceSection : "cpu", forKey: "PerformanceSection")
                     let size = NSSize(width: mode == "rgb" ? 420 : mode.hasSuffix("-wide") ? 1040 : AppTheme.windowWidth,
                                       height: mode == "rgb" ? 480 : mode.hasSuffix("-full") ? (mode.hasPrefix("diagnostics") ? 3000 : 2000) : mode.hasSuffix("-wide") ? 760 : AppTheme.windowHeight)
-                    let root = ReYogaReviewView(mode: mode, manager: manager)
+                    reviewDefaults.set(mode != "performance-off", forKey: "SystemMonitoringEnabled")
+                    if mode == "performance-gpu-unavailable" { reviewDefaults.set("gpu", forKey: "PerformanceSection") }
+                    let monitor = SystemMonitor(defaults: reviewDefaults)
+                    if mode == "performance-gpu-unavailable" { monitor.loadPreview(state: "gpu-unavailable") }
+                    if mode == "performance-empty" { monitor.loadPreview(state: "empty") }
+                    if mode == "performance-recording" { monitor.loadPreview(state: "recording") }
+                    if mode == "performance-paused" { monitor.loadPreview(state: "paused") }
+                    if mode == "performance-buffered-off" { monitor.loadPreview(state: "off") }
+                    let root = ReYogaReviewView(mode: mode, manager: manager, monitor: monitor)
                         .frame(width: size.width, height: size.height)
                         .defaultAppStorage(reviewDefaults)
                     let controller = NSHostingController(rootView: root)

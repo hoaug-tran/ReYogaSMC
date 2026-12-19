@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 enum HotkeyPermissionActions {
     static func openAccessibilitySettings() {
@@ -6,10 +7,17 @@ enum HotkeyPermissionActions {
             NSWorkspace.shared.open(url)
         }
     }
-    static func openInputMonitoringSettings() { openPrivacySettings() }
-
-    static func openPrivacySettings() {
+    static func openInputMonitoringSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") { NSWorkspace.shared.open(url) }
-        showOSDRaw("Grant Accessibility and Input Monitoring. If macOS requests a restart, quit and reopen ReYogaSMC.", duration: 4000)
+    }
+}
+
+struct PrivacySettingsButton: View {
+    let title: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Label(localizedMessage(title), systemImage: "lock.shield")
+        }
     }
 }

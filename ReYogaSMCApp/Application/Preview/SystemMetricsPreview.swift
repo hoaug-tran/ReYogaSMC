@@ -20,6 +20,21 @@ enum SystemMetricsPreview {
                 disks: [DeviceCounters(id: "preview-disk", name: "disk0", received: UInt64(second) * 2000000, sent: UInt64(second) * 600000)],
                 volumes: [VolumeCapacity(id: "preview-volume", name: "Macintosh HD", totalBytes: 512 * 1024 * 1024 * 1024, availableBytes: 190 * 1024 * 1024 * 1024)], errors: [])
             counters.physicalCores = 8
+            counters.processCount = 236
+            counters.processorDetails = ProcessorDetails(nominalFrequencyHz: 3_200_000_000, packages: 1,
+                l1DataCacheBytes: 32 * 1024, l1InstructionCacheBytes: 32 * 1024,
+                l2CacheBytes: 512 * 1024, l3CacheBytes: 16 * 1024 * 1024)
+            var network = counters.networks[0]
+            network.details = DeviceDetails(bsdName: "en0", connectionType: "IEEE80211", addresses: ["192.0.2.10", "2001:db8::10"],
+                receivedBytes: UInt64(second * second) * 10000, sentBytes: UInt64(second) * 30000)
+            var disk = counters.disks[0]
+            disk.details = DeviceDetails(bsdName: "disk0", capacityBytes: 512 * 1024 * 1024 * 1024,
+                receivedBytes: UInt64(second) * 2000000, sentBytes: UInt64(second) * 600000)
+            counters = SystemCounters(uptime: counters.uptime, cpu: counters.cpu, memory: counters.memory,
+                networks: [network], disks: [disk], volumes: counters.volumes, errors: counters.errors,
+                physicalCores: counters.physicalCores, processorDetails: counters.processorDetails, processCount: counters.processCount)
+            counters.graphics = [GraphicsMetrics(id: "preview-gpu", driver: "Fixture graphics driver",
+                utilizationPercent: Double(20 + second % 40), systemMemoryBytes: 512 * 1024 * 1024)]
             counters.overallCPU = CPUTicks(user: cpu.reduce(0) { $0 &+ $1.user }, system: 0, nice: 0,
                 idle: cpu.reduce(0) { $0 &+ $1.idle })
             history.append(counters, thermal: [

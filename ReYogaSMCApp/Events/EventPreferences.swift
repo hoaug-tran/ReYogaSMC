@@ -40,7 +40,7 @@ func loadEvents(_ events: inout [UInt32: [UInt32: EventDescriptor]], defaults: U
                             event["image"] as? String,
                             act: resolvedAction,
                             display: (event["display"] as? Bool) ?? true,
-                            opt: opt)
+                            opt: opt, remappable: info[data]?.remappable ?? false)
                     }
                 } else {
                     os_log("Invalid event for 0x%04x : %s!", type: .info, eid, sdata)

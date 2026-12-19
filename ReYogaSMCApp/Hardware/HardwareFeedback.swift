@@ -10,7 +10,6 @@ enum HardwareFeedback {
     case rgbStopped(String)
     case rgbUnavailable(String)
     case rgbResult(title: String, failure: String?)
-    case hotkeysEnabled(Bool)
     case fanAccessFailed(Int32)
     case invalidFanLevel
 }

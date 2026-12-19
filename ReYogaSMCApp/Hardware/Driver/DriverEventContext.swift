@@ -10,6 +10,7 @@ import AppKit
 import Foundation
 
 final class DriverEventContext {
+    var mapSoftwareEvent: ((UInt32, UInt32) -> Bool)?
     var showSettings: (() -> Void)?
     var toggleControls: (() -> Void)?
     var refreshHardware: (() -> Void)?

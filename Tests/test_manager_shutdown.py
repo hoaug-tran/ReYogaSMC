@@ -28,7 +28,7 @@ func IORegistryEntrySetCFProperty(_ service: Int, _ key: CFString, _ value: NSDi
 final class ReYogaDiagnostics { static let shared=ReYogaDiagnostics();func record(_ event:String,_ value:[String:Any]){} }
 enum StopReason {case appShutdown,monitoringStopped}
 final class Fan {var paused=false;func setPollingPaused(_ value:Bool){paused=value};func stopCurve(reason:StopReason){} }
-final class Hotkeys {func stop(){} }
+final class Hotkeys {func stop(){};func prepareForSleep(){} }
 final class Lighting {func beginShutdown(){};func shutdownOnHardwareQueue(){};func prepareForSleep(){} }
 final class Analysis {func connectionChanged(){} }
 struct Feature {let available:Bool}
@@ -52,7 +52,7 @@ final class HardwareManager {
     var connectionGeneration:UInt64=0
     let controlCancellation=OperationCancellation()
     var queuedControls=[1],restoringControls=[1],pendingFanChecks=[1]
-    let acpiAnalysis=Analysis(),hotkeyManager=Hotkeys(),lighting=Lighting(),smcTemperatures=Sensors()
+    let acpiAnalysis=Analysis(),hotkeyManager=Hotkeys(),keyMapping=Hotkeys(),lighting=Lighting(),smcTemperatures=Sensors()
     var fanHelper:Fan?=Fan(),fanHelper2:Fan?=Fan()
     let hardwareQueue=DispatchQueue(label:"shutdown-test")
     var timer:Timer?

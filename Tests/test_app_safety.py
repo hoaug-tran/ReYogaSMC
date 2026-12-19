@@ -14,6 +14,14 @@ def read(path):
         return app_sources()
     return (ROOT / path).read_text(encoding='utf-8')
 class AppSafetyTests(unittest.TestCase):
+    def test_hidden_login_starts_standalone_mapping_before_presentation(self):
+        body = function((ROOT / 'ReYogaSMCApp/Application/AppDelegate.swift').read_text(encoding='utf-8'),
+                        'func applicationDidFinishLaunching(')
+        start = body.index('HardwareManager.shared.refreshPermissions()')
+        self.assertLess(start, body.index('attemptDriverConnection()'))
+        self.assertLess(start, body.index('LaunchPresentation.showsWindow'))
+        self.assertLess(body.index('keyMapping.perform ='), start)
+
     def test_thinkpad_refresh_is_throttled_and_bridge_diagnostics_are_scoped(self):
         body = read('ReYogaSMCApp/Hardware/HardwareManager.swift')
         refresh = body.split('let refreshFirmware =', 1)[1].split('hardwareQueue.async', 1)[0]
@@ -58,13 +66,14 @@ class AppSafetyTests(unittest.TestCase):
     def test_native_telemetry_matches_exact_firmware_before_field_reads(self):
         body = function(kernel_sources('IdeaVPC'), 'void IdeaVPC::initNativeProfile(')
         self.assertLess(body.index('ReYogaFirmware::select'), body.index('nativeProfile = candidate'))
-        self.assertTrue('SHA256_Final' in body)
+        self.assertNotIn('SHA256_Final', body)
+        self.assertIn('FirmwareIdentityConflict', body)
         self.assertTrue('if (checksum)' in body)
         self.assertTrue('if (!candidate)' in body)
     def test_native_telemetry_evaluates_leaf_before_full_path(self):
         body = function(kernel_sources('IdeaVPC'), 'void IdeaVPC::updateTelemetry(')
         self.assertIn('nativeProfile->fields[i]', body)
-        self.assertIn("strrchr(path, '.')", body)
+        self.assertIn("ReYogaFirmware::leafName(path)", body)
         self.assertLess(body.index('ec->evaluateInteger(leaf'), body.index('ec->evaluateInteger(path'))
         self.assertIn('vpc->evaluateInteger(path', body)
         self.assertIn('PC00', body)

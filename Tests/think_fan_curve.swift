@@ -87,6 +87,12 @@ func testFanCurveRecovery() {
     curveFan.startCurve(temperature: 82, supported: true)
     waitForCurve(curveFan)
     precondition(curveFan.curveEnabled && FanFixture.requests.last == 7 && FanFixture.selectors.last == 6)
+    let applied = curveFan.curvePoints
+    var unapplied = applied
+    unapplied[0].temperature = 52
+    curveFan.saveCurveDraft(unapplied)
+    precondition(curveFan.appliedCurve == applied && curveFan.savedCurveDraft == unapplied,
+                 "Saving a draft must not change the confirmed curve restored later")
     precondition(curveFan.persistedLevel == 0x84, "Do not persist a transient curve level as a manual startup setting")
     let previousCount = FanFixture.requests.count
     curveFan.setFanLevel(3)
@@ -105,9 +111,22 @@ func testFanCurveRecovery() {
     waitForCurve(curveFan)
     precondition(!curveFan.curveEnabled && curveFan.curveStatus == "Curve stopped; automatic recovery pending")
     precondition(curveFan.persistedLevel == 0x84)
+    FanFixture.responses = [(notReady, [0, 0, 0], 3)]
+    let recoveryTime = ProcessInfo.processInfo.systemUptime
+    curveFan.recoverAutomaticForWake(now: recoveryTime)
+    precondition(curveFan.curveRecoveryPending, "Failed wake recovery must stay pending")
     FanFixture.responses = [(0, [0x88, 0x13, 0x84], 3)]
-    curveFan.update()
+    curveFan.recoverAutomaticForWake(now: recoveryTime + 1)
+    precondition(!curveFan.curveRecoveryPending, "Confirmed Auto must clear recovery")
     precondition(curveFan.curveStatus == "BIOS Auto")
+
+    curveFan.requestCurveResume()
+    curveFan.prepareForSleep(savePreference: true)
+    precondition(curveFan.resumeCurveAfterWake && !curveFan.pendingCurveResume,
+                 "Sleep must retain an opted-in pending resume")
+    curveFan.requestCurveResume()
+    curveFan.checkResumeTimeout(now: curveFan.resumeRequestedTime + 6)
+    precondition(!curveFan.pendingCurveResume, "Pending resume must expire even with fresh temperature")
 
     let secondFan = ThinkFanHelper(connection: 1, isMainFan: false)
     FanFixture.responses = [(0, [0x88, 0x13, 0x47], 3)]
@@ -144,6 +163,57 @@ func testFanCurveRecovery() {
 
 testFanCurvePolicy()
 testFanCurveRecovery()
+
+func testCurveModeRequiresConfirmedWrite() {
+    FanFixture.reset()
+    defer { FanFixture.finish() }
+    var savedModes: [Bool] = []
+    let fan = ThinkFanHelper(connection: 1, isMainFan: true, saveCurveMode: { savedModes.append($0) })
+    fan.acceptSnapshot(ThinkFanReading(["RPM": 2400, "Control": 0x84]))
+    FanFixture.responses = [(notReady, [0, 0, 0], 3), (0, [0x60, 0x09, 0x84], 3)]
+    fan.startCurve(temperature: 82, supported: true)
+    let deadline = Date().addingTimeInterval(2)
+    while fan.curveRequestPending && Date() < deadline {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+    }
+    precondition(!fan.curveRequestPending && !savedModes.contains(true), "A failed curve write must not persist active mode")
+    FanFixture.responses = [(0, [0x60, 0x09, 7], 3)]
+    fan.startCurve(temperature: 82, supported: true)
+    let successDeadline = Date().addingTimeInterval(2)
+    while fan.curveRequestPending && Date() < successDeadline {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+    }
+    precondition(!fan.curveRequestPending && savedModes == [true], "Confirmed curve write must persist active mode")
+    FanFixture.responses = [(0, [0x60, 0x09, 0x84], 3)]
+    fan.stopCurve()
+}
+
+testCurveModeRequiresConfirmedWrite()
+
+func testWakeRecoveryLimitAndReset() {
+    FanFixture.reset()
+    defer { FanFixture.finish() }
+    let fan = ThinkFanHelper(connection: 1, isMainFan: true)
+    fan.acceptSnapshot(ThinkFanReading(["RPM": 2400, "Control": 0x84]))
+    FanFixture.responses = [(notReady, [0, 0, 0], 3), (notReady, [0, 0, 0], 3)]
+    fan.startCurve(temperature: 82, supported: true)
+    let deadline = Date().addingTimeInterval(2)
+    while fan.curveRequestPending && Date() < deadline {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+    }
+    precondition(fan.curveRecoveryPending)
+    FanFixture.responses = Array(repeating: (notReady, [UInt8](repeating: 0, count: 3), 3), count: 5)
+    for second in 0..<5 { fan.recoverAutomaticForWake(now: Double(second + 1)) }
+    let count = FanFixture.requests.count
+    fan.recoverAutomaticForWake(now: 6)
+    precondition(FanFixture.requests.count == count && fan.curveRecoveryPending)
+    fan.prepareForSleep(savePreference: false)
+    FanFixture.responses = [(0, [0x60, 0x09, 0x84], 3)]
+    fan.recoverAutomaticForWake(now: 7)
+    precondition(!fan.curveRecoveryPending && fan.isAutomatic)
+}
+
+testWakeRecoveryLimitAndReset()
 
 func testProfileDraftOwnership() {
     FanFixture.reset()

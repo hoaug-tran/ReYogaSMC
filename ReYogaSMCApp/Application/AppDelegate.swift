@@ -40,7 +40,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func attemptDriverConnection() { driver.connect() }
+    func attemptDriverConnection() {
+        if HardwareManager.shared.firmwareEventsUnavailable { driver.close() }
+        driver.connect()
+    }
     func closeDriverConnection() { driver.close() }
     @objc func resetShortcutsToDefaults() { driver.resetShortcutsToDefaults() }
 
@@ -80,13 +83,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         HardwareManager.shared.configureFeedback(HardwareFeedbackPresenter.show)
         HardwareManager.shared.configureApplicationActions(
             isControlsWindowVisible: { [weak self] in self?.controlsWindow?.isVisible == true },
-            closeDriverConnection: { [weak self] in self?.closeDriverConnection() },
-            performHotkeyAction: { [weak self] action in
-                guard let self = self else { return }
-                SystemHotkeyActions.perform(action, service: HardwareManager.shared.service,
-                    toggleTouchpad: { HardwareManager.shared.toggleTouchpad() },
-                    openControls: { [weak self] in self?.openControlsWindow(nil) })
-            })
+            closeDriverConnection: { [weak self] in self?.closeDriverConnection() })
+        HardwareManager.shared.keyMapping.perform = { [weak self] output in
+            SystemHotkeyActions.perform(output, service: HardwareManager.shared.service,
+                toggleTouchpad: { HardwareManager.shared.toggleTouchpad() },
+                openControls: { [weak self] in self?.openControlsWindow(nil) })
+        }
         ReYogaPreferences.shared.migrateLegacySettings()
         if let icon = Bundle.main.url(forResource: "ReYogaSMC", withExtension: "icns") {
             NSApp.applicationIconImage = NSImage(contentsOf: icon)
@@ -98,6 +100,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             showSettings: { [weak self] in self?.showSettings() },
             toggleControls: { [weak self] in self?.toggleControlsWindow(nil) },
             refreshHardware: { HardwareManager.shared.refreshAll() })
+        HardwareManager.shared.refreshPermissions()
         attemptDriverConnection()
         let loginEvent = NSAppleEventManager.shared().currentAppleEvent?
             .paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem

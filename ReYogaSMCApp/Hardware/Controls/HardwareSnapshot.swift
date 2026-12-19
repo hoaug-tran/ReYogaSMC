@@ -1,6 +1,19 @@
 import Foundation
 
 struct HardwareSnapshot {
+    static func preferenceIdentity(_ properties: NSDictionary) -> String {
+        guard properties["FirmwareIdentityConflict"] as? Bool != true,
+              let provider = properties["IOClass"] as? String, !provider.isEmpty else { return "" }
+        let machine = properties["FirmwareMachineType"] as? String ?? ""
+        let oem = properties["FirmwareDSDTOEMTableID"] as? String ?? ""
+        let bios = properties["FirmwareBIOSFamily"] as? String ?? ""
+        let profile = properties["HardwareProfile"] as? String ?? ""
+        guard !profile.isEmpty || (!machine.isEmpty && !oem.isEmpty) else { return "" }
+        let components = [provider, machine, oem, bios, profile]
+        guard components.allSatisfy({ $0.utf8.count <= 128 && !$0.contains("|") && !$0.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) }) else { return "" }
+        return (["v2"] + components + [String(integer(properties["ControlProtocolVersion"]) ?? 0),
+            String(integer(properties["ThinkFanProtocolVersion"]) ?? 0)]).joined(separator: "|")
+    }
     static func integer(_ value: Any?) -> Int? {
         guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
         return number as? Int
@@ -45,17 +58,14 @@ struct HardwareSnapshot {
         return observedAge > threshold
     }
 
-    static func manualFanFeature(_ feature: HardwareFeatureStatus?, key: String,
-                                 bridgeVersion: Int, writesValidated: Bool) -> HardwareFeatureStatus {
-        let unavailable = HardwareFeatureStatus(available: false,
-            reason: "The active driver has no validated manual fan control for this firmware.", backend: feature?.backend ?? "Unavailable")
-        guard let feature = feature else { return unavailable }
-
-        guard feature.backend == "ACPI profile" else { return feature }
-        guard feature.available, bridgeVersion >= 2 else { return unavailable }
-        if key != "FanControlMode" && !writesValidated {
+    static func manualFanFeature(_ feature: HardwareFeatureStatus?, protocolVersion: Int) -> HardwareFeatureStatus {
+        guard let feature = feature else {
+            return HardwareFeatureStatus(available: false, reason: "No verified manual fan interface", backend: "Unavailable")
+        }
+        // Descriptor and versioned firmware control contract must agree.
+        guard protocolVersion == 1 else {
             return HardwareFeatureStatus(available: false,
-                reason: "Manual fan minimums have not been validated for this firmware.", backend: feature.backend)
+                reason: "Manual fan control requires a supported firmware protocol.", backend: "Unavailable")
         }
         return feature
     }

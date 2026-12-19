@@ -22,13 +22,28 @@ var index = 0
 var refresh = true
 var transport: Int32 = 0
 var writes = 0
-func localizedMessage(_ key: String) -> String { key }
+var recoveryMode = false
+var failRecovery = false
+var currentRequest: NSDictionary = [:]
+func localizedMessage(_ key: String, _ arguments: CVarArg...) -> String { String(format: key, arguments: arguments) }
 final class ReYogaDiagnostics {
     static let shared = ReYogaDiagnostics()
     func record(_ key: String, _ values: [String: Any]) {}
 }
-func IORegistryEntrySetCFProperty(_ service: UInt32, _ key: String, _ request: NSDictionary) -> Int32 { writes += 1; return transport }
-func getProperties(_ service: UInt32) -> NSDictionary? { replies[min(index, replies.count - 1)] as NSDictionary }
+func IORegistryEntrySetCFProperty(_ service: UInt32, _ key: String, _ request: NSDictionary) -> Int32 {
+    writes += 1; currentRequest = request; return transport
+}
+func getProperties(_ service: UInt32) -> NSDictionary? {
+    if recoveryMode {
+        let property = currentRequest["Property"] as! String
+        let reset = property == "CPUPowerReset"
+        return ["CPUPowerModified": !reset || failRecovery, "CPUPowerReset": 0,
+            "LastControlResult": ["RequestID": currentRequest["RequestID"]!, "Property": property,
+                "Status": reset && !failRecovery ? 0 : 1, "CommandStatus": reset && !failRecovery ? 0 : 1,
+                "ReadbackPending": false, "Reason": "Original command failed"]] as NSDictionary
+    }
+    return replies[min(index, replies.count - 1)] as NSDictionary
+}
 func sendBoolean(_ key: String, _ value: Bool, _ service: UInt32) -> Bool {
     if refresh { index += 1 }
     return refresh
@@ -81,7 +96,17 @@ let interrupted = DriverControlTransport.perform(key: "Setting", targetValue: 2,
     checks += 1; return checks == 1
 })
 precondition(!interrupted.confirmed && interrupted.snapshot == nil && index == 0 && writes == before + 1)
-print("PASS terminal failure, pending confirmation, legacy, malformed replies, correlation and timeout")
+recoveryMode = true
+let beforeRecovery = writes
+let recovered = DriverControlTransport.perform(key: "CPUBoostPower", targetValue: 30, requestID: "power", service: 1)
+precondition(!recovered.confirmed && recovered.reason.contains("Saved CPU power limits restored"))
+precondition(writes == beforeRecovery + 2 && recovered.snapshot?["CPUPowerModified"] as? Bool == false)
+failRecovery = true
+let failedRecovery = DriverControlTransport.perform(key: "CPUSustainedPower", targetValue: 20, requestID: "sustained", service: 1)
+precondition(!failedRecovery.confirmed && failedRecovery.reason.contains("CPU power recovery failed"))
+precondition(failedRecovery.reason.contains("Original command failed"))
+precondition(writes == beforeRecovery + 4, "Recovery recursed beyond one reset")
+print("PASS terminal failure, pending confirmation, legacy, malformed replies, correlation, timeout and bounded CPU recovery")
 '''
         with tempfile.TemporaryDirectory() as folder:
             folder = pathlib.Path(folder)

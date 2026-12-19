@@ -226,10 +226,11 @@ func testACPINamespaceAndMatching() throws {
         require(match["id"] as? String == "legion7-16achg6-gkcn", "Wrong reviewed profile")
         let rendered = try HardwareProfiles.render(match)
         require(!rendered.contains("{{"), "Unresolved template")
-        require(rendered.contains("0xFE00D400"), "Wrong physical base")
-        require(rendered.contains("Method (RYFA"), "Missing restoration interface")
-        require(rendered.contains("Local4 < Local2"), "Fan floor lost its factory minimum protection")
-        rejects("same vendor but changed firmware") { _ = try HardwareProfiles.matchingDSDT(source.replacingOccurrences(of: "0xFE00D400", with: "0xFE00E400")) }
+        require(rendered.contains("Return (0x52590101)"), "Named-field bridge protocol missing")
+        for retired in ["OperationRegion", "Method (RYFA", "Method (RYFS", "Method (RYER"] {
+            require(!rendered.contains(retired), "Read-only bridge exported a raw write interface")
+        }
+        rejects("foreign firmware vendor") { _ = try HardwareProfiles.matchingDSDT(source.replacingOccurrences(of: "LENOVO", with: "UNKNOWN")) }
         print("PASS reviewed DSDT pattern matching, profile selection, and complete source generation")
     }
     rejects("oversized DSDT in matchingDSDT") { _ = try HardwareProfiles.matchingDSDT(String(repeating: " ", count: HardwareProfiles.maxDSDTFileSize + 1)) }
@@ -237,7 +238,7 @@ func testACPINamespaceAndMatching() throws {
     rejects("unreviewed AML") { _ = try HardwareProfiles.matchingAML(Data("DSDT".utf8) + Data(repeating: 0, count: 64)) }
     if inputPaths.count > 1 {
         let table = try Data(contentsOf: URL(fileURLWithPath: inputPaths[1]))
-        let profile = try HardwareProfiles.matchingAML(table)
+        let profile = try HardwareProfiles.matchingAML(table, preferredProfileID: "legion7-16achg6-gkcn")
         require(profile["id"] as? String == "legion7-16achg6-gkcn", "Wrong binary DSDT profile")
         print("PASS raw DSDT live-export profile contract")
     }
@@ -258,9 +259,9 @@ func testHardwareSnapshot() {
     require(HardwareSnapshot.powerRange(["Min": 5, "Max": 65], current: 45) == nil, "Missing power step was invented")
     require(HardwareSnapshot.powerRange(["Min": 5, "Max": 65, "Step": 1], current: nil) == nil, "Missing power limit became a measured zero")
     let nativeFan = HardwareFeatureStatus(available: true, reason: "", backend: "WMI Fan")
-    require(HardwareSnapshot.manualFanFeature(nativeFan, key: "Fan1TargetRPM", bridgeVersion: 0, writesValidated: false).available, "A non-bridge fan backend inherited bridge restrictions")
+    require(HardwareSnapshot.manualFanFeature(nativeFan, protocolVersion: 1).available, "A non-bridge fan backend inherited bridge restrictions")
     let legacyFan = HardwareFeatureStatus(available: false, reason: "Install ACPI bridge v2", backend: "ACPI profile")
-    let fanNotice = HardwareSnapshot.manualFanFeature(legacyFan, key: "FanControlMode", bridgeVersion: 0, writesValidated: false)
+    let fanNotice = HardwareSnapshot.manualFanFeature(legacyFan, protocolVersion: 0)
     require(!fanNotice.available && !fanNotice.reason.contains("Install") && !fanNotice.reason.contains("SSDT"), "Unsupported fan control prescribed an unverified installation")
     require(HardwareSnapshot.thinkSpeakerMuteLEDSupported(providerClass: "ThinkVPC", properties: ["MuteLEDSupport": true]), "ThinkVPC speaker mute LED support rejected")
     require(HardwareSnapshot.thinkSpeakerMuteLEDSupported(providerClass: "ThinkVPC", properties: [:]), "Legacy ThinkVPC speaker mute LED fallback rejected")
@@ -284,8 +285,11 @@ func testHotkeys() {
     require(modelHotkeys?["id"] as? String == "legion7-gen6-hotkeys", "Embedded hotkeys missing for ACPI profile")
     require(usbHotkeys?["id"] as? String == modelHotkeys?["id"] as? String, "RGB hotkey association changed")
     require(HardwareProfiles.hotkeys(for: "unknown-device") == nil, "Unknown device inherited hotkeys")
-    require(LegionHotkeys.rawAction(keycode: 111, physicalFnDown: false, mapping: ["111": "calculator"]) == nil, "Ordinary F12 must remain F12")
-    require(LegionHotkeys.rawAction(keycode: 111, physicalFnDown: true, mapping: ["111": "calculator"]) == "calculator", "Physical Fn+F12 fallback missing")
+    let fnF12 = KeyMappingTrigger(kind: .key, code: 111, modifiers: KeyMappingModifiers.physicalFn)
+    var mapping = KeyMappingState(configuration: KeyMappingConfiguration(profileRules: [
+        KeyMappingRule(trigger: fnF12, output: KeyMappingOutput(kind: .system, value: "calculator"))]))
+    require(mapping.process(trigger: KeyMappingTrigger(kind: .key, code: 111), down: true).output == nil, "Ordinary F12 must remain F12")
+    require(mapping.process(trigger: fnF12, down: true).output?.value == "calculator", "Physical Fn+F12 fallback missing")
     print("PASS ordinary F12 preservation and physical-Fn fallback")
 }
 
@@ -572,13 +576,46 @@ func testDiagnostics() throws {
     require((nestedDiagnostic["items"] as? [[String: Any]])?.first?["SerialNumber"] as? String == "redacted", "Nested diagnostic recursion failed")
 }
 
+func testHardwarePreferenceIdentity() {
+    var props: [String: Any] = ["IOClass": "ThinkVPC", "FirmwareMachineType": "20L5",
+        "FirmwareBIOSFamily": "N24E", "FirmwareDSDTOEMTableID": "ThinkPad", "ControlProtocolVersion": 1,
+        "ThinkFanProtocolVersion": 1]
+    let identity = HardwareSnapshot.preferenceIdentity(props as NSDictionary)
+    require(!identity.isEmpty, "Structured hardware identity unavailable")
+    props["SensorSampleSequence"] = 500
+    require(HardwareSnapshot.preferenceIdentity(props as NSDictionary) == identity, "Telemetry changed persistence identity")
+    props["FirmwareIdentityConflict"] = true
+    require(HardwareSnapshot.preferenceIdentity(props as NSDictionary).isEmpty, "Conflicting identity restored settings")
+    props["FirmwareIdentityConflict"] = false
+    props["FirmwareMachineType"] = "20L5|other"
+    require(HardwareSnapshot.preferenceIdentity(props as NSDictionary).isEmpty, "Identity delimiter accepted")
+    props["FirmwareMachineType"] = "20L5"
+    props["ThinkFanProtocolVersion"] = 2
+    require(HardwareSnapshot.preferenceIdentity(props as NSDictionary) != identity, "Incompatible fan protocol inherited settings")
+}
+
+func testSpecialKeyCustomization() {
+    let store = SpecialKeyStore()
+    store.synchronize(provider: "ThinkVPC", events: thinkEvents)
+    let key = store.bindings.first { $0.event == TP_HKEY_EV_CALCULATOR.rawValue }!
+    require(SpecialKeyPolicy.defaults(provider: "ThinkVPC")[TP_HKEY_EV_KEY_FN.rawValue] == nil, "Thermal event became remappable")
+    require(SpecialKeyPolicy.defaults(provider: "IdeaVPC")[0]?[1] == nil, "Fn-Q became remappable")
+    require(SpecialKeyPolicy.defaults(provider: "DYVPC").isEmpty, "Unsupported provider accepted")
+    require(key.name == thinkEvents[key.event]?[key.data]?.name, "Firmware input label lost")
+    store.disconnect()
+    require(store.bindings.isEmpty, "Firmware inputs survived driver disconnect")
+
+}
+
 func testControlsPages() {
     let persisted: [(ControlsPage, Int)] = [(.settings, -1), (.overview, 0), (.device, 1),
         (.cooling, 2), (.battery, 3), (.lighting, 4), (.diagnostics, 5), (.performance, 6)]
     for (page, rawValue) in persisted {
         require(page.rawValue == rawValue && ControlsPage(rawValue: rawValue) == page, "Persisted controls page ID changed")
     }
-    require(ControlsPage.sidebar.map { $0.rawValue } == [0, 6, 1, 2, 3, 4, 5], "Sidebar order changed or includes Settings")
+    require(ControlsPage.sidebar.map { $0.rawValue } == [0, 6, 2, 3, 4, 5], "Sidebar order changed or includes Settings")
+    require(ControlsPage.device.destination == .lighting, "Retired Device page did not migrate to Keyboard")
+    require(ControlsPage.performance.destination == .performance, "Monitoring destination changed")
     for rawValue in [Int.min, -2, 7, Int.max] {
         require(ControlsPage(rawValue: rawValue) == nil, "Unknown controls page ID accepted")
         require((ControlsPage(rawValue: rawValue) ?? .overview) == .overview, "Unknown controls page lost Overview fallback")
@@ -806,11 +843,11 @@ func testCapabilityBoundaries() {
     var props: [String: Any] = [
         "IOClass": "IdeaVPC", "ControlProtocolVersion": 1, "HardwareProfile": "fixture",
         "FeatureStatus": ["CPUBoostPower": ["Available": true, "Backend": "WMI"],
-                          "Fan1TargetRPM": ["Available": true, "Backend": "ACPI profile"],
+                          "Fan1TargetRPM": ["Available": true, "Backend": "WMI Fan"],
                           "ConservationMode": ["Available": true, "Backend": "ACPI profile"]],
         "CPUBoostPower": 30, "PowerLimitRanges": ["CPUBoostPower": ["Min": 10, "Max": 50, "Step": 5]],
-        "Fan1TargetRPM": 900, "Fan1MaxRPM": 3000, "Fan1TargetRPMStep": 100,
-        "ACPIBridgeVersion": 2, "FanWritesValidated": true, "ConservationMode": true,
+        "ManualFanProtocolVersion": 1, "Fan1TargetRPM": 900, "Fan1MaxRPM": 3000, "Fan1TargetRPMStep": 100,
+        "ConservationMode": true,
         "BatteryStateSchemaVersion": 4, "ConservationStateMask": 32, "RapidChargeStateMask": 4, "BatteryModeRaw": 32
     ]
     func capabilities(stale: Bool = false, rgb: HardwareFeatureStatus? = nil) -> HardwareCapabilities {
@@ -821,8 +858,8 @@ func testCapabilityBoundaries() {
     require(valid.features["CPUBoostPower"]?.available == true, "Valid power range rejected")
     require(valid.features["Fan1TargetRPM"]?.available == true, "Validated fan range rejected")
     require(valid.conservationState == true && valid.rapidChargeState == false, "Battery masks changed")
-    props["FanWritesValidated"] = false
-    require(capabilities().features["Fan1TargetRPM"]?.available == false, "Unvalidated fan writes enabled")
+    props.removeValue(forKey: "ManualFanProtocolVersion")
+    require(capabilities().features["Fan1TargetRPM"]?.available == false, "Unversioned manual fan protocol enabled")
     props["ConservationStateMask"] = 4
     require(capabilities().features["ConservationMode"]?.available == false, "Mismatched battery mapping accepted")
     require(capabilities().conservationState == nil, "Mismatched battery mapping fabricated state")
@@ -852,6 +889,8 @@ testBatteryAndPanelPlacement()
 testLocalization()
 try testDiagnostics()
 testControlsPages()
+testSpecialKeyCustomization()
+testHardwarePreferenceIdentity()
 testControlValueLabels()
 try testPowerDraftMigration()
 testThinkPadEvents()
@@ -863,6 +902,15 @@ probeSMC()
 probeIdentity()
 
 let reviewedLegion = HardwareProfiles.all().first { $0["id"] as? String == "legion7-16achg6-gkcn" }!
+var namedTable = [UInt8](repeating: 0, count: 36)
+for (index, byte) in Array("DSDT".utf8).enumerated() { namedTable[index] = byte }
+namedTable[4] = 36
+for (index, byte) in Array("CB-01   ".utf8).enumerated() { namedTable[16 + index] = byte }
+namedTable[9] = 0 &- namedTable.reduce(UInt8(0), &+)
+let namedMatch = try HardwareProfiles.matchingAML(Data(namedTable), preferredProfileID: "legion7-16achg6-gkcn")
+require(namedMatch["id"] as? String == "legion7-16achg6-gkcn", "Named-field binary profile matching still requires raw offsets")
+rejects("ambiguous OEM-only profile selection") { _ = try HardwareProfiles.matchingAML(Data(namedTable)) }
+rejects("unknown preferred profile") { _ = try HardwareProfiles.matchingAML(Data(namedTable), preferredProfileID: "missing") }
 let reviewedBridge = try HardwareProfiles.render(reviewedLegion)
 require(reviewedBridge.contains("Return (0x52590101)"), "Named-field bridge must remain v1")
 for unsafe in ["OperationRegion", "RYFS", "RYFA", "RYFF", "NCMD"] {

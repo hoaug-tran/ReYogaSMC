@@ -13,7 +13,7 @@ struct DriverInstallationView: View {
                 Button { chooseConfiguration() } label: {
                     SymbolLabel(localizedMessage(inspecting ? "Inspecting configuration..." : "Inspect OpenCore configuration..."), systemImage: "doc.text.magnifyingglass")
                 }.buttonStyle(BorderlessButtonStyle()).foregroundColor(.accentColor).disabled(inspecting)
-                ContextHelp(title: "OpenCore configuration", message: "Read-only inspection of a config.plist you select. No partition is mounted and no files are changed.")
+                    .help(localizedMessage("Read-only inspection of a config.plist you select. No partition is mounted and no files are changed."))
             }
             if !error.isEmpty {
                 Text(localizedMessage(error)).font(.caption).foregroundColor(.primary).fixedSize(horizontal: false, vertical: true)

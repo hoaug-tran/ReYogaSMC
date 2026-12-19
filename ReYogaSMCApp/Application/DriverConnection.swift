@@ -11,8 +11,8 @@ final class DriverConnection: NSObject {
     private let defaults = ReYogaConstants.userDefaults
     private let prepareControls: () -> Void
     private var provider = "ReYogaSMC"
-    private(set) var hide = false
-    private(set) var hideCapslock = false
+    var hide: Bool { defaults.bool(forKey: "HideIcon") }
+    var hideCapslock: Bool { defaults.bool(forKey: "HideCapsLock") }
     private var driverPort: IONotificationPortRef?
     private var driverInterest: io_object_t = 0
     private var connectionGeneration: UInt64 = 0
@@ -29,6 +29,12 @@ final class DriverConnection: NSObject {
         self.manager = manager
         self.prepareControls = prepareControls
         super.init()
+        context.mapSoftwareEvent = { [weak self] event, data in
+            guard let self = self, self.context.connect != 0,
+                  SpecialKeyPolicy.defaults(provider: self.provider)[event]?[data] != nil else { return false }
+            return self.manager.keyMapping.handleFirmware(KeyMappingTrigger(kind: .firmware,
+                code: event, data: data, provider: self.provider))
+        }
         manager.configureThinkFanAuthorization { [weak self] in self?.initializeThinkFans() }
         manager.configureThinkMuteLEDFixup { [weak self] in self?.refreshThinkMuteLEDFixup() }
         manager.$thinkFanProtocolVersion
@@ -122,7 +128,10 @@ final class DriverConnection: NSObject {
     }
 
     private func watchDriverTermination(_ service: io_service_t) {
-        guard let port = IONotificationPortCreate(kIOMasterPortDefault) else { return }
+        guard let port = IONotificationPortCreate(kIOMasterPortDefault) else {
+            ReYogaDiagnostics.shared.record("termination_watch_failed", ["reason": "Cannot create notification port"])
+            return
+        }
         driverPort = port
         if let source = IONotificationPortGetRunLoopSource(port)?.takeUnretainedValue() {
             CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
@@ -138,12 +147,17 @@ final class DriverConnection: NSObject {
                 owner.manager.setDriverState(.unavailable, message: "The hardware driver disconnected. Retry the connection or restart with the matching kext.")
             }
         }, Unmanaged.passUnretained(self).toOpaque(), &driverInterest)
-        if status != kIOReturnSuccess { IONotificationPortDestroy(port); driverPort = nil }
+        if status != kIOReturnSuccess {
+            ReYogaDiagnostics.shared.record("termination_watch_failed", ["status": status])
+            IONotificationPortDestroy(port); driverPort = nil
+        }
     }
 
     func close() {
+        manager.specialKeys.disconnect()
         connectionGeneration &+= 1
         thinkFanAutoInitAttempted = false
+        manager.setFirmwareEventsUnavailable(false)
         manager.setThinkFanAuthorization(busy: false)
         if manager.service != 0 { manager.service = 0 }
         fanHelper?.setPollingPaused(true); fanHelper2?.setPollingPaused(true)
@@ -205,20 +219,31 @@ final class DriverConnection: NSObject {
             context.events = HIDDEvents
             isOpen = registerNotification(context)
             os_log("Skip loadEvents", type: .info)
-        default:
-            os_log("Unknown class", type: .error)
+        case "DYVPC":
             if getNumber("ControlProtocolVersion", context.service) == 1 {
                 prepareControls()
             } else {
                 manager.setDriverState(.unavailable, message: "This driver provider has no compatible control protocol.")
                 prepareControls()
             }
+        default:
+            os_log("Unknown class", type: .error)
         }
         manager.installFanHelpers(fanHelper, secondary: fanHelper2)
+        manager.setFirmwareEventsUnavailable(!isOpen && provider != "DYVPC")
         if isOpen && provider != "ReYogaHIDD" { loadEvents(&context.events) }
-        else if provider != "DYVPC" {
-            ReYogaDiagnostics.shared.record("hotkey_unavailable", ["provider": provider, "reason": "Notification registration failed"])
+        else if !isOpen && provider != "DYVPC" {
+            ReYogaDiagnostics.shared.record("firmware_notifications_unavailable", ["provider": provider, "reason": "Notification registration failed"])
         }
+        synchronizeSpecialKeys()
+    }
+
+    private func synchronizeSpecialKeys() {
+        guard context.connect != 0, context.notificationPort != nil else {
+            manager.specialKeys.disconnect()
+            return
+        }
+        manager.specialKeys.synchronize(provider: provider, events: context.events)
     }
 
     private func ensureThinkWakeObserver() {
@@ -311,15 +336,12 @@ final class DriverConnection: NSObject {
             defaults.setValue(false, forKey: "StartAtLogin")
         }
 
-        hide = defaults.bool(forKey: "HideIcon")
-        hideCapslock = defaults.bool(forKey: "HideCapsLock")
-
         if !Bundle.main.bundlePath.hasPrefix("/Applications") {
             showOSD("MoveApp")
         }
 
         // Load driver settings
-        for (key, upperBound) in [("AutoBacklight", 0x1f), ("BacklightTimeout", 3600)] {
+        for (key, upperBound) in [("AutoBacklight", 0x1f)] {
             guard defaults.object(forKey: key) != nil else { continue }
             if let value = defaults.object(forKey: key) as? Int, (0...upperBound).contains(value) {
                 _ = sendNumber(key, value, context.service)
@@ -331,9 +353,10 @@ final class DriverConnection: NSObject {
     }
 
     private func fanPreferenceKey(_ name: String) -> String? {
-        guard let digest = getString("FirmwareDSDTSHA256", context.service), digest.count == 64,
-              digest.allSatisfy({ $0.isHexDigit }) else { return nil }
-        return "ThinkFanSettings.\(digest).\(name)"
+        guard let properties = getProperties(context.service) else { return nil }
+        let identity = HardwareSnapshot.preferenceIdentity(properties)
+        guard !identity.isEmpty else { return nil }
+        return "ThinkFanSettings.\(identity).\(name)"
     }
 
     func saveConfig() {
@@ -345,7 +368,7 @@ final class DriverConnection: NSObject {
         }
 
         // Save driver settings
-        for (key, upperBound) in [("AutoBacklight", 0x1f), ("BacklightTimeout", 3600)] {
+        for (key, upperBound) in [("AutoBacklight", 0x1f)] {
             let value = getNumber(key, context.service)
             if (0...upperBound).contains(value) { defaults.set(value, forKey: key) }
         }
@@ -353,7 +376,9 @@ final class DriverConnection: NSObject {
 
     func prepareForSleep() {
         authorizationGeneration &+= 1
-        manager.setThinkFanAuthorization(busy: false)
+        if manager.thinkFanAuthorizationBusy {
+            manager.setThinkFanAuthorization(busy: false, error: "Fan authorization was interrupted by sleep. Retry authorization.")
+        }
         let save = defaults.bool(forKey: "SaveFanLevel")
         fanHelper?.prepareForSleep(savePreference: save)
         fanHelper2?.prepareForSleep(savePreference: save)
@@ -373,9 +398,13 @@ final class DriverConnection: NSObject {
         }
 
         for fan in [fanHelper, fanHelper2].compactMap({ $0 }) {
+            let recovering = fan.curveRecoveryPending
+            if recovering { fan.recoverAutomaticForWake() }
             if fan.resumeCurveAfterWake {
                 fan.resumeCurveAfterWake = false
                 fan.requestCurveResume()
+            } else if recovering {
+                continue
             } else if defaults.bool(forKey: "SaveFanLevel") {
                 fan.setFanLevel(fan.persistedLevel)
             } else {
@@ -406,8 +435,10 @@ final class DriverConnection: NSObject {
     }
 
     func resetShortcutsToDefaults() {
+        manager.keyMapping.reset()
         resetDefaultEvents(&context.events, ioClass: provider)
         saveEvents(context.events)
+        synchronizeSpecialKeys()
     }
 
 }

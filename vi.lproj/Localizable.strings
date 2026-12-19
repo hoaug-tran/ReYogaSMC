@@ -5,7 +5,7 @@
 "SIDEBAR_TAB_DEVICE" = "Thiết bị";
 "SIDEBAR_TAB_COOLING" = "Tản nhiệt";
 "SIDEBAR_TAB_BATTERY" = "Pin";
-"SIDEBAR_TAB_LIGHTING" = "Đèn LED";
+"SIDEBAR_TAB_LIGHTING" = "Bàn phím và đèn";
 "SIDEBAR_TAB_DIAGNOSTICS" = "Chẩn đoán";
 "SIDEBAR_STATUS_KEXT_LOADED" = "Driver đang hoạt động";
 "SIDEBAR_STATUS_KEXT_UNLOADED" = "Driver chưa được tải";
@@ -18,8 +18,8 @@
 "SUBTITLE_OVERVIEW" = "Theo dõi trạng thái và hiệu năng hệ thống";
 "SUBTITLE_DEVICE" = "Quản lý sạc, thiết bị đầu vào và nguồn USB";
 "SUBTITLE_COOLING" = "Điều chỉnh quạt và giới hạn công suất CPU";
-"SUBTITLE_BATTERY" = "Theo dõi chi tiết tình trạng pin";
-"SUBTITLE_LIGHTING" = "Tùy chỉnh đèn bàn phím, logo và RGB";
+"SUBTITLE_BATTERY" = "Điều khiển sạc và tình trạng pin";
+"SUBTITLE_LIGHTING" = "Bàn phím, phím đặc biệt và đèn thiết bị";
 "SUBTITLE_DIAGNOSTICS" = "Thông tin phần cứng và công cụ chẩn đoán";
 
 "COMMON_BACK" = "Quay lại";
@@ -43,7 +43,7 @@
 "SETTINGS_DETAILED_LOGGING_DESC" = "Lưu thêm các mẫu dữ liệu phần cứng vào nhật ký chẩn đoán cục bộ của ứng dụng.";
 "SETTINGS_SHORTCUTS_HEADER" = "Phím tắt bàn phím";
 "SETTINGS_RESET_SHORTCUTS_TITLE" = "Khôi phục phím tắt mặc định";
-"SETTINGS_RESET_SHORTCUTS_DESC" = "Đặt lại toàn bộ ánh xạ phím Fn (như Fn+F9 mở Cài đặt hệ thống) về mặc định ban đầu.";
+"SETTINGS_RESET_SHORTCUTS_DESC" = "Khôi phục ánh xạ phím chức năng, đa phương tiện, macro và firmware về mặc định.";
 "SETTINGS_RESET_SHORTCUTS_BUTTON" = "Khôi phục";
 "Shortcuts reset to defaults" = "Đã khôi phục phím tắt mặc định";
 
@@ -60,7 +60,7 @@
 "PROFILE_BALANCED" = "Cân bằng";
 "PROFILE_PERFORMANCE" = "Hiệu năng";
 
-"DEVICE_SECTION_BATTERY_DEVICE" = "Pin và thiết bị";
+"DEVICE_SECTION_BATTERY_DEVICE" = "Sạc pin";
 "DEVICE_CONSERVATION" = "Bảo vệ pin";
 "DEVICE_RAPID_CHARGE" = "Sạc nhanh";
 "DEVICE_DISPLAY_OVERDRIVE" = "Overdrive màn hình";
@@ -873,9 +873,9 @@
 "Export in progress…" = "Đang xuất tệp…";
 "App is shutting down" = "Ứng dụng đang đóng";
 "Another export or ACPI analysis is already running." = "Một tác vụ xuất tệp hoặc phân tích ACPI khác đang chạy.";
-"SIDEBAR_TAB_PERFORMANCE" = "Hiệu năng";
+"SIDEBAR_TAB_PERFORMANCE" = "Giám sát";
 "SUBTITLE_PERFORMANCE" = "Hoạt động hệ thống và lịch sử cảm biến";
-"Performance category" = "Nhóm thông số";
+"Performance category" = "Nhóm giám sát";
 "CPU graph" = "Biểu đồ CPU";
 "CPU %@" = "CPU %@";
 "Memory" = "Bộ nhớ";
@@ -1101,3 +1101,172 @@
 "Waiting for administrator approval..." = "Đang chờ quyền quản trị...";
 "Collecting privileged diagnostics..." = "Đang thu thập chẩn đoán cần quyền quản trị...";
 "Custom curves require a verified writable firmware profile. Boot arguments and a read-only ACPI bridge do not enable fan writes." = "Đường cong tùy chỉnh cần hồ sơ firmware đã xác minh quyền ghi. Boot-args và cầu nối ACPI chỉ đọc không cho phép ghi điều khiển quạt.";
+"Fan authorization was interrupted by sleep. Retry authorization." = "Quá trình cấp quyền quạt bị gián đoạn khi máy ngủ. Hãy thử cấp quyền lại.";
+"Firmware events are unavailable. Retry the driver connection." = "Không nhận được sự kiện firmware. Hãy thử kết nối lại driver.";
+
+"Monitoring" = "Giám sát";
+
+"Enable monitoring" = "Bật giám sát";
+
+"Monitoring is off" = "Giám sát đã tắt";
+
+
+
+
+
+"Reset %@" = "Đặt lại %@";
+
+
+
+"Selected application has no valid bundle identifier." = "Ứng dụng được chọn không có mã bundle hợp lệ.";
+
+"Keyboard idle timeout" = "Tắt đèn khi không gõ phím";
+
+"Keyboard idle timeout requires a compatible keyboard wake notification" = "Hẹn giờ tắt đèn cần thông báo gõ phím từ bàn phím tương thích. Hãy gõ một phím để kiểm tra.";
+
+"%@ seconds" = "%@ giây";
+
+"Do nothing" = "Không làm gì";
+
+"Show Desktop" = "Hiện màn hình nền";
+
+"Only named-field telemetry bridges are supported" = "Chỉ hỗ trợ cầu nối đọc cảm biến qua trường ACPI có tên.";
+
+"Manual fan control requires a supported firmware protocol." = "Điều khiển quạt thủ công cần giao thức firmware được hỗ trợ.";
+
+"Override automatic cooling?" = "Thay điều khiển tản nhiệt tự động?";
+
+"Manual fan levels and custom curves can reduce cooling and cause overheating or shutdown. Keep temperature monitoring active. Auto returns control to firmware; failed recovery is reported and blocks further curve writes." = "Mức quạt thủ công và đường cong tùy chỉnh có thể làm giảm tản nhiệt, gây quá nhiệt hoặc tắt máy. Hãy duy trì giám sát nhiệt độ. Auto trả quyền điều khiển cho firmware; nếu phục hồi thất bại, ứng dụng sẽ báo lỗi và chặn ghi đường cong tiếp.";
+
+"Custom curves require a supported firmware control protocol with readback and automatic recovery. Read-only sensor bridges do not provide fan control." = "Đường cong tùy chỉnh cần giao thức điều khiển firmware có xác nhận trạng thái và phục hồi tự động. Cầu nối chỉ đọc cảm biến không cung cấp điều khiển quạt.";
+
+"%@ Recovery: %@" = "%@ Phục hồi: %@";
+
+"Saved CPU power limits restored" = "Đã khôi phục giới hạn công suất CPU đã lưu.";
+
+"CPU power recovery failed; use Reset or restart macOS." = "Không khôi phục được công suất CPU; hãy dùng Đặt lại hoặc khởi động lại macOS.";
+
+"System Settings" = "Cài đặt hệ thống";
+
+"Siri" = "Siri";
+
+"Accessibility permission was revoked. Function Key Mapping stopped." = "Quyền Trợ năng đã bị thu hồi. Ánh xạ phím đã dừng.";
+"Active (Keyboard and Media; grant Input Monitoring for observe-only HID keys)." = "Đang bật (bàn phím và đa phương tiện; cấp quyền Giám sát đầu vào cho phím HID chỉ quan sát).";
+"Active (Keyboard, Media, and observe-only HID)." = "Đang bật (bàn phím, đa phương tiện và HID chỉ quan sát).";
+"Active (paused by macOS Secure Input)." = "Đang bật (tạm dừng do Nhập bảo mật của macOS).";
+"Assigned action" = "Chức năng đã gán";
+"Brightness down" = "Giảm độ sáng";
+"Brightness up" = "Tăng độ sáng";
+"Cannot create keyboard shortcut events." = "Không thể tạo sự kiện tổ hợp phím.";
+"Choose application…" = "Chọn ứng dụng…";
+"Default action" = "Chức năng mặc định";
+"Default browser" = "Trình duyệt mặc định";
+"Default browser unavailable." = "Không tìm thấy trình duyệt mặc định.";
+"Delete" = "Xoá";
+"Done" = "Xong";
+"Edit key mapping" = "Sửa ánh xạ phím";
+"Edit mapping for %@" = "Sửa ánh xạ cho %@";
+"Enable %@" = "Bật %@";
+"Enable Accessibility for ReYogaSMC to use Function Key Mapping." = "Cấp quyền Trợ năng cho ReYogaSMC để gán chức năng phím.";
+"End" = "End";
+"Enter" = "Enter";
+"Escape" = "Escape";
+"Failed to initialize keyboard mapping run loop." = "Không thể khởi tạo vòng xử lý ánh xạ phím.";
+"Fast forward" = "Tua nhanh";
+"Firmware key %@" = "Phím firmware %@";
+"Forward Delete" = "Xoá phía trước";
+"Function Key Mapping" = "Gán chức năng phím";
+"HID consumer %@" = "Phím HID consumer %@";
+"Help" = "Trợ giúp";
+"Home" = "Home";
+"Input key" = "Phím đầu vào";
+"Key code %@" = "Mã phím %@";
+"Keyboard event tap is only supported on macOS." = "Bộ chặn sự kiện bàn phím chỉ được hỗ trợ trên macOS.";
+"Keyboard event tap timed out and could not be re-enabled." = "Bộ chặn sự kiện bàn phím hết thời gian chờ và không thể bật lại.";
+"Keyboard event tap was disabled by macOS. Re-enable Function Key Mapping." = "macOS đã tắt bộ chặn sự kiện bàn phím. Hãy bật lại ánh xạ phím.";
+"Keyboard shortcut" = "Tổ hợp phím";
+"Mapping is invalid or the 128-rule limit was reached." = "Ánh xạ không hợp lệ hoặc đã đạt giới hạn 128 quy tắc.";
+"Media key %@" = "Phím đa phương tiện %@";
+"Microphone mute" = "Tắt tiếng micro";
+"More function keys (F13–F20)" = "Các phím chức năng khác (F13–F20)";
+"Next track" = "Bài tiếp theo";
+"Observe only" = "Chỉ quan sát";
+"Observe-only: the original HID action cannot be blocked." = "Chỉ quan sát: không thể chặn chức năng HID gốc.";
+"Open application…" = "Mở ứng dụng…";
+"Page Down" = "Trang sau";
+"Page Up" = "Trang trước";
+"Play / Pause" = "Phát / Tạm dừng";
+"Previous track" = "Bài trước";
+"Record input" = "Ghi nhận phím";
+"Record shortcut" = "Ghi nhận tổ hợp phím";
+"Recording… Press keys, then click Done. Use the mouse to cancel. Keys handled entirely by firmware cannot be recorded." = "Đang ghi nhận… Nhấn các phím rồi bấm Xong. Dùng chuột để huỷ. Không thể ghi nhận phím do firmware xử lý hoàn toàn.";
+"Remap function keys, media keys and recorded shortcuts across all keyboards. F1–F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved." = "Gán lại phím chức năng, phím đa phương tiện và tổ hợp đã ghi nhận trên mọi bàn phím. F1–F20 là sự kiện macOS nhận được; dùng Ghi nhận phím nếu bàn phím gửi chức năng đa phương tiện. Tổ hợp Fn yêu cầu macOS nhận được phím Fn. Không thể ghi nhận phím bị firmware giữ lại. macOS tạm dừng chặn phím khi Nhập bàn phím bảo mật hoạt động. Phím firmware tuỳ theo mẫu Lenovo. HID chỉ quan sát không chặn được chức năng gốc. Không lưu lịch sử gõ phím.";
+"Replace mapping" = "Thay thế ánh xạ";
+"Retry" = "Thử lại";
+"Return" = "Return";
+"Rewind" = "Tua ngược";
+"Saved mappings are invalid; original data was preserved." = "Ánh xạ đã lưu không hợp lệ; dữ liệu gốc vẫn được giữ lại.";
+"Sequences send up to 16 complete shortcuts in order, without delays or held keys." = "Chuỗi gửi lần lượt tối đa 16 tổ hợp phím hoàn chỉnh, không có thời gian chờ hoặc giữ phím.";
+"Shortcut sequence" = "Chuỗi tổ hợp phím";
+"Space" = "Dấu cách";
+"Tab" = "Tab";
+"This input is mapped to %@. Saving replaces that mapping." = "Phím này đang được gán cho %@. Lưu sẽ thay thế ánh xạ đó.";
+"Toggle Airplane Mode" = "Bật/tắt chế độ máy bay";
+"Toggle touchpad" = "Bật/tắt bàn di chuột";
+"Volume down" = "Giảm âm lượng";
+"Volume up" = "Tăng âm lượng";
+"macOS denied the keyboard event tap. Check Accessibility permission." = "macOS từ chối bộ chặn sự kiện bàn phím. Kiểm tra quyền Trợ năng.";
+"macOS disabled the keyboard event tap. Re-enable Function Key Mapping." = "macOS đã tắt bộ chặn sự kiện bàn phím. Hãy bật lại ánh xạ phím.";
+"Starting Function Key Mapping…" = "Đang khởi động gán chức năng phím…";
+"Shortcut outputs require keyboard keys; select media outputs from Assigned action." = "Đầu ra tổ hợp yêu cầu phím bàn phím; chọn chức năng đa phương tiện trong Chức năng đã gán.";
+"%@ - firmware" = "%@ - firmware";
+"Firmware event %@. Key position follows the model layout; Fn Lock can change the required combination." = "Sự kiện firmware %@. Vị trí phím tuỳ theo bố cục máy; Fn Lock có thể đổi tổ hợp cần nhấn.";
+"Your custom key mappings will be replaced with the defaults. Hardware settings are not changed." = "Ánh xạ phím tuỳ chỉnh sẽ được thay bằng mặc định. Không thay đổi cài đặt phần cứng.";
+"Save" = "Lưu";
+"Enable mapping" = "Bật ánh xạ";
+"Change" = "Đổi";
+"Input Monitoring" = "Giám sát đầu vào";
+"Device shortcuts (%@)" = "Phím tắt thiết bị (%@)";
+"Paused: %@" = "Đã tạm dừng: %@";
+"Processor details" = "Thông tin bộ xử lý";
+"Physical cores" = "Nhân vật lý";
+"Processor packages" = "Gói bộ xử lý";
+"Nominal frequency" = "Tần số danh định";
+"Processes" = "Tiến trình";
+"System uptime" = "Thời gian hoạt động";
+"L1 data cache" = "Cache dữ liệu L1";
+"L1 instruction cache" = "Cache lệnh L1";
+"L2 cache" = "Cache L2";
+"L3 cache" = "Cache L3";
+"Available memory" = "Bộ nhớ khả dụng";
+"Interface details" = "Thông tin giao diện mạng";
+"Storage details" = "Thông tin lưu trữ";
+"Connection type" = "Loại kết nối";
+"Device capacity" = "Dung lượng thiết bị";
+"Total received" = "Tổng đã nhận";
+"Total sent" = "Tổng đã gửi";
+"Total read" = "Tổng đã đọc";
+"Total written" = "Tổng đã ghi";
+"Start recording" = "Bắt đầu ghi";
+"Export CSV…" = "Xuất CSV…";
+"Recording" = "Ghi dữ liệu";
+"IEEE80211" = "Wi-Fi";
+"IPv4" = "IPv4";
+"IPv6" = "IPv6";
+"Nominal frequency and cache sizes are reported by macOS; nominal frequency is not the current CPU speed. Process count refreshes every five seconds." = "Tần số danh định và kích thước cache do macOS cung cấp; tần số danh định không phải tốc độ CPU hiện tại. Số tiến trình cập nhật mỗi năm giây.";
+"Record another key…" = "Ghi nhận phím khác…";
+"Waiting for input…" = "Đang chờ phím…";
+"Accessibility" = "Trợ năng";
+"Permissions" = "Quyền truy cập";
+"Key remapping" = "Gán chức năng phím";
+"Extra keys and USB RGB" = "Phím bổ sung và RGB USB";
+"Accessibility is required for key remapping. Input Monitoring enables optional HID keys and USB RGB access. These permissions do not control system monitoring." = "Gán phím cần quyền Trợ năng. Giám sát đầu vào cho phép nhận phím HID bổ sung và truy cập RGB USB. Các quyền này không điều khiển chức năng Giám sát hệ thống.";
+"Charts show the last 60 seconds. Recording stores up to 300 samples. Export saves a local CSV file. Pausing, sleep and unavailable readings leave gaps. Network interfaces and storage drivers are measured separately; APFS volume capacities are not added together." = "Biểu đồ hiển thị 60 giây gần nhất. Ghi dữ liệu lưu tối đa 300 mẫu; xuất thành tệp CSV cục bộ. Tạm dừng, ngủ và dữ liệu thiếu tạo khoảng trống. Giao diện mạng và driver lưu trữ được đo riêng; không cộng dung lượng các ổ APFS dùng chung.";
+"Remap function keys, media keys and recorded shortcuts across all keyboards. F1–F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved. Click a function key to edit it; Record another key detects media, macro and modified inputs. Accessibility is required for interception. Optional HID Input Monitoring access is managed in Settings - Permissions." = "Gán phím áp dụng cho mọi bàn phím. Bấm F1-F20 để sửa đúng phím; Ghi nhận phím khác dành cho media, macro hoặc tổ hợp. Fn chỉ hoạt động khi macOS nhận được. Không thể nhận phím bị firmware giữ lại hoặc chặn chức năng gốc của HID chỉ quan sát. Nhập bàn phím bảo mật có thể tạm dừng ánh xạ. Cấp quyền Trợ năng để chặn phím; quyền Giám sát đầu vào tuỳ chọn nằm trong Cài đặt - Quyền truy cập. Không lưu lịch sử gõ phím.";
+"GPU" = "GPU";
+"GPU usage" = "Mức sử dụng GPU";
+"Driver" = "Driver";
+"System memory in use" = "Bộ nhớ hệ thống đang dùng";
+"The graphics driver does not publish GPU counters." = "Driver đồ hoạ không cung cấp bộ đếm GPU.";
+"GPU utilization and system memory are reported by the graphics driver. Missing values are unavailable; system memory is not dedicated video memory." = "Driver đồ hoạ cung cấp mức sử dụng GPU và bộ nhớ hệ thống. Giá trị thiếu là không khả dụng; bộ nhớ hệ thống không phải VRAM riêng.";
+"Optional" = "Tuỳ chọn";

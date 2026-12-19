@@ -9,6 +9,7 @@ public struct HardwareFeatureStatus: Equatable {
         "SmartFanMode": "Power Profile", "ConservationMode": "Conservation", "RapidChargeMode": "Rapid Charge",
         "DisplayOverDrive": "Display Overdrive", "TouchpadLock": "Touchpad Lock",
         "AlwaysOnUSBState": "Always-On USB", "FnlockMode": "Fn Lock", "BacklightLevel": "Keyboard Backlight",
+        "BacklightTimeout": "Keyboard idle timeout",
         "YLogoStatus": "Logo Lighting", "PortLighting": "Port Lighting", "FanFullSpeed": "Full Speed", "FanControlMode": "Manual Fan Control",
         "Fan1TargetRPM": "Fan 1 Minimum", "Fan2TargetRPM": "Fan 2 Minimum",
         "CPUBoostPower": "CPU Boost Power Limit", "CPUSustainedPower": "CPU Sustained Power Limit",

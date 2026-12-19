@@ -30,7 +30,9 @@ sources=(
     ReYogaSMCApp/Views/Components/RGBColorConversion.swift
     ReYogaSMCApp/Hardware/Lighting/RGBMatchProfile.swift
     ReYogaSMCApp/Hardware/Lighting/LegionRGBController.swift
-    ReYogaSMCApp/Hardware/Input/LegionHotkeys.swift
+    ReYogaSMCApp/Hardware/Input/KeyMappingModel.swift
+    ReYogaSMCApp/Hardware/Input/KeyMappingEngine.swift
+    ReYogaSMCApp/Hardware/Input/FunctionKeyMappingStore.swift
     ReYogaSMCApp/System/AppleScriptActions.swift
     ReYogaSMCApp/System/FanAuthorization.swift
     ReYogaSMCApp/Hardware/Sensors/SMCTemperatureReader.swift
@@ -46,6 +48,7 @@ sources=(
     ReYogaSMCApp/Events/EventAction.swift
     ReYogaSMCApp/Hardware/Driver/DriverEventContext.swift
     ReYogaSMCApp/Events/DefaultEvents.swift
+    ReYogaSMCApp/Events/SpecialKeyStore.swift
     ReYogaSMCApp/Events/EventPreferences.swift
     ReYogaSMCApp/Hardware/HardwareFeedback.swift
     ReYogaSMCApp/Hardware/Fans/ThinkFanHelper.swift

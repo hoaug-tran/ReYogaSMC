@@ -1,79 +1,61 @@
-"""Replay queued production hotkeys across stop, restart and owner release."""
+"""Run production engine delivery across stop, restart and owner release."""
 import pathlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
-
-try:
-    from .source_tools import function
-except ImportError:
-    from source_tools import function
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
-@unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
+@unittest.skipUnless(shutil.which('swiftc') and sys.platform == 'darwin', 'macOS Swift compiler required')
 class HotkeyLifecycleTests(unittest.TestCase):
     def test_queued_events_belong_to_the_active_session(self):
-        production = (ROOT / 'ReYogaSMCApp/Hardware/Input/LegionHotkeys.swift').read_text(encoding='utf-8')
-        methods = '\n'.join(function(production, signature) for signature in (
-            'private func enqueueAction(', 'func stop('))
-        source = r'''
-import Foundation
-import Dispatch
-
-enum CFRunLoopMode { case commonModes; var rawValue: Int { 0 } }
-typealias IOOptionBits = UInt32
-let kIOHIDOptionsTypeNone = 0
-func CFMachPortInvalidate(_ port: Int) {}
-func CFRunLoopGetMain() -> Int { 0 }
-func CFRunLoopRemoveSource(_ loop: Int, _ source: Int, _ mode: CFRunLoopMode) {}
-func IOHIDManagerUnscheduleFromRunLoop(_ manager: Int, _ loop: Int, _ mode: Int) {}
-func IOHIDManagerClose(_ manager: Int, _ options: UInt32) {}
-
-final class Hotkeys {
-    private var generation: UInt64 = 0
-    private var tap: Int? = 1
-    private var source: Int?
-    private var manager: Int?
-    private var physicalFnDown = false
-    private var consumedKeys: Set<Int> = []
-    var action: ((String) -> Void)?
-    func receive(_ action: String) { enqueueAction(action) }
-    func restart() { tap = 1 }
-    // PRODUCTION
-}
-
+        engine = (ROOT / 'ReYogaSMCApp/Hardware/Input/KeyMappingEngine.swift').read_text(encoding='utf-8')
+        harness = r'''
 var received: [String] = []
-let hotkeys = Hotkeys()
-hotkeys.action = { received.append($0) }
-hotkeys.receive("before-stop")
-hotkeys.stop()
-hotkeys.restart()
-hotkeys.receive("after-restart")
-var released: Hotkeys? = Hotkeys()
-released?.action = { received.append($0) }
-released?.receive("after-release")
-released = nil
+var captures: [UInt32] = []
+let hotkeys = KeyMappingEngine()
+hotkeys.onOutput = { received.append($0.value) }
+hotkeys.onCapture = { captures.append($0.code) }
+hotkeys.deliverState(true, message: "test", generation: 0)
 DispatchQueue.main.async {
-    assert(received == ["after-restart"], "stale hotkey escaped its session")
-    hotkeys.receive("while-stopped")
+    hotkeys.deliverOutput(KeyMappingOutput(kind: .system, value: "calculator"), generation: 0)
     hotkeys.stop()
+    // A new generation cannot accept callbacks from the prior event tap.
+    hotkeys.deliverState(true, message: "new generation", generation: 1)
+    hotkeys.deliverOutput(KeyMappingOutput(kind: .system, value: "mute"), generation: 1)
+    hotkeys.update(configuration: KeyMappingConfiguration(captureToken: 11))
+    hotkeys.deliverCapture(KeyMappingTrigger(kind: .key, code: 122), token: 11, generation: 1)
+    hotkeys.update(configuration: KeyMappingConfiguration(captureToken: 12))
+    hotkeys.deliverCapture(KeyMappingTrigger(kind: .key, code: 120), token: 12, generation: 1)
+    var released: KeyMappingEngine? = KeyMappingEngine()
+    released?.onOutput = { received.append($0.value) }
+    released?.deliverState(true, message: "released", generation: 0)
+    released?.deliverOutput(KeyMappingOutput(kind: .system, value: "volumeUp"), generation: 0)
+    released = nil
     DispatchQueue.main.async {
-        assert(received == ["after-restart"])
-        print("PASS hotkey stop, restart and owner release")
-        exit(0)
+        precondition(received == ["mute"], "stale output escaped stop or owner release")
+        precondition(captures == [120], "stale recording escaped token change")
+        hotkeys.deliverOutput(KeyMappingOutput(kind: .system, value: "calculator"), generation: 1)
+        hotkeys.stop()
+        DispatchQueue.main.async {
+            precondition(received == ["mute"])
+            print("PASS production engine stop, generation restart and owner release")
+            exit(0)
+        }
     }
 }
 dispatchMain()
-'''.replace('// PRODUCTION', methods)
+'''
         with tempfile.TemporaryDirectory() as directory:
             directory = pathlib.Path(directory)
-            path = directory / 'main.swift'
-            path.write_text(source, encoding='utf-8')
-            executable = directory / 'hotkey-lifecycle'
-            build = subprocess.run(['swiftc', '-swift-version', '5', str(path), '-o', str(executable)],
+            entry = directory / 'main.swift'
+            entry.write_text(engine + '\n' + harness, encoding='utf-8')
+            executable = directory / 'lifecycle'
+            model = ROOT / 'ReYogaSMCApp/Hardware/Input/KeyMappingModel.swift'
+            build = subprocess.run(['swiftc', '-swift-version', '5', str(model), str(entry), '-o', str(executable)],
                                    capture_output=True, text=True, timeout=60)
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
