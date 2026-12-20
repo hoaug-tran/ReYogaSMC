@@ -32,8 +32,9 @@ class PresentationSupportTests(unittest.TestCase):
     def test_monitoring_tabs_fill_width_and_preserve_selection(self):
         source = (ROOT / 'ReYogaSMCApp/Views/Controls/PerformancePage.swift').read_text(encoding='utf-8')
         tabs = function(source, 'private struct MonitoringTabs:')
+        container = function(source, 'private final class FullWidthSegmentsContainer:')
         control = function(source, 'private final class FullWidthSegments:')
-        self.check('import AppKit\nimport SwiftUI\nfunc localizedMessage(_ value: String) -> String { value }\n' + tabs + '\n' + control + r'''
+        self.check('import AppKit\nimport SwiftUI\nfunc localizedMessage(_ value: String) -> String { value }\n' + tabs + '\n' + container + '\n' + control + r'''
 let app = NSApplication.shared
 var selection = "cpu"
 private let tabs = MonitoringTabs(items: ["cpu", "memory", "gpu"], labels: ["CPU", "Memory", "GPU"],
@@ -57,7 +58,7 @@ for width in [CGFloat(480), CGFloat(720)] {
     guard let control = find(host) else { preconditionFailure("Native monitoring tabs missing") }
     let rect = control.convert(control.bounds, to: host)
     precondition(abs(rect.minX) <= 1 && abs(rect.width - width) <= 1,
-        "Monitoring tabs must share the chart's leading edge and full width")
+        "Monitoring tabs must share the chart's leading edge and full width (got \(rect) for width \(width))")
     precondition(control.segmentDistribution == .fillEqually)
 }
 print("PASS monitoring tabs fill chart width, retain leading edge and dispatch stable selections")

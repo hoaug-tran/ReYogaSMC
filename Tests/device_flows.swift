@@ -156,6 +156,7 @@ final class HardwareManager {
     var preferenceIdentity = "", restoreOrigin = "startup"
     var lastControlSnapshot: NSDictionary = [:]
     var restoringControls: [(String, SavedControlValue)] = []
+    var deferredRestoreControls: [String: SavedControlValue] = [:]
     private var queuedControls: [QueuedControl] = []
     var pendingFanChecks: [Int: (target: Int, deadline: Date)] = [:]
     var lastSampleSequence = -1, lastSampleDate = Date.distantPast
@@ -404,6 +405,40 @@ check(Fixture.requests.count == restoredCount, "Equal-value restore repeated a w
 let isolated = HardwareManager(); var other = Fixture.snapshot; other["HardwareProfile"] = "different-firmware"
 isolated.receive(other); isolated.controlsRestoreAttempted = false; isolated.receive(other); isolated.drain()
 check(isolated.saved().values.isEmpty && Fixture.requests.count == restoredCount, "Preferences crossed firmware identity")
+
+// BacklightTimeout defers until keyboard wake support is observed, then restores unless overridden.
+var timeoutBase = baseline
+var timeoutFeatures = (timeoutBase["FeatureStatus"] as? [String: Any]) ?? [:]
+timeoutFeatures["BacklightLevel"] = ["Available": true, "Reason": "", "Backend": "ACPI"]
+timeoutFeatures["BacklightTimeout"] = ["Available": true, "Reason": "", "Backend": "ACPI"]
+timeoutBase["FeatureStatus"] = timeoutFeatures
+timeoutBase["BacklightLevel"] = 1
+timeoutBase["BacklightTimeout"] = 0
+Fixture.reset(timeoutBase)
+let saveTimeout = HardwareManager(); saveTimeout.receive(timeoutBase)
+saveTimeout.setKeyboardBacklightTimeout(120); saveTimeout.drain()
+check(saveTimeout.saved().values["BacklightTimeout"]?.value == 120, "BacklightTimeout preference was not saved")
+var beforeWake = timeoutBase
+var preWakeFeatures = (beforeWake["FeatureStatus"] as? [String: Any]) ?? [:]
+preWakeFeatures["BacklightTimeout"] = ["Available": false, "Reason": "Keyboard idle timeout requires a compatible keyboard wake notification", "Backend": "ACPI"]
+beforeWake["FeatureStatus"] = preWakeFeatures
+beforeWake["BacklightTimeout"] = 0
+Fixture.snapshot = beforeWake; Fixture.requests = []
+let deferred = HardwareManager(); deferred.receive(beforeWake); deferred.restartRestore()
+check(deferred.keyboardBacklightTimeout == 0 && deferred.deferredRestoreControls["BacklightTimeout"]?.value == 120,
+      "Unavailable BacklightTimeout was discarded instead of deferred")
+Fixture.snapshot = timeoutBase
+deferred.receive(timeoutBase); deferred.drain()
+check(deferred.keyboardBacklightTimeout == 120 && deferred.deferredRestoreControls["BacklightTimeout"] == nil,
+      "Deferred BacklightTimeout did not restore after keyboard wake support appeared")
+Fixture.snapshot = beforeWake; Fixture.requests = []
+let overridden = HardwareManager(); overridden.receive(beforeWake); overridden.restartRestore()
+check(overridden.deferredRestoreControls["BacklightTimeout"]?.value == 120, "Deferred BacklightTimeout missing before override")
+overridden.setKeyboardBacklightTimeout(30); overridden.drain()
+check(overridden.deferredRestoreControls["BacklightTimeout"] == nil, "Manual BacklightTimeout change did not cancel deferred restore")
+Fixture.snapshot = timeoutBase; Fixture.requests = []
+overridden.receive(timeoutBase); overridden.drain()
+check(Fixture.requests.isEmpty, "Cancelled deferred BacklightTimeout still wrote after wake")
 
 Fixture.reset(baseline)
 let sleepingControls = HardwareManager(); sleepingControls.receive(baseline)

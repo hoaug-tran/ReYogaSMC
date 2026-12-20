@@ -429,6 +429,11 @@ private final class WorkerSession {
                 engine?.deliverState(true, message: activeStatusMessage(), generation: generation, cancelCapture: true)
             }
             return Unmanaged.passUnretained(event)
+        } else if secureInputObserved {
+            secureInputObserved = false
+            physicalFnDown = false
+            mappingState.reset()
+            engine?.deliverState(true, message: activeStatusMessage(), generation: generation)
         }
         let synthetic = event.getIntegerValueField(.eventSourceUserData) == KeyMappingEngine.syntheticEventTag
         if synthetic {

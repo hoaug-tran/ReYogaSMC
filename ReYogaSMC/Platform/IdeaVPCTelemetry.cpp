@@ -478,48 +478,54 @@ bool IdeaVPC::evaluateProfileField(unsigned sensorIndex, UInt32 &value) {
         if (!ok && vpc)
             ok = vpc->evaluateInteger(path, &raw) == kIOReturnSuccess;
         if (!ok) {
-            char alt[64]{};
             auto tryEval = [&](const char *candidate) -> bool {
                 return (ec && ec->evaluateInteger(candidate, &raw) == kIOReturnSuccess) ||
                        (vpc && vpc->evaluateInteger(candidate, &raw) == kIOReturnSuccess);
             };
-            const char *intelBridge = strnstr(const_cast<char *>(path), "PC00.LPCB", strlen(path));
-            const char *amdBridge = strnstr(const_cast<char *>(path), "PCI0.LPC0", strlen(path));
-            if (intelBridge && strlen(path) < sizeof(alt)) {
-                const size_t pre = static_cast<size_t>(intelBridge - path);
-                memcpy(alt, path, pre);
-                snprintf(alt + pre, sizeof(alt) - pre, "PCI0.LPC0%s", intelBridge + 9);
-                ok = tryEval(alt);
-            } else if (amdBridge && strlen(path) < sizeof(alt)) {
-                const size_t pre = static_cast<size_t>(amdBridge - path);
-                memcpy(alt, path, pre);
-                snprintf(alt + pre, sizeof(alt) - pre, "PC00.LPCB%s", amdBridge + 9);
-                ok = tryEval(alt);
+            auto tryWithECFallback = [&](const char *candidate) -> bool {
+                if (tryEval(candidate))
+                    return true;
+                const char *ec0 = strnstr(const_cast<char *>(candidate), ".EC0.", strlen(candidate));
+                if (ec0 && strlen(candidate) < 64) {
+                    char ecAlt[64]{};
+                    const size_t pre = static_cast<size_t>(ec0 - candidate);
+                    memcpy(ecAlt, candidate, pre);
+                    snprintf(ecAlt + pre, sizeof(ecAlt) - pre, ".EC.%s", ec0 + 5);
+                    return tryEval(ecAlt);
+                }
+                return false;
+            };
+            ok = tryWithECFallback(path);
+            if (!ok) {
+                char alt[64]{};
+                const char *intelBridge = strnstr(const_cast<char *>(path), "PC00.LPCB", strlen(path));
+                const char *amdBridge = strnstr(const_cast<char *>(path), "PCI0.LPC0", strlen(path));
+                if (intelBridge && strlen(path) < sizeof(alt)) {
+                    const size_t pre = static_cast<size_t>(intelBridge - path);
+                    memcpy(alt, path, pre);
+                    snprintf(alt + pre, sizeof(alt) - pre, "PCI0.LPC0%s", intelBridge + 9);
+                    ok = tryWithECFallback(alt);
+                } else if (amdBridge && strlen(path) < sizeof(alt)) {
+                    const size_t pre = static_cast<size_t>(amdBridge - path);
+                    memcpy(alt, path, pre);
+                    snprintf(alt + pre, sizeof(alt) - pre, "PC00.LPCB%s", amdBridge + 9);
+                    ok = tryWithECFallback(alt);
+                }
             }
             if (!ok) {
+                char alt[64]{};
                 const char *pci0 = strnstr(const_cast<char *>(path), "PCI0", strlen(path));
                 const char *pc00 = strnstr(const_cast<char *>(path), "PC00", strlen(path));
                 if (pci0 && !pc00 && strlen(path) < sizeof(alt)) {
                     const size_t pre = static_cast<size_t>(pci0 - path);
                     memcpy(alt, path, pre);
                     snprintf(alt + pre, sizeof(alt) - pre, "PC00%s", pci0 + 4);
-                    ok = tryEval(alt);
+                    ok = tryWithECFallback(alt);
                 } else if (pc00 && !pci0 && strlen(path) < sizeof(alt)) {
                     const size_t pre = static_cast<size_t>(pc00 - path);
                     memcpy(alt, path, pre);
                     snprintf(alt + pre, sizeof(alt) - pre, "PCI0%s", pc00 + 4);
-                    ok = tryEval(alt);
-                }
-            }
-            if (!ok) {
-                const char *target = alt[0] ? alt : path;
-                const char *ec0 = strnstr(const_cast<char *>(target), ".EC0.", strlen(target));
-                if (ec0 && strlen(target) < sizeof(alt)) {
-                    char ecAlt[64]{};
-                    const size_t pre = static_cast<size_t>(ec0 - target);
-                    memcpy(ecAlt, target, pre);
-                    snprintf(ecAlt + pre, sizeof(ecAlt) - pre, ".EC.%s", ec0 + 5);
-                    ok = tryEval(ecAlt);
+                    ok = tryWithECFallback(alt);
                 }
             }
         }

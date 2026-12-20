@@ -187,7 +187,7 @@ public final class HardwareManager: ObservableObject {
             acpiAnalysisSupported = false
             acpiAnalysis.connectionChanged()
             connectionGeneration &+= 1
-            queuedControls.removeAll(); deferredRestoreControls.removeAll()
+            queuedControls.removeAll(); restoringControls.removeAll(); deferredRestoreControls.removeAll()
             thinkFanTelemetrySupported = false
             lastThinkFanSampleTime = 0; lastThinkFanCommandTime = 0; lastLegacyFanRefresh = .distantPast
             refreshInFlight = false

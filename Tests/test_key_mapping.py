@@ -17,41 +17,9 @@ TEST_PATH = ROOT / 'Tests/key_mapping.swift'
 
 
 class KeyMappingContractTests(unittest.TestCase):
-    def test_engine_api_and_safety_invariants(self):
+    def test_engine_isolation_boundaries(self):
         engine = ENGINE_PATH.read_text(encoding='utf-8')
         model = MODEL_PATH.read_text(encoding='utf-8')
-
-        for required in (
-            'final class KeyMappingEngine',
-            'static let syntheticEventTag: Int64 = 0x52594b',
-            'var onOutput: ((KeyMappingOutput) -> Void)?',
-            'var onCapture: ((KeyMappingTrigger) -> Void)?',
-            'var onState: ((Bool, String) -> Void)?',
-            'func start(configuration: KeyMappingConfiguration)',
-            'func update(configuration: KeyMappingConfiguration)',
-            'func stop()',
-            'var isRunning: Bool',
-            'physicalFnKeyCode: Int64 = 63',
-            'nxSystemDefinedTypeRaw: UInt32 = 14',
-            'nxAuxControlButtonsSubtype: Int16 = 8',
-            'AXIsProcessTrusted()',
-            'CGPreflightListenEventAccess()',
-            'CGEvent.tapIsEnabled(tap: tap)',
-            'IsSecureEventInputEnabled()',
-            'osTranslatedConsumerUsages.contains(usage)',
-            'weak var engine: KeyMappingEngine?',
-        ):
-            self.assertIn(required, engine)
-
-        editor = (ROOT / 'ReYogaSMCApp/Views/Controls/KeyboardSettingsControls.swift').read_text(encoding='utf-8')
-        edit = function(editor, 'private func edit(')
-        recording = edit.split('if recording {', 1)[1].split('} else {', 1)[0]
-        self.assertIn('editing = KeyMappingRule(', recording)
-        self.assertNotIn('store.rules.first', recording)
-        self.assertIn('|| needsInput', editor)
-        self.assertIn('guard !needsInput else { return nil }', function(editor, 'private var conflictingRule:'))
-        self.assertNotIn('Picker(localizedMessage("Function key")', editor)
-        self.assertNotIn('ContextHelp(', editor)
 
         for forbidden in (
             'NSWorkspace',

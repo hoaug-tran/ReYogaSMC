@@ -444,18 +444,19 @@ private struct MonitoringTabs: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeNSView(context: Context) -> FullWidthSegments {
+    func makeNSView(context: Context) -> FullWidthSegmentsContainer {
         let control = FullWidthSegments(labels: labels, trackingMode: .selectOne,
             target: context.coordinator, action: #selector(Coordinator.select(_:)))
         control.segmentDistribution = .fillEqually
         control.setContentHuggingPriority(.defaultLow, for: .horizontal)
         control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         control.setAccessibilityLabel(localizedMessage("Performance category"))
-        return control
+        return FullWidthSegmentsContainer(control: control)
     }
 
-    func updateNSView(_ control: FullWidthSegments, context: Context) {
+    func updateNSView(_ container: FullWidthSegmentsContainer, context: Context) {
         context.coordinator.parent = self
+        let control = container.control
         if control.segmentCount != labels.count {
             control.segmentCount = labels.count
         }
@@ -463,23 +464,14 @@ private struct MonitoringTabs: NSViewRepresentable {
             control.setLabel(label, forSegment: index)
         }
         control.selectedSegment = items.firstIndex(of: selection) ?? 0
+        container.needsLayout = true
     }
 
     @available(macOS 13.0, *)
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: FullWidthSegments, context: Context) -> CGSize? {
-        let fitting = nsView.fittingSize
-        let width: CGFloat
-        if let proposed = proposal.width, proposed.isFinite, proposed > 0 {
-            width = proposed
-        } else {
-            width = fitting.width
-        }
-        let height: CGFloat
-        if let proposed = proposal.height, proposed.isFinite, proposed > 0 {
-            height = proposed
-        } else {
-            height = fitting.height
-        }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView container: FullWidthSegmentsContainer, context: Context) -> CGSize? {
+        let fitting = container.control.fittingSize
+        let width = (proposal.width.map { $0.isFinite && $0 > 0 ? $0 : nil } ?? nil) ?? fitting.width
+        let height = (proposal.height.map { $0.isFinite && $0 > 0 ? $0 : nil } ?? nil) ?? fitting.height
         return CGSize(width: width, height: height)
     }
 
@@ -490,6 +482,23 @@ private struct MonitoringTabs: NSViewRepresentable {
             guard parent.items.indices.contains(control.selectedSegment) else { return }
             parent.selection = parent.items[control.selectedSegment]
         }
+    }
+}
+
+private final class FullWidthSegmentsContainer: NSView {
+    let control: FullWidthSegments
+    init(control: FullWidthSegments) {
+        self.control = control
+        super.init(frame: .zero)
+        addSubview(control)
+    }
+    required init?(coder: NSCoder) { nil }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: control.intrinsicContentSize.height)
+    }
+    override func layout() {
+        super.layout()
+        control.frame = bounds
     }
 }
 
