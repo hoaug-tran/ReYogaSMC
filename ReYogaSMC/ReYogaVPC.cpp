@@ -176,9 +176,12 @@ bool ReYogaVPC::start(IOService *provider) {
             }
         };
         readIdentity(vpc);
-        auto platform = IORegistryEntry::fromPath("/", gIODTPlane);
-        readIdentity(platform);
-        OSSafeReleaseNULL(platform);
+        const char *platformPaths[] = {"/", "/efi/platform"};
+        for (const char *path : platformPaths) {
+            auto platform = IORegistryEntry::fromPath(path, gIODTPlane);
+            readIdentity(platform);
+            OSSafeReleaseNULL(platform);
+        }
         auto options = IORegistryEntry::fromPath("/options", gIODTPlane);
         auto properties = options ? options->dictionaryWithProperties() : nullptr;
         auto keys = properties ? OSCollectionIterator::withCollection(properties) : nullptr;
@@ -206,6 +209,8 @@ bool ReYogaVPC::start(IOService *provider) {
             while (auto entry = OSDynamicCast(IORegistryEntry, iterator->getNextObject())) {
                 if (++count > 4096)
                     break;
+                if (entry->metaCast("IOPlatformExpertDevice"))
+                    readIdentity(entry);
                 if (entry->metaCast("AppleSMBIOS")) {
                     if (auto data = OSDynamicCast(OSData, entry->getProperty("SMBIOS")))
                         ReYogaFirmware::readSMBIOS(static_cast<const UInt8 *>(data->getBytesNoCopy()), data->getLength(), identity);
@@ -438,8 +443,13 @@ IOReturn ReYogaVPC::message(UInt32 type, IOService *provider, void *argument) {
         if (commandGate)
             commandGate->runAction([](OSObject *owner, void *, void *, void *, void *) -> IOReturn {
                 auto controller = static_cast<ReYogaVPC *>(owner);
-                controller->backlightWakeObserved = true;
-                controller->setProperty("BacklightWakeSource", "PS2");
+                if (controller->stopping || !controller->firmwareAwake)
+                    return kIOReturnNotReady;
+                if (!controller->backlightWakeObserved) {
+                    controller->backlightWakeObserved = true;
+                    controller->setProperty("BacklightWakeSource", "PS2");
+                    controller->onBacklightWakeObserved();
+                }
                 controller->stimulateBacklight();
                 return kIOReturnSuccess;
             });

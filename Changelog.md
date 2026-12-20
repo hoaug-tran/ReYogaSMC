@@ -12,8 +12,12 @@
 ### Fixed
 
 - Fix binary ACPI profile selection with named-field metadata after removing raw-offset profile fields, and reject ambiguous OEM-only matches.
-- Fix named ACPI sensor field resolution without a transitive Lilu string-helper dependency, including ALTER builds.
+- Fix ThinkPad and HP firmware identity discovery by reading `/efi/platform` and `IOPlatformExpertDevice` during VPC startup, preserving saved settings and fan curves on spoofed SMBIOS setups.
+- Fix named ACPI sensor and fan RPM field resolution without a transitive Lilu string-helper dependency, including ALTER builds and alternate ACPI bridge paths.
+- Fix deferred keyboard idle timeout restoration when the app starts before the first PS2 keypress, publish wake support once on the first key notification, and cancel pending restoration if the user changes the timeout manually.
 - Fix recovery after failed CPU power changes through a bounded reset to the driver-captured baseline, preserving the original error and reporting unconfirmed recovery.
+- Fix Function Key Mapping state handling: block overwriting corrupt saved mappings until an explicit reset, auto-restart when Accessibility or Input Monitoring is granted, and clear modifier/key state across tap timeouts and Secure Input transitions.
+- Fix Monitoring CSV recording staying active while paused or asleep, keeping recorded samples available for export.
 - Fix release-planning test isolation on Windows so test fixtures do not invalidate inherited Git configuration.
 
 ### Changed

@@ -206,6 +206,7 @@ OSDeclareDefaultStructors(ThinkVPC)
     void setPropertiesGated(OSObject *props) APPLE_KEXT_OVERRIDE;
     void updateAll() APPLE_KEXT_OVERRIDE;
     void updateControlStatus();
+    void onBacklightWakeObserved() APPLE_KEXT_OVERRIDE { updateControlStatus(); }
     void controlRequest(OSDictionary *request);
 
     UInt32 validModes{0};

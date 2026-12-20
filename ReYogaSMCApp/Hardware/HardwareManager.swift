@@ -187,7 +187,7 @@ public final class HardwareManager: ObservableObject {
             acpiAnalysisSupported = false
             acpiAnalysis.connectionChanged()
             connectionGeneration &+= 1
-            queuedControls.removeAll()
+            queuedControls.removeAll(); deferredRestoreControls.removeAll()
             thinkFanTelemetrySupported = false
             lastThinkFanSampleTime = 0; lastThinkFanCommandTime = 0; lastLegacyFanRefresh = .distantPast
             refreshInFlight = false
@@ -294,6 +294,7 @@ public final class HardwareManager: ObservableObject {
     private var controlsRestoreAttempted = false
     private var restoredPreferenceIdentity: String? = nil
     private var restoringControls: [(String, SavedControlValue)] = []
+    private var deferredRestoreControls: [String: SavedControlValue] = [:]
     private var pendingFanChecks: [Int: (target: Int, deadline: Date)] = [:]
     @Published public private(set) var isApplying = false
     @Published public private(set) var applyingControl: String?
@@ -661,6 +662,7 @@ extension HardwareManager {
 
         if restoredPreferenceIdentity != newIdentity {
             restoredPreferenceIdentity = newIdentity
+            deferredRestoreControls.removeAll()
             controlsRestoreAttempted = true
             refreshPermissions()
             let handle = service
@@ -672,6 +674,16 @@ extension HardwareManager {
             let order = ["SmartFanMode", "FanFullSpeed", "ConservationMode", "RapidChargeMode", "AlwaysOnUSBState", "FnlockMode", "BacklightLevel", "BacklightTimeout", "DisplayOverDrive", "TouchpadLock", "YLogoStatus", "PortLighting"]
             restoringControls = order.compactMap { key in saved.values[key].map { (key, $0) } }
             DispatchQueue.main.async { self.restoreNextControl() }
+        } else if !deferredRestoreControls.isEmpty {
+            let ready = deferredRestoreControls.filter { featureStatus[$0.key]?.available == true }
+            if !ready.isEmpty {
+                for (key, saved) in ready {
+                    deferredRestoreControls.removeValue(forKey: key)
+                    restoringControls.removeAll { $0.0 == key }
+                    restoringControls.append((key, saved))
+                }
+                DispatchQueue.main.async { self.restoreNextControl() }
+            }
         }
     }
 
@@ -835,11 +847,16 @@ extension HardwareManager {
                 }
             let lightingOwnedByRGB = lighting.ownsLighting(key, settings: rgbPreference)
             guard featureStatus[key]?.available == true, profileMatches, !lightingOwnedByRGB else {
-                ReYogaDiagnostics.shared.record("preference_restore_skipped", ["property": key, "reason": lightingOwnedByRGB ? "USB RGB owns lighting" : !profileMatches ? "Power profile differs" : featureStatus[key]?.reason ?? "Backend unavailable"])
+                if key == "BacklightTimeout",
+                   featureStatus["BacklightLevel"]?.available == true,
+                   featureStatus[key]?.available != true,
+                   profileMatches, !lightingOwnedByRGB {
+                    deferredRestoreControls[key] = saved
+                    ReYogaDiagnostics.shared.record("preference_restore_deferred", ["property": key, "reason": featureStatus[key]?.reason ?? "Waiting for keyboard wake notification"])
+                } else {
+                    ReYogaDiagnostics.shared.record("preference_restore_skipped", ["property": key, "reason": lightingOwnedByRGB ? "USB RGB owns lighting" : !profileMatches ? "Power profile differs" : featureStatus[key]?.reason ?? "Backend unavailable"])
+                }
                 continue
-            }
-            if key == "CPUBoostPower" || key == "CPUSustainedPower" {
-                guard let range = powerRanges[key], PowerLimitInput.isValid(String(saved.value), range: range) else { continue }
             }
             if let actual = lastControlSnapshot[key] as? NSNumber,
                actual == (saved.boolean ? NSNumber(value: saved.value != 0) : NSNumber(value: saved.value)) {
@@ -862,7 +879,7 @@ extension HardwareManager {
         sleepGeneration &+= 1
         refreshInFlight = false
         isApplying = false; applyingControl = nil
-        queuedControls.removeAll(); restoringControls.removeAll(); pendingFanChecks.removeAll()
+        queuedControls.removeAll(); restoringControls.removeAll(); deferredRestoreControls.removeAll(); pendingFanChecks.removeAll()
         fanHelper?.setPollingPaused(true); fanHelper2?.setPollingPaused(true)
         ReYogaDiagnostics.shared.record("system_sleep", ["generation": connectionGeneration])
         stopMonitoring()
@@ -898,6 +915,7 @@ extension HardwareManager {
     private func apply(_ key: String, _ target: Int, boolean: Bool = false, title: String, restoring: Bool = false) {
         guard !isShuttingDown, !monitoringSuspended else { return }
         if !restoring {
+            deferredRestoreControls.removeValue(forKey: key)
             restoringControls.removeAll()
             queuedControls.removeAll { $0.restoring }
         }
@@ -943,7 +961,7 @@ extension HardwareManager {
                 self.applyingControl = nil
                 self.dequeueControl()
                 if result.confirmed && !restoring { self.saveHardwareSetting(key, target: target, boolean: boolean) }
-                if restoring { DispatchQueue.main.async { self.restoreNextControl() } }
+                if restoring || !self.restoringControls.isEmpty { DispatchQueue.main.async { self.restoreNextControl() } }
                 if result.confirmed && key.contains("TargetRPM") && target > 0 {
                     let fan = key == "Fan1TargetRPM" ? 0 : 1
                     self.pendingFanChecks[fan] = (target, Date().addingTimeInterval(12))
@@ -1194,7 +1212,7 @@ extension HardwareManager {
         isShuttingDown = true
         controlCancellation.cancel()
         connectionGeneration &+= 1
-        queuedControls.removeAll(); restoringControls.removeAll(); pendingFanChecks.removeAll()
+        queuedControls.removeAll(); restoringControls.removeAll(); deferredRestoreControls.removeAll(); pendingFanChecks.removeAll()
         refreshInFlight = false; isApplying = false; applyingControl = nil
         acpiAnalysis.connectionChanged()
         fanHelper?.stopCurve(reason: .appShutdown); fanHelper2?.stopCurve(reason: .appShutdown)

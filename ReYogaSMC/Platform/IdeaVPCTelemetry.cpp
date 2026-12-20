@@ -459,6 +459,76 @@ void IdeaVPC::updateFeatureStatus() {
     features->release();
 }
 
+bool IdeaVPC::evaluateProfileField(unsigned sensorIndex, UInt32 &value) {
+    if (!nativeProfile || sensorIndex >= ReYogaSensor::Count)
+        return false;
+    const char *path = nativeProfile->fields[sensorIndex];
+    if (!path || path[0] == '\0')
+        return false;
+    UInt32 raw = 0;
+    bool ok = false;
+    const char *leaf = ReYogaFirmware::leafName(path);
+    if (ec && leaf[0] != '\0')
+        ok = ec->evaluateInteger(leaf, &raw) == kIOReturnSuccess;
+    if (!ok && vpc && leaf[0] != '\0')
+        ok = vpc->evaluateInteger(leaf, &raw) == kIOReturnSuccess;
+    if (!ok && leaf != path) {
+        if (ec)
+            ok = ec->evaluateInteger(path, &raw) == kIOReturnSuccess;
+        if (!ok && vpc)
+            ok = vpc->evaluateInteger(path, &raw) == kIOReturnSuccess;
+        if (!ok) {
+            char alt[64]{};
+            auto tryEval = [&](const char *candidate) -> bool {
+                return (ec && ec->evaluateInteger(candidate, &raw) == kIOReturnSuccess) ||
+                       (vpc && vpc->evaluateInteger(candidate, &raw) == kIOReturnSuccess);
+            };
+            const char *intelBridge = strnstr(const_cast<char *>(path), "PC00.LPCB", strlen(path));
+            const char *amdBridge = strnstr(const_cast<char *>(path), "PCI0.LPC0", strlen(path));
+            if (intelBridge && strlen(path) < sizeof(alt)) {
+                const size_t pre = static_cast<size_t>(intelBridge - path);
+                memcpy(alt, path, pre);
+                snprintf(alt + pre, sizeof(alt) - pre, "PCI0.LPC0%s", intelBridge + 9);
+                ok = tryEval(alt);
+            } else if (amdBridge && strlen(path) < sizeof(alt)) {
+                const size_t pre = static_cast<size_t>(amdBridge - path);
+                memcpy(alt, path, pre);
+                snprintf(alt + pre, sizeof(alt) - pre, "PC00.LPCB%s", amdBridge + 9);
+                ok = tryEval(alt);
+            }
+            if (!ok) {
+                const char *pci0 = strnstr(const_cast<char *>(path), "PCI0", strlen(path));
+                const char *pc00 = strnstr(const_cast<char *>(path), "PC00", strlen(path));
+                if (pci0 && !pc00 && strlen(path) < sizeof(alt)) {
+                    const size_t pre = static_cast<size_t>(pci0 - path);
+                    memcpy(alt, path, pre);
+                    snprintf(alt + pre, sizeof(alt) - pre, "PC00%s", pci0 + 4);
+                    ok = tryEval(alt);
+                } else if (pc00 && !pci0 && strlen(path) < sizeof(alt)) {
+                    const size_t pre = static_cast<size_t>(pc00 - path);
+                    memcpy(alt, path, pre);
+                    snprintf(alt + pre, sizeof(alt) - pre, "PCI0%s", pc00 + 4);
+                    ok = tryEval(alt);
+                }
+            }
+            if (!ok) {
+                const char *target = alt[0] ? alt : path;
+                const char *ec0 = strnstr(const_cast<char *>(target), ".EC0.", strlen(target));
+                if (ec0 && strlen(target) < sizeof(alt)) {
+                    char ecAlt[64]{};
+                    const size_t pre = static_cast<size_t>(ec0 - target);
+                    memcpy(ecAlt, target, pre);
+                    snprintf(ecAlt + pre, sizeof(ecAlt) - pre, ".EC.%s", ec0 + 5);
+                    ok = tryEval(ecAlt);
+                }
+            }
+        }
+    }
+    if (!ok)
+        return false;
+    return ReYogaFirmware::validSample(sensorIndex, raw, nativeProfile->scales[sensorIndex], value);
+}
+
 void IdeaVPC::updateTelemetry() {
     if (!telemetryAwake)
         return;
@@ -484,70 +554,8 @@ void IdeaVPC::updateTelemetry() {
         }
         if (legionBridge)
             ok = ec->evaluateInteger(sensor.bridgeMethod, &value) == kIOReturnSuccess;
-        else if (nativeProfile) {
-            const char *path = nativeProfile->fields[i];
-            if (path && path[0] != '\0') {
-                const char *leaf = ReYogaFirmware::leafName(path);
-                if (ec && leaf[0] != '\0')
-                    ok = ec->evaluateInteger(leaf, &value) == kIOReturnSuccess;
-                if (!ok && vpc && leaf[0] != '\0')
-                    ok = vpc->evaluateInteger(leaf, &value) == kIOReturnSuccess;
-                if (!ok && leaf != path) {
-                    if (ec)
-                        ok = ec->evaluateInteger(path, &value) == kIOReturnSuccess;
-                    if (!ok && vpc)
-                        ok = vpc->evaluateInteger(path, &value) == kIOReturnSuccess;
-                    if (!ok) {
-                        char alt[64]{};
-                        auto tryEval = [&](const char *candidate) -> bool {
-                            return (ec && ec->evaluateInteger(candidate, &value) == kIOReturnSuccess) ||
-                                   (vpc && vpc->evaluateInteger(candidate, &value) == kIOReturnSuccess);
-                        };
-                        const char *intelBridge = strnstr(const_cast<char *>(path), "PC00.LPCB", strlen(path));
-                        const char *amdBridge = strnstr(const_cast<char *>(path), "PCI0.LPC0", strlen(path));
-                        if (intelBridge && strlen(path) < sizeof(alt)) {
-                            const size_t pre = static_cast<size_t>(intelBridge - path);
-                            memcpy(alt, path, pre);
-                            snprintf(alt + pre, sizeof(alt) - pre, "PCI0.LPC0%s", intelBridge + 9);
-                            ok = tryEval(alt);
-                        } else if (amdBridge && strlen(path) < sizeof(alt)) {
-                            const size_t pre = static_cast<size_t>(amdBridge - path);
-                            memcpy(alt, path, pre);
-                            snprintf(alt + pre, sizeof(alt) - pre, "PC00.LPCB%s", amdBridge + 9);
-                            ok = tryEval(alt);
-                        }
-                        if (!ok) {
-                            const char *pci0 = strnstr(const_cast<char *>(path), "PCI0", strlen(path));
-                            const char *pc00 = strnstr(const_cast<char *>(path), "PC00", strlen(path));
-                            if (pci0 && !pc00 && strlen(path) < sizeof(alt)) {
-                                const size_t pre = static_cast<size_t>(pci0 - path);
-                                memcpy(alt, path, pre);
-                                snprintf(alt + pre, sizeof(alt) - pre, "PC00%s", pci0 + 4);
-                                ok = tryEval(alt);
-                            } else if (pc00 && !pci0 && strlen(path) < sizeof(alt)) {
-                                const size_t pre = static_cast<size_t>(pc00 - path);
-                                memcpy(alt, path, pre);
-                                snprintf(alt + pre, sizeof(alt) - pre, "PCI0%s", pc00 + 4);
-                                ok = tryEval(alt);
-                            }
-                        }
-                        if (!ok) {
-                            const char *target = alt[0] ? alt : path;
-                            const char *ec0 = strnstr(const_cast<char *>(target), ".EC0.", strlen(target));
-                            if (ec0 && strlen(target) < sizeof(alt)) {
-                                char ecAlt[64]{};
-                                const size_t pre = static_cast<size_t>(ec0 - target);
-                                memcpy(ecAlt, target, pre);
-                                snprintf(ecAlt + pre, sizeof(ecAlt) - pre, ".EC.%s", ec0 + 5);
-                                ok = tryEval(ecAlt);
-                            }
-                        }
-                    }
-                }
-            }
-            if (ok)
-                ok = ReYogaFirmware::validSample(i, value, nativeProfile->scales[i], value);
-        }
+        else if (nativeProfile)
+            ok = evaluateProfileField(i, value);
         const char *source = legionBridge ? "ACPI bridge" : nativeProfile ? "Native ACPI"
                                                                           : "WMI";
         auto valid = [&sensor](UInt32 sample) { return sensor.isFan ? sample < 0xFFFF : sample > 0 && sample < 125; };

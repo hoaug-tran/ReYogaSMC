@@ -207,11 +207,13 @@ OSDeclareDefaultStructors(IdeaVPC)
     bool restorePowerLimits();
     void restoreUserControls() APPLE_KEXT_OVERRIDE;
     void updateTelemetry();
+    bool evaluateProfileField(unsigned sensorIndex, UInt32 &value);
     void initNativeProfile();
     void initBridge();
     void syncLegionFanCapability();
     const ReYogaNativeProfile *nativeProfile{nullptr};
     void updateFeatureStatus();
+    void onBacklightWakeObserved() APPLE_KEXT_OVERRIDE { updateFeatureStatus(); }
     void controlRequest(OSDictionary *request);
     IOReturn setControl(const char *key, OSObject *value);
     IOReturn setPowerState(unsigned long state, IOService *device) APPLE_KEXT_OVERRIDE;

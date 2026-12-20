@@ -66,7 +66,7 @@ final class SystemMetricsReader {
     }
 
     private func readGraphics() -> [GraphicsMetrics] {
-        // Published accelerator counters, also consumed by Stats/Modules/GPU/reader.swift.
+        // Published IOAccelerator performance counters.
         var iterator: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMasterPortDefault, IOServiceMatching("IOAccelerator"), &iterator) == kIOReturnSuccess else { return [] }
         defer { IOObjectRelease(iterator) }

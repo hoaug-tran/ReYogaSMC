@@ -410,6 +410,8 @@ private final class WorkerSession {
                 return Unmanaged.passUnretained(event)
             }
             if let tap = tap {
+                physicalFnDown = false
+                mappingState.reset()
                 CGEvent.tapEnable(tap: tap, enable: true)
                 if !CGEvent.tapIsEnabled(tap: tap) {
                     stopForFailure("Keyboard event tap timed out and could not be re-enabled.")
@@ -418,7 +420,16 @@ private final class WorkerSession {
             return Unmanaged.passUnretained(event)
         }
 
-        guard !isStopRequested(), !Self.isSecureInputEnabled() else { return Unmanaged.passUnretained(event) }
+        guard !isStopRequested() else { return Unmanaged.passUnretained(event) }
+        if Self.isSecureInputEnabled() {
+            if !secureInputObserved {
+                secureInputObserved = true
+                physicalFnDown = false
+                mappingState.reset()
+                engine?.deliverState(true, message: activeStatusMessage(), generation: generation, cancelCapture: true)
+            }
+            return Unmanaged.passUnretained(event)
+        }
         let synthetic = event.getIntegerValueField(.eventSourceUserData) == KeyMappingEngine.syntheticEventTag
         if synthetic {
             return Unmanaged.passUnretained(event)

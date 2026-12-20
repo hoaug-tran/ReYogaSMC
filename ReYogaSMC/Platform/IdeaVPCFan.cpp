@@ -47,26 +47,8 @@ IOReturn IdeaVPC::readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control) {
         }
     }
 
-    if (!gotRPM && nativeProfile) {
-        const char *path = nativeProfile->fields[sensorIndex];
-        if (path && path[0] != '\0') {
-            const char *leaf = ReYogaFirmware::leafName(path);
-            UInt32 raw = 0;
-            bool ok = false;
-            if (ec && leaf[0] != '\0')
-                ok = ec->evaluateInteger(leaf, &raw) == kIOReturnSuccess;
-            if (!ok && vpc && leaf[0] != '\0')
-                ok = vpc->evaluateInteger(leaf, &raw) == kIOReturnSuccess;
-            if (!ok && leaf != path) {
-                if (ec)
-                    ok = ec->evaluateInteger(path, &raw) == kIOReturnSuccess;
-                if (!ok && vpc)
-                    ok = vpc->evaluateInteger(path, &raw) == kIOReturnSuccess;
-            }
-            if (ok && ReYogaFirmware::validSample(sensorIndex, raw, nativeProfile->scales[sensorIndex], readRPM) && readRPM < 20000)
-                gotRPM = true;
-        }
-    }
+    if (!gotRPM && nativeProfile && evaluateProfileField(sensorIndex, readRPM) && readRPM < 20000)
+        gotRPM = true;
 
     if (!gotRPM && wmig) {
         UInt32 raw = 0;

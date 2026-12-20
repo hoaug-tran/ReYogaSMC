@@ -40,7 +40,7 @@ struct PerformancePage: View {
                     if monitor.enabled {
                         Button(action: {
                             paused.toggle()
-                            if paused { monitor.stop() } else { start() }
+                            if paused { monitor.endRecording(); monitor.stop() } else { start() }
                         }) {
                             Label(localizedMessage(paused ? "Resume" : "Pause"), systemImage: paused ? "play" : "pause")
                         }
@@ -225,12 +225,16 @@ struct PerformancePage: View {
         }
     }
 
-    private var uptime: String {
-        guard let seconds = latest?.id, seconds.isFinite, seconds >= 0 else { return loc(.commonUnavailable) }
+    private static let uptimeFormatter: DateComponentsFormatter = {
         let formatter = DateComponentsFormatter()
         formatter.allowedUnits = [.day, .hour, .minute, .second]
         formatter.unitsStyle = .abbreviated
-        return formatter.string(from: seconds) ?? loc(.commonUnavailable)
+        return formatter
+    }()
+
+    private var uptime: String {
+        guard let seconds = latest?.id, seconds.isFinite, seconds >= 0 else { return loc(.commonUnavailable) }
+        return Self.uptimeFormatter.string(from: seconds) ?? loc(.commonUnavailable)
     }
 
     private var availableDevices: [DeviceRate] {
@@ -445,13 +449,38 @@ private struct MonitoringTabs: NSViewRepresentable {
             target: context.coordinator, action: #selector(Coordinator.select(_:)))
         control.segmentDistribution = .fillEqually
         control.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         control.setAccessibilityLabel(localizedMessage("Performance category"))
         return control
     }
 
     func updateNSView(_ control: FullWidthSegments, context: Context) {
         context.coordinator.parent = self
+        if control.segmentCount != labels.count {
+            control.segmentCount = labels.count
+        }
+        for (index, label) in labels.enumerated() where control.label(forSegment: index) != label {
+            control.setLabel(label, forSegment: index)
+        }
         control.selectedSegment = items.firstIndex(of: selection) ?? 0
+    }
+
+    @available(macOS 13.0, *)
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: FullWidthSegments, context: Context) -> CGSize? {
+        let fitting = nsView.fittingSize
+        let width: CGFloat
+        if let proposed = proposal.width, proposed.isFinite, proposed > 0 {
+            width = proposed
+        } else {
+            width = fitting.width
+        }
+        let height: CGFloat
+        if let proposed = proposal.height, proposed.isFinite, proposed > 0 {
+            height = proposed
+        } else {
+            height = fitting.height
+        }
+        return CGSize(width: width, height: height)
     }
 
     final class Coordinator: NSObject {

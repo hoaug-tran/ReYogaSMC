@@ -87,7 +87,7 @@ final class FunctionKeyMappingStore: ObservableObject {
         return persist(updated)
     }
 
-    func reset() { cancelRecording(); persist([]) }
+    func reset() { cancelRecording(); persist([], allowReplaceCorrupt: true) }
 
     func remove(_ trigger: KeyMappingTrigger) { persist(rules.filter { $0.trigger != trigger }) }
 
@@ -99,7 +99,11 @@ final class FunctionKeyMappingStore: ObservableObject {
     }
 
     @discardableResult
-    private func persist(_ updated: [KeyMappingRule]) -> Bool {
+    private func persist(_ updated: [KeyMappingRule], allowReplaceCorrupt: Bool = false) -> Bool {
+        guard allowReplaceCorrupt || settingsWarning.isEmpty else {
+            status = settingsWarning
+            return false
+        }
         let document = KeyMappingDocument(rules: updated)
         guard document.isValid, let data = try? JSONEncoder().encode(document),
               data.count <= KeyMappingDocument.maximumEncodedBytes else {

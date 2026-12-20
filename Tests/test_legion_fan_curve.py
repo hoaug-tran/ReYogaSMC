@@ -97,6 +97,7 @@ class LegionFanRetirementCompiledTests(unittest.TestCase):
             function(production, 'IOReturn IdeaVPC::accessPlatformFan('),
             function(production, 'IOReturn IdeaVPC::accessPlatformFanCurve('),
             function(production, 'IOReturn IdeaVPC::readPlatformFanRPM('),
+            function(production, 'bool IdeaVPC::evaluateProfileField('),
             function(production, 'void IdeaVPC::restorePlatformFans('),
             function(production, 'IOReturn IdeaVPC::setControl('),
         ])
@@ -106,7 +107,19 @@ class LegionFanRetirementCompiledTests(unittest.TestCase):
 #include "ReYogaSMC/SensorDescriptors.hpp"
 #include <cassert>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+
+#ifndef __APPLE__
+static const char *strnstr(const char *haystack, const char *needle, size_t len) {
+    const size_t nlen = strlen(needle);
+    if (nlen == 0) return haystack;
+    for (size_t i = 0; i + nlen <= len && haystack[i]; ++i) {
+        if (!strncmp(haystack + i, needle, nlen)) return haystack + i;
+    }
+    return nullptr;
+}
+#endif
 
 using UInt32 = uint32_t;
 using UInt64 = uint64_t;
@@ -251,6 +264,7 @@ public:
     bool setPortLighting(bool) { return false; }
     bool setFnLock(bool) { return false; }
 
+    bool evaluateProfileField(unsigned sensorIndex, UInt32 &value);
     IOReturn accessPlatformFan(UInt32 fan, UInt32 request, UInt8 output[3]);
     IOReturn accessPlatformFanCurve(UInt32 fan, UInt32 request, UInt8 output[3]);
     IOReturn readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control);

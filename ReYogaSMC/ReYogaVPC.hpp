@@ -88,6 +88,7 @@ protected:
     bool setBacklightTimeout(UInt32 seconds);
     void rememberBacklight(UInt32 level);
     void stimulateBacklight();
+    virtual void onBacklightWakeObserved() {}
     IOReturn setBacklightPowerState(unsigned long state, IOService *device);
     bool FnlockMode{false};
     virtual bool updateFnLock(bool logChanges = false) { return false; }
