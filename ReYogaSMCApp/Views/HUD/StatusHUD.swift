@@ -54,14 +54,15 @@ final class HUDContentView: NSView {
         let prompt = localizedMessage(prompt)
         let pieces = prompt.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         let twoLines = pieces.count == 2 && pieces[0].count <= 40
-        let longMessage = !twoLines && prompt.count > 42
+        let leading: CGFloat = image == nil ? 16 : 56
+        let promptWidth = (prompt as NSString).size(withAttributes: [.font: title.font!]).width
+        let longMessage = !twoLines && (prompt.count > 42 || promptWidth > 360 - leading - 16)
         let hasDetail = twoLines || longMessage
         title.stringValue = twoLines ? pieces[0] : longMessage ? "ReYogaSMC" : prompt
         detail.stringValue = twoLines ? pieces[1] : longMessage ? prompt : ""
         detail.isHidden = !hasDetail
         icon.image = image
         icon.isHidden = image == nil
-        let leading: CGFloat = image == nil ? 16 : 56
         let preferred = max(title.attributedStringValue.size().width, detail.attributedStringValue.size().width)
         let width = min(360, max(240, preferred + leading + 20))
         let textWidth = width-leading-16

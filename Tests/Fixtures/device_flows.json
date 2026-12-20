@@ -66,7 +66,6 @@
             "Reason": ""
           }
         },
-        "FirmwareDSDTSHA256": "4e438c2615d84ef4c55d58b5c24158a9d38a354146a8744e8d713abb462e9b13",
         "FnlockMode": false,
         "IOClass": "ThinkVPC",
         "SmartFanMode": 3,
@@ -149,7 +148,6 @@
             "Reason": ""
           }
         },
-        "FirmwareDSDTSHA256": "0ac7cc6d4229398b459c5b1cd3a25f287932668cee8f93d9a026cffa0e080259",
         "FnlockMode": false,
         "IOClass": "ThinkVPC",
         "SmartFanMode": 3,
@@ -235,7 +233,6 @@
             "Reason": ""
           }
         },
-        "FirmwareDSDTSHA256": "0ac7cc6d4229398b459c5b1cd3a25f287932668cee8f93d9a026cffa0e080259",
         "FnlockMode": false,
         "IOClass": "ThinkVPC",
         "ThinkFanAccessFailed": false,
@@ -342,7 +339,6 @@
             "Reason": ""
           }
         },
-        "FirmwareDSDTSHA256": "2f43977a335b66c7f34836f678e283aac1dff1ce89eedc68d6d2b14d73cc72ef",
         "IOClass": "ThinkVPC",
         "ThinkFanAccessFailed": false,
         "ThinkFanProtocolVersion": 1
@@ -420,7 +416,6 @@
             "Reason": ""
           }
         },
-        "FirmwareDSDTSHA256": "65bd0ff8be46833b8d6e0f3fbe6104c750dc44139aae2b546d0b76c6b3fefe19",
         "FnlockMode": false,
         "IOClass": "ThinkVPC",
         "SmartFanMode": 3,

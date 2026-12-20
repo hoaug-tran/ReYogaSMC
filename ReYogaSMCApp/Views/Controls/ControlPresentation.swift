@@ -5,7 +5,11 @@ enum ControlsPage: Int {
     case settings = -1
     case overview = 0, device = 1, cooling = 2, battery = 3, lighting = 4, diagnostics = 5, performance = 6
 
-    static let sidebar: [ControlsPage] = [.overview, .performance, .device, .cooling, .battery, .lighting, .diagnostics]
+    static let sidebar: [ControlsPage] = [.overview, .performance, .cooling, .battery, .lighting, .diagnostics]
+
+    var destination: ControlsPage { self == .device ? .lighting : self }
+
+    var sidebarTitle: LocalizedKey { self == .lighting ? .deviceSectionKeyboard : title }
 
     var title: LocalizedKey {
         switch self {
@@ -27,9 +31,9 @@ enum ControlsPage: Int {
         case .device: return "laptopcomputer"
         case .cooling: return "wind"
         case .battery: return "battery.75"
-        case .lighting: return "lightbulb"
+        case .lighting: return "keyboard"
         case .diagnostics: return "waveform.path.ecg"
-        case .performance: return "chart.bar"
+        case .performance: return "speedometer"
         }
     }
 
@@ -73,6 +77,7 @@ func controlValueLabel(_ key: String, target: Int) -> String {
     case "ChargeStartThreshold", "ChargeStopThreshold": return "\(target)%"
     case "BatteryIndex": return target == 1 ? "Primary" : "Secondary"
     case "BacklightLevel": return String(target)
+    case "BacklightTimeout": return target == 0 ? localizedMessage("Off") : localizedMessage("%@ seconds", String(target))
     case "CPUPowerReset": return "Restored"
     case "Fan1TargetRPM", "Fan2TargetRPM": return localizedMessage("%@ RPM minimum", String(target))
     case "CPUBoostPower", "CPUSustainedPower": return "\(target) W"

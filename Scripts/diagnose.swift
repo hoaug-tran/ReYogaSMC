@@ -3,12 +3,12 @@ import IOKit
 
 let keys = [
     "IOClass", "SafeMode", "SafeModeReason", "ConservationCapability", "RapidChargeCapability", "BatteryCommand", "BatteryCommandResult", "FanCoolingCapability", "BatteryModeRaw", "ConservationMode", "RapidChargeMode", "BatteryStateSchemaVersion", "ConservationStateMask", "RapidChargeStateMask",
-    "VersionInfo", "ForkName", "HardwareProfile", "HardwareProfileName", "NativeTelemetryProfile", "NativeTelemetryReason", "ProfileMatchState", "ProfileMatchStage", "ProfileMatchReason", "ProfileMatchProfilesChecked", "ProfileMatchOEMMatches", "FirmwareDSDTSHA256", "FirmwareDSDTOEMTableID", "FirmwareDSDTLength", "FirmwareDSDTChecksum", "FirmwareMachineType", "FirmwareBIOSFamily", "FirmwareIdentityConflict", "ACPIBridgeReason", "ThinkFanProtocolVersion", "ThinkFanStatus", "ThinkFanAccessFailed", "CPUPowerPendingProfile", "CPUPowerRestoreReason", "FanRestoreReason",
+    "VersionInfo", "ForkName", "HardwareProfile", "HardwareProfileName", "NativeTelemetryProfile", "NativeTelemetryReason", "ProfileMatchState", "ProfileMatchStage", "ProfileMatchReason", "ProfileMatchProfilesChecked", "ProfileMatchOEMMatches", "FirmwareDSDTOEMTableID", "FirmwareDSDTLength", "FirmwareDSDTChecksum", "FirmwareMachineType", "FirmwareBIOSFamily", "FirmwareIdentityConflict", "ACPIBridgeReason", "ThinkFanProtocolVersion", "ThinkFanStatus", "ThinkFanAccessFailed", "CPUPowerPendingProfile", "CPUPowerRestoreReason", "FanRestoreReason",
     "ControlProtocolVersion", "DiagnosticSchemaVersion", "ACPIBridgeVersion",
     "FeatureStatus", "SensorStatus", "SensorSampleSequence", "SensorSampleTimeMS",
     "TelemetrySource", "TelemetryIntervalMS", "DetailedTelemetry", "LastControlResult",
     "Fan1RPM", "Fan2RPM", "Fan1MaxRPM", "Fan2MaxRPM", "Fan1TargetRPM", "Fan2TargetRPM",
-    "FanControlMode", "FanWritesValidated", "FanFullSpeed", "FanFullSpeedRaw",
+    "FanControlMode", "FanFullSpeed", "FanFullSpeedRaw",
     "FanFullSpeedECResult", "FanFullSpeedCommandBackend",
     "CPUTemp", "GPUTemp", "CPUBoostPower", "CPUSustainedPower", "CPUPowerModified",
     "DYTC", "LastDYTCGet", "LastDYTCCommand", "LastDYTCMutation", "LastDYTCReadback", "DYTCBusyRejected", "PowerLimitRanges", "SmartFanMode", "YLogoStatus", "YLogoRawState", "YLogoRawBrightness",

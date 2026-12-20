@@ -17,7 +17,7 @@ let ideaEvents: [UInt32: [UInt32: EventDescriptor]] = [
     0x00: [
         0x00: EventDescriptor("Special Button", display: false),
         0x01: EventDescriptor("Fn-Q Cooling", act: .thermal),
-        0x02: EventDescriptor("ReYogaSMC Controls", .kStar, act: .controls),
+        0x02: EventDescriptor("ReYogaSMC Controls", .kStar, act: .controls, remappable: true),
         0x40: EventDescriptor("Fn-Q Cooling", act: .thermal)
     ],
     0x01: [0: EventDescriptor("Keyboard Backlight", act: .backlight)],
@@ -30,7 +30,7 @@ let ideaEvents: [UInt32: [UInt32: EventDescriptor]] = [
         0: EventDescriptor("TouchPad Off"),
         1: EventDescriptor("TouchPad On")
     ],
-    0x06: [0: EventDescriptor("Display Settings", act: .displaysettings)],
+    0x06: [0: EventDescriptor("Display Settings", act: .displaysettings, remappable: true)],
     0x07: [
         0: EventDescriptor("Camera", .kCamera, act: .camera),
         optionFlag: EventDescriptor("Photo Booth", act: .launchapp, display: false, opt: "Photo Booth")
@@ -68,25 +68,25 @@ let thinkEvents: [UInt32: [UInt32: EventDescriptor]] = [
     TP_HKEY_EV_BRGHT_DOWN.rawValue: [0: EventDescriptor("Brightness Down", display: false)], // 0x1011
     TP_HKEY_EV_KBD_LIGHT.rawValue: [0: EventDescriptor("Keyboard Backlight", act: .backlight)], // 0x1012
     TP_HKEY_EV_MIC_MUTE.rawValue: [0: EventDescriptor("Mic Mute", act: .micmute)], // 0x101B
-    TP_HKEY_EV_SETTING.rawValue: [0: EventDescriptor("Settings", act: .systemsettings, display: false)],
-    TP_HKEY_EV_SEARCH.rawValue: [0: EventDescriptor("Search", act: .siri, display: false)],
-    TP_HKEY_EV_MISSION.rawValue: [0: EventDescriptor("Mission Control", act: .mission, display: false)],
-    TP_HKEY_EV_APPS.rawValue: [0: EventDescriptor("Launchpad", act: .launchpad, display: false)],
+    TP_HKEY_EV_SETTING.rawValue: [0: EventDescriptor("Settings", act: .systemsettings, display: false, remappable: true)],
+    TP_HKEY_EV_SEARCH.rawValue: [0: EventDescriptor("Search", act: .siri, display: false, remappable: true)],
+    TP_HKEY_EV_MISSION.rawValue: [0: EventDescriptor("Mission Control", act: .mission, display: false, remappable: true)],
+    TP_HKEY_EV_APPS.rawValue: [0: EventDescriptor("Launchpad", act: .launchpad, display: false, remappable: true)],
     TP_HKEY_EV_PRIVACYGUARD_TOGGLE.rawValue: [0: EventDescriptor("Privacy Screen Guard")],
     TP_HKEY_EV_STAR.rawValue: [
-        0: EventDescriptor("ReYogaSMC Controls", .kStar, act: .controls),
+        0: EventDescriptor("ReYogaSMC Controls", .kStar, act: .controls, remappable: true),
         optionFlag: EventDescriptor("System Preferences", .kStar, act: .launchbundle, opt: "com.apple.systempreferences")
     ],
-    TP_HKEY_EV_CLIPPING_TOOL.rawValue: [0: EventDescriptor("Screenshot", act: .screenshot, display: true)], // 0x1312
-    TP_HKEY_EV_CALCULATOR.rawValue: [0: EventDescriptor("Calculator", act: .calculator, display: true)], // 0x1313
+    TP_HKEY_EV_CLIPPING_TOOL.rawValue: [0: EventDescriptor("Screenshot", act: .screenshot, display: true, remappable: true)], // 0x1312
+    TP_HKEY_EV_CALCULATOR.rawValue: [0: EventDescriptor("Calculator", act: .calculator, display: true, remappable: true)], // 0x1313
     TP_HKEY_EV_BLUETOOTH.rawValue: [
         0: EventDescriptor("Bluetooth", act: .bluetooth),
         optionFlag: EventDescriptor("BT Discoverable", act: .bluetoothdiscoverable)
     ], // 0x1314
     TP_HKEY_EV_KEYBOARD.rawValue: [0: EventDescriptor("Keyboard Toggle", act: .keyboard)], // 0x1315
-    TP_HKEY_EV_NOTIFICATION_CENTER.rawValue: [0: EventDescriptor("Notification Center", act: .nothing, display: true)],
-    TP_HKEY_EV_ANSWER_CALL.rawValue: [0: EventDescriptor("Answer Call", act: .nothing, display: true)],
-    TP_HKEY_EV_HANGUP_CALL.rawValue: [0: EventDescriptor("Hang Up Call", act: .nothing, display: true)],
+    TP_HKEY_EV_NOTIFICATION_CENTER.rawValue: [0: EventDescriptor("Notification Center", act: .nothing, display: true, remappable: true)],
+    TP_HKEY_EV_ANSWER_CALL.rawValue: [0: EventDescriptor("Answer Call", act: .nothing, display: true, remappable: true)],
+    TP_HKEY_EV_HANGUP_CALL.rawValue: [0: EventDescriptor("Hang Up Call", act: .nothing, display: true, remappable: true)],
     TP_HKEY_EV_HOTPLUG_DOCK.rawValue: [0: EventDescriptor("Dock Attached", .kDock, display: true)], // 0x4010
     TP_HKEY_EV_HOTPLUG_UNDOCK.rawValue: [0: EventDescriptor("Dock Detached", .kUndock, display: true)], // 0x4011
     TP_HKEY_EV_LID_CLOSE.rawValue: [0: EventDescriptor("LID Close", display: false)], // 0x5001

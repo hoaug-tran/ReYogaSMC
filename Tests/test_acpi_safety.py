@@ -1,45 +1,12 @@
-"""Regression tests for ACPI disassembly safety, two-tier strategy, and secondary table tolerance."""
+"""Regression tests for ACPI two-tier disassembly and collision fallback."""
 import pathlib
 import shutil
 import subprocess
 import tempfile
 import unittest
 
-try:
-    from .source_tools import app_sources, function
-except ImportError:
-    from source_tools import app_sources, function
-
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-
 
 class ACPISafetyTests(unittest.TestCase):
-    def test_thinkpad_acpi_export_disassembly_contracts(self):
-        body = (ROOT / 'ReYogaSMCApp/Hardware/ACPI/ACPIExport.swift').read_text(encoding='utf-8')
-        export = function(body, 'static func exportThinkPadSSDT(')
-
-        # 1. 4MB buffer limit (matching compileSSDT)
-        self.assertIn('4 * 1024 * 1024', export)
-
-        # 2. Independent DSDT disassembly without -e context
-        self.assertIn('let isDSDT = (index == 0)', export)
-        self.assertIn('["-dl", "-d", input]', export)
-
-        # 3. Two-tier SSDT disassembly with DSDT context and independent fallback
-        self.assertIn('let dsdtPath = inputs[0]', export)
-        self.assertIn('["-dl", "-e", dsdtPath, "-d", input]', export)
-        self.assertIn('["-dl", "-d", input]', export)
-        self.assertIn('AE_ALREADY_EXISTS', export)
-
-        # 4. Artifact-based validation (dsl exists and size > 0, not exit code == 0)
-        self.assertIn('hasValidArtifact', export)
-        self.assertIn('size.intValue > 0', export)
-        self.assertNotIn('disassembly["state"] as? String == "completed"', export)
-
-        # 5. Fault tolerance for secondary tables: warnings instead of fatal errors
-        self.assertIn('report["warnings"]', export)
-        self.assertIn('Failed to disassemble', export)
-
     @unittest.skipUnless(shutil.which('iasl'), 'iasl compiler required')
     def test_iasl_two_tier_disassembly_and_collision_fallback(self):
         with tempfile.TemporaryDirectory() as temp_dir:

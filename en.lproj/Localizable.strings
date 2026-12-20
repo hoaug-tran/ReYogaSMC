@@ -4,7 +4,7 @@
 "SIDEBAR_TAB_DEVICE" = "Device";
 "SIDEBAR_TAB_COOLING" = "Cooling";
 "SIDEBAR_TAB_BATTERY" = "Battery";
-"SIDEBAR_TAB_LIGHTING" = "Lighting";
+"SIDEBAR_TAB_LIGHTING" = "Keyboard & Lighting";
 "SIDEBAR_TAB_DIAGNOSTICS" = "Diagnostics";
 "SIDEBAR_STATUS_KEXT_LOADED" = "Kext loaded";
 "SIDEBAR_STATUS_KEXT_UNLOADED" = "Kext unloaded";
@@ -17,8 +17,8 @@
 "SUBTITLE_OVERVIEW" = "Your hardware at a glance";
 "SUBTITLE_DEVICE" = "Charging, input and USB power";
 "SUBTITLE_COOLING" = "Manual fan control and CPU power limits";
-"SUBTITLE_BATTERY" = "Live battery report";
-"SUBTITLE_LIGHTING" = "Keyboard, logo, ports and RGB lighting";
+"SUBTITLE_BATTERY" = "Charging controls and battery health";
+"SUBTITLE_LIGHTING" = "Keyboard, special keys and device lighting";
 "SUBTITLE_DIAGNOSTICS" = "Identity evidence and support reports";
 "COMMON_BACK" = "Back";
 "COMMON_REFRESH" = "Refresh device state";
@@ -41,7 +41,7 @@
 "SETTINGS_DETAILED_LOGGING_DESC" = "Saves additional hardware samples to the app’s local diagnostic logs.";
 "SETTINGS_SHORTCUTS_HEADER" = "Keyboard shortcuts";
 "SETTINGS_RESET_SHORTCUTS_TITLE" = "Reset shortcuts to defaults";
-"SETTINGS_RESET_SHORTCUTS_DESC" = "Restores all Fn hotkey mappings (such as Fn+F9 opening System Settings) back to factory defaults.";
+"SETTINGS_RESET_SHORTCUTS_DESC" = "Restores function, media, macro and firmware key mappings to their defaults.";
 "SETTINGS_RESET_SHORTCUTS_BUTTON" = "Reset";
 "Shortcuts reset to defaults" = "Shortcuts reset to defaults";
 
@@ -58,7 +58,7 @@
 "PROFILE_BALANCED" = "Balanced";
 "PROFILE_PERFORMANCE" = "Performance";
 
-"DEVICE_SECTION_BATTERY_DEVICE" = "Battery & device controls";
+"DEVICE_SECTION_BATTERY_DEVICE" = "Charging";
 "DEVICE_CONSERVATION" = "Conservation";
 "DEVICE_RAPID_CHARGE" = "Rapid charge";
 "DEVICE_DISPLAY_OVERDRIVE" = "Display overdrive";
@@ -871,9 +871,9 @@
 "Export in progress…" = "Export in progress…";
 "App is shutting down" = "App is shutting down";
 "Another export or ACPI analysis is already running." = "Another export or ACPI analysis is already running.";
-"SIDEBAR_TAB_PERFORMANCE" = "Performance";
+"SIDEBAR_TAB_PERFORMANCE" = "Monitoring";
 "SUBTITLE_PERFORMANCE" = "System activity and sensor history";
-"Performance category" = "Performance category";
+"Performance category" = "Monitoring category";
 "CPU graph" = "CPU graph";
 "CPU %@" = "CPU %@";
 "Memory" = "Memory";
@@ -1099,3 +1099,172 @@
 "Waiting for administrator approval..." = "Waiting for administrator approval...";
 "Collecting privileged diagnostics..." = "Collecting privileged diagnostics...";
 "Custom curves require a verified writable firmware profile. Boot arguments and a read-only ACPI bridge do not enable fan writes." = "Custom curves require a verified writable firmware profile. Boot arguments and a read-only ACPI bridge do not enable fan writes.";
+"Fan authorization was interrupted by sleep. Retry authorization." = "Fan authorization was interrupted by sleep. Retry authorization.";
+"Firmware events are unavailable. Retry the driver connection." = "Firmware events are unavailable. Retry the driver connection.";
+
+"Monitoring" = "Monitoring";
+
+"Enable monitoring" = "Enable monitoring";
+
+"Monitoring is off" = "Monitoring is off";
+
+
+
+
+
+"Reset %@" = "Reset %@";
+
+
+
+"Selected application has no valid bundle identifier." = "Selected application has no valid bundle identifier.";
+
+"Keyboard idle timeout" = "Keyboard idle timeout";
+
+"Keyboard idle timeout requires a compatible keyboard wake notification" = "Keyboard idle timeout requires a compatible keyboard wake notification";
+
+"%@ seconds" = "%@ seconds";
+
+"Do nothing" = "Do nothing";
+
+"Show Desktop" = "Show Desktop";
+
+"Only named-field telemetry bridges are supported" = "Only named-field telemetry bridges are supported";
+
+"Manual fan control requires a supported firmware protocol." = "Manual fan control requires a supported firmware protocol.";
+
+"Override automatic cooling?" = "Override automatic cooling?";
+
+"Manual fan levels and custom curves can reduce cooling and cause overheating or shutdown. Keep temperature monitoring active. Auto returns control to firmware; failed recovery is reported and blocks further curve writes." = "Manual fan levels and custom curves can reduce cooling and cause overheating or shutdown. Keep temperature monitoring active. Auto returns control to firmware; failed recovery is reported and blocks further curve writes.";
+
+"Custom curves require a supported firmware control protocol with readback and automatic recovery. Read-only sensor bridges do not provide fan control." = "Custom curves require a supported firmware control protocol with readback and automatic recovery. Read-only sensor bridges do not provide fan control.";
+
+"%@ Recovery: %@" = "%@ Recovery: %@";
+
+"Saved CPU power limits restored" = "Saved CPU power limits restored";
+
+"CPU power recovery failed; use Reset or restart macOS." = "CPU power recovery failed; use Reset or restart macOS.";
+
+"System Settings" = "System Settings";
+
+"Siri" = "Siri";
+
+"Accessibility permission was revoked. Function Key Mapping stopped." = "Accessibility permission was revoked. Function Key Mapping stopped.";
+"Active (Keyboard and Media; grant Input Monitoring for observe-only HID keys)." = "Active (Keyboard and Media; grant Input Monitoring for observe-only HID keys).";
+"Active (Keyboard, Media, and observe-only HID)." = "Active (Keyboard, Media, and observe-only HID).";
+"Active (paused by macOS Secure Input)." = "Active (paused by macOS Secure Input).";
+"Assigned action" = "Assigned action";
+"Brightness down" = "Brightness down";
+"Brightness up" = "Brightness up";
+"Cannot create keyboard shortcut events." = "Cannot create keyboard shortcut events.";
+"Choose application…" = "Choose application…";
+"Default action" = "Default action";
+"Default browser" = "Default browser";
+"Default browser unavailable." = "Default browser unavailable.";
+"Delete" = "Delete";
+"Done" = "Done";
+"Edit key mapping" = "Edit key mapping";
+"Edit mapping for %@" = "Edit mapping for %@";
+"Enable %@" = "Enable %@";
+"Enable Accessibility for ReYogaSMC to use Function Key Mapping." = "Enable Accessibility for ReYogaSMC to use Function Key Mapping.";
+"End" = "End";
+"Enter" = "Enter";
+"Escape" = "Escape";
+"Failed to initialize keyboard mapping run loop." = "Failed to initialize keyboard mapping run loop.";
+"Fast forward" = "Fast forward";
+"Firmware key %@" = "Firmware key %@";
+"Forward Delete" = "Forward Delete";
+"Function Key Mapping" = "Function Key Mapping";
+"HID consumer %@" = "HID consumer %@";
+"Help" = "Help";
+"Home" = "Home";
+"Input key" = "Input key";
+"Key code %@" = "Key code %@";
+"Keyboard event tap is only supported on macOS." = "Keyboard event tap is only supported on macOS.";
+"Keyboard event tap timed out and could not be re-enabled." = "Keyboard event tap timed out and could not be re-enabled.";
+"Keyboard event tap was disabled by macOS. Re-enable Function Key Mapping." = "Keyboard event tap was disabled by macOS. Re-enable Function Key Mapping.";
+"Keyboard shortcut" = "Keyboard shortcut";
+"Mapping is invalid or the 128-rule limit was reached." = "Mapping is invalid or the 128-rule limit was reached.";
+"Media key %@" = "Media key %@";
+"Microphone mute" = "Microphone mute";
+"More function keys (F13–F20)" = "More function keys (F13–F20)";
+"Next track" = "Next track";
+"Observe only" = "Observe only";
+"Observe-only: the original HID action cannot be blocked." = "Observe-only: the original HID action cannot be blocked.";
+"Open application…" = "Open application…";
+"Page Down" = "Page Down";
+"Page Up" = "Page Up";
+"Play / Pause" = "Play / Pause";
+"Previous track" = "Previous track";
+"Record input" = "Record input";
+"Record shortcut" = "Record shortcut";
+"Recording… Press keys, then click Done. Use the mouse to cancel. Keys handled entirely by firmware cannot be recorded." = "Recording… Press keys, then click Done. Use the mouse to cancel. Keys handled entirely by firmware cannot be recorded.";
+"Remap function keys, media keys and recorded shortcuts across all keyboards. F1–F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved." = "Remap function keys, media keys and recorded shortcuts across all keyboards. F1–F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved.";
+"Replace mapping" = "Replace mapping";
+"Retry" = "Retry";
+"Return" = "Return";
+"Rewind" = "Rewind";
+"Saved mappings are invalid; original data was preserved." = "Saved mappings are invalid; original data was preserved.";
+"Sequences send up to 16 complete shortcuts in order, without delays or held keys." = "Sequences send up to 16 complete shortcuts in order, without delays or held keys.";
+"Shortcut sequence" = "Shortcut sequence";
+"Space" = "Space";
+"Tab" = "Tab";
+"This input is mapped to %@. Saving replaces that mapping." = "This input is mapped to %@. Saving replaces that mapping.";
+"Toggle Airplane Mode" = "Toggle Airplane Mode";
+"Toggle touchpad" = "Toggle touchpad";
+"Volume down" = "Volume down";
+"Volume up" = "Volume up";
+"macOS denied the keyboard event tap. Check Accessibility permission." = "macOS denied the keyboard event tap. Check Accessibility permission.";
+"macOS disabled the keyboard event tap. Re-enable Function Key Mapping." = "macOS disabled the keyboard event tap. Re-enable Function Key Mapping.";
+"Starting Function Key Mapping…" = "Starting Function Key Mapping…";
+"Shortcut outputs require keyboard keys; select media outputs from Assigned action." = "Shortcut outputs require keyboard keys; select media outputs from Assigned action.";
+"%@ - firmware" = "%@ - firmware";
+"Firmware event %@. Key position follows the model layout; Fn Lock can change the required combination." = "Firmware event %@. Key position follows the model layout; Fn Lock can change the required combination.";
+"Your custom key mappings will be replaced with the defaults. Hardware settings are not changed." = "Your custom key mappings will be replaced with the defaults. Hardware settings are not changed.";
+"Save" = "Save";
+"Enable mapping" = "Enable mapping";
+"Change" = "Change";
+"Input Monitoring" = "Input Monitoring";
+"Device shortcuts (%@)" = "Device shortcuts (%@)";
+"Paused: %@" = "Paused: %@";
+"Processor details" = "Processor details";
+"Physical cores" = "Physical cores";
+"Processor packages" = "Processor packages";
+"Nominal frequency" = "Nominal frequency";
+"Processes" = "Processes";
+"System uptime" = "System uptime";
+"L1 data cache" = "L1 data cache";
+"L1 instruction cache" = "L1 instruction cache";
+"L2 cache" = "L2 cache";
+"L3 cache" = "L3 cache";
+"Available memory" = "Available memory";
+"Interface details" = "Interface details";
+"Storage details" = "Storage details";
+"Connection type" = "Connection type";
+"Device capacity" = "Device capacity";
+"Total received" = "Total received";
+"Total sent" = "Total sent";
+"Total read" = "Total read";
+"Total written" = "Total written";
+"Start recording" = "Start recording";
+"Export CSV…" = "Export CSV…";
+"Recording" = "Recording";
+"IEEE80211" = "IEEE80211";
+"IPv4" = "IPv4";
+"IPv6" = "IPv6";
+"Nominal frequency and cache sizes are reported by macOS; nominal frequency is not the current CPU speed. Process count refreshes every five seconds." = "Nominal frequency and cache sizes are reported by macOS; nominal frequency is not the current CPU speed. Process count refreshes every five seconds.";
+"Record another key…" = "Record another key…";
+"Waiting for input…" = "Waiting for input…";
+"Accessibility" = "Accessibility";
+"Permissions" = "Permissions";
+"Key remapping" = "Key remapping";
+"Extra keys and USB RGB" = "Extra keys and USB RGB";
+"Accessibility is required for key remapping. Input Monitoring enables optional HID keys and USB RGB access. These permissions do not control system monitoring." = "Accessibility is required for key remapping. Input Monitoring enables optional HID keys and USB RGB access. These permissions do not control system monitoring.";
+"Charts show the last 60 seconds. Recording stores up to 300 samples. Export saves a local CSV file. Pausing, sleep and unavailable readings leave gaps. Network interfaces and storage drivers are measured separately; APFS volume capacities are not added together." = "Charts show the last 60 seconds. Recording stores up to 300 samples. Export saves a local CSV file. Pausing, sleep and unavailable readings leave gaps. Network interfaces and storage drivers are measured separately; APFS volume capacities are not added together.";
+"Remap function keys, media keys and recorded shortcuts across all keyboards. F1–F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved. Click a function key to edit it; Record another key detects media, macro and modified inputs. Accessibility is required for interception. Optional HID Input Monitoring access is managed in Settings - Permissions." = "Remap function keys, media keys and recorded shortcuts across all keyboards. F1–F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved. Click a function key to edit it; Record another key detects media, macro and modified inputs. Accessibility is required for interception. Optional HID Input Monitoring access is managed in Settings - Permissions.";
+"GPU" = "GPU";
+"GPU usage" = "GPU usage";
+"Driver" = "Driver";
+"System memory in use" = "System memory in use";
+"The graphics driver does not publish GPU counters." = "The graphics driver does not publish GPU counters.";
+"GPU utilization and system memory are reported by the graphics driver. Missing values are unavailable; system memory is not dedicated video memory." = "GPU utilization and system memory are reported by the graphics driver. Missing values are unavailable; system memory is not dedicated video memory.";
+"Optional" = "Optional";

@@ -109,12 +109,8 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
             AlwaysLog(valueInvalid, backlightTimeoutPrompt);
             return;
         }
-        backlightTimeout = value->unsigned32BitValue();
-        setProperty(backlightTimeoutPrompt, backlightTimeout, 32);
-        if (backlightPoller)
-            backlightPoller->cancelTimeout();
-        if (updateBacklight())
-            rememberBacklight(backlightLevel);
+        if (!setBacklightTimeout(value->unsigned32BitValue()))
+            AlwaysLog(notSupported, backlightTimeoutPrompt);
     } else if (!strcmp(key, FnKeyPrompt)) {
         auto value = OSDynamicCast(OSBoolean, rawValue);
         if (value == nullptr) {

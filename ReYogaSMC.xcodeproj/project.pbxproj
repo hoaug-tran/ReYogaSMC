@@ -116,7 +116,6 @@
 		6F0A989A25343357002F9F65 /* HardwareManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F0A989C25343357002F9F65 /* HardwareManager.swift */; };
 		53522C3C7674A95107EE7588 /* SystemHotkeyActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 091AB69B7520B17FFE565CEA /* SystemHotkeyActions.swift */; };
 		B80F83415DBA77C32B770971 /* HardwareHotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E6DFDAE8F6AE9A08BA79FAA /* HardwareHotkeyManager.swift */; };
-		AA6A226BBA65F9EEC767082D /* LegionHotkeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D30D47AA4523E9F4E2610B /* LegionHotkeys.swift */; };
 		4120B47B8B7AAC3F973FBA15 /* HardwareLightingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F6FCEF071D2B47D5A72EC7D /* HardwareLightingManager.swift */; };
 		A112F666C3F3818FD1EC3381 /* LegionRGBController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F77F88FBDF09E62616E72F1 /* LegionRGBController.swift */; };
 		8FFB2EE46698D770470EBE36 /* RGBMatchProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = B56D3CCD6967C2279C0F2BCF /* RGBMatchProfile.swift */; };
@@ -147,7 +146,7 @@
 		DBF7C1663CDD4BAADDD6E908 /* ControlPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C76E85CBAAB0F3C6C2FA9FEE /* ControlPresentation.swift */; };
 		C34D0A5D275C3C4EC19C9B52 /* ControlRiskConfirmation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 057EDAD3F351B92D3EEDC294 /* ControlRiskConfirmation.swift */; };
 		F35082863A3AF84141217005 /* CoolingControlsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1629365CBCFC17A47F25ED /* CoolingControlsPage.swift */; };
-		0650CDA9D134A587CA30B274 /* DeviceControlsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDCDBA8DEC417328BF838F76 /* DeviceControlsPage.swift */; };
+		0650CDA9D134A587CA30B274 /* KeyboardSettingsControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDCDBA8DEC417328BF838F76 /* KeyboardSettingsControls.swift */; };
 		B8E002B562A82AFD1BDFC202 /* DiagnosticsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67ACFCDA4222B3AE83F42777 /* DiagnosticsPage.swift */; };
 		DC9F41E1868BDBDAD9F1D096 /* HardwareControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4BBB5591F0B579AE06BF78E /* HardwareControlsView.swift */; };
 		9DEE50856442F66C78300D7D /* LightingControlsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CC48B00D1AA22EC137C4ADA /* LightingControlsPage.swift */; };
@@ -198,6 +197,10 @@
 		B2842977E11D34A925715E97 /* UpdateControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64D1DDFD3A064C6B1933E2A0 /* UpdateControlsView.swift */; };
 		014A45356EFF823BC1733310 /* StorageTemperatureReader.m in Sources */ = {isa = PBXBuildFile; fileRef = 2AB7003E1862EE392BB18C9E /* StorageTemperatureReader.m */; };
 		A2DFCA49379172D05D539455 /* UpdateArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE12B50B1F86010DC6FF3775 /* UpdateArchive.swift */; };
+		CC24162287364F83BD1B9B38 /* SpecialKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7737E7312C034D00AB26578A /* SpecialKeyStore.swift */; };
+		15C6AE573A6B9915FB070F4F /* KeyMappingModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3C9EA426589566F8FC5F896 /* KeyMappingModel.swift */; };
+		B8F208335142E4FE497BC2FA /* KeyMappingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0501ADD979F32387CF433399 /* KeyMappingEngine.swift */; };
+		6CC73543BB977EC8AE709039 /* FunctionKeyMappingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE081D0531283AFA2AE80813 /* FunctionKeyMappingStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -380,7 +383,6 @@
 		6F0A989C25343357002F9F65 /* HardwareManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareManager.swift; sourceTree = "<group>"; };
 		091AB69B7520B17FFE565CEA /* SystemHotkeyActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemHotkeyActions.swift; sourceTree = "<group>"; };
 		8E6DFDAE8F6AE9A08BA79FAA /* HardwareHotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareHotkeyManager.swift; sourceTree = "<group>"; };
-		68D30D47AA4523E9F4E2610B /* LegionHotkeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegionHotkeys.swift; sourceTree = "<group>"; };
 		4F6FCEF071D2B47D5A72EC7D /* HardwareLightingManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareLightingManager.swift; sourceTree = "<group>"; };
 		4F77F88FBDF09E62616E72F1 /* LegionRGBController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegionRGBController.swift; sourceTree = "<group>"; };
 		B56D3CCD6967C2279C0F2BCF /* RGBMatchProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RGBMatchProfile.swift; sourceTree = "<group>"; };
@@ -411,7 +413,7 @@
 		C76E85CBAAB0F3C6C2FA9FEE /* ControlPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPresentation.swift; sourceTree = "<group>"; };
 		057EDAD3F351B92D3EEDC294 /* ControlRiskConfirmation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlRiskConfirmation.swift; sourceTree = "<group>"; };
 		AC1629365CBCFC17A47F25ED /* CoolingControlsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoolingControlsPage.swift; sourceTree = "<group>"; };
-		FDCDBA8DEC417328BF838F76 /* DeviceControlsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceControlsPage.swift; sourceTree = "<group>"; };
+		FDCDBA8DEC417328BF838F76 /* KeyboardSettingsControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSettingsControls.swift; sourceTree = "<group>"; };
 		67ACFCDA4222B3AE83F42777 /* DiagnosticsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsPage.swift; sourceTree = "<group>"; };
 		C4BBB5591F0B579AE06BF78E /* HardwareControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareControlsView.swift; sourceTree = "<group>"; };
 		0CC48B00D1AA22EC137C4ADA /* LightingControlsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightingControlsPage.swift; sourceTree = "<group>"; };
@@ -467,6 +469,10 @@
 		77A29AF4DE3EF3FCA2E1724B /* StorageTemperatureReader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = StorageTemperatureReader.h; sourceTree = "<group>"; };
 		DE12B50B1F86010DC6FF3775 /* UpdateArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateArchive.swift; sourceTree = "<group>"; };
 		A66102FD30783968F66AB859 /* Update.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Update.xcconfig; sourceTree = "<group>"; };
+		7737E7312C034D00AB26578A /* SpecialKeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpecialKeyStore.swift; sourceTree = "<group>"; };
+		C3C9EA426589566F8FC5F896 /* KeyMappingModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMappingModel.swift; sourceTree = "<group>"; };
+		0501ADD979F32387CF433399 /* KeyMappingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMappingEngine.swift; sourceTree = "<group>"; };
+		EE081D0531283AFA2AE80813 /* FunctionKeyMappingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FunctionKeyMappingStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -765,6 +771,7 @@
 				B546ACF112DB955CE0C937B8 /* DefaultEvents.swift */,
 				88B6B0C39BC1B85B9550DFD9 /* EventAction.swift */,
 				6432BB76321B57C5107DD1FC /* EventPreferences.swift */,
+				7737E7312C034D00AB26578A /* SpecialKeyStore.swift */,
 			);
 			path = Events;
 			sourceTree = "<group>";
@@ -833,7 +840,9 @@
 			isa = PBXGroup;
 			children = (
 				8E6DFDAE8F6AE9A08BA79FAA /* HardwareHotkeyManager.swift */,
-				68D30D47AA4523E9F4E2610B /* LegionHotkeys.swift */,
+				EE081D0531283AFA2AE80813 /* FunctionKeyMappingStore.swift */,
+				0501ADD979F32387CF433399 /* KeyMappingEngine.swift */,
+				C3C9EA426589566F8FC5F896 /* KeyMappingModel.swift */,
 			);
 			path = Input;
 			sourceTree = "<group>";
@@ -957,7 +966,7 @@
 				C76E85CBAAB0F3C6C2FA9FEE /* ControlPresentation.swift */,
 				057EDAD3F351B92D3EEDC294 /* ControlRiskConfirmation.swift */,
 				AC1629365CBCFC17A47F25ED /* CoolingControlsPage.swift */,
-				FDCDBA8DEC417328BF838F76 /* DeviceControlsPage.swift */,
+				FDCDBA8DEC417328BF838F76 /* KeyboardSettingsControls.swift */,
 				67ACFCDA4222B3AE83F42777 /* DiagnosticsPage.swift */,
 				DF029A3CB3B75F51BEA91934 /* LiveLogView.swift */,
 				C4BBB5591F0B579AE06BF78E /* HardwareControlsView.swift */,
@@ -1282,6 +1291,7 @@
 				E4882613F19EA6906C91AAA1 /* DefaultEvents.swift in Sources */,
 				378967784791C98330DDFB1B /* EventAction.swift in Sources */,
 				33640AFAA2CBF162715F9548 /* EventPreferences.swift in Sources */,
+				CC24162287364F83BD1B9B38 /* SpecialKeyStore.swift in Sources */,
 				60B9515B2603DFB79118F613 /* ACPIExport.swift in Sources */,
 				959555EE814F786B7472AE41 /* HardwareACPIAnalysis.swift in Sources */,
 				A20000000000000000000001 /* ThinkPadACPI.swift in Sources */,
@@ -1298,7 +1308,9 @@
 				6F0A989A25343357002F9F65 /* HardwareManager.swift in Sources */,
 				53522C3C7674A95107EE7588 /* SystemHotkeyActions.swift in Sources */,
 				B80F83415DBA77C32B770971 /* HardwareHotkeyManager.swift in Sources */,
-				AA6A226BBA65F9EEC767082D /* LegionHotkeys.swift in Sources */,
+				6CC73543BB977EC8AE709039 /* FunctionKeyMappingStore.swift in Sources */,
+				B8F208335142E4FE497BC2FA /* KeyMappingEngine.swift in Sources */,
+				15C6AE573A6B9915FB070F4F /* KeyMappingModel.swift in Sources */,
 				4120B47B8B7AAC3F973FBA15 /* HardwareLightingManager.swift in Sources */,
 				A112F666C3F3818FD1EC3381 /* LegionRGBController.swift in Sources */,
 				8FFB2EE46698D770470EBE36 /* RGBMatchProfile.swift in Sources */,
@@ -1350,7 +1362,7 @@
 				0BED0C0BA4C0A5CBEB56834B /* UpdateTransaction.swift in Sources */,
 				74324395C45D5B20CFD612E2 /* UpdateManifest.swift in Sources */,
 				7FD0FADCA4C3F81E5BAA14BB /* SystemMetricsCSV.swift in Sources */,
-				0650CDA9D134A587CA30B274 /* DeviceControlsPage.swift in Sources */,
+				0650CDA9D134A587CA30B274 /* KeyboardSettingsControls.swift in Sources */,
 				B8E002B562A82AFD1BDFC202 /* DiagnosticsPage.swift in Sources */,
 				8D05F2F88E135821E1FAE668 /* LiveLogView.swift in Sources */,
 				DC9F41E1868BDBDAD9F1D096 /* HardwareControlsView.swift in Sources */,

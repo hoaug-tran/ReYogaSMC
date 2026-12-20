@@ -19,7 +19,8 @@ class BacklightPolicyTests(unittest.TestCase):
         source = kernel_sources('ReYogaVPC')
         methods = '\n'.join(function(source, signature) for signature in (
             'void ReYogaVPC::rememberBacklight(', 'bool ReYogaVPC::setUserBacklight(',
-            'void ReYogaVPC::backlightRest(', 'void ReYogaVPC::stimulateBacklight('))
+            'void ReYogaVPC::backlightRest(', 'void ReYogaVPC::stimulateBacklight(',
+            'bool ReYogaVPC::setBacklightTimeout('))
         timeout_branch = function(source, 'else if (!strcmp(key, backlightTimeoutPrompt))')
         fixture = r'''#include <cassert>
 #include <cstring>
@@ -35,11 +36,11 @@ struct IOTimerEventSource { unsigned scheduled=0; void cancelTimeout(){scheduled
 void setTimeout(unsigned seconds,int){scheduled=seconds;} };
 struct ReYogaVPC {
     unsigned backlightLevel=1,backlightLevelSaved=0,backlightTimeout=30;
-    bool backlightCap=true,fail=false,backlightAutomaticOff=false,stopping=false;
+    bool backlightCap=true,fail=false,backlightAutomaticOff=false,stopping=false,backlightWakeObserved=true;
     UInt64 backlightStimulation=0;
     IOTimerEventSource timer; IOTimerEventSource *backlightPoller=&timer;
     bool setBacklight(unsigned level){if(fail)return false;backlightLevel=level;return true;}
-    void rememberBacklight(UInt32); bool setUserBacklight(UInt32);
+    void rememberBacklight(UInt32); bool setUserBacklight(UInt32); bool setBacklightTimeout(UInt32);
     void backlightRest(OSObject*,IOTimerEventSource*);
     static constexpr unsigned maximumBacklightTimeoutSeconds=3600;
     void setProperty(const char*,unsigned,unsigned){}
@@ -66,6 +67,15 @@ int main(){
     for(UInt64 invalid:{3601ULL,0xffffffffULL,0x100000000ULL}){
         OSNumber n(invalid);d.timeoutValue(&n);assert(d.backlightTimeout==30);
     }
+    d.backlightWakeObserved=false;
+    OSNumber unsupported(30);d.timeoutValue(&unsupported);assert(d.backlightTimeout==30);
+    assert(!d.setBacklightTimeout(60));
+    assert(d.setBacklightTimeout(0));
+    d.backlightWakeObserved=true;
+    d.setUserBacklight(2); d.backlightTimeout=30; d.backlightRest(nullptr,&d.timer);
+    assert(d.backlightAutomaticOff);
+    d.fail=true;assert(!d.setBacklightTimeout(0)&&d.backlightTimeout==30);
+    d.fail=false;assert(d.setBacklightTimeout(0)&&d.backlightLevel==2);
     OSNumber valid(3600);d.timeoutValue(&valid);assert(d.backlightTimeout==3600);
     OSNumber disabled(0);d.timeoutValue(&disabled);assert(d.backlightTimeout==0&&d.timer.scheduled==0);
 }

@@ -14,6 +14,14 @@ def read(path):
         return app_sources()
     return (ROOT / path).read_text(encoding='utf-8')
 class AppSafetyTests(unittest.TestCase):
+    def test_hidden_login_starts_standalone_mapping_before_presentation(self):
+        body = function((ROOT / 'ReYogaSMCApp/Application/AppDelegate.swift').read_text(encoding='utf-8'),
+                        'func applicationDidFinishLaunching(')
+        start = body.index('HardwareManager.shared.refreshPermissions()')
+        self.assertLess(start, body.index('attemptDriverConnection()'))
+        self.assertLess(start, body.index('LaunchPresentation.showsWindow'))
+        self.assertLess(body.index('keyMapping.perform ='), start)
+
     def test_thinkpad_refresh_is_throttled_and_bridge_diagnostics_are_scoped(self):
         body = read('ReYogaSMCApp/Hardware/HardwareManager.swift')
         refresh = body.split('let refreshFirmware =', 1)[1].split('hardwareQueue.async', 1)[0]
@@ -58,18 +66,46 @@ class AppSafetyTests(unittest.TestCase):
     def test_native_telemetry_matches_exact_firmware_before_field_reads(self):
         body = function(kernel_sources('IdeaVPC'), 'void IdeaVPC::initNativeProfile(')
         self.assertLess(body.index('ReYogaFirmware::select'), body.index('nativeProfile = candidate'))
-        self.assertTrue('SHA256_Final' in body)
+        self.assertNotIn('SHA256_Final', body)
+        self.assertIn('FirmwareIdentityConflict', body)
         self.assertTrue('if (checksum)' in body)
         self.assertTrue('if (!candidate)' in body)
     def test_native_telemetry_evaluates_leaf_before_full_path(self):
-        body = function(kernel_sources('IdeaVPC'), 'void IdeaVPC::updateTelemetry(')
-        self.assertIn('nativeProfile->fields[i]', body)
-        self.assertIn("strrchr(path, '.')", body)
-        self.assertLess(body.index('ec->evaluateInteger(leaf'), body.index('ec->evaluateInteger(path'))
-        self.assertIn('vpc->evaluateInteger(path', body)
-        self.assertIn('PC00', body)
-        self.assertIn('PCI0', body)
-        self.assertIn('ReYogaFirmware::validSample', body)
+        sources = kernel_sources('IdeaVPC')
+        helper = function(sources, 'bool IdeaVPC::evaluateProfileField(')
+        self.assertIn('nativeProfile->fields[sensorIndex]', helper)
+        self.assertIn("ReYogaFirmware::leafName(path)", helper)
+        self.assertLess(helper.index('ec->evaluateInteger(leaf'), helper.index('ec->evaluateInteger(path'))
+        self.assertIn('vpc->evaluateInteger(path', helper)
+        self.assertIn('PC00', helper)
+        self.assertIn('PCI0', helper)
+        self.assertIn('ReYogaFirmware::validSample', helper)
+        self.assertIn('evaluateProfileField(', function(sources, 'void IdeaVPC::updateTelemetry('))
+        self.assertIn('evaluateProfileField(', function(sources, 'IOReturn IdeaVPC::readPlatformFanRPM('))
+
+    def test_backlight_timeout_deferred_restore_and_driver_wake_identity(self):
+        manager = read('ReYogaSMCApp/Hardware/HardwareManager.swift')
+        restore_if_needed = function(manager, 'private func restoreSavedControlsIfNeeded(')
+        self.assertIn('deferredRestoreControls', restore_if_needed)
+        restore_next = function(manager, 'private func restoreNextControl(')
+        self.assertIn('deferredRestoreControls[key] = saved', restore_next)
+        self.assertIn('preference_restore_deferred', restore_next)
+        self.assertNotIn('CPUBoostPower', restore_next)
+        apply_fn = function(manager, 'private func apply(')
+        self.assertIn('deferredRestoreControls.removeValue(forKey: key)', apply_fn)
+        sleep_fn = function(manager, 'public func prepareForSystemSleep(')
+        self.assertIn('deferredRestoreControls.removeAll()', sleep_fn)
+        shutdown_fn = function(manager, 'public func shutdown(')
+        self.assertIn('deferredRestoreControls.removeAll()', shutdown_fn)
+
+        vpc = kernel_sources('ReYogaVPC')
+        start_fn = function(vpc, 'bool ReYogaVPC::start(')
+        self.assertIn('/efi/platform', start_fn)
+        self.assertIn('IOPlatformExpertDevice', start_fn)
+        msg_fn = function(vpc, 'IOReturn ReYogaVPC::message(')
+        self.assertIn('!controller->backlightWakeObserved', msg_fn)
+        self.assertIn('onBacklightWakeObserved()', msg_fn)
+        self.assertIn('controller->stopping || !controller->firmwareAwake', msg_fn)
     def test_idea_protocol_does_not_require_gamezone(self):
         body = function(kernel_sources('IdeaVPC'), 'bool IdeaVPC::initVPC(')
         self.assertTrue('setProperty("ControlProtocolVersion", 1, 32)' in body)

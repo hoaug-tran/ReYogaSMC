@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 
 struct HardwareProfiles {
     static var directory: URL? {
@@ -93,7 +92,7 @@ struct HardwareProfiles {
     static func matchingDSDT(_ source: String) throws -> [String: Any] {
         guard source.utf8.count <= maxDSDTFileSize else { throw SupportError.message("DSDT source exceeds the supported size") }
         let matches = all().filter { item in
-            guard item["kind"] as? String == "acpi", item["offsets"] != nil,
+            guard item["kind"] as? String == "acpi", item["native_telemetry"] != nil,
                   let patterns = item["required_patterns"] as? [String], !patterns.isEmpty else { return false }
             return patterns.allSatisfy { pattern in
                 source.range(of: pattern, options: .regularExpression) != nil
@@ -115,13 +114,16 @@ struct HardwareProfiles {
         let oemTableID = String(bytes: bytes[16..<24], encoding: .ascii)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let matches = all().filter {
-            guard $0["kind"] as? String == "acpi", $0["offsets"] != nil else { return false }
+            guard $0["kind"] as? String == "acpi", $0["native_telemetry"] != nil else { return false }
             if let oemIDs = $0["oem_table_ids"] as? [String], oemIDs.contains(oemTableID) {
                 return true
             }
             return false
         }
-        if let preferred = preferredProfileID, let match = matches.first(where: { ($0["id"] as? String) == preferred }) {
+        if let preferred = preferredProfileID {
+            guard let match = matches.first(where: { ($0["id"] as? String) == preferred }) else {
+                throw SupportError.message("No unique compatible hardware profile matches. Export diagnostics for firmware review.")
+            }
             return match
         }
         guard matches.count == 1 else {
@@ -137,25 +139,16 @@ struct HardwareProfiles {
         return "SSDT-ReYoga-" + String(label.prefix(32)) + ".dsl"
     }
     static func render(_ profile: [String: Any]) throws -> String {
-        guard let directory = directory,
-              let offsets = profile["offsets"] as? [String: String] else { throw SupportError.message("Hardware profile is incomplete") }
-        let kind = (profile["bridge_kind"] as? String) ??
-            (profile["native_telemetry"] != nil ? "named-fields-readonly" : "raw-offsets")
-        let template: String
-        switch kind {
-        case "raw-offsets": template = "SSDT-ReYoga.template.dsl"
-        case "named-fields-readonly":
-            guard (profile["verified_writes"] as? Int ?? 0) == 0 else {
-                throw SupportError.message("Read-only bridge cannot validate writes")
-            }
-            template = "SSDT-ReYoga-readonly.template.dsl"
-        default: throw SupportError.message("Unsupported bridge kind")
+        guard let directory = directory, profile["native_telemetry"] != nil else {
+            throw SupportError.message("Hardware profile is incomplete")
         }
-        var source = try String(contentsOf: directory.appendingPathComponent(template), encoding: .utf8)
+        let retiredKeys = ["verified_writes", "offsets", "ec_base", "ec_size", "bridge_kind"]
+        guard retiredKeys.allSatisfy({ profile[$0] == nil }) else {
+            throw SupportError.message("Only named-field telemetry bridges are supported")
+        }
+        var source = try String(contentsOf: directory.appendingPathComponent("SSDT-ReYoga-readonly.template.dsl"), encoding: .utf8)
         var values = profile
-        for (key, value) in offsets { values[key] = value }
         values["profile_name"] = profile["name"]
-        values["verified_writes"] = profile["verified_writes"] as? Int == 1 ? 1 : 0
         for (key, value) in values { source = source.replacingOccurrences(of: "{{\(key)}}", with: String(describing: value)) }
         guard !source.contains("{{") else { throw SupportError.message("ACPI template contains unresolved fields") }
         return source

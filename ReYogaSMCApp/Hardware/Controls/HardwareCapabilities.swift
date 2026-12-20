@@ -30,9 +30,7 @@ struct HardwareCapabilities {
         }
         if providerClass == "IdeaVPC" {
             for key in ["FanControlMode", "Fan1TargetRPM", "Fan2TargetRPM"] {
-                availability[key] = HardwareSnapshot.manualFanFeature(availability[key], key: key,
-                    bridgeVersion: (props["ACPIBridgeVersion"] as? Int) ?? 0,
-                    writesValidated: props["FanWritesValidated"] as? Bool == true)
+                availability[key] = HardwareSnapshot.manualFanFeature(availability[key], protocolVersion: HardwareSnapshot.integer(props["ManualFanProtocolVersion"]) ?? 0)
             }
         }
         let stateControls = ["SmartFanMode", "ConservationMode", "RapidChargeMode", "AlwaysOnUSBState", "FnlockMode", "BacklightLevel", "DisplayOverDrive", "TouchpadLock", "YLogoStatus", "PortLighting", "CPUBoostPower", "CPUSustainedPower", "FanFullSpeed", "FanControlMode", "Fan1TargetRPM", "Fan2TargetRPM"]
@@ -41,6 +39,7 @@ struct HardwareCapabilities {
                 reason: "The driver did not provide a current value for this control.", backend: availability[key]?.backend ?? "Unavailable")
         }
         for (key, range) in ["SmartFanMode": 1...3, "BacklightLevel": 0...2, "AlwaysOnUSBState": 0...2,
+                             "BacklightTimeout": 0...3600,
                              "FanControlMode": 0...1, "ChargeStartThreshold": 0...99,
                              "ChargeStopThreshold": 1...100, "BatteryIndex": 1...2] where availability[key]?.available == true {
             if HardwareSnapshot.integer(props[key]).map({ range.contains($0) }) != true {

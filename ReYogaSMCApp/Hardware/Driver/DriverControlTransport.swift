@@ -85,6 +85,17 @@ enum DriverControlTransport {
         else { reason = (result["Reason"] as? String) ?? "Firmware error" }
         ReYogaDiagnostics.shared.record("control_result", ["id": requestID, "property": key, "transport": transport,
             "status": confirmed ? 0 : status, "initialStatus": status, "confirmed": confirmed, "reason": confirmed ? "Firmware readback matched" : reason, "requested": targetValue, "actual": snapshot?[key] ?? NSNull(), "code": result["Code"] ?? "unknown", "stage": result["Stage"] ?? "unknown", "initialCommandStatus": result["CommandStatus"] ?? NSNull()])
+        if !confirmed, correlated, transport == kIOReturnSuccess,
+           key == "CPUBoostPower" || key == "CPUSustainedPower",
+           snapshot?["CPUPowerModified"] as? Bool == true, isCurrent() {
+            let recovery = perform(key: "CPUPowerReset", targetValue: 0, requestID: UUID().uuidString,
+                service: handle, isCurrent: isCurrent)
+            let recoveryReason = recovery.confirmed ? "Saved CPU power limits restored" : "CPU power recovery failed; use Reset or restart macOS."
+            ReYogaDiagnostics.shared.record("control_recovery", ["property": key, "confirmed": recovery.confirmed,
+                "reason": recovery.reason])
+            return DriverControlResult(snapshot: recovery.snapshot ?? snapshot, confirmed: false,
+                reason: localizedMessage("%@ Recovery: %@", localizedMessage(reason), localizedMessage(recoveryReason)))
+        }
         return DriverControlResult(snapshot: snapshot, confirmed: confirmed, reason: reason)
     }
 }

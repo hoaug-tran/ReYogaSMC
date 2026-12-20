@@ -183,7 +183,9 @@ class ThinkFanHelper: ObservableObject {
     private var curveSampleTime: TimeInterval = 0
     private var curveWriteTime: TimeInterval = 0
     private var lastCurveTarget: Int?
-    private var curveRecoveryPending = false
+    private(set) var curveRecoveryPending = false
+    private var wakeRecoveryAttempts = 0
+    private var lastWakeRecoveryTime: TimeInterval = 0
     private let accessQueue = DispatchQueue(label: "org.reyogasmc.think-fan")
     private var pollingPaused = false // accessQueue only
     private(set) var pollGeneration: UInt64 = 0
@@ -198,6 +200,9 @@ class ThinkFanHelper: ObservableObject {
     @Published private(set) var rpm: Int?
     var minimumLevel: Int { defaults.bool(forKey: "AllowFanStop") ? 0 : 1 }
     private static let automaticLevel: UInt8 = 0x84
+    private static let maximumWakeRecoveryAttempts = 5
+    private static let wakeRecoveryInterval: TimeInterval = 1
+    private static let curveResumeTimeout: TimeInterval = 5
     private static let fullSpeedLevel: UInt8 = 0x40 | 7
     private static let queryRPMLevel: UInt64 = 0x100
 
@@ -293,7 +298,7 @@ class ThinkFanHelper: ObservableObject {
         guard confirmed else {
             rpm = nil
             enable = false
-            if requested != Self.queryRPMLevel {
+            if requested != Self.queryRPMLevel && operation != "wake_auto_recovery" {
                 let failure = status == kIOReturnSuccess ? kIOReturnIOError : status
                 feedback(.fanAccessFailed(failure))
             }
@@ -335,7 +340,7 @@ class ThinkFanHelper: ObservableObject {
         curvePoints = savedCurveDraft
     }
 
-    func startCurve(temperature: Double, supported: Bool) {
+    func startCurve(temperature: Double, supported: Bool, saveDraft: Bool = true) {
         guard (!curveEnabled || isProfileTransitioning), !curveRecoveryPending, !curveRequestPending else { return }
         guard supported, enable, ThinkFanCurvePolicy.valid(curvePoints), temperature.isFinite,
               temperature > 0, temperature < 125 else {
@@ -353,7 +358,7 @@ class ThinkFanHelper: ObservableObject {
             }
             return
         }
-        if let key = currentPowerProfile > 0 ? profileKey(currentPowerProfile) : curveStorageKey,
+        if saveDraft, let key = currentPowerProfile > 0 ? profileKey(currentPowerProfile) : curveStorageKey,
            let data = try? JSONEncoder().encode(curvePoints) {
             defaults.set(data, forKey: key)
         }
@@ -364,7 +369,6 @@ class ThinkFanHelper: ObservableObject {
         resumeCurveAfterWake = false
         startupLevel = Self.automaticLevel
         saveStartupMode(Self.automaticLevel)
-        saveCurveMode(true)
         curveStopReason = ""
         curveRecoveryPending = false
         ReYogaDiagnostics.shared.record("think_fan_curve_started", ["fan": main ? 0 : 1,
@@ -387,6 +391,8 @@ class ThinkFanHelper: ObservableObject {
         curvePoints = profilePoints
         if curveEnabled {
             isProfileTransitioning = true
+            curveGeneration &+= 1
+            curveRequestPending = false
             curvePolicy.reset()
             lastCurveTarget = nil
             curveWriteTime = 0
@@ -421,11 +427,24 @@ class ThinkFanHelper: ObservableObject {
         savedCurveDraft(forProfile: nil)
     }
 
+    var appliedCurve: [ThinkFanCurvePoint] {
+        let key = (currentPowerProfile > 0 ? profileKey(currentPowerProfile) : nil) ?? curveStorageKey
+        guard let key = key, let data = defaults.data(forKey: key + ".Applied"), data.count <= 4096,
+              let points = try? JSONDecoder().decode([ThinkFanCurvePoint].self, from: data),
+              ThinkFanCurvePolicy.valid(points) else { return savedCurveDraft }
+        return points
+    }
+
     func explainCurveUnavailable(_ reason: String) {
         curveStatus = reason
     }
 
     func prepareForSleep(savePreference: Bool) {
+        if curveRecoveryPending { wakeRecoveryAttempts = 0 }
+        if pendingCurveResume {
+            resumeCurveAfterWake = savePreference
+            pendingCurveResume = false
+        }
         if curveEnabled {
             resumeCurveAfterWake = savePreference
             stopCurve(reason: .systemSleep)
@@ -435,14 +454,33 @@ class ThinkFanHelper: ObservableObject {
     func requestCurveResume() {
         pendingCurveResume = true
         resumeRequestedTime = ProcessInfo.processInfo.systemUptime
-        curveStatus = "Waiting for fresh thermal readings before resuming curve…"
+        if !curveRecoveryPending { curveStatus = "Waiting for fresh thermal readings before resuming curve…" }
+    }
+
+    func recoverAutomaticForWake(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        guard curveRecoveryPending, wakeRecoveryAttempts < Self.maximumWakeRecoveryAttempts,
+              wakeRecoveryAttempts == 0 || now - lastWakeRecoveryTime >= Self.wakeRecoveryInterval else { return }
+        wakeRecoveryAttempts += 1
+        lastWakeRecoveryTime = now
+        if let sample = access(level: UInt64(Self.automaticLevel), operation: "wake_auto_recovery") {
+            acceptLevel(sample[2])
+        }
     }
 
     func checkResumeTimeout(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         guard pendingCurveResume else { return }
-        if now - resumeRequestedTime > 5 {
+        if now - resumeRequestedTime > Self.curveResumeTimeout {
             pendingCurveResume = false
-            curveStopReason = "Curve paused: waiting for valid CPU temperature readings."
+            if curveRecoveryPending {
+                curveStatus = "Curve stopped; automatic recovery pending"
+                curveStopReason = curveStatus
+            } else if !enable {
+                curveStatus = ""
+                curveStopReason = "Curve stopped: fan status or CPU temperature is unavailable."
+            } else {
+                curveStatus = isAutomatic ? "BIOS Auto" : ""
+                curveStopReason = "Curve paused: waiting for valid CPU temperature readings."
+            }
         }
     }
 
@@ -462,6 +500,7 @@ class ThinkFanHelper: ObservableObject {
         curvePolicy.reset(); lastCurveTarget = nil
         let restored = access(level: UInt64(Self.automaticLevel), operation: "curve_stop")
         curveRecoveryPending = restored == nil
+        wakeRecoveryAttempts = 0
         ReYogaDiagnostics.shared.record("think_fan_curve_stopped", ["fan": main ? 0 : 1,
             "reason": reason.rawValue, "automaticConfirmed": restored != nil])
         if let sample = restored { acceptLevel(sample[2]) }
@@ -485,20 +524,33 @@ class ThinkFanHelper: ObservableObject {
         pollGeneration &+= 1
         let generation = curveGeneration
         let connection = connect, isMain = main
+        let points = curvePoints
+        let storageKey = (currentPowerProfile > 0 ? profileKey(currentPowerProfile) : nil) ?? curveStorageKey
         accessQueue.async {
+            guard !self.pollingPaused else {
+                DispatchQueue.main.async {
+                    if self.curveGeneration == generation { self.curveRequestPending = false }
+                }
+                return
+            }
             let result = Self.transaction(connect: connection, main: isMain, requested: UInt64(target), curve: true)
             DispatchQueue.main.async {
                 guard self.curveEnabled, self.curveGeneration == generation else { return }
                 self.curveRequestPending = false
-                self.acceptCurveResult(result, target: target, temperature: temperature)
+                self.acceptCurveResult(result, target: target, temperature: temperature, points: points, storageKey: storageKey)
             }
         }
     }
 
-    private func acceptCurveResult(_ result: (Int32, Int, [UInt8]), target: Int, temperature: Double) {
+    private func acceptCurveResult(_ result: (Int32, Int, [UInt8]), target: Int, temperature: Double,
+                                   points: [ThinkFanCurvePoint], storageKey: String?) {
         guard let sample = acceptAccess(result, requested: UInt64(target), operation: "curve") else {
             stopCurve(reason: .writeOrReadbackFailed); return
         }
+        if lastCurveTarget == nil, let key = storageKey, let data = try? JSONEncoder().encode(points) {
+            defaults.set(data, forKey: key + ".Applied")
+        }
+        if lastCurveTarget == nil { saveCurveMode(true) }
         if lastCurveTarget != target {
             ReYogaDiagnostics.shared.record("think_fan_curve_target", ["fan": main ? 0 : 1,
                 "temperature": temperature, "previousLevel": lastCurveTarget ?? -1, "level": target,

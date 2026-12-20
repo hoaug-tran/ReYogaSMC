@@ -33,7 +33,11 @@ struct CoolingControlsPage: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if manager.hasPowerProfiles { ProfileSelector(manager: manager) }
+            if manager.hasPowerProfiles {
+                ControlSection(loc(.overviewSectionProfiles)) {
+                    ReportValueRow(loc(.overviewSectionProfiles), manager.powerProfilesReady ? controlValueLabel("SmartFanMode", target: manager.powerProfile) : loc(.commonUnavailable))
+                }
+            }
             if manager.hasFanFullSpeed {
                 ControlSection(loc(.fanFullSpeed)) {
                     ControlFeatureRow(manager, .fanFullSpeed, "FanFullSpeed", "wind", manager.isFanFullSpeedOn, true) {
@@ -52,7 +56,7 @@ struct CoolingControlsPage: View {
             if manager.providerClass == "IdeaVPC", !manager.thinkFanCurveSupported {
                 unavailableCoolingCard("Custom Fan Curve", icon: "chart.xyaxis.line",
                     detail: manager.featureStatus["CustomFanCurve"]?.reason == "Legion custom fan curve unavailable" ?
-                        "Custom curves require a verified writable firmware profile. Boot arguments and a read-only ACPI bridge do not enable fan writes." :
+                        "Custom curves require a supported firmware control protocol with readback and automatic recovery. Read-only sensor bridges do not provide fan control." :
                         manager.featureStatus["CustomFanCurve"]?.reason ?? "No verified manual fan interface", tint: AppTheme.cpu)
             }
             if hasCPUPowerControls { CPUPowerControls(manager: manager) }
@@ -292,7 +296,7 @@ private struct ThinkPadFanControl: View {
                     Text(String(format: loc(.fanLevelFormat), Int(level))).font(.caption)
                     Spacer()
                     Button(loc(.coolingApply)) {
-                        command { fan.stopCurve(); fan.setManualLevel(Int(level)) }
+                        if ControlRiskConfirmation.manualFan() { command { fan.stopCurve(); fan.setManualLevel(Int(level)) } }
                     }.disabled(!fan.enable)
                 }
             }
@@ -405,7 +409,7 @@ private struct ThinkPadFanControl: View {
                         .menuStyle(BorderlessButtonMenuStyle())
 
                         Button(loc(.coolingApply)) {
-                            if !ReYogaConstants.isRendering {
+                            if !ReYogaConstants.isRendering && ControlRiskConfirmation.manualFan() {
                                 manager.startThinkFanCurve(fan, points: curveDraft)
                             }
                         }

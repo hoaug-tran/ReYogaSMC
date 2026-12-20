@@ -16,6 +16,7 @@ private func applicationURL(_ name: String) -> URL? {
 }
 
 func dispatchDriverEvent(_ notification: SMCNotificationMessage, context: DriverEventContext) {
+    if context.mapSoftwareEvent?(notification.event, notification.data) == true { return }
     if let events = context.events[notification.event] {
         let mod = context.modifier.subtracting(.capsLock)
         if !mod.isEmpty,

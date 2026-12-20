@@ -22,6 +22,10 @@ enum SystemMetricsCSV {
                 if let value = value, value.isFinite { try row(sample, "cpu", String(index), "macOS", String(value), "%") }
             }
             if let memory = sample.memory { try row(sample, "memory", "used", "macOS", String(memory.usedBytes), "bytes") }
+            for gpu in sample.graphics {
+                if let value = gpu.utilizationPercent, value.isFinite { try row(sample, "gpu", gpu.id, gpu.driver, String(value), "%") }
+                if let bytes = gpu.systemMemoryBytes { try row(sample, "gpu_system_memory", gpu.id, gpu.driver, String(bytes), "bytes") }
+            }
             for reading in sample.thermal where reading.value.isFinite {
                 try row(sample, "sensor", reading.id, reading.source, String(reading.value), reading.unit)
             }

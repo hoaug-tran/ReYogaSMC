@@ -1,6 +1,43 @@
 # Releases
 
-## 2.2.2
+## 2.2.2-beta.2
+
+### Added
+
+- Add opt-in Function Key Mapping with explicit F1-F20 inputs, recorded keys and shortcuts, media and application actions, bounded shortcut sequences, per-rule overrides, global or per-key reset, and contextual help. Mapping starts on hidden login launches, runs independently of the Lenovo driver, preserves key release pairing and sleep/wake state, cancels recording on focus loss or Secure Keyboard Entry, and warns on corrupt saved data without discarding it.
+- Add keyboard idle timeout controls through confirmed driver transactions, requiring a working keyboard wake-notification path before enabling automatic backlight timeout.
+- Add a persistent off switch on Monitoring that stops history sampling and CSV recording while preserving collected recordings for export.
+- Add reported CPU, process, memory, storage, network, and driver-published GPU details to Monitoring.
+
+### Fixed
+
+- Fix binary ACPI profile selection with named-field metadata after removing raw-offset profile fields, and reject ambiguous OEM-only matches.
+- Fix ThinkPad and HP firmware identity discovery by reading `/efi/platform` and `IOPlatformExpertDevice` during VPC startup, preserving saved settings and fan curves on spoofed SMBIOS setups.
+- Fix named ACPI sensor and fan RPM field resolution without a transitive Lilu string-helper dependency, including ALTER builds and alternate ACPI bridge paths.
+- Fix deferred keyboard idle timeout restoration when the app starts before the first PS2 keypress, publish wake support once on the first key notification, and cancel pending restoration if the user changes the timeout manually.
+- Fix recovery after failed CPU power changes through a bounded reset to the driver-captured baseline, preserving the original error and reporting unconfirmed recovery.
+- Fix Function Key Mapping state handling: block overwriting corrupt saved mappings until an explicit reset, auto-restart when Accessibility or Input Monitoring is granted, and clear modifier/key state across tap timeouts and Secure Input transitions.
+- Fix Monitoring CSV recording staying active while paused or asleep, keeping recorded samples available for export.
+- Fix release-planning test isolation on Windows so test fixtures do not invalidate inherited Git configuration.
+
+### Changed
+
+- Rename Performance to Monitoring, align monitoring tabs with chart width, consolidate recording and export controls, and remove redundant page copy.
+- Retire the Device page while preserving existing navigation IDs: move charging controls and Always-On USB to Battery, move Fn Lock, touchpad, hotkey permissions, and keyboard backlight/idle timeout to Keyboard & Lighting, and move supported display overdrive to Overview.
+- Keep power profile selection on Overview and in the menu bar, showing profile context in Cooling without a duplicate selector.
+- Replace the long shortcut table with a compact function-key grid, focused editors, and a user overrides list; separate recording another key from editing a function key.
+- Centralize privacy controls in Settings, distinguish HID input access from system monitoring, reserve mapping recovery for missing Accessibility, and consolidate help at section headings.
+- Require confirmation before applying manual fan levels and custom curves, keeping failure reporting and BIOS Auto recovery explicit.
+- Replace firmware-content settings fingerprints with structured hardware and protocol identity, and stop automatically restoring RPM overrides or CPU power limits after reconnect.
+- Isolate release notes by exact pre-release or stable version in `Scripts/release.py`, requiring separate curated stable notes instead of copying beta entries.
+- Refresh dark-mode screenshots and compatibility guidance for the reorganized interface, and extend localized UI fixtures to cover recording, permission, conflict, paused, and unavailable states.
+
+### Removed
+
+- Remove firmware-content hashes, per-profile write-verification flags, the unused raw-MMIO fan writer, raw-offset AML write methods, and the obsolete writer template (`SSDT-ReYoga.template.dsl`), retaining named sensor reads, ThinkPad fan controls, and supported WMI controls.
+- Remove the Windows-only PowerShell parser test from the shared test suite while retaining portable export and evidence validation.
+
+## 2.2.2-beta.1
 
 ### Added
 

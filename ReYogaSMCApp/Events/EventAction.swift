@@ -25,8 +25,9 @@ struct EventDescriptor {
     let action: EventAction
     let display: Bool
     let option: String?
+    let remappable: Bool
 
-    init(_ name: String, _ img: String? = nil, act: EventAction = .nothing, display: Bool = true, opt: String? = nil) {
+    init(_ name: String, _ img: String? = nil, act: EventAction = .nothing, display: Bool = true, opt: String? = nil, remappable: Bool = false) {
         self.name = name
         if let path = img {
             if path.hasPrefix("/") {
@@ -43,9 +44,10 @@ struct EventDescriptor {
         self.action = act
         self.display = display
         self.option = opt
+        self.remappable = remappable
     }
 
-    init(_ name: String, _ image: EventImage, act: EventAction = .nothing, display: Bool = true, opt: String? = nil) {
+    init(_ name: String, _ image: EventImage, act: EventAction = .nothing, display: Bool = true, opt: String? = nil, remappable: Bool = false) {
         self.name = name
         if let path = Bundle.main.path(forResource: String(image.rawValue.dropFirst(1)), ofType: "pdf") {
             self.image = path as NSString
@@ -55,5 +57,6 @@ struct EventDescriptor {
         self.action = act
         self.display = display
         self.option = opt
+        self.remappable = remappable
     }
 }

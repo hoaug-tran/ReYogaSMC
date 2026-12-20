@@ -128,6 +128,9 @@ func getProperties(_ service: io_service_t) -> NSDictionary? {
 let reader = SystemMetricsReader()
 let first = reader.read()
 precondition(first.cpu?.isEmpty == false && first.memory != nil)
+precondition(first.processCount.map { $0 > 0 } ?? true)
+precondition(first.networks.allSatisfy { $0.details.addresses.count <= 2 && !$0.details.bsdName.isEmpty })
+precondition(first.disks.allSatisfy { $0.details.capacityBytes.map { $0 > 0 } ?? true })
 var interfaces: UnsafeMutablePointer<ifaddrs>?
 if getifaddrs(&interfaces) == 0 {
     defer { freeifaddrs(interfaces) }
@@ -163,7 +166,10 @@ var linkHistory = SystemMetricsHistory()
 linkHistory.append(SystemCounters(uptime: 1, cpu: nil, memory: nil, networks: [linkBefore], disks: [], volumes: [], errors: []), thermal: [], profile: nil)
 linkHistory.append(SystemCounters(uptime: 2, cpu: nil, memory: nil, networks: [linkAfter], disks: [], volumes: [], errors: []), thermal: [], profile: nil)
 precondition(linkHistory.samples.last?.networks.first?.receivedBytesPerSecond == nil, "Link reset inherited the old counter baseline")
-let monitor = SystemMonitor()
+let suite = "org.reyoga.MonitorTest." + UUID().uuidString
+let defaults = UserDefaults(suiteName: suite)!
+defer { defaults.removePersistentDomain(forName: suite) }
+let monitor = SystemMonitor(defaults: defaults)
 func wait(_ seconds: Double) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
 monitor.start { ([], nil) }
 wait(2.3)
@@ -192,15 +198,47 @@ wait(0.1)
 let count = monitor.samples.count
 wait(1.2)
 precondition(!monitor.running && monitor.samples.count == count, "Hidden monitor still sampled")
+let beforeResumeContinuity = monitor.samples.last?.continuity
 monitor.start { ([], nil) }
-wait(0.4)
-precondition(monitor.samples.last?.cpuPercent != nil, "Resume did not collect a fresh baseline pair")
+let resumeDeadline = Date().addingTimeInterval(3)
+while Date() < resumeDeadline && (!monitor.running || monitor.warmingUp ||
+                                  monitor.samples.last?.continuity == beforeResumeContinuity ||
+                                  monitor.samples.last?.cpuPercent == nil) {
+    wait(0.05)
+}
+precondition(monitor.running && !monitor.warmingUp && monitor.samples.last?.continuity != beforeResumeContinuity &&
+             monitor.samples.last?.cpuPercent != nil, "Resume did not collect a fresh baseline pair")
+let beforeSleepContinuity = monitor.samples.last?.continuity
 NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
 wait(0.1)
 precondition(!monitor.running)
 NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
-wait(0.4)
-precondition(monitor.running && monitor.samples.last?.cpuPercent != nil)
+let wakeDeadline = Date().addingTimeInterval(3)
+while Date() < wakeDeadline && (!monitor.running || monitor.warmingUp ||
+                                monitor.samples.last?.continuity == beforeSleepContinuity ||
+                                monitor.samples.last?.cpuPercent == nil) {
+    wait(0.05)
+}
+precondition(monitor.running && !monitor.warmingUp && monitor.samples.last?.continuity != beforeSleepContinuity &&
+             monitor.samples.last?.cpuPercent != nil,
+             "Wake did not collect a fresh CPU baseline")
+monitor.beginRecording()
+wait(1.1)
+monitor.setEnabled(false)
+let retained = monitor.recordedSamples
+let disabledCount = monitor.samples.count
+precondition(!monitor.enabled && !monitor.running && !monitor.recording && retained > 0)
+monitor.start { ([], nil) }
+monitor.beginRecording()
+NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+wait(1.2)
+precondition(!monitor.running && !monitor.recording && monitor.samples.count == disabledCount)
+precondition(monitor.recordedSamples == retained, "Disabling Monitoring lost the export buffer")
+precondition(!SystemMonitor(defaults: defaults).enabled, "Disabled state was not persisted")
+monitor.setEnabled(true)
+monitor.start { ([], nil) }
+wait(1.3)
+precondition(monitor.running && !monitor.warmingUp)
 monitor.stop()
 print("PASS live host counters, malformed network buffers and monitor stop/resume/sleep/wake")
 ''')

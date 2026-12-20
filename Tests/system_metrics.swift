@@ -60,3 +60,25 @@ require(MemoryMetrics.make(physical: .max, pageSize: 2, active: .max, inactive: 
 require(MemoryMetrics.make(physical: .max, pageSize: 1, active: .max, inactive: 1, speculative: 0, wired: 0, compressed: 0, purgeable: 0, external: 0, swap: nil) == nil, "Page addition overflow accepted")
 require(MemoryMetrics.make(physical: 100, pageSize: 1, active: 1, inactive: 0, speculative: 0, wired: 0, compressed: 0, purgeable: 2, external: 0, swap: nil) == nil, "Inconsistent counters underflowed")
 print("PASS CPU deltas, topology, reset, 64-bit rates, lifecycle gaps, bounded history and memory arithmetic")
+
+var detailCounters = counters(200, [busy])
+detailCounters.processorDetails = ProcessorDetails(nominalFrequencyHz: 3_200_000_000, packages: 1, l2CacheBytes: 512 * 1024)
+detailCounters.processCount = 123
+let detailNetwork = DeviceCounters(id: "detail", name: "en0", received: 1, sent: 2,
+    details: DeviceDetails(bsdName: "en0", connectionType: "IEEE80211", addresses: ["192.0.2.10"], receivedBytes: 1, sentBytes: 2))
+detailCounters = SystemCounters(uptime: detailCounters.uptime, cpu: detailCounters.cpu, memory: nil,
+    networks: [detailNetwork], disks: [], volumes: [], errors: [], processorDetails: detailCounters.processorDetails, processCount: detailCounters.processCount)
+var detailHistory = SystemMetricsHistory()
+detailHistory.append(detailCounters, thermal: [], profile: nil)
+require(detailHistory.samples.last?.processorDetails == detailCounters.processorDetails, "CPU metadata was dropped")
+require(detailHistory.samples.last?.processCount == 123, "Process count was dropped")
+require(detailHistory.samples.last?.networks.first?.details == detailNetwork.details, "Interface details were dropped on baseline sample")
+require(detailHistory.samples.last?.networks.first?.receivedBytesPerSecond == nil, "Details fabricated a transfer rate")
+print("PASS optional CPU/process/interface details preserve rate baselines")
+
+require(GraphicsMetrics.make(id: "gpu", driver: "test", statistics: ["Device Utilization %": 25, "In use system memory": 4096])?.utilizationPercent == 25, "Valid GPU counter lost")
+for value in [true, -1, 101, Double.nan, Double.infinity] as [Any] {
+    require(GraphicsMetrics.make(id: "gpu", driver: "test", statistics: ["Device Utilization %": value]) == nil, "Invalid GPU utilization accepted")
+}
+require(GraphicsMetrics.make(id: "gpu", driver: "test", statistics: ["In use system memory": -1]) == nil, "Negative GPU memory accepted")
+require(GraphicsMetrics.make(id: "gpu", driver: "test", statistics: ["GPU Activity(%)": 42])?.utilizationPercent == 42, "Published GPU alternate key lost")

@@ -9,7 +9,8 @@
 
 #include "ReYogaVPC.hpp"
 #include "ControlValidation.hpp"
-#include <libkern/crypto/sha2.h>
+#include "FirmwareIdentity.hpp"
+#include <IOKit/IODeviceTreeSupport.h>
 #include <pexpert/pexpert.h>
 
 OSDefineMetaClassAndStructors(ReYogaVPC, ReYogaBaseService);
@@ -143,19 +144,83 @@ bool ReYogaVPC::start(IOService *provider) {
         AlwaysLog("Boot stage: EC sensor access validated");
     }
     setProperty("ACPIExportVersion", 1, 32);
-    if (!safeMode && !getProperty("FirmwareDSDTSHA256")) {
+    if (!safeMode && !getProperty("FirmwareMachineType")) {
+        ReYogaFirmware::Identity identity;
         const auto table = vpc->getACPITableData("DSDT", 0);
         if (table && table->getLength() >= 36 && table->getLength() <= 1024 * 1024) {
-            SHA256_CTX context;
-            UInt8 digest[SHA256_DIGEST_LENGTH];
-            SHA256_Init(&context);
-            SHA256_Update(&context, table->getBytesNoCopy(), table->getLength());
-            SHA256_Final(digest, &context);
-            char hex[SHA256_DIGEST_STRING_LENGTH] = {};
-            for (unsigned i = 0; i < sizeof(digest); ++i)
-                snprintf(hex + i * 2, sizeof(hex) - i * 2, "%02x", digest[i]);
-            setProperty("FirmwareDSDTSHA256", hex);
+            const auto bytes = static_cast<const UInt8 *>(table->getBytesNoCopy());
+            const UInt32 length = bytes[4] | UInt32(bytes[5]) << 8 | UInt32(bytes[6]) << 16 | UInt32(bytes[7]) << 24;
+            UInt8 checksum = 0;
+            for (unsigned i = 0; i < table->getLength(); ++i)
+                checksum += bytes[i];
+            if (!memcmp(bytes, "DSDT", 4) && length == table->getLength() && checksum == 0) {
+                ReYogaFirmware::readDSDT(bytes, length, identity);
+                char oemTableID[9]{};
+                memcpy(oemTableID, bytes + 16, 8);
+                for (int i = 7; i >= 0 && (oemTableID[i] == ' ' || oemTableID[i] == 0); --i)
+                    oemTableID[i] = 0;
+                setProperty("FirmwareDSDTOEMTableID", oemTableID);
+            }
         }
+        auto readIdentity = [&](IORegistryEntry *entry) {
+            if (!entry)
+                return;
+            const char *identityKeys[] = {"OEMProduct", "OEMBoard", "product-name", "board-product", "machine-type", "OEMBIOS", "OEMBIOSVersion"};
+            for (const char *key : identityKeys) {
+                auto object = entry->getProperty(key);
+                const bool bios = !strcmp(key, "OEMBIOS") || !strcmp(key, "OEMBIOSVersion");
+                if (auto text = OSDynamicCast(OSString, object))
+                    identity.add(text->getCStringNoCopy(), text->getLength(), bios);
+                else if (auto data = OSDynamicCast(OSData, object))
+                    identity.add(static_cast<const char *>(data->getBytesNoCopy()), data->getLength(), bios);
+            }
+        };
+        readIdentity(vpc);
+        const char *platformPaths[] = {"/", "/efi/platform"};
+        for (const char *path : platformPaths) {
+            auto platform = IORegistryEntry::fromPath(path, gIODTPlane);
+            readIdentity(platform);
+            OSSafeReleaseNULL(platform);
+        }
+        auto options = IORegistryEntry::fromPath("/options", gIODTPlane);
+        auto properties = options ? options->dictionaryWithProperties() : nullptr;
+        auto keys = properties ? OSCollectionIterator::withCollection(properties) : nullptr;
+        if (keys) {
+            while (auto key = OSDynamicCast(OSString, keys->getNextObject())) {
+                const char *suffix = key->getCStringNoCopy();
+                while (const char *colon = strchr(suffix, ':'))
+                    suffix = colon + 1;
+                const bool bios = !strcmp(suffix, "OEMBIOSVersion");
+                if (!bios && strcmp(suffix, "OEMProduct"))
+                    continue;
+                auto object = properties->getObject(key);
+                if (auto text = OSDynamicCast(OSString, object))
+                    identity.add(text->getCStringNoCopy(), text->getLength(), bios);
+                else if (auto data = OSDynamicCast(OSData, object))
+                    identity.add(static_cast<const char *>(data->getBytesNoCopy()), data->getLength(), bios);
+            }
+        }
+        OSSafeReleaseNULL(keys);
+        OSSafeReleaseNULL(properties);
+        OSSafeReleaseNULL(options);
+        auto iterator = IORegistryIterator::iterateOver(gIOServicePlane, kIORegistryIterateRecursively);
+        if (iterator) {
+            unsigned count = 0;
+            while (auto entry = OSDynamicCast(IORegistryEntry, iterator->getNextObject())) {
+                if (++count > 4096)
+                    break;
+                if (entry->metaCast("IOPlatformExpertDevice"))
+                    readIdentity(entry);
+                if (entry->metaCast("AppleSMBIOS")) {
+                    if (auto data = OSDynamicCast(OSData, entry->getProperty("SMBIOS")))
+                        ReYogaFirmware::readSMBIOS(static_cast<const UInt8 *>(data->getBytesNoCopy()), data->getLength(), identity);
+                }
+            }
+            iterator->release();
+        }
+        setProperty("FirmwareMachineType", identity.machine);
+        setProperty("FirmwareBIOSFamily", identity.bios);
+        setProperty("FirmwareIdentityConflict", identity.conflict);
     }
 
     if (!safeMode) {
@@ -377,7 +442,15 @@ IOReturn ReYogaVPC::message(UInt32 type, IOService *provider, void *argument) {
     case kPS2M_notifyKeyPressed:
         if (commandGate)
             commandGate->runAction([](OSObject *owner, void *, void *, void *, void *) -> IOReturn {
-                static_cast<ReYogaVPC *>(owner)->stimulateBacklight();
+                auto controller = static_cast<ReYogaVPC *>(owner);
+                if (controller->stopping || !controller->firmwareAwake)
+                    return kIOReturnNotReady;
+                if (!controller->backlightWakeObserved) {
+                    controller->backlightWakeObserved = true;
+                    controller->setProperty("BacklightWakeSource", "PS2");
+                    controller->onBacklightWakeObserved();
+                }
+                controller->stimulateBacklight();
                 return kIOReturnSuccess;
             });
         break;
@@ -409,6 +482,20 @@ void ReYogaVPC::stimulateBacklight() {
             backlightAutomaticOff = false;
     }
     backlightPoller->setTimeout(backlightTimeout, kSecondScale);
+}
+
+bool ReYogaVPC::setBacklightTimeout(UInt32 seconds) {
+    if (stopping || seconds > maximumBacklightTimeoutSeconds || !backlightPoller || !backlightCap ||
+        (seconds != 0 && !backlightWakeObserved) || !updateBacklight())
+        return false;
+    // Disabling idle-off must recover the user's level before changing policy.
+    if (seconds == 0 && backlightAutomaticOff && backlightLevelSaved && !setBacklight(backlightLevelSaved))
+        return false;
+    backlightTimeout = seconds;
+    setProperty(backlightTimeoutPrompt, seconds, 32);
+    backlightPoller->cancelTimeout();
+    rememberBacklight(backlightLevel);
+    return true;
 }
 
 IOReturn ReYogaVPC::evaluateIntegerParam(const char *objectName, UInt32 *resultInt32, UInt32 paramInt32) {

@@ -22,7 +22,7 @@ AREAS = {
     'thinkpad_fan_curve_watchdog': ['test_think_fan', 'test_curve_watchdog', 'test_fan_authorization'],
     'acpi_capture_generation_verification': ['test_acpi_capture', 'test_acpi_lifecycle', 'test_thinkpad_analysis', 'test_thinkpad_acpi_runtime', 'test_acpi_samples'],
     'backlight': ['test_backlight_policy', 'test_device_flows'],
-    'lighting_and_hotkeys_lifecycle': ['test_lighting_lifecycle', 'test_hotkey_lifecycle'],
+    'lighting_and_hotkeys_lifecycle': ['test_lighting_lifecycle', 'test_hotkey_lifecycle', 'test_key_mapping'],
     'login_items_policy': ['test_login_item', 'test_application_options'],
     'shutdown': ['test_manager_shutdown', 'test_device_flows'],
     'hp_sensors_and_kernel_resources': ['test_hp_sensor_schema', 'test_kernel_allocations'],
@@ -92,8 +92,8 @@ def command(arguments, output, name, environment, timeout=900):
 UI_IMAGES = {
     f'{name}-{theme}.png'
     for name in (
-        'overview', 'overview-full', 'performance', 'performance-logical', 'performance-memory', 'performance-network',
-        'performance-storage', 'performance-sensors', 'performance-wide',
+        'overview', 'overview-full', 'performance', 'performance-logical', 'performance-memory', 'performance-gpu', 'performance-gpu-full', 'performance-gpu-unavailable', 'performance-empty', 'performance-network',
+        'performance-storage', 'performance-sensors', 'performance-wide', 'performance-off', 'keyboard', 'keyboard-full', 'keyboard-mapping', 'keyboard-mapping-full', 'keyboard-configured', 'keyboard-configured-full', 'keyboard-editor', 'keyboard-sequence', 'keyboard-active', 'keyboard-rule-paused', 'keyboard-capture', 'keyboard-conflict', 'keyboard-application', 'keyboard-hid', 'keyboard-error', 'permissions-granted', 'permissions-required', 'performance-recording', 'performance-paused', 'performance-buffered-off',
         'device', 'cooling', 'battery', 'battery-wide', 'lighting', 'diagnostics', 'rgb', 'settings',
         'missing-driver', 'device-full', 'cooling-full', 'battery-full', 'lighting-full', 'diagnostics-full',
         'settings-full', 'confirm-fan-minimum', 'confirm-cpu-power', 'hud-profile-success', 'hud-fan-success',
@@ -198,9 +198,7 @@ def run(output, native=False):
         actual_ids = [case['id'] for case in matrix.get('cases', [])]
         matrix_ok = matrix.get('status') == 'software_replay_passed' and set(actual_ids) == expected_ids and len(actual_ids) == len(expected_ids)
         report['devices'] = matrix
-    excluded = {'PowerShell parser is available on Windows'}
-    unexpected_skips = [reason for _, reason in result.skipped if reason not in excluded]
-    passed = (result.wasSuccessful() and not unexpected_skips and matrix_ok and report['sourceUnchanged'] and
+    passed = (result.wasSuccessful() and not result.skipped and matrix_ok and report['sourceUnchanged'] and
               all(item['state'] == 'passed' for item in report['checks'].values()) and (not native or report['native']['state'] == 'passed'))
     report['status'] = 'software_and_native_passed' if passed and native else 'software_passed' if passed else 'failed_or_incomplete'
     return finish(0 if passed else 1)

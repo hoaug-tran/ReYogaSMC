@@ -2,7 +2,7 @@
 "SIDEBAR_TAB_DEVICE" = "设备";
 "SIDEBAR_TAB_COOLING" = "散热";
 "SIDEBAR_TAB_BATTERY" = "电池";
-"SIDEBAR_TAB_LIGHTING" = "灯光";
+"SIDEBAR_TAB_LIGHTING" = "键盘与灯光";
 "SIDEBAR_TAB_DIAGNOSTICS" = "诊断";
 "SIDEBAR_STATUS_KEXT_LOADED" = "驱动已加载";
 "SIDEBAR_STATUS_KEXT_UNLOADED" = "驱动未加载";
@@ -14,8 +14,8 @@
 "SUBTITLE_OVERVIEW" = "硬件状态一览";
 "SUBTITLE_DEVICE" = "充电、输入与 USB 供电";
 "SUBTITLE_COOLING" = "手动风扇控制与 CPU 功耗限制";
-"SUBTITLE_BATTERY" = "实时电池信息";
-"SUBTITLE_LIGHTING" = "键盘、标志、接口与 RGB 灯光";
+"SUBTITLE_BATTERY" = "充电控制与电池健康";
+"SUBTITLE_LIGHTING" = "键盘、特殊按键与设备灯光";
 "SUBTITLE_DIAGNOSTICS" = "设备识别依据与支持报告";
 "COMMON_BACK" = "返回";
 "COMMON_REFRESH" = "刷新设备状态";
@@ -37,7 +37,7 @@
 "SETTINGS_DETAILED_LOGGING_DESC" = "在应用的本地诊断日志中保存更多硬件采样。";
 "SETTINGS_SHORTCUTS_HEADER" = "快捷键";
 "SETTINGS_RESET_SHORTCUTS_TITLE" = "恢复默认快捷键";
-"SETTINGS_RESET_SHORTCUTS_DESC" = "将所有 Fn 快捷键映射恢复为默认设置，例如按 Fn+F9 打开系统设置。";
+"SETTINGS_RESET_SHORTCUTS_DESC" = "将功能键、媒体键、宏键和固件按键映射恢复为默认值。";
 "SETTINGS_RESET_SHORTCUTS_BUTTON" = "重置";
 "Shortcuts reset to defaults" = "快捷键已恢复为默认设置";
 "OVERVIEW_SECTION_TELEMETRY" = "传感器";
@@ -51,7 +51,7 @@
 "PROFILE_QUIET" = "安静";
 "PROFILE_BALANCED" = "均衡";
 "PROFILE_PERFORMANCE" = "性能";
-"DEVICE_SECTION_BATTERY_DEVICE" = "电池与设备控制";
+"DEVICE_SECTION_BATTERY_DEVICE" = "充电";
 "DEVICE_CONSERVATION" = "电池养护";
 "DEVICE_RAPID_CHARGE" = "快速充电";
 "DEVICE_DISPLAY_OVERDRIVE" = "显示器响应加速";
@@ -810,9 +810,9 @@
 "Export in progress…" = "正在导出…";
 "App is shutting down" = "应用正在退出";
 "Another export or ACPI analysis is already running." = "另一个导出或 ACPI 分析正在运行。";
-"SIDEBAR_TAB_PERFORMANCE" = "性能";
+"SIDEBAR_TAB_PERFORMANCE" = "监控";
 "SUBTITLE_PERFORMANCE" = "系统活动与传感器历史";
-"Performance category" = "性能类别";
+"Performance category" = "监控类别";
 "CPU graph" = "CPU 图表";
 "CPU %@" = "CPU %@";
 "Memory" = "内存";
@@ -1038,3 +1038,172 @@
 "Waiting for administrator approval..." = "正在等待管理员授权...";
 "Collecting privileged diagnostics..." = "正在采集需要管理员权限的诊断...";
 "Custom curves require a verified writable firmware profile. Boot arguments and a read-only ACPI bridge do not enable fan writes." = "自定义曲线需要已验证写入能力的固件配置。启动参数和只读 ACPI 桥接不会启用风扇写入。";
+"Fan authorization was interrupted by sleep. Retry authorization." = "睡眠中断了风扇授权。请重试授权。";
+"Firmware events are unavailable. Retry the driver connection." = "固件事件不可用。请重试驱动程序连接。";
+
+"Monitoring" = "监控";
+
+"Enable monitoring" = "启用监控";
+
+"Monitoring is off" = "监控已关闭";
+
+
+
+
+
+"Reset %@" = "重置 %@";
+
+
+
+"Selected application has no valid bundle identifier." = "所选应用没有有效的包标识符。";
+
+"Keyboard idle timeout" = "键盘空闲超时";
+
+"Keyboard idle timeout requires a compatible keyboard wake notification" = "键盘空闲超时需要兼容的按键唤醒通知。请按键以检测支持。";
+
+"%@ seconds" = "%@ 秒";
+
+"Do nothing" = "不执行操作";
+
+"Show Desktop" = "显示桌面";
+
+"Only named-field telemetry bridges are supported" = "仅支持通过命名字段读取遥测的桥接接口。";
+
+"Manual fan control requires a supported firmware protocol." = "手动风扇控制需要受支持的固件协议。";
+
+"Override automatic cooling?" = "覆盖自动散热控制？";
+
+"Manual fan levels and custom curves can reduce cooling and cause overheating or shutdown. Keep temperature monitoring active. Auto returns control to firmware; failed recovery is reported and blocks further curve writes." = "手动风扇档位和自定义曲线可能降低散热效果，导致过热或关机。请保持温度监测。Auto 将控制权交还固件；恢复失败时将报告错误并阻止继续写入曲线。";
+
+"Custom curves require a supported firmware control protocol with readback and automatic recovery. Read-only sensor bridges do not provide fan control." = "自定义曲线需要支持状态回读和自动恢复的固件控制协议。只读传感器桥接接口不提供风扇控制。";
+
+"%@ Recovery: %@" = "%@ 恢复：%@";
+
+"Saved CPU power limits restored" = "已恢复保存的 CPU 功耗限制。";
+
+"CPU power recovery failed; use Reset or restart macOS." = "CPU 功耗恢复失败；请使用重置或重新启动 macOS。";
+
+"System Settings" = "系统设置";
+
+"Siri" = "Siri";
+
+"Accessibility permission was revoked. Function Key Mapping stopped." = "辅助功能权限已撤销。功能键映射已停止。";
+"Active (Keyboard and Media; grant Input Monitoring for observe-only HID keys)." = "已启用（键盘和媒体；仅观察 HID 需要输入监控权限）。";
+"Active (Keyboard, Media, and observe-only HID)." = "已启用（键盘、媒体和仅观察 HID）。";
+"Active (paused by macOS Secure Input)." = "已启用（macOS 安全输入已暂停拦截）。";
+"Assigned action" = "分配的操作";
+"Brightness down" = "降低亮度";
+"Brightness up" = "提高亮度";
+"Cannot create keyboard shortcut events." = "无法创建快捷键事件。";
+"Choose application…" = "选择应用…";
+"Default action" = "默认操作";
+"Default browser" = "默认浏览器";
+"Default browser unavailable." = "默认浏览器不可用。";
+"Delete" = "删除";
+"Done" = "完成";
+"Edit key mapping" = "编辑按键映射";
+"Edit mapping for %@" = "编辑 %@ 的映射";
+"Enable %@" = "启用 %@";
+"Enable Accessibility for ReYogaSMC to use Function Key Mapping." = "请为 ReYogaSMC 授予辅助功能权限以使用功能键映射。";
+"End" = "行尾";
+"Enter" = "输入";
+"Escape" = "退出";
+"Failed to initialize keyboard mapping run loop." = "无法初始化键盘映射运行循环。";
+"Fast forward" = "快进";
+"Firmware key %@" = "固件按键 %@";
+"Forward Delete" = "向前删除";
+"Function Key Mapping" = "功能键映射";
+"HID consumer %@" = "HID 消费者键 %@";
+"Help" = "帮助";
+"Home" = "行首";
+"Input key" = "输入按键";
+"Key code %@" = "键码 %@";
+"Keyboard event tap is only supported on macOS." = "键盘事件拦截仅支持 macOS。";
+"Keyboard event tap timed out and could not be re-enabled." = "键盘事件拦截超时，无法重新启用。";
+"Keyboard event tap was disabled by macOS. Re-enable Function Key Mapping." = "macOS 已禁用键盘事件拦截。请重新启用功能键映射。";
+"Keyboard shortcut" = "键盘快捷键";
+"Mapping is invalid or the 128-rule limit was reached." = "映射无效或已达到 128 条规则上限。";
+"Media key %@" = "媒体键 %@";
+"Microphone mute" = "麦克风静音";
+"More function keys (F13–F20)" = "更多功能键 (F13–F20)";
+"Next track" = "下一曲";
+"Observe only" = "仅观察";
+"Observe-only: the original HID action cannot be blocked." = "仅观察：无法阻止原始 HID 操作。";
+"Open application…" = "打开应用…";
+"Page Down" = "下翻页";
+"Page Up" = "上翻页";
+"Play / Pause" = "播放 / 暂停";
+"Previous track" = "上一曲";
+"Record input" = "录制输入";
+"Record shortcut" = "录制快捷键";
+"Recording… Press keys, then click Done. Use the mouse to cancel. Keys handled entirely by firmware cannot be recorded." = "正在录制…按键后点击完成。使用鼠标取消。完全由固件处理的按键无法录制。";
+"Remap function keys, media keys and recorded shortcuts across all keyboards. F1–F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved." = "重新映射所有键盘上的功能键、媒体键和已录制的快捷键。F1–F20 表示 macOS 收到的事件；如果键盘发送媒体操作，请使用录制输入。Fn 组合需要系统能接收到 Fn。固件截获的按键无法录制。安全键盘输入期间 macOS 会暂停拦截。固件按键取决于 Lenovo 型号。仅观察 HID 无法阻止原始操作。不保存按键历史。";
+"Replace mapping" = "替换映射";
+"Retry" = "重试";
+"Return" = "回车";
+"Rewind" = "快退";
+"Saved mappings are invalid; original data was preserved." = "保存的映射无效；已保留原始数据。";
+"Sequences send up to 16 complete shortcuts in order, without delays or held keys." = "序列依次发送最多 16 个完整快捷键，不支持延迟或持续按住。";
+"Shortcut sequence" = "快捷键序列";
+"Space" = "空格";
+"Tab" = "制表";
+"This input is mapped to %@. Saving replaces that mapping." = "此输入已映射为 %@。保存将替换该映射。";
+"Toggle Airplane Mode" = "切换飞行模式";
+"Toggle touchpad" = "切换触控板";
+"Volume down" = "降低音量";
+"Volume up" = "提高音量";
+"macOS denied the keyboard event tap. Check Accessibility permission." = "macOS 拒绝键盘事件拦截。请检查辅助功能权限。";
+"macOS disabled the keyboard event tap. Re-enable Function Key Mapping." = "macOS 已禁用键盘事件拦截。请重新启用功能键映射。";
+"Starting Function Key Mapping…" = "正在启动功能键映射…";
+"Shortcut outputs require keyboard keys; select media outputs from Assigned action." = "快捷键输出必须使用键盘按键；请从分配的操作中选择媒体功能。";
+"%@ - firmware" = "%@ - 固件";
+"Firmware event %@. Key position follows the model layout; Fn Lock can change the required combination." = "固件事件 %@。按键位置取决于机型布局；Fn Lock 可能改变所需组合。";
+"Your custom key mappings will be replaced with the defaults. Hardware settings are not changed." = "自定义按键映射将恢复为默认值。硬件设置不会改变。";
+"Save" = "保存";
+"Enable mapping" = "启用映射";
+"Change" = "更改";
+"Input Monitoring" = "输入监控";
+"Device shortcuts (%@)" = "设备快捷键 (%@)";
+"Paused: %@" = "已暂停：%@";
+"Processor details" = "处理器详情";
+"Physical cores" = "物理核心";
+"Processor packages" = "处理器封装";
+"Nominal frequency" = "标称频率";
+"Processes" = "进程";
+"System uptime" = "系统运行时间";
+"L1 data cache" = "L1 数据缓存";
+"L1 instruction cache" = "L1 指令缓存";
+"L2 cache" = "L2 缓存";
+"L3 cache" = "L3 缓存";
+"Available memory" = "可用内存";
+"Interface details" = "网络接口详情";
+"Storage details" = "存储详情";
+"Connection type" = "连接类型";
+"Device capacity" = "设备容量";
+"Total received" = "接收总量";
+"Total sent" = "发送总量";
+"Total read" = "读取总量";
+"Total written" = "写入总量";
+"Start recording" = "开始记录";
+"Export CSV…" = "导出 CSV…";
+"Recording" = "数据记录";
+"IEEE80211" = "Wi-Fi";
+"IPv4" = "IPv4";
+"IPv6" = "IPv6";
+"Nominal frequency and cache sizes are reported by macOS; nominal frequency is not the current CPU speed. Process count refreshes every five seconds." = "标称频率与缓存大小由 macOS 报告；标称频率并非当前 CPU 速度。进程数每五秒更新。";
+"Record another key…" = "录制其他按键…";
+"Waiting for input…" = "等待按键…";
+"Accessibility" = "辅助功能";
+"Permissions" = "权限";
+"Key remapping" = "按键映射";
+"Extra keys and USB RGB" = "额外按键和 USB RGB";
+"Accessibility is required for key remapping. Input Monitoring enables optional HID keys and USB RGB access. These permissions do not control system monitoring." = "按键映射需要辅助功能权限。输入监控用于可选的 HID 按键和 USB RGB 访问。这些权限与系统监控无关。";
+"Charts show the last 60 seconds. Recording stores up to 300 samples. Export saves a local CSV file. Pausing, sleep and unavailable readings leave gaps. Network interfaces and storage drivers are measured separately; APFS volume capacities are not added together." = "图表显示最近 60 秒。记录最多保存 300 个样本并导出本地 CSV 文件。暂停、睡眠及缺失读数会留下空白。网络接口和存储驱动分别测量；不累加共享 APFS 卷容量。";
+"Remap function keys, media keys and recorded shortcuts across all keyboards. F1–F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved. Click a function key to edit it; Record another key detects media, macro and modified inputs. Accessibility is required for interception. Optional HID Input Monitoring access is managed in Settings - Permissions." = "映射应用于所有键盘。点击 F1-F20 编辑对应按键；录制其他按键用于媒体、宏或组合输入。Fn 必须能被 macOS 接收。固件截获的按键无法检测，仅观察 HID 无法阻止原始操作。安全键盘输入可能暂停映射。拦截按键需要辅助功能权限；可选输入监控权限位于设置 - 权限。不保存按键历史。";
+"GPU" = "GPU";
+"GPU usage" = "GPU 使用率";
+"Driver" = "驱动程序";
+"System memory in use" = "正在使用的系统内存";
+"The graphics driver does not publish GPU counters." = "图形驱动程序未提供 GPU 计数器。";
+"GPU utilization and system memory are reported by the graphics driver. Missing values are unavailable; system memory is not dedicated video memory." = "GPU 使用率和系统内存由图形驱动报告。缺失值不可用；系统内存并非独立显存。";
+"Optional" = "可选";

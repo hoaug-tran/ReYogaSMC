@@ -19,40 +19,53 @@ struct PerformancePage: View {
     @State private var exportStatus = ""
     @AppStorage("PinnedSensorKeys") private var pinned = "*"
 
-    private let sections = ["cpu", "memory", "storage", "network", "sensors"]
-    private let labels = ["cpu": "CPU", "memory": "Memory", "storage": "Storage", "network": "Network", "sensors": "Sensors"]
+    private let sections = ["cpu", "memory", "gpu", "storage", "network", "sensors"]
+    private let labels = ["cpu": "CPU", "memory": "Memory", "gpu": "GPU", "storage": "Storage", "network": "Network", "sensors": "Sensors"]
     private var latest: SystemSample? { monitor.samples.last }
     private var activeSection: String { sections.contains(section) ? section : "cpu" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Picker(localizedMessage("Performance category"), selection: $section) {
-                ForEach(sections, id: \.self) { key in Text(localizedMessage(labels[key] ?? key)).tag(key) }
-            }.pickerStyle(SegmentedPickerStyle()).labelsHidden().accessibilityLabel(localizedMessage("Performance category"))
-            HStack(alignment: .firstTextBaseline) {
-                HStack(spacing: 5) {
-                    Text(localizedMessage(paused ? "Sampling paused" : monitor.warmingUp ? "Collecting data..." : "Last 60 seconds"))
-                        .font(.caption).foregroundColor(.secondary)
-                    ContextHelp(title: "Performance", message: "History is collected while this page is open. Pausing, sleep and missing readings leave gaps.")
-                }
-                Spacer()
-                Button(localizedMessage(paused ? "Resume" : "Pause")) {
-                    paused.toggle()
-                    if paused { monitor.stop() } else { start() }
-                }
+            Toggle(localizedMessage("Enable monitoring"), isOn: Binding(get: { monitor.enabled }, set: {
+                monitor.setEnabled($0)
+                paused = false
+                if $0 { start() }
+            })).toggleStyle(SwitchToggleStyle())
+            if monitor.enabled {
+                MonitoringTabs(items: sections, labels: sections.map { localizedMessage(labels[$0] ?? $0) }, selection: $section)
+                    .frame(maxWidth: .infinity).frame(height: 24)
             }
-            HStack(spacing: 8) {
-                Button(localizedMessage(monitor.recording ? "Stop recording" : "Record CSV")) {
-                    if monitor.recording { monitor.endRecording() } else { monitor.beginRecording() }
-                }.disabled(exporting)
-                if monitor.recordedSamples > 0 {
-                    Text(localizedMessage("%@ samples", String(monitor.recordedSamples))).font(.caption).foregroundColor(.secondary)
-                    Button(localizedMessage("Save CSV...")) { saveRecording() }.disabled(exporting)
-                }
-                ContextHelp(title: "Record CSV", message: "Records up to 300 samples for comparison or troubleshooting. Save CSV writes CPU, memory, storage, network and sensor readings to a local file. Nothing is uploaded.")
+            if monitor.enabled || monitor.recordedSamples > 0 {
+                HStack(spacing: 8) {
+                    if monitor.enabled {
+                        Button(action: {
+                            paused.toggle()
+                            if paused { monitor.endRecording(); monitor.stop() } else { start() }
+                        }) {
+                            Label(localizedMessage(paused ? "Resume" : "Pause"), systemImage: paused ? "play" : "pause")
+                        }
+                        Divider().frame(height: 16)
+                    }
+                    Button(action: {
+                        if monitor.recording { monitor.endRecording() } else { monitor.beginRecording() }
+                    }) {
+                        Label(localizedMessage(monitor.recording ? "Stop recording" : "Start recording"),
+                              systemImage: monitor.recording ? "stop.circle" : "record.circle")
+                    }.disabled(exporting || !monitor.enabled || !monitor.running)
+                    if monitor.recordedSamples > 0 {
+                        Button(action: { saveRecording() }) {
+                            Label(localizedMessage("Export CSV…"), systemImage: "square.and.arrow.up")
+                        }.disabled(exporting)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
             }
             if !exportStatus.isEmpty { Text(localizedMessage(exportStatus)).font(.caption).foregroundColor(.secondary) }
-            if monitor.samples.isEmpty {
+            if !monitor.enabled {
+                HStack(alignment: .center, spacing: 8) {
+                    Image(systemName: "pause.circle").frame(width: 16, height: 16)
+                    Text(localizedMessage("Monitoring is off"))
+                }.font(.callout).foregroundColor(.secondary).padding(.vertical, 12)
+            } else if monitor.samples.isEmpty {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text(localizedMessage("Collecting data...")).font(.callout).foregroundColor(.secondary)
@@ -60,19 +73,25 @@ struct PerformancePage: View {
             }
             else if activeSection == "cpu" { cpu }
             else if activeSection == "memory" { memory }
+            else if activeSection == "gpu" { graphics }
             else if activeSection == "sensors" { sensors }
             else { transfers }
-            if let errors = latest?.errors, !errors.isEmpty {
+            if monitor.enabled, let errors = latest?.errors, !errors.isEmpty {
                 ForEach(errors, id: \.self) { error in
                     Text(localizedMessage(error)).font(.caption).foregroundColor(.secondary)
                 }
             }
         }
-        .onAppear { if !paused { start() } }
+        .onAppear {
+            #if DEBUG
+            if ReYogaConstants.isRendering && monitor.previewPaused { paused = true; return }
+            #endif
+            if !paused { start() }
+        }
         .onDisappear { monitor.endRecording(); monitor.stop() }
         .background(SamplingWindowVisibility { visible in
             guard !ReYogaConstants.isRendering else { return }
-            if visible && !paused { start() } else { monitor.stop() }
+            if visible && !paused { start() } else { monitor.endRecording(); monitor.stop() }
         }.frame(width: 0, height: 0))
     }
 
@@ -103,16 +122,13 @@ struct PerformancePage: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(MetricFormat.percent(latest?.cpuPercent)).font(.system(size: 24, weight: .semibold, design: .monospaced))
-                    HStack(spacing: 5) {
-                        Text(localizedMessage("Total CPU usage")).font(.caption).foregroundColor(.secondary)
-                        ContextHelp(title: "CPU", message: "Processor counts describe what macOS reports. Logical processors are not application threads.")
-                    }
+                    Text(localizedMessage("Total CPU usage")).font(.caption).foregroundColor(.secondary)
                 }
                 Spacer()
                 Picker(localizedMessage("CPU graph"), selection: $logical) {
                     Text(localizedMessage("Overall")).tag(false)
                     Text(localizedMessage("Logical processors")).tag(true)
-                }.labelsHidden().frame(width: 210).accessibilityLabel(localizedMessage("CPU graph"))
+                }.labelsHidden().fixedSize(horizontal: true, vertical: false).accessibilityLabel(localizedMessage("CPU graph"))
             }
             if logical {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 12)], spacing: 12) {
@@ -133,11 +149,9 @@ struct PerformancePage: View {
                 chart(title: "Total CPU usage", ceiling: 100, value: MetricFormat.percent(latest?.cpuPercent)) { $0.cpuPercent }.frame(height: 160)
             }
             chartFooter()
-            HStack {
-                if let cores = latest?.physicalCores { Text(localizedMessage("Physical cores: %@", String(cores))) }
-                Spacer()
-                if let count = latest?.logicalCPUPercent.count, count > 0 { Text(localizedMessage("Logical processors: %@", String(count))) }
-            }.font(.caption).foregroundColor(.secondary)
+            ControlSection(localizedMessage("Processor details"), help: "Nominal frequency and cache sizes are reported by macOS; nominal frequency is not the current CPU speed. Process count refreshes every five seconds.") {
+                detailGrid(processorFacts)
+            }
         }
     }
 
@@ -149,13 +163,78 @@ struct PerformancePage: View {
             }.frame(height: 160)
             chartFooter()
             ControlSection(localizedMessage("Memory details"), help: "Used memory is not memory pressure. macOS can reuse cached files when applications need memory.") {
-                ReportValueRow(localizedMessage("Physical memory"), MetricFormat.bytes(latest?.memory?.physicalBytes))
-                ReportValueRow(localizedMessage("Wired memory"), MetricFormat.bytes(latest?.memory?.wiredBytes))
-                ReportValueRow(localizedMessage("Compressed memory"), MetricFormat.bytes(latest?.memory?.compressedBytes))
-                ReportValueRow(localizedMessage("Cached files"), MetricFormat.bytes(latest?.memory?.cachedBytes))
-                ReportValueRow(localizedMessage("Swap used"), MetricFormat.bytes(latest?.memory?.swapBytes))
+                detailGrid([
+                    MonitoringFact(title: "Physical memory", value: MetricFormat.bytes(latest?.memory?.physicalBytes)),
+                    MonitoringFact(title: "Available memory", value: MetricFormat.bytes(latest?.memory.map { $0.physicalBytes - min($0.usedBytes, $0.physicalBytes) })),
+                    MonitoringFact(title: "Wired memory", value: MetricFormat.bytes(latest?.memory?.wiredBytes)),
+                    MonitoringFact(title: "Compressed memory", value: MetricFormat.bytes(latest?.memory?.compressedBytes)),
+                    MonitoringFact(title: "Cached files", value: MetricFormat.bytes(latest?.memory?.cachedBytes)),
+                    MonitoringFact(title: "Swap used", value: MetricFormat.bytes(latest?.memory?.swapBytes))
+                ])
             }
         }
+    }
+
+    private var processorFacts: [MonitoringFact] {
+        var facts = [
+            MonitoringFact(title: "Physical cores", value: latest?.physicalCores.map(String.init) ?? loc(.commonUnavailable)),
+            MonitoringFact(title: "Logical processors", value: latest.map { String($0.logicalCPUPercent.count) } ?? loc(.commonUnavailable)),
+            MonitoringFact(title: "System uptime", value: uptime)
+        ]
+        if let count = latest?.processCount { facts.append(MonitoringFact(title: "Processes", value: String(count))) }
+        if let packages = latest?.processorDetails.packages { facts.append(MonitoringFact(title: "Processor packages", value: String(packages))) }
+        if let hz = latest?.processorDetails.nominalFrequencyHz {
+            facts.append(MonitoringFact(title: "Nominal frequency", value: String(format: "%.2f GHz", Double(hz) / 1_000_000_000)))
+        }
+        if let bytes = latest?.processorDetails.l1DataCacheBytes { facts.append(MonitoringFact(title: "L1 data cache", value: MetricFormat.bytes(bytes))) }
+        if let bytes = latest?.processorDetails.l1InstructionCacheBytes { facts.append(MonitoringFact(title: "L1 instruction cache", value: MetricFormat.bytes(bytes))) }
+        if let bytes = latest?.processorDetails.l2CacheBytes { facts.append(MonitoringFact(title: "L2 cache", value: MetricFormat.bytes(bytes))) }
+        if let bytes = latest?.processorDetails.l3CacheBytes { facts.append(MonitoringFact(title: "L3 cache", value: MetricFormat.bytes(bytes))) }
+        return facts
+    }
+
+    private func detailGrid(_ facts: [MonitoringFact]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 205), alignment: .leading)], alignment: .leading, spacing: 12) {
+            ForEach(facts, id: \.title) { fact in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(localizedMessage(fact.title)).font(.caption).foregroundColor(.secondary)
+                    Text(verbatim: fact.value).font(.system(size: 13, weight: .medium, design: .monospaced))
+                        .fixedSize(horizontal: false, vertical: true)
+                }.accessibilityElement(children: .combine)
+            }
+        }.padding(.vertical, 4)
+    }
+
+    private var graphics: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if latest?.graphics.isEmpty != false {
+                Text(localizedMessage("The graphics driver does not publish GPU counters."))
+                    .font(.callout).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(latest?.graphics ?? []) { gpu in
+                ControlSection(gpu.driver, help: "GPU utilization and system memory are reported by the graphics driver. Missing values are unavailable; system memory is not dedicated video memory.") {
+                    metricHeader("GPU usage", value: MetricFormat.percent(gpu.utilizationPercent))
+                    chart(title: "GPU usage", ceiling: 100, value: MetricFormat.percent(gpu.utilizationPercent), color: AppTheme.gpu) { sample in
+                        sample.graphics.first { $0.id == gpu.id }?.utilizationPercent
+                    }.frame(height: 140)
+                    chartFooter()
+                    ReportValueRow(localizedMessage("System memory in use"), MetricFormat.bytes(gpu.systemMemoryBytes))
+                    ReportValueRow(localizedMessage("Driver"), gpu.driver)
+                }
+            }
+        }
+    }
+
+    private static let uptimeFormatter: DateComponentsFormatter = {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.day, .hour, .minute, .second]
+        formatter.unitsStyle = .abbreviated
+        return formatter
+    }()
+
+    private var uptime: String {
+        guard let seconds = latest?.id, seconds.isFinite, seconds >= 0 else { return loc(.commonUnavailable) }
+        return Self.uptimeFormatter.string(from: seconds) ?? loc(.commonUnavailable)
     }
 
     private var availableDevices: [DeviceRate] {
@@ -171,7 +250,8 @@ struct PerformancePage: View {
             (activeSection == "network" ? sample.networks : sample.disks).first { $0.id == device }
         }.first
         return historical.map { DeviceRate(id: $0.id, name: $0.name, receivedBytesPerSecond: nil,
-            sentBytesPerSecond: nil, isVirtual: $0.isVirtual) }
+            sentBytesPerSecond: nil, isVirtual: $0.isVirtual, details: DeviceDetails(bsdName: $0.details.bsdName,
+                connectionType: $0.details.connectionType, capacityBytes: $0.details.capacityBytes)) }
     }
 
     private var transfers: some View {
@@ -187,14 +267,22 @@ struct PerformancePage: View {
                         }
                         ForEach(availableDevices) { item in Text(verbatim: item.name).tag(item.id) }
                     }
-                    ContextHelp(title: activeSection == "network" ? "Network" : "Storage", message: activeSection == "network" ?
-                        "Each interface is shown separately. VPN and physical-interface traffic are not added together." :
-                        "Activity is reported per storage driver, not per APFS volume. Missing counters are not zero activity.")
+
                 }
             }
             if let selected = selectedDevice {
                 transfer(title: activeSection == "network" ? "Download" : "Read", device: selected, received: true)
                 transfer(title: activeSection == "network" ? "Upload" : "Write", device: selected, received: false)
+                ControlSection(localizedMessage(activeSection == "network" ? "Interface details" : "Storage details")) {
+                    ReportValueRow(localizedMessage("Device"), selected.details.bsdName.isEmpty ? selected.name : selected.details.bsdName)
+                    if let type = selected.details.connectionType { ReportValueRow(localizedMessage("Connection type"), localizedMessage(type)) }
+                    if let capacity = selected.details.capacityBytes { ReportValueRow(localizedMessage("Device capacity"), MetricFormat.bytes(capacity)) }
+                    if let received = selected.details.receivedBytes { ReportValueRow(localizedMessage(activeSection == "network" ? "Total received" : "Total read"), MetricFormat.bytes(received)) }
+                    if let sent = selected.details.sentBytes { ReportValueRow(localizedMessage(activeSection == "network" ? "Total sent" : "Total written"), MetricFormat.bytes(sent)) }
+                    ForEach(selected.details.addresses, id: \.self) { address in
+                        ReportValueRow(address.contains(":") ? "IPv6" : "IPv4", address)
+                    }
+                }
             } else {
                 Text(localizedMessage(activeSection == "network" ? "No active network counters available." : "No storage activity counters published by the driver."))
                     .font(.callout).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -260,7 +348,6 @@ struct PerformancePage: View {
                         if !sensor.isEmpty && selected == nil { Text(localizedMessage("Selected sensor unavailable")).tag(sensor) }
                         ForEach(readings) { reading in Text(localizedMessage(reading.name)).tag(reading.id) }
                     }
-                    ContextHelp(title: "Sensors", message: "Sensor history uses the available hardware readings. Additional SMC temperatures refresh every 5 seconds. Hover over a reading to see its source.")
                 }
             }
             if let selected = selected {
@@ -348,6 +435,82 @@ struct PerformancePage: View {
             Text(localizedMessage("Now"))
         }.font(.system(size: 10)).foregroundColor(.secondary)
     }
+}
+
+private struct MonitoringTabs: NSViewRepresentable {
+    let items: [String]
+    let labels: [String]
+    @Binding var selection: String
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> FullWidthSegmentsContainer {
+        let control = FullWidthSegments(labels: labels, trackingMode: .selectOne,
+            target: context.coordinator, action: #selector(Coordinator.select(_:)))
+        control.segmentDistribution = .fillEqually
+        control.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        control.setAccessibilityLabel(localizedMessage("Performance category"))
+        return FullWidthSegmentsContainer(control: control)
+    }
+
+    func updateNSView(_ container: FullWidthSegmentsContainer, context: Context) {
+        context.coordinator.parent = self
+        let control = container.control
+        if control.segmentCount != labels.count {
+            control.segmentCount = labels.count
+        }
+        for (index, label) in labels.enumerated() where control.label(forSegment: index) != label {
+            control.setLabel(label, forSegment: index)
+        }
+        control.selectedSegment = items.firstIndex(of: selection) ?? 0
+        container.needsLayout = true
+    }
+
+    @available(macOS 13.0, *)
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView container: FullWidthSegmentsContainer, context: Context) -> CGSize? {
+        let fitting = container.control.fittingSize
+        let width = (proposal.width.map { $0.isFinite && $0 > 0 ? $0 : nil } ?? nil) ?? fitting.width
+        let height = (proposal.height.map { $0.isFinite && $0 > 0 ? $0 : nil } ?? nil) ?? fitting.height
+        return CGSize(width: width, height: height)
+    }
+
+    final class Coordinator: NSObject {
+        var parent: MonitoringTabs
+        init(_ parent: MonitoringTabs) { self.parent = parent }
+        @objc func select(_ control: NSSegmentedControl) {
+            guard parent.items.indices.contains(control.selectedSegment) else { return }
+            parent.selection = parent.items[control.selectedSegment]
+        }
+    }
+}
+
+private final class FullWidthSegmentsContainer: NSView {
+    let control: FullWidthSegments
+    init(control: FullWidthSegments) {
+        self.control = control
+        super.init(frame: .zero)
+        addSubview(control)
+    }
+    required init?(coder: NSCoder) { nil }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: control.intrinsicContentSize.height)
+    }
+    override func layout() {
+        super.layout()
+        control.frame = bounds
+    }
+}
+
+private final class FullWidthSegments: NSSegmentedControl {
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: super.intrinsicContentSize.height)
+    }
+}
+
+private struct MonitoringFact {
+    let title: String
+    let value: String
 }
 
 private struct SamplingWindowVisibility: NSViewRepresentable {

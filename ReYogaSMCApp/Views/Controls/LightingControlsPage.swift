@@ -3,23 +3,12 @@ import AppKit
 
 struct LightingControlsPage: View {
     @ObservedObject var manager: HardwareManager
-    private var hasKeyboardBacklight: Bool {
-        manager.featureStatus["BacklightLevel"]?.available == true && manager.keyboardBacklight >= 0
-    }
     private var hasDeviceLighting: Bool {
         manager.hasYLogo || manager.hasPortLighting
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if hasKeyboardBacklight {
-                ControlSection(loc(.lightingSectionKeyboard)) {
-                    Picker(loc(.lightingBrightness), selection: Binding(get: { manager.keyboardBacklight }, set: { manager.setKeyboardBacklight($0) })) {
-                        Text(loc(.commonOff)).tag(0)
-                        Text(loc(.backlightLow)).tag(1)
-                        Text(loc(.backlightHigh)).tag(2)
-                    }.pickerStyle(SegmentedPickerStyle()).disabled(manager.isApplying)
-                }
-            }
+            KeyboardSettingsControls(manager: manager)
             if hasDeviceLighting {
                 ControlSection(loc(.lightingSectionDevice)) {
                     if manager.hasYLogo {
@@ -33,14 +22,8 @@ struct LightingControlsPage: View {
             }
             if manager.hasRGBHardware {
                 RGBControls(manager: manager)
-            } else if !hasKeyboardBacklight && !hasDeviceLighting {
-                ControlSection(loc(.sidebarTabLighting)) {
-                    Text(loc(.commonUnavailable))
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                        .padding(.vertical, 4)
-                }
             }
+            FunctionKeyMappingControls(store: manager.keyMapping, firmware: manager.specialKeys, provider: manager.providerClass)
         }
     }
 }
@@ -82,7 +65,7 @@ struct RGBControls: View {
                 Text(localizedMessage(manager.rgbStatus.reason)).font(.system(size: 12)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     if !manager.hasInputMonitoringPermission {
-                        Button(loc(.grantPermissions)) { HotkeyPermissionActions.openPrivacySettings() }
+                        PrivacySettingsButton(title: "Input Monitoring") { HotkeyPermissionActions.openInputMonitoringSettings() }
                     }
                     Button(loc(.coolingRetry)) { manager.retryRGBDiscovery() }.disabled(manager.rgbApplying)
                 }.padding(.top, 8)

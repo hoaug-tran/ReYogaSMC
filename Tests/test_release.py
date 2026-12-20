@@ -227,7 +227,8 @@ class ReleaseTests(unittest.TestCase):
                 git('commit', '-m', 'feat(driver): add control')
                 self.assertEqual(release.plan()['version'], '2.1.0')
                 (root / release.PROJECT).write_text('CURRENT_PROJECT_VERSION = 2.0.1;', encoding='utf-8')
-                with patch.dict('os.environ', {'GITHUB_REF': 'refs/tags/v9.9.9-beta.1', 'PRERELEASE_CHANNEL': 'beta'}):
+                with patch.object(release.os, 'environ', dict(release.os.environ,
+                        GITHUB_REF='refs/tags/v9.9.9-beta.1', PRERELEASE_CHANNEL='beta')):
                     self.assertEqual(release.plan()['version'], '2.0.1', 'An explicit patch version must override automatic feature bumps')
 
     def test_prerelease_validation_planning_and_notes(self):
@@ -294,12 +295,47 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'PRERELEASE_NUMBER requires PRERELEASE_CHANNEL'):
                     release.plan(ref='refs/heads/develop', prerelease_channel='', prerelease_number='2')
 
-        changelog = '# Releases\n\n## 2.2.2\n\n### Added\n\n- Live monitoring.\n'
-        notes = release.prepare_prerelease(changelog, '2.2.2', 'beta.1', 'v2.2.2-beta.1', 'abcdef1234567890', [])
+        changelog = '# Releases\n\n## 2.2.2-beta.1\n\n### Added\n\n- Live monitoring.\n'
+        notes = release.prepare_prerelease(changelog, '2.2.2', 'beta.1', 'v2.2.2-beta.1', 'abcdef1234567890')
         self.assertIn('> [!WARNING]', notes)
         self.assertIn('`v2.2.2-beta.1`', notes)
         self.assertIn('`abcdef1`', notes)
         self.assertIn('- Live monitoring.', notes)
+
+    def test_release_notes_are_isolated_per_version(self):
+        changelog = ('# Releases\n\n## 2.2.2\n\n- Final stable summary.\n\n'
+                     '## 2.2.2-beta.2\n\n- Second beta only.\n\n'
+                     '## 2.2.2-beta.1\n\n- First beta only.\n')
+        beta = release.prepare_prerelease(changelog, '2.2.2', 'beta.2', 'v2.2.2-beta.2', 'abc1234')
+        self.assertIn('Second beta only.', beta)
+        self.assertNotIn('First beta only.', beta)
+        self.assertNotIn('Final stable summary.', beta)
+        _, stable = release.prepare(changelog, '2.2.2', [])
+        self.assertEqual(stable, '- Final stable summary.\n')
+        self.assertNotIn('beta', stable)
+        with self.assertRaisesRegex(ValueError, 'tag does not match'):
+            release.prepare_prerelease(changelog, '2.2.2', 'beta.2', 'v2.2.2-beta.1', 'abc1234')
+        with self.assertRaisesRegex(ValueError, 'missing for 2.2.2-beta.3'):
+            release.prepare_prerelease(changelog, '2.2.2', 'beta.3', 'v2.2.2-beta.3', 'abc1234')
+        with self.assertRaisesRegex(ValueError, 'separate stable release notes'):
+            release.prepare('# Releases\n\n## 2.2.2-beta.2\n\n- Beta change.\n', '2.2.2', ['fix: unrelated'])
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            project = root / release.PROJECT
+            project.parent.mkdir(parents=True)
+            original_project = 'CURRENT_PROJECT_VERSION = 2.2.1;\n'
+            project.write_text(original_project)
+            (root / release.CHANGELOG).write_text('# Releases\n\n## 2.2.2-beta.2\n\n- Beta change.\n')
+            (root / 'build').mkdir()
+            (root / 'build/release-plan.json').write_text(json.dumps({
+                'version': '2.2.2', 'revision': 'fixture-revision', 'messages': ['fix: unrelated']}))
+            with patch.object(release, 'ROOT', root), patch.object(release, 'require_clean_source'), \
+                 patch.object(release, 'git', return_value='fixture-revision'), patch('sys.argv', ['release.py', 'prepare']):
+                with self.assertRaisesRegex(ValueError, 'separate stable release notes'):
+                    release.main()
+            self.assertEqual(project.read_text(), original_project)
+            self.assertFalse((root / 'build/release-notes.md').exists())
+
 
     def test_prerelease_asset_verification(self):
         with tempfile.TemporaryDirectory() as directory:

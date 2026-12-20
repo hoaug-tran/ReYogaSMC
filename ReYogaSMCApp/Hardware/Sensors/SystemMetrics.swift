@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 struct CPUTicks: Equatable {
     let user: UInt32
@@ -56,6 +57,44 @@ struct MemoryMetrics: Equatable {
     }
 }
 
+struct GraphicsMetrics: Equatable, Identifiable {
+    let id: String
+    let driver: String
+    let utilizationPercent: Double?
+    let systemMemoryBytes: UInt64?
+
+    static func make(id: String, driver: String, statistics: [String: Any]) -> GraphicsMetrics? {
+        func number(_ key: String) -> NSNumber? {
+            guard let number = statistics[key] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  number.doubleValue.isFinite, number.doubleValue >= 0 else { return nil }
+            return number
+        }
+        let raw = number("Device Utilization %") ?? number("GPU Activity(%)")
+        let utilization = raw.flatMap { $0.doubleValue <= 100 ? $0.doubleValue : nil }
+        let memory = number("In use system memory").flatMap { UInt64($0.stringValue) }
+        guard utilization != nil || memory != nil else { return nil }
+        return GraphicsMetrics(id: id, driver: driver, utilizationPercent: utilization, systemMemoryBytes: memory)
+    }
+}
+
+struct ProcessorDetails: Equatable {
+    var nominalFrequencyHz: UInt64? = nil
+    var packages: Int? = nil
+    var l1DataCacheBytes: UInt64? = nil
+    var l1InstructionCacheBytes: UInt64? = nil
+    var l2CacheBytes: UInt64? = nil
+    var l3CacheBytes: UInt64? = nil
+}
+
+struct DeviceDetails: Equatable {
+    var bsdName: String = ""
+    var connectionType: String? = nil
+    var addresses: [String] = []
+    var capacityBytes: UInt64? = nil
+    var receivedBytes: UInt64? = nil
+    var sentBytes: UInt64? = nil
+}
+
 struct DeviceCounters: Equatable, Identifiable {
     let id: String
     let name: String
@@ -63,6 +102,7 @@ struct DeviceCounters: Equatable, Identifiable {
     let sent: UInt64
     var isVirtual = false
     var counterEpoch: String? = nil
+    var details: DeviceDetails = DeviceDetails()
 }
 
 struct DeviceRate: Equatable, Identifiable {
@@ -71,6 +111,7 @@ struct DeviceRate: Equatable, Identifiable {
     let receivedBytesPerSecond: Double?
     let sentBytesPerSecond: Double?
     var isVirtual = false
+    var details: DeviceDetails = DeviceDetails()
 }
 
 struct VolumeCapacity: Equatable, Identifiable {
@@ -90,6 +131,9 @@ struct SystemCounters {
     let errors: [String]
     var physicalCores: Int? = nil
     var overallCPU: CPUTicks? = nil
+    var processorDetails: ProcessorDetails = ProcessorDetails()
+    var processCount: Int? = nil
+    var graphics: [GraphicsMetrics] = []
 }
 
 struct ThermalReading: Equatable, Identifiable {
@@ -115,6 +159,9 @@ struct SystemSample: Identifiable {
     let errors: [String]
     let physicalCores: Int?
     let continuity: UInt64
+    var processorDetails: ProcessorDetails = ProcessorDetails()
+    var processCount: Int? = nil
+    var graphics: [GraphicsMetrics] = []
 }
 
 struct SystemMetricsHistory {
@@ -150,11 +197,11 @@ struct SystemMetricsHistory {
                 let old = continuous ? before.first { $0.id == device.id } : nil
                 guard let old = old, device.counterEpoch == old.counterEpoch,
                       device.received >= old.received, device.sent >= old.sent else {
-                    return DeviceRate(id: device.id, name: device.name, receivedBytesPerSecond: nil, sentBytesPerSecond: nil, isVirtual: device.isVirtual)
+                    return DeviceRate(id: device.id, name: device.name, receivedBytesPerSecond: nil, sentBytesPerSecond: nil, isVirtual: device.isVirtual, details: device.details)
                 }
                 return DeviceRate(id: device.id, name: device.name,
                     receivedBytesPerSecond: Double(device.received - old.received) / elapsed,
-                    sentBytesPerSecond: Double(device.sent - old.sent) / elapsed, isVirtual: device.isVirtual)
+                    sentBytesPerSecond: Double(device.sent - old.sent) / elapsed, isVirtual: device.isVirtual, details: device.details)
             }
         }
         let sample = SystemSample(id: counters.uptime,
@@ -166,7 +213,7 @@ struct SystemMetricsHistory {
                 let maximumAge: TimeInterval = reading.id.hasPrefix("storage:") ? 31 : reading.id.hasPrefix("smc:") ? 6 : 3
                 return reading.value.isFinite && reading.value >= 0 && (reading.sampledAt.map { time in counters.uptime >= time && counters.uptime - time <= maximumAge } ?? true)
             }, profile: profile, errors: counters.errors,
-            physicalCores: counters.physicalCores, continuity: continuity)
+            physicalCores: counters.physicalCores, continuity: continuity, processorDetails: counters.processorDetails, processCount: counters.processCount, graphics: counters.graphics)
         samples.append(sample)
         samples.removeAll { counters.uptime - $0.id > Self.duration }
         if samples.count > Self.maximumSamples { samples.removeFirst(samples.count - Self.maximumSamples) }

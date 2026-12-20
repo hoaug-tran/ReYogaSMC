@@ -1,10 +1,10 @@
 # Monitoring and diagnostics
 
-## Performance monitoring
+## System monitoring
 
-The Performance page samples system activity at 1 Hz while its window is visible, retaining a 60-second rolling window (up to 61 samples). Sampling stops when you click **Pause**, hide or minimize the window, or put macOS to sleep.
+The Monitoring page samples system activity at 1 Hz while its window is visible, retaining a 60-second rolling window (up to 61 samples). Sampling stops when you click **Pause**, hide or minimize the window, or put macOS to sleep.
 
-Opening Performance or waking from sleep captures an initial 0.2-second counter pair so rates appear immediately. Pauses, sleep, window hides, and counter resets start a new continuity segment and draw visible gaps rather than interpolated values.
+Opening Monitoring or waking from sleep captures an initial 0.2-second counter pair so rates appear immediately. Pauses, sleep, window hides, and counter resets start a new continuity segment and draw visible gaps rather than interpolated values.
 
 - CPU: overall utilization reads `HOST_CPU_LOAD_INFO`, logical processor graphs read `PROCESSOR_CPU_LOAD_INFO`, and physical core count reads `hw.physicalcpu`. These report utilization, not clock speed or benchmark performance, and logical processors are not application threads.
 - Memory: reads `HOST_VM_INFO64`, `hw.memsize`, and `vm.swapusage` to show used, physical, wired, compressed, cached files (purgeable plus external), and swap. Used memory is not memory pressure; macOS reclaims cached files as needed.
@@ -12,9 +12,11 @@ Opening Performance or waking from sleep captures an initial 0.2-second counter 
 - Network: reads `NET_RT_IFLIST2` and `SystemConfiguration`, showing physical interfaces (`Ethernet`, `IEEE80211`, `WWAN`, `FireWire`) by default and preferring macOS's primary IPv4/IPv6 interface. Enable **Show virtual interfaces** for VPN or tunnel links. Traffic across interfaces is never summed. Selection stays pinned by `index:type:bsdName` while `ifi_lastchange` tracks counter resets, so temporary link drops retain history and display missing counters as unavailable rather than zero.
 - Sensors: tracks CPU/GPU temperatures, fan RPM, published AppleSMC `T*` keys (5 s refresh), and read-only NVMe SMART drive temperatures (30 s refresh), filtering stale samples. Optional temperature sensors include a **Show on Overview** toggle. When power profile readback is active, charts mark Quiet, Balanced, and Performance switches and list the three most recent changes.
 
+The **Enable monitoring** switch is persistent. Turning it off stops history sampling and CSV recording, including automatic restarts after wake. Collected CSV samples remain available to save. Hardware telemetry used by cooling safeguards and the menu bar has its own lifecycle.
+
 ## Local CSV recording
 
-Click **Record CSV** in Performance to buffer live samples, then click **Save CSV...** to write them locally. Recording stops automatically at 300 samples, at 16 MiB, or when you leave Performance. Nothing is uploaded.
+Click **Start recording** in Monitoring to buffer live samples, then click **Export CSV…** to write them locally. Recording stops automatically at 300 samples or when you leave Monitoring. CSV export is bounded to 16 MiB. Nothing is uploaded.
 
 Output uses UTF-8 CSV (CRLF) with spreadsheet-formula escaping (leading `=`, `+`, `-`, `@`, tab, CR, or LF are prefixed with `'`):
 
@@ -22,11 +24,11 @@ Output uses UTF-8 CSV (CRLF) with spreadsheet-formula escaping (leading `=`, `+`
 uptime_seconds,continuity,metric,id,source,value,unit,profile
 ```
 
-Each sample emits rows for `cpu` (`total` and logical indices), `memory` (`used` in bytes), `sensor` (finite thermal/fan readings with source and unit), `network` (`<id>:read`, `<id>:write` in `bytes/s`), and `storage` (`<id>:read`, `<id>:write` in `bytes/s`).
+Each sample emits rows for `cpu` (`total` and logical indices), `memory` (`used` in bytes), `sensor` (finite thermal/fan readings with source and unit), `network` (`<id>:read`, `<id>:write` in `bytes/s`), `storage` (`<id>:read`, `<id>:write` in `bytes/s`), and available `gpu`/`gpu_system_memory` driver counters.
 
 ## Menu bar controls
 
-Clicking the menu bar icon displays the identified model, active sensor readings (with source tooltips), Quiet/Balanced/Performance power profile switches when ready, and shortcuts to open Performance or the main window. With **Start with macOS** and **Hide window when logging in** enabled in Settings, login launches stay in the menu bar while manual opens still display the window.
+Clicking the menu bar icon displays the identified model, active sensor readings (with source tooltips), Quiet/Balanced/Performance power profile switches when ready, and shortcuts to open Monitoring or the main window. With **Start with macOS** and **Hide window when logging in** enabled in Settings, login launches stay in the menu bar while manual opens still display the window.
 
 ## Diagnostics export and live log
 
@@ -42,3 +44,11 @@ Every command runs with fixed arguments, timeouts (15 s unprivileged, 180 s priv
 > JSON snapshots redact `serial` keys and `IOPlatformUUID` and omit `ExportedDSDT`, but raw command outputs and ACPI tables can still contain device identifiers or local paths. Review `ReYoga-diagnostics.zip` before attaching it to a public issue.
 
 Enable **Show live log** in Diagnostics to inspect up to the last 100 app events (64 KiB cap), refreshed every second while open. Turn on **Detailed logging** in Settings to include extra telemetry samples.
+
+## Monitoring details
+
+Monitoring combines a 60-second history with current macOS-reported CPU topology, nominal frequency, cache sizes, process count, memory accounting, storage capacity/counters and interface addresses. Unsupported fields are omitted. Nominal frequency is not a live clock measurement. GPU utilization and system-memory counters appear only when the graphics driver publishes valid accelerator statistics; system memory is not dedicated VRAM.
+
+Pause, recording and export share the monitoring toolbar. Recording holds up to 300 samples locally; Export CSV writes the selected recording, including available GPU counters. Turning monitoring off retains the export buffer. No process list, SSID or network addresses are written to the metrics CSV.
+
+Keyboard interception uses macOS Accessibility. Optional HID/macro and USB RGB access uses Input Monitoring. Manage these under Settings - Permissions; these permissions do not enable or disable system monitoring.

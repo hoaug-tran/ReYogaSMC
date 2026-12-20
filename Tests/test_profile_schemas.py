@@ -20,6 +20,20 @@ REQUIRED_KEYS_ACPI = {
     "native_telemetry"
 }
 
+RETIRED_KEYS_MMIO_WRITES = {
+    "verified_writes",
+    "ec_base",
+    "ec_size",
+    "curve_points_max",
+    "offsets",
+    "bridge_kind",
+    "power_mode_field",
+    "fan_command_method",
+    "fan_fullspeed_command",
+    "fan_fullspeed_on",
+    "fan_fullspeed_off",
+}
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
@@ -46,6 +60,8 @@ class TestProfileSchemas(unittest.TestCase):
                 if data["kind"] == "acpi":
                     for key in REQUIRED_KEYS_ACPI:
                         self.assertIn(key, data, f"{filename} missing ACPI key '{key}'")
+                    for retired in RETIRED_KEYS_MMIO_WRITES:
+                        self.assertNotIn(retired, data, f"{filename} must not contain retired key '{retired}'")
 
                     self.assertIsInstance(data["machine_types"], list)
                     self.assertGreater(len(data["machine_types"]), 0)

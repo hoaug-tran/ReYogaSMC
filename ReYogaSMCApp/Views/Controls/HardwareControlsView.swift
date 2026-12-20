@@ -22,7 +22,7 @@ public struct HardwareControlsView: View {
     @AppStorage("PerformanceSection") private var performanceSection = "cpu"
     @State private var reviewPage = 0
     private var page: ControlsPage {
-        get { ControlsPage(rawValue: ReYogaConstants.isRendering ? reviewPage : savedPage) ?? .overview }
+        get { (ControlsPage(rawValue: ReYogaConstants.isRendering ? reviewPage : savedPage) ?? .overview).destination }
         nonmutating set {
             if ReYogaConstants.isRendering { reviewPage = newValue.rawValue }
             else { savedPage = newValue.rawValue }
@@ -30,7 +30,11 @@ public struct HardwareControlsView: View {
     }
     private let actions: HardwareControlsActions
     public init(manager: HardwareManager, page: Int = 0, actions: HardwareControlsActions) {
+        self.init(manager: manager, page: page, actions: actions, monitor: SystemMonitor())
+    }
+    init(manager: HardwareManager, page: Int = 0, actions: HardwareControlsActions, monitor: SystemMonitor) {
         self.manager = manager; self._reviewPage = State(initialValue: page); self.actions = actions
+        self._systemMonitor = StateObject(wrappedValue: monitor)
         export = manager.exportActivity
     }
     public var body: some View {
@@ -51,7 +55,7 @@ public struct HardwareControlsView: View {
                             Image(systemName: destination.symbol)
                                 .font(.system(size: 12, weight: .regular))
                                 .frame(width: 18, height: 18, alignment: .leading).accessibilityHidden(true)
-                            Text(loc(destination.title)).lineLimit(1)
+                            Text(loc(destination.sidebarTitle)).lineLimit(1)
                         }
                             .font(.system(size: 12, weight: page == destination ? .semibold : .regular))
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 9).padding(.vertical, 8)
@@ -60,6 +64,8 @@ public struct HardwareControlsView: View {
                             .cornerRadius(8).contentShape(Rectangle())
                     }.buttonStyle(NavigationButtonStyle())
                         .modifier(StateAnimation(value: page == destination))
+                        .accessibilityLabel(loc(destination.title))
+                        .help(loc(destination.title))
                         .accessibilityAddTraits(page == destination ? .isSelected : [])
                 }
                 Spacer()
@@ -101,7 +107,12 @@ public struct HardwareControlsView: View {
             VStack(spacing: 0) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(loc(page.title)).font(.system(size: 19, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                        HStack(spacing: 6) {
+                            Text(loc(page.title)).font(.system(size: 19, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                            if page == .performance {
+                                ContextHelp(title: loc(page.title), message: "Charts show the last 60 seconds. Recording stores up to 300 samples. Export saves a local CSV file. Pausing, sleep and unavailable readings leave gaps. Network interfaces and storage drivers are measured separately; APFS volume capacities are not added together.")
+                            }
+                        }
                         Text(localizedMessage(pageSubtitle)).font(.system(size: 11)).foregroundColor(.secondary)
                     }
                     Spacer()
@@ -132,6 +143,14 @@ public struct HardwareControlsView: View {
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
+                        if manager.firmwareEventsUnavailable {
+                            VStack(alignment: .leading, spacing: 8) {
+                                SymbolLabel(localizedMessage("Firmware events are unavailable. Retry the driver connection."), systemImage: "exclamationmark.triangle")
+                                    .font(.system(size: 12)).foregroundColor(.orange)
+                                Button(loc(.driverRetryConnection)) { actions.retryDriverConnection() }
+                                    .disabled(manager.driverState == .checking)
+                            }
+                        }
                         if manager.driverState != .ready {
                             VStack(alignment: .leading, spacing: 8) {
                                 SymbolLabel(manager.driverMessage, systemImage: "exclamationmark.triangle")
@@ -147,7 +166,7 @@ public struct HardwareControlsView: View {
                             performanceSection = "sensors"
                             page = .performance
                         })
-                        case .device: DeviceControlsPage(manager: manager)
+                        case .device: LightingControlsPage(manager: manager)
                         case .cooling: CoolingControlsPage(manager: manager)
                         case .battery: BatteryReportPage(manager: manager)
                         case .lighting: LightingControlsPage(manager: manager)
@@ -161,13 +180,6 @@ public struct HardwareControlsView: View {
             .background(Color(NSColor.windowBackgroundColor))
     }
     private var pageSubtitle: String {
-        if page == .lighting {
-            if manager.hasRGBHardware || manager.hasYLogo || manager.hasPortLighting {
-                return loc(.subtitleLighting)
-            } else if manager.featureStatus["BacklightLevel"]?.available == true && manager.keyboardBacklight >= 0 {
-                return loc(.lightingSectionKeyboard)
-            }
-        }
         return loc(page.subtitle)
     }
 }

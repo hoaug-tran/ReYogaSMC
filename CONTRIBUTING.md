@@ -10,7 +10,7 @@ Report security vulnerabilities privately through [SECURITY.md](SECURITY.md).
 
 Inspect the target firmware's ACPI/WMI methods and upstream protocol references before changing hardware controls. Document units, valid ranges, response formats, and failure behavior. Similar marketing names never prove identical EC or WMI layouts.
 
-Keep device-specific offsets, scales, and quirks in [hardware profiles](HardwareProfiles/README.md) or the matching platform backend. Sensor visibility and write authorization are independent. Raw-offset bridges require complete profile metadata and reviewed addresses. Keep `verified_writes` at `0` until write, readback, and recovery behavior have been verified on the physical target firmware.
+Keep device-specific offsets, scales, and quirks in [hardware profiles](HardwareProfiles/README.md) or the matching platform backend. Sensor visibility and write authorization are independent. Profiles describe identity and named-field sensor reads. Control backends must discover a versioned firmware interface, validate its advertised ranges and readback, and define bounded recovery. Do not use firmware-content hashes, per-model write-enable flags or raw-offset AML writers to authorize controls.
 
 Before marking any writable control verified, test range and step limits, firmware rejection, reset behavior, power-profile transitions, AC/battery changes, and sleep/wake. Stop testing immediately if a command causes an unexpected shutdown or loss of cooling.
 
@@ -109,3 +109,9 @@ GitHub Actions (`.github/workflows/main.yml`) runs on `macos-15-intel` for pushe
 - Non-PR pushes upload `ReYogaSMC-development` (Debug and Release packages, source manifests, checksums, and release plan), and upload `build-logs` on failure.
 - Pre-releases (`alpha.N`, `beta.N`, `rc.N`) publish automatically when pushing a matching tag (such as `v2.2.2-beta.1`) or running the workflow manually with `prerelease_channel` set (auto-incrementing the number when omitted). Bundle versions stay numeric (`2.2.2`) for macOS kext compatibility, while `ReYogaPrereleaseTag` embeds the pre-release label into the app and archive names (`ReYogaSMC-2.2.2-beta.1-*.zip`). Pre-releases are marked `--prerelease` and never modify `main` or replace `Latest`.
 - Pushes to `main` publish a stable release only after every test and build job passes and shipped files change. Documentation, test, and CI-only changes do not trigger a release. Release notes come from the matching version section in [Changelog.md](Changelog.md). Existing tags must match the expected commit before assets can be replaced.
+
+### Release notes by version
+
+Keep each prerelease in its own top-level changelog section, such as `## 2.2.2-beta.2`. The beta.2 release uses only that section; it never copies beta.1 notes. Bundle versions remain numeric, with the prerelease label supplied separately by the build.
+
+Before publishing stable 2.2.2, add a separate `## 2.2.2` section containing the final curated summary. Stable notes do not include prerelease headings or automatically copied beta history. Release preparation fails when the required version section is missing.

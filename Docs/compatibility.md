@@ -34,7 +34,7 @@ On Legion Game Zone WMI firmware:
 - Shared cooling loops, offline dGPUs, and EC policies vary by model and BIOS; an offline GPU sensor never changes thermal policy or unlocks writes.
 
 > [!WARNING]
-> The experimental IdeaVPC MMIO custom fan-curve backend stays disabled on all shipped profiles (`verified_writes = 0`). Machine identity, readable RPM, boot arguments, and read-only ACPI bridges do not enable fan writes. See [Legion fan control contracts](Legion-Custom-Fan-Curve-Research.md).
+> IdeaVPC raw-MMIO custom fan writes have been removed. Fan controls require a firmware interface with capability discovery, validated parameters, readback and recovery. Machine identity, readable RPM, boot arguments and read-only ACPI bridges do not provide that interface. See [Legion fan control contracts](Legion-Custom-Fan-Curve-Research.md).
 
 ## HP WMI and Intel HID
 

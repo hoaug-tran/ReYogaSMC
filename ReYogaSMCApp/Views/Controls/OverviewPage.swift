@@ -37,6 +37,11 @@ struct OverviewPage: View {
                         (live.healthPercent.map { String(format: loc(.retainedFormat), $0) } ?? loc(.commonUnavailable)))
                 }
             }
+            if manager.hasOverDrive {
+                ControlSection(loc(.deviceDisplayOverdrive)) {
+                    ControlFeatureRow(manager, .deviceDisplayOverdrive, "DisplayOverDrive", "display", manager.isOverDriveOn, true) { manager.toggleOverDrive() }
+                }
+            }
             if manager.hasPowerProfiles {
                 profile
                 if !manager.powerProfileError.isEmpty {

@@ -11,7 +11,6 @@ struct UpdateControlsView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 5) {
                 Text(localizedMessage("App and driver update")).font(.system(size: 12, weight: .medium))
-                ContextHelp(title: "App and driver update", message: "Verifies the release signature, backs up the app and EFI driver, then replaces both after administrator approval. OpenCore Vault targets require manual maintenance. A restart loads the new driver.")
             }
             if !updater.configured {
                 Text(localizedMessage("This build has no release verification key. Signed automatic updates are unavailable."))

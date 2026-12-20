@@ -22,13 +22,13 @@ CACHE = pathlib.Path.home() / '.cache' / 'reyoga' / 'acpica'
 
 
 def profiles():
-    """Return only profiles with a complete reviewed bridge definition."""
+    """Return only profiles with a complete reviewed read-only bridge definition."""
     result = []
     for path in sorted((ROOT / 'HardwareProfiles').glob('*.json')):
         item = json.loads(path.read_text(encoding='utf-8'))
         if item.get('schema_version') != 1 or item.get('kind') != 'acpi':
             continue
-        if not item.get('required_patterns') or not item.get('offsets'):
+        if not item.get('required_patterns') or not item.get('native_telemetry') or not item.get('lighting_owner_field'):
             continue
         result.append(item)
     return result
@@ -92,18 +92,11 @@ def match_profile(source, candidates):
 
 
 def render(profile):
-    values = dict(profile, profile_name=profile['name'], **profile['offsets'])
-    values['verified_writes'] = 1 if profile.get('verified_writes') == 1 else 0
-    kind = profile.get('bridge_kind')
-    if not kind:
-        kind = 'named-fields-readonly' if profile.get('native_telemetry') else 'raw-offsets'
-    templates = {'raw-offsets': 'SSDT-ReYoga.template.dsl',
-                 'named-fields-readonly': 'SSDT-ReYoga-readonly.template.dsl'}
-    if kind not in templates:
-        raise ValueError('Unsupported bridge kind')
-    if kind == 'named-fields-readonly' and profile.get('verified_writes', 0) != 0:
-        raise ValueError('Read-only bridge cannot validate writes')
-    source = (ROOT / 'HardwareProfiles' / templates[kind]).read_text(encoding='utf-8')
+    for retired_key in ('verified_writes', 'offsets', 'ec_base', 'ec_size', 'bridge_kind'):
+        if retired_key in profile:
+            raise ValueError(f"Retired bridge key '{retired_key}' is not supported; only read-only named-field bridges are allowed")
+    values = dict(profile, profile_name=profile['name'])
+    source = (ROOT / 'HardwareProfiles' / 'SSDT-ReYoga-readonly.template.dsl').read_text(encoding='utf-8')
     for key, value in values.items():
         source = source.replace('{{' + key + '}}', str(value))
     if '{{' in source:
@@ -236,7 +229,7 @@ def inventory(windows_live=False):
             entries = plistlib.loads(raw.stdout)
             keys = ['VersionInfo', 'ControlProtocolVersion', 'FeatureStatus', 'SensorStatus',
                     'SensorSampleSequence', 'LastControlResult', 'ACPIBridgeVersion', 'ACPIProfileID',
-                    'FanWritesValidated', 'HardwareProfile', 'HardwareProfileName', 'PowerLimitRanges', 'YLogoRawState', 'YLogoRawBrightness', 'PortLightingRawState', 'PortLightingRawBrightness', 'FanFullSpeedRaw', 'BatteryModeRaw', 'ConservationMode', 'RapidChargeMode', 'Fan1RPM', 'Fan2RPM',
+                    'HardwareProfile', 'HardwareProfileName', 'PowerLimitRanges', 'YLogoRawState', 'YLogoRawBrightness', 'PortLightingRawState', 'PortLightingRawBrightness', 'FanFullSpeedRaw', 'BatteryModeRaw', 'ConservationMode', 'RapidChargeMode', 'Fan1RPM', 'Fan2RPM',
                     'CPUTemp', 'GPUTemp', 'VendorID', 'ProductID', 'Product', 'Transport', 'MaxFeatureReportSize']
             report['services'].extend({'class': name, 'properties': {k: e[k] for k in keys if k in e}}
                                       for e in entries)
@@ -472,7 +465,7 @@ def export_bridge(args, profile, output, iasl, report):
     bridge = output / f'SSDT-ReYoga-{label}.dsl'
     bridge.write_text(render(profile), encoding='utf-8')
     report['generation'] = {'status': 'generated', 'profile': profile['id'], 'source': bridge.name,
-                            'validation': profile['validation'], 'fan_writes': profile.get('verified_writes') == 1}
+                            'validation': profile['validation'], 'read_only': True}
     if not args.source_only and not iasl:
         try:
             iasl = args.iasl.resolve() if args.iasl else compiler(args.offline)

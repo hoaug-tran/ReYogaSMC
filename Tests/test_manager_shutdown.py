@@ -28,7 +28,7 @@ func IORegistryEntrySetCFProperty(_ service: Int, _ key: CFString, _ value: NSDi
 final class ReYogaDiagnostics { static let shared=ReYogaDiagnostics();func record(_ event:String,_ value:[String:Any]){} }
 enum StopReason {case appShutdown,monitoringStopped}
 final class Fan {var paused=false;func setPollingPaused(_ value:Bool){paused=value};func stopCurve(reason:StopReason){} }
-final class Hotkeys {func stop(){} }
+final class Hotkeys {func stop(){};func prepareForSleep(){} }
 final class Lighting {func beginShutdown(){};func shutdownOnHardwareQueue(){};func prepareForSleep(){} }
 final class Analysis {func connectionChanged(){} }
 struct Feature {let available:Bool}
@@ -51,8 +51,8 @@ final class HardwareManager {
     var monitoringSuspended=false, sleepGeneration:UInt64=0
     var connectionGeneration:UInt64=0
     let controlCancellation=OperationCancellation()
-    var queuedControls=[1],restoringControls=[1],pendingFanChecks=[1]
-    let acpiAnalysis=Analysis(),hotkeyManager=Hotkeys(),lighting=Lighting(),smcTemperatures=Sensors()
+    var queuedControls=[1],restoringControls=[1],deferredRestoreControls=[1],pendingFanChecks=[1]
+    let acpiAnalysis=Analysis(),hotkeyManager=Hotkeys(),keyMapping=Hotkeys(),lighting=Lighting(),smcTemperatures=Sensors()
     var fanHelper:Fan?=Fan(),fanHelper2:Fan?=Fan()
     let hardwareQueue=DispatchQueue(label:"shutdown-test")
     var timer:Timer?
@@ -81,7 +81,7 @@ sleeping.hardwareQueue.sync {}
 drainMain()
 precondition(sleeping.smcTemperatures.reads == 2 && sleeping.cpuTemp == -1 && sleeping.liveBattery == nil)
 precondition(sleeping.fanHelper?.paused == true && sleeping.fanHelper2?.paused == true)
-precondition(!sleeping.refreshInFlight)
+precondition(!sleeping.refreshInFlight && sleeping.deferredRestoreControls.isEmpty)
 let manager=HardwareManager()
 manager.queueRead()
 manager.shutdown()
@@ -91,7 +91,7 @@ precondition(manager.cpuTemp == -1 && manager.liveBattery == nil,"Late completio
 manager.queueRead();manager.hardwareQueue.sync{};drainMain()
 precondition(manager.smcTemperatures.reads == reads && manager.smcTemperatures.reopens == 0)
 manager.shutdown();precondition(manager.smcTemperatures.closes == 1)
-precondition(manager.queuedControls.isEmpty && manager.restoringControls.isEmpty && manager.pendingFanChecks.isEmpty)
+precondition(manager.queuedControls.isEmpty && manager.restoringControls.isEmpty && manager.deferredRestoreControls.isEmpty && manager.pendingFanChecks.isEmpty)
 precondition(writes == 0)
 print("PASS production manager terminal shutdown")
 '''.replace('// METHODS', methods).replace('import Dispatch', 'import Dispatch\nimport CoreFoundation')

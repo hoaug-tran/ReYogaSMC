@@ -6,6 +6,11 @@ import sys
 import tempfile
 import unittest
 
+try:
+    from .source_tools import function
+except ImportError:
+    from source_tools import function
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
@@ -22,6 +27,59 @@ class PresentationSupportTests(unittest.TestCase):
             self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
             result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'AppKit requires macOS')
+    def test_monitoring_tabs_fill_width_and_preserve_selection(self):
+        source = (ROOT / 'ReYogaSMCApp/Views/Controls/PerformancePage.swift').read_text(encoding='utf-8')
+        tabs = function(source, 'private struct MonitoringTabs:')
+        container = function(source, 'private final class FullWidthSegmentsContainer:')
+        control = function(source, 'private final class FullWidthSegments:')
+        self.check('import AppKit\nimport SwiftUI\nfunc localizedMessage(_ value: String) -> String { value }\n' + tabs + '\n' + container + '\n' + control + r'''
+let app = NSApplication.shared
+var selection = "cpu"
+private let tabs = MonitoringTabs(items: ["cpu", "memory", "gpu"], labels: ["CPU", "Memory", "GPU"],
+    selection: Binding(get: { selection }, set: { selection = $0 }))
+private let coordinator = tabs.makeCoordinator()
+private let input = FullWidthSegments(labels: ["CPU", "Memory", "GPU"], trackingMode: .selectOne, target: nil, action: nil)
+input.selectedSegment = 2
+coordinator.select(input)
+precondition(selection == "gpu", "Native tab selection lost its stable ID")
+input.selectedSegment = -1
+coordinator.select(input)
+precondition(selection == "gpu", "Invalid selection changed the current category")
+private func find(_ view: NSView) -> FullWidthSegments? {
+    if let control = view as? FullWidthSegments { return control }
+    return view.subviews.lazy.compactMap { find($0) }.first
+}
+for width in [CGFloat(480), CGFloat(720)] {
+    let host = NSHostingView(rootView: tabs.frame(maxWidth: .infinity).frame(height: 24))
+    host.frame = NSRect(x: 0, y: 0, width: width, height: 24)
+    host.layoutSubtreeIfNeeded()
+    guard let control = find(host) else { preconditionFailure("Native monitoring tabs missing") }
+    let rect = control.convert(control.bounds, to: host)
+    precondition(abs(rect.minX) <= 1 && abs(rect.width - width) <= 1,
+        "Monitoring tabs must share the chart's leading edge and full width (got \(rect) for width \(width))")
+    precondition(control.segmentDistribution == .fillEqually)
+}
+print("PASS monitoring tabs fill chart width, retain leading edge and dispatch stable selections")
+''', [])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'AppKit requires macOS')
+    def test_hud_wraps_wide_localized_text(self):
+        source = (ROOT / 'ReYogaSMCApp/Views/HUD/StatusHUD.swift').read_text(encoding='utf-8')
+        hud = function(source, 'final class HUDContentView:')
+        self.check('import AppKit\nfunc localizedMessage(_ value: String) -> String { value }\n' + hud + r'''
+let app = NSApplication.shared
+let view = HUDContentView(frame: NSRect(x: 0, y: 0, width: 320, height: 64))
+let icon = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+let longText = "未匹配到唯一兼容的硬件配置。请导出诊断以供固件审核。"
+_ = view.configure(prompt: longText, image: icon)
+precondition(!view.detail.isHidden && view.detail.stringValue == longText, "Wide localized text was truncated")
+_ = view.configure(prompt: longText, image: nil)
+precondition(!view.detail.isHidden && view.detail.stringValue == longText, "Wide localized text without an icon was truncated")
+_ = view.configure(prompt: "Ready", image: icon)
+precondition(view.detail.isHidden && view.title.stringValue == "Ready", "Short title unexpectedly wrapped")
+''', [])
 
     @unittest.skipUnless(sys.platform == 'darwin', 'AppKit requires macOS')
     def test_sensor_tiles_render_at_narrow_and_wide_widths(self):

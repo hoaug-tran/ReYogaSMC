@@ -13,8 +13,15 @@ import os.log
 func registerNotification(_ context: DriverEventContext) -> Bool {
     var portContext = CFMachPortContext(version: 0, info: Unmanaged.passUnretained(context).toOpaque(),
                                         retain: nil, release: nil, copyDescription: nil)
-    guard let port = CFMachPortCreate(kCFAllocatorDefault, notificationCallback, &portContext, nil),
-          let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0) else { return false }
+    guard let port = CFMachPortCreate(kCFAllocatorDefault, notificationCallback, &portContext, nil) else {
+        ReYogaDiagnostics.shared.record("notification_registration_failed", ["reason": "Cannot create notification port"])
+        return false
+    }
+    guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0) else {
+        CFMachPortInvalidate(port)
+        ReYogaDiagnostics.shared.record("notification_registration_failed", ["reason": "Cannot create notification run loop source"])
+        return false
+    }
     let ret = IOConnectSetNotificationPort(context.connect, 0, CFMachPortGetPort(port), 0)
     guard ret == kIOReturnSuccess else {
         CFMachPortInvalidate(port)

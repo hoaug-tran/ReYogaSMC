@@ -32,8 +32,6 @@ enum HardwareFeedbackPresenter {
             let message = failure.map { localizedMessage("%@: %@", localizedMessage(title), $0) } ??
                 localizedMessage("%@: sent to controller", localizedMessage(title))
             showOSDRaw(message, duration: failure == nil ? 1500 : 3000, symbol: "lightbulb")
-        case .hotkeysEnabled(let enabled):
-            showOSDRaw(localizedMessage("Legion Hotkeys: %@", localizedMessage(enabled ? "On" : "Off")))
         case .fanAccessFailed(let failure):
             if failure == kIOReturnNotPermitted {
                 showOSDRaw(localizedMessage("Fan control permission was denied. Update both app and kext, then reconnect and authorize fan control."))
