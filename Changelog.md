@@ -2,24 +2,36 @@
 
 ## 2.2.2-beta.2
 
-- Isolate release notes by exact prerelease or stable version; require separate curated stable notes instead of copying beta history.
-- Remove the Windows-only PowerShell parser test from the shared suite; retain portable export and evidence validation.
-- Refresh screenshots and compatibility guidance for the reorganized beta.2 interface.
-- Centralize privacy controls in Settings, reserve mapping recovery for missing Accessibility, consolidate help at section headings, and make recording another key distinct from editing a function key. Extend localized UI fixtures to recording, permissions, conflict, paused and unavailable states.
-- Align monitoring tabs with chart width, consolidate recording/export controls, remove redundant page copy, and add reported CPU, process, memory, storage, network and driver-published GPU details. Standardize privacy-settings controls and distinguish HID input access from system monitoring.
-- Group keyboard backlight and idle timeout with Fn Lock above lighting and remapping. Replace the long mapping table with a compact function-key grid, focused editors and a list of user overrides.
-- Replaced firmware-only Special Keys editing with opt-in Function Key Mapping: explicit F1–F20 inputs, recorded keys and shortcuts, media/application actions, bounded shortcut sequences, per-rule overrides, global/per-key reset, and contextual help. Preserve corrupt saved data with a visible warning; cancel recording on focus loss and Secure Keyboard Entry. Mapping starts on hidden login launches and runs independently of the Lenovo driver; key release pairing and sleep/wake state are preserved.
-- Keep binary ACPI profile selection working with named-field metadata after removing raw-offset profile fields. Reject ambiguous OEM-only matches.
-- Resolve named ACPI sensor fields without a transitive Lilu string-helper dependency, including ALTER builds.
-- Recover failed CPU power changes through a bounded reset to the driver-captured baseline, preserving the original error and reporting unconfirmed recovery.
-- Keep release-planning environment fixtures isolated on Windows so the test does not invalidate inherited Git configuration.
-- Remove firmware-content hashes and per-profile write-verification flags. Remove the unused raw-MMIO fan writer, raw-offset AML write methods and obsolete writer template; retain named sensor reads, ThinkPad fan controls and supported WMI controls.
-- Require confirmation before manual fan levels and custom curves, keeping failure reporting and BIOS Auto recovery explicit.
-- Add keyboard idle timeout controls through confirmed driver transactions; require a working keyboard wake-notification path before enabling automatic backlight timeout.
-- Replace firmware-content fingerprints for settings with structured hardware and protocol identity; do not automatically restore RPM overrides or CPU power limits after reconnect.
-- Rename Performance to Monitoring, add a persistent off switch that stops history sampling and CSV recording, and preserve collected recordings for export.
-- Consolidate charging controls and Always-On USB in Battery; group Fn Lock, touchpad, hotkey permissions and lighting under Keyboard & Lighting. Preserve existing navigation IDs and migrate the retired Device page.
-- Keep power profile selection on Overview and in the menu bar; show profile context without a duplicate selector in Cooling. Move supported display overdrive to Overview.
+### Added
+
+- Add opt-in Function Key Mapping with explicit F1-F20 inputs, recorded keys and shortcuts, media and application actions, bounded shortcut sequences, per-rule overrides, global or per-key reset, and contextual help. Mapping starts on hidden login launches, runs independently of the Lenovo driver, preserves key release pairing and sleep/wake state, cancels recording on focus loss or Secure Keyboard Entry, and warns on corrupt saved data without discarding it.
+- Add keyboard idle timeout controls through confirmed driver transactions, requiring a working keyboard wake-notification path before enabling automatic backlight timeout.
+- Add a persistent off switch on Monitoring that stops history sampling and CSV recording while preserving collected recordings for export.
+- Add reported CPU, process, memory, storage, network, and driver-published GPU details to Monitoring.
+
+### Fixed
+
+- Fix binary ACPI profile selection with named-field metadata after removing raw-offset profile fields, and reject ambiguous OEM-only matches.
+- Fix named ACPI sensor field resolution without a transitive Lilu string-helper dependency, including ALTER builds.
+- Fix recovery after failed CPU power changes through a bounded reset to the driver-captured baseline, preserving the original error and reporting unconfirmed recovery.
+- Fix release-planning test isolation on Windows so test fixtures do not invalidate inherited Git configuration.
+
+### Changed
+
+- Rename Performance to Monitoring, align monitoring tabs with chart width, consolidate recording and export controls, and remove redundant page copy.
+- Retire the Device page while preserving existing navigation IDs: move charging controls and Always-On USB to Battery, move Fn Lock, touchpad, hotkey permissions, and keyboard backlight/idle timeout to Keyboard & Lighting, and move supported display overdrive to Overview.
+- Keep power profile selection on Overview and in the menu bar, showing profile context in Cooling without a duplicate selector.
+- Replace the long shortcut table with a compact function-key grid, focused editors, and a user overrides list; separate recording another key from editing a function key.
+- Centralize privacy controls in Settings, distinguish HID input access from system monitoring, reserve mapping recovery for missing Accessibility, and consolidate help at section headings.
+- Require confirmation before applying manual fan levels and custom curves, keeping failure reporting and BIOS Auto recovery explicit.
+- Replace firmware-content settings fingerprints with structured hardware and protocol identity, and stop automatically restoring RPM overrides or CPU power limits after reconnect.
+- Isolate release notes by exact pre-release or stable version in `Scripts/release.py`, requiring separate curated stable notes instead of copying beta entries.
+- Refresh dark-mode screenshots and compatibility guidance for the reorganized interface, and extend localized UI fixtures to cover recording, permission, conflict, paused, and unavailable states.
+
+### Removed
+
+- Remove firmware-content hashes, per-profile write-verification flags, the unused raw-MMIO fan writer, raw-offset AML write methods, and the obsolete writer template (`SSDT-ReYoga.template.dsl`), retaining named sensor reads, ThinkPad fan controls, and supported WMI controls.
+- Remove the Windows-only PowerShell parser test from the shared test suite while retaining portable export and evidence validation.
 
 ## 2.2.2-beta.1
 
