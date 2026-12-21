@@ -64,24 +64,30 @@ struct OverviewPage: View {
 struct ProfileSelector: View {
     @ObservedObject var manager: HardwareManager
     @Environment(\.colorSchemeContrast) private var contrast
-    private let modes: [(Int, LocalizedKey, String)] = [
-        (1, .profileQuiet, "leaf.fill"),
-        (2, .profileBalanced, "speedometer"),
-        (3, .profilePerformance, "flame.fill")
-    ]
+    private var modes: [(Int, String, String)] {
+        var items: [(Int, String, String)] = [
+            (1, loc(.profileQuiet), "leaf.fill"),
+            (2, loc(.profileBalanced), "speedometer"),
+            (3, loc(.profilePerformance), "flame.fill")
+        ]
+        if manager.supportsCustomThermalMode {
+            items.append((0xFF, localizedMessage("Custom"), "slider.horizontal.3"))
+        }
+        return items
+    }
     var body: some View {
         HStack(spacing: 8) {
             ForEach(modes, id: \.0) { mode in
                 Button(action: { manager.setPowerProfile(mode.0) }) {
                     HStack(spacing: 6) {
                         AnimatedSymbol(mode.2).font(.system(size: 14, weight: .semibold))
-                        Text(loc(mode.1)).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                        Text(mode.1).font(.system(size: 11, weight: .semibold)).lineLimit(1)
                     }.padding(.horizontal, 6).frame(maxWidth: .infinity).frame(height: 38)
                         .foregroundColor(manager.powerProfile == mode.0 ? .white : .primary)
                         .background(background(mode.0))
                         .contentShape(RoundedRectangle(cornerRadius: 10))
                 }.buttonStyle(FeedbackButtonStyle())
-                    .accessibilityLabel(loc(mode.1))
+                    .accessibilityLabel(mode.1)
                     .accessibilityAddTraits(manager.powerProfile == mode.0 ? .isSelected : [])
                     .accessibilityValue(localizedMessage(manager.powerProfile == mode.0 ? "Selected" : "Not selected"))
             }

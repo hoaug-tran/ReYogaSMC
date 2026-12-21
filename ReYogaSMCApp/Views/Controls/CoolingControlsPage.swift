@@ -53,17 +53,17 @@ struct CoolingControlsPage: View {
             if manager.providerClass == "ThinkVPC" || manager.thinkFanCurveSupported || manager.fanHelper != nil {
                 ThinkPadFanPanel(manager: manager)
             }
-            if manager.providerClass == "IdeaVPC", !manager.thinkFanCurveSupported {
+            if manager.providerClass == "IdeaVPC", !manager.thinkFanCurveSupported, !hasFanControls {
                 unavailableCoolingCard("Custom Fan Curve", icon: "chart.xyaxis.line",
                     detail: manager.featureStatus["CustomFanCurve"]?.reason ?? "No verified manual fan interface", tint: AppTheme.cpu)
             }
             if hasCPUPowerControls { CPUPowerControls(manager: manager) }
-            else {
+            else if manager.providerClass != "ThinkVPC" {
                 unavailableCoolingCard(loc(.coolingSectionCpuPower), icon: "bolt.fill",
                     detail: loc(.coolingCpuPowerCardDesc), tint: AppTheme.gpu)
             }
             let showFanUnavailable = !hasFanControls && manager.providerClass != "ThinkVPC" && manager.fanHelper == nil
-            let showPowerUnavailable = !hasCPUPowerControls
+            let showPowerUnavailable = !hasCPUPowerControls && manager.providerClass != "ThinkVPC"
             if showFanUnavailable || showPowerUnavailable {
                 let whyTitle: LocalizedKey = (showFanUnavailable && showPowerUnavailable)
                     ? .coolingWhyUnavailable
@@ -514,34 +514,44 @@ private struct ManualFanControls: View {
             }
             Text(loc(.coolingManualFanDesc))
                 .font(.system(size: 11)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true).padding(.vertical, 8)
-            fan(manager.fanLabels[0], value: $fan1Floor, maxRPM: manager.fan1MaxRPM, applied: manager.fan1TargetRPM, index: 0)
+            fan(manager.fanLabels[0], value: $fan1Floor, minRPM: manager.fan1MinRPM, maxRPM: manager.fan1MaxRPM, applied: manager.fan1TargetRPM, index: 0)
             if manager.hasDualFan {
                 Divider().padding(.vertical, 8)
-                fan(manager.fanLabels[1], value: $fan2Floor, maxRPM: manager.fan2MaxRPM, applied: manager.fan2TargetRPM, index: 1)
+                fan(manager.fanLabels[1], value: $fan2Floor, minRPM: manager.fan2MinRPM, maxRPM: manager.fan2MaxRPM, applied: manager.fan2TargetRPM, index: 1)
             }
         }
     }
-    private func fan(_ name: String, value: Binding<Double>, maxRPM: Int, applied: Int, index: Int) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func fan(_ name: String, value: Binding<Double>, minRPM: Int, maxRPM: Int, applied: Int, index: Int) -> some View {
+        let step = manager.fanStepsRPM[index]
+        let alignedMin = step > 0 ? ((minRPM + step - 1) / step) * step : minRPM
+        let intValue = Int(value.wrappedValue)
+        let validRPM = intValue == 0 || (step > 0 && intValue >= minRPM && intValue <= maxRPM && intValue % step == 0)
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(localizedMessage(name)).font(.system(size: 12, weight: .medium))
                 Spacer()
-                Text(localizedMessage("%@ RPM", String(Int(value.wrappedValue)))).font(.system(size: 12, design: .monospaced))
+                Text(intValue == 0 ? localizedMessage("BIOS Auto") : localizedMessage("%@ RPM", String(intValue))).font(.system(size: 12, design: .monospaced))
+                if minRPM > 0 {
+                    Button(localizedMessage("BIOS Auto")) {
+                        value.wrappedValue = 0
+                        manager.setFanMinimum(index, rpm: 0)
+                    }.disabled(manager.isApplying || manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?.available != true || applied == 0)
+                }
                 Button(loc(.coolingApply)) {
                     guard ControlRiskConfirmation.fanMinimum() else { return }
-                    manager.setFanMinimum(index, rpm: Int(value.wrappedValue))
+                    manager.setFanMinimum(index, rpm: intValue)
                 }
-                    .disabled(manager.isApplying || manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?.available != true || maxRPM <= 0 || value.wrappedValue < 0 || value.wrappedValue > Double(maxRPM) || Int(value.wrappedValue) == applied)
+                    .disabled(manager.isApplying || manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?.available != true || maxRPM <= 0 || !validRPM || intValue == applied)
             }
             if manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?.available == true {
-                if maxRPM > 0, manager.fanStepsRPM[index] > 0 {
-                    Slider(value: value, in: 0...Double(maxRPM), step: Double(manager.fanStepsRPM[index])).disabled(manager.isApplying)
+                if maxRPM > alignedMin, step > 0 {
+                    Slider(value: value, in: Double(alignedMin)...Double(maxRPM), step: Double(step)).disabled(manager.isApplying)
                 }
             } else {
                 Text(localizedMessage(manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?.reason ?? "Fan writes have not been validated for this firmware."))
                     .font(.system(size: 11)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Text(localizedMessage(applied >= 0 ? String(format: localizedMessage("Applied minimum: %d RPM"), applied) : "Applied minimum: -"))
+            Text(applied == 0 ? localizedMessage("Applied minimum: Auto") : localizedMessage(applied > 0 ? String(format: localizedMessage("Applied minimum: %d RPM"), applied) : "Applied minimum: -"))
                 .font(.system(size: 11)).foregroundColor(.secondary)
         }
     }

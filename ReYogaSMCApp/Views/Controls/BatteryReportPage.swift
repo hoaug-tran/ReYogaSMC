@@ -192,6 +192,28 @@ private struct ThinkPadBatteryControls: View {
             VStack(spacing: 10) {
                 threshold(loc(.chargeStart), key: "ChargeStartThreshold", text: $start, actual: manager.chargeStartThreshold)
                 threshold(loc(.chargeStop), key: "ChargeStopThreshold", text: $stop, actual: manager.chargeStopThreshold)
+                if manager.hasInhibitCharge {
+                    Divider().padding(.vertical, 4)
+                    HStack {
+                        Text(localizedMessage("Inhibit Charge")).font(.system(size: 12, weight: .medium))
+                        Spacer()
+                        Toggle("", isOn: Binding(get: { manager.isInhibitChargeOn }, set: { _ in manager.toggleInhibitCharge() }))
+                            .labelsHidden().toggleStyle(SwitchToggleStyle())
+                            .disabled(manager.isApplying || manager.applyingControl == "InhibitCharge")
+                            .accessibilityLabel(localizedMessage("Inhibit Charge"))
+                    }
+                }
+                if manager.hasForceDischarge {
+                    Divider().padding(.vertical, 4)
+                    HStack {
+                        Text(localizedMessage("Force Discharge")).font(.system(size: 12, weight: .medium))
+                        Spacer()
+                        Toggle("", isOn: Binding(get: { manager.isForceDischargeOn }, set: { _ in manager.toggleForceDischarge() }))
+                            .labelsHidden().toggleStyle(SwitchToggleStyle())
+                            .disabled(manager.isApplying || manager.applyingControl == "ForceDischarge")
+                            .accessibilityLabel(localizedMessage("Force Discharge"))
+                    }
+                }
             }.padding(.vertical, 4)
         }
     }
