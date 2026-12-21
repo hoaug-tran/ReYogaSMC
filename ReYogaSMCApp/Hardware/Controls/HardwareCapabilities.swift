@@ -44,7 +44,7 @@ struct HardwareCapabilities {
         }
         let customThermalSupported = (props["CustomThermalModeSupported"] as? Bool) == true
         if availability["SmartFanMode"]?.available == true {
-            let validModes: Set<Int> = customThermalSupported ? [1, 2, 3, 0xFF] : [1, 2, 3]
+            let validModes: Set<Int> = customThermalSupported ? [1, 2, 3, 0xE0, 0xFF] : [1, 2, 3, 0xE0]
             if HardwareSnapshot.integer(props["SmartFanMode"]).map({ validModes.contains($0) }) != true {
                 availability["SmartFanMode"] = HardwareFeatureStatus(available: false,
                     reason: "The driver did not provide a valid current value for this control.", backend: availability["SmartFanMode"]?.backend ?? "Unavailable")

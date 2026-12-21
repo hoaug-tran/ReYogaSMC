@@ -1288,6 +1288,7 @@
 "Firmware allows CPU power-limit edits only in Custom thermal mode" = "Firmware allows CPU power-limit edits only in Custom thermal mode";
 "Firmware reports CPU power limit as read-only" = "Firmware reports CPU power limit as read-only";
 "Custom" = "Custom";
+"Extreme" = "Extreme";
 "Inhibit Charge" = "Inhibit Charge";
 "Force Discharge" = "Force Discharge";
 "Applied minimum: Auto" = "Applied minimum: Auto";

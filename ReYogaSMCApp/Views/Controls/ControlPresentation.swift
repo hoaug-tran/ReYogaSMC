@@ -72,7 +72,7 @@ func powerDraftStorageKey(_ controlKey: String, titleKey: LocalizedKey,
 
 func controlValueLabel(_ key: String, target: Int) -> String {
     switch key {
-    case "SmartFanMode": return [1: "Quiet", 2: "Balanced", 3: "Performance", 0xFF: "Custom"][target] ?? localizedMessage("Unknown (%@)", String(target))
+    case "SmartFanMode": return [1: "Quiet", 2: "Balanced", 3: "Performance", 0xE0: "Extreme", 0xFF: "Custom"][target] ?? localizedMessage("Unknown (%@)", String(target))
     case "AlwaysOnUSBState": return [0: "Off", 1: "AC power", 2: "AC + battery"][target] ?? localizedMessage("Unknown (%@)", String(target))
     case "ChargeStartThreshold", "ChargeStopThreshold": return "\(target)%"
     case "BatteryIndex": return target == 1 ? "Primary" : "Secondary"

@@ -751,10 +751,13 @@ int main(int argc, char **argv) {
         device.firmware.lap = false;
         assert(device.setThermalProfile(2));
         assert(device.firmware.amt && device.firmware.amtMode == 1);
+        assert(device.published.strings.at("PerfMode") == "Balance");
         assert(device.setThermalProfile(1));
         assert(!device.firmware.amt && device.firmware.amtMode == 15);
+        assert(device.published.strings.at("PerfMode") == "Quiet");
         assert(device.setThermalProfile(3));
         assert(!device.firmware.amt && device.firmware.amtMode == 15);
+        assert(device.published.strings.at("PerfMode") == "Performance");
     } else if (test == "t14g1-profiles") {
         // ThinkPad T14 Gen 1 (Intel, 20S0/20S1, BIOS N2XET44W): DYTC rev 6.0, FCAP=0x7813, MMC_GET.
         ReYogaVPC t14;

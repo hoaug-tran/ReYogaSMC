@@ -1290,6 +1290,7 @@
 "Firmware allows CPU power-limit edits only in Custom thermal mode" = "Firmware chỉ cho phép chỉnh giới hạn công suất CPU trong chế độ nhiệt Custom";
 "Firmware reports CPU power limit as read-only" = "Firmware báo giới hạn công suất CPU chỉ đọc";
 "Custom" = "Tuỳ chỉnh";
+"Extreme" = "Tối đa";
 "Inhibit Charge" = "Tạm ngưng sạc";
 "Force Discharge" = "Buộc xả pin";
 "Applied minimum: Auto" = "Tối thiểu đang áp dụng: Tự động";

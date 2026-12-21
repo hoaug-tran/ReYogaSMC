@@ -1227,6 +1227,7 @@
 "Firmware allows CPU power-limit edits only in Custom thermal mode" = "固件仅允许在自定义散热模式下修改 CPU 功耗限制";
 "Firmware reports CPU power limit as read-only" = "固件将 CPU 功耗限制报告为只读";
 "Custom" = "自定义";
+"Extreme" = "极速";
 "Inhibit Charge" = "禁止充电";
 "Force Discharge" = "强制放电";
 "Applied minimum: Auto" = "当前最低转速：自动";

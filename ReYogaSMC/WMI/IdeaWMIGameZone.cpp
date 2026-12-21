@@ -114,9 +114,19 @@ bool IdeaWMIGameZone::getGPUTemperature(UInt32 *result) {
 bool IdeaWMIGameZone::getThermalMode(UInt32 *result) {
     if (!result)
         return false;
-    if (getGameZoneData(GAME_ZONE_WMI_GET_THERMAL_MODE, result))
+    auto isValidThermalMode = [](UInt32 mode) {
+        return mode == 1U || mode == 2U || mode == 3U || mode == 0xE0U || mode == 0xFFU;
+    };
+    UInt32 mode = 0;
+    if (getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &mode) && isValidThermalMode(mode)) {
+        *result = mode;
         return true;
-    return getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, result);
+    }
+    if (getGameZoneData(GAME_ZONE_WMI_GET_THERMAL_MODE, &mode) && isValidThermalMode(mode)) {
+        *result = mode;
+        return true;
+    }
+    return false;
 }
 
 bool IdeaWMIGameZone::getFanRange(UInt32 fanId, LenovoFanRange *range) {

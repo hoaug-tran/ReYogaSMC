@@ -573,7 +573,9 @@ bool ReYogaVPC::setThermalProfile(UInt32 profile) {
         const bool enableAmt = (profile == 2);
         DYTC_RESULT result;
         const int amtMode = enableAmt ? DYTC_MODE_AMT_ENABLE : DYTC_MODE_AMT_DISABLE;
-        return DYTCCommand(dytc_set_cmd, &result, DYTC_FUNCTION_AMT, amtMode, enableAmt);
+        if (!DYTCCommand(dytc_set_cmd, &result, DYTC_FUNCTION_AMT, amtMode, enableAmt))
+            return false;
+        return updateDYTC();
     }
     return true;
 }

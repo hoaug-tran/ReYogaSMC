@@ -619,7 +619,7 @@ extension HardwareManager {
         publish(\.fan1MaxRPM, max(number("Fan1MaxRPM"), 0))
         publish(\.fan2MaxRPM, max(number("Fan2MaxRPM"), 0))
         let mode = number("SmartFanMode")
-        let validModes: Set<Int> = supportsCustomThermalMode ? [1, 2, 3, 0xFF] : [1, 2, 3]
+        let validModes: Set<Int> = supportsCustomThermalMode ? [1, 2, 3, 0xE0, 0xFF] : [1, 2, 3, 0xE0]
         if !validModes.contains(mode) { publish(\.powerProfile, 0) }
         if validModes.contains(mode) && mode != powerProfile {
             let previous = powerProfile

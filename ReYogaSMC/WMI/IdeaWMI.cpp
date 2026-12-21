@@ -198,6 +198,32 @@ bool setOtherModeAttr(WMI *wmi, UInt32 attrId, UInt32 value) {
     OSSafeReleaseNULL(obj);
     return ok;
 }
+bool querySuperHotkeyVersion(WMI *wmi, UInt32 queryId, UInt32 *versionOut) {
+    if (!wmi || !versionOut)
+        return false;
+    // Linux lenovo-wmi-hotkey-utilities passes a 4-byte LE buffer for CreateDWordField(Arg2, Zero, ...).
+    UInt8 payload[4]{};
+    writeLE32(payload, queryId);
+    OSData *dataIn = OSData::withBytes(payload, sizeof(payload));
+    if (dataIn) {
+        OSObject *obj = nullptr;
+        const IOReturn ret = wmi->evaluateMethod(LENOVO_SUPER_HOTKEY_METHOD, 0, kSuperHotkeyVersionMethod, &obj, dataIn, true);
+        dataIn->release();
+        const bool ok = ret == kIOReturnSuccess && decodeWMIUInt32(obj, versionOut);
+        OSSafeReleaseNULL(obj);
+        if (ok)
+            return true;
+    }
+    OSNumber *numIn = OSNumber::withNumber(queryId, 32);
+    if (numIn == nullptr)
+        return false;
+    OSObject *obj = nullptr;
+    const IOReturn ret = wmi->evaluateMethod(LENOVO_SUPER_HOTKEY_METHOD, 0, kSuperHotkeyVersionMethod, &obj, numIn, true);
+    numIn->release();
+    const bool ok = ret == kIOReturnSuccess && decodeWMIUInt32(obj, versionOut);
+    OSSafeReleaseNULL(obj);
+    return ok;
+}
 } // namespace
 
 bool queryLenovoCapData01(WMI *wmi, UInt32 attrId, LenovoCapData01 *out) {
@@ -611,19 +637,11 @@ void IdeaWMIHotkey::processWMI() {
     atomic_init(&thermalRefreshPending, false);
     setProperty("Feature", feature);
     UInt32 version = 0;
-    OSNumber *micQuery = OSNumber::withNumber(kSuperHotkeyMicQuery, 32);
-    if (micQuery != nullptr) {
-        if (YWMI->evaluateInteger(LENOVO_SUPER_HOTKEY_METHOD, 0, kSuperHotkeyVersionMethod, &version, micQuery, true) == kIOReturnSuccess)
-            micMuteLEDSupport = (version == kSuperHotkeyMicSupported);
-        micQuery->release();
-    }
+    if (querySuperHotkeyVersion(YWMI, static_cast<UInt32>(kSuperHotkeyMicQuery), &version))
+        micMuteLEDSupport = (version == kSuperHotkeyMicSupported);
     version = 0;
-    OSNumber *audioQuery = OSNumber::withNumber(kSuperHotkeyAudioQuery, 32);
-    if (audioQuery != nullptr) {
-        if (YWMI->evaluateInteger(LENOVO_SUPER_HOTKEY_METHOD, 0, kSuperHotkeyVersionMethod, &version, audioQuery, true) == kIOReturnSuccess)
-            muteLEDSupport = (version == kSuperHotkeyAudioSupported);
-        audioQuery->release();
-    }
+    if (querySuperHotkeyVersion(YWMI, static_cast<UInt32>(kSuperHotkeyAudioQuery), &version))
+        muteLEDSupport = (version == kSuperHotkeyAudioSupported);
     setProperty("MicMuteLEDSupport", micMuteLEDSupport);
     setProperty("MuteLEDSupport", muteLEDSupport);
 }

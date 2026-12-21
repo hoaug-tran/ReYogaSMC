@@ -959,6 +959,10 @@ func testCapabilityBoundaries() {
     require(capabilities().features["Fan1TargetRPM"]?.available == false, "Nonzero current fan target below min accepted")
     props["Fan1TargetRPM"] = 0
     require(capabilities().features["Fan1TargetRPM"]?.available == true, "Zero (Auto) fan target below min rejected")
+    props["FeatureStatus"] = ["SmartFanMode": ["Available": true, "Backend": "WMI Game Zone"]]
+    props["SmartFanMode"] = 0xE0
+    require(capabilities().features["SmartFanMode"]?.available == true, "Extreme thermal mode 0xE0 rejected")
+    require(controlValueLabel("SmartFanMode", target: 0xE0) == "Extreme", "Extreme thermal mode label mismatch")
     let stale = capabilities(stale: true, rgb: availableRGB)
     require(stale.features["CPUBoostPower"]?.available == false, "Stale firmware controls enabled")
     require(stale.features["YLogoStatus"]?.available == true, "Independent USB lighting lost to stale firmware")

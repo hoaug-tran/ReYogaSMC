@@ -183,16 +183,6 @@ int main() {{
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
-    def test_thinkpad_t14_gen1_capability_bits(self):
-        # Captured ThinkPad T14 Gen 1 (20S0/20S1, BIOS N2XET44W) values.
-        bicg = 0x70    # BIT(5) set -> InhibitCharge supported
-        bdsg = 0x700   # BIT(8) set -> ForceDischarge supported
-        mmtg = 0x0101  # BIT(16) HDMC clear -> software MMTS supported
-        self.assertNotEqual(bicg & (1 << 5), 0)
-        self.assertNotEqual(bdsg & (1 << 8), 0)
-        self.assertEqual(mmtg & 0x00010000, 0)
-        self.assertNotEqual((mmtg | 0x00010000) & 0x00010000, 0)
-
     @unittest.skipUnless(shutil.which('g++') or shutil.which('clang++'), 'C++ compiler required')
     def test_other_mode_capdata00_and_super_hotkey_wmi(self):
         wmi_src = (ROOT / 'ReYogaSMC/WMI/IdeaWMI.cpp').read_text(encoding='utf-8')
@@ -210,6 +200,7 @@ int main() {{
         decode_fn = function(wmi_src, 'bool decodeWMIUInt32(')
         eval_fn = function(wmi_src, 'bool evaluateOtherModeAttr(')
         set_attr_fn = function(wmi_src, 'bool setOtherModeAttr(')
+        hk_ver_fn = function(wmi_src, 'bool querySuperHotkeyVersion(')
         cap01_fn = function(wmi_src, 'bool queryLenovoCapData01(')
         fantest_fn = function(wmi_src, 'bool queryLenovoFanTestData(')
         rpm_fn = function(wmi_src, 'bool queryLenovoOtherModeFanRPM(')
@@ -308,6 +299,10 @@ struct WMI {{
     UInt32 nextEventCode{{0x3d}};
     bool useDataReturn{{false}};
     bool useVoidSetReturn{{false}};
+    bool superHotkeyRejectDataInput{{false}};
+    bool superHotkeyDataReturn{{false}};
+    UInt32 superHotkeyDataCalls{{0}};
+    UInt32 superHotkeyNumberCalls{{0}};
     UInt32 returnDataLength{{4}};
     std::vector<std::vector<UInt8>> hotkeyPayloads;
     bool hasMethod(const char *guid) const {{ return hasOther && !strcmp(guid, LENOVO_OTHER_MODE_METHOD); }}
@@ -405,6 +400,33 @@ struct WMI {{
             }}
             return kIOReturnSuccess;
         }}
+        if (!strcmp(guid, LENOVO_SUPER_HOTKEY_METHOD) && methodId == 1) {{
+            UInt32 queryId = 0;
+            if (auto *d = OSDynamicCast(OSData, input)) {{
+                assert(d->getLength() == 4);
+                ++superHotkeyDataCalls;
+                if (superHotkeyRejectDataInput) return kIOReturnError;
+                const auto *b = static_cast<const UInt8 *>(d->getBytesNoCopy());
+                queryId = UInt32(b[0]) | (UInt32(b[1]) << 8) | (UInt32(b[2]) << 16) | (UInt32(b[3]) << 24);
+            }} else if (auto *n = OSDynamicCast(OSNumber, input)) {{
+                ++superHotkeyNumberCalls;
+                queryId = n->unsigned32BitValue();
+            }} else {{
+                return kIOReturnError;
+            }}
+            UInt32 ver = 0;
+            if (queryId == 20) ver = micVer;
+            else if (queryId == 26) ver = audioVer;
+            else return kIOReturnError;
+            if (superHotkeyDataReturn) {{
+                UInt8 raw[4] = {{static_cast<UInt8>(ver & 0xFFU), static_cast<UInt8>((ver >> 8) & 0xFFU),
+                                 static_cast<UInt8>((ver >> 16) & 0xFFU), static_cast<UInt8>((ver >> 24) & 0xFFU)}};
+                *out = OSData::withBytes(raw, 4);
+            }} else {{
+                *out = OSNumber::withNumber(ver, 32);
+            }}
+            return kIOReturnSuccess;
+        }}
         if (!strcmp(guid, LENOVO_SUPER_HOTKEY_METHOD) && methodId == 2) {{
             auto *d = OSDynamicCast(OSData, input);
             assert(d && d->getLength() == 4);
@@ -426,6 +448,7 @@ namespace {{
 {decode_fn}
 {eval_fn}
 {set_attr_fn}
+{hk_ver_fn}
 }}
 {cap01_fn}
 {fantest_fn}
@@ -631,6 +654,20 @@ int main() {{
     assert(!setOtherModeAttr(&legion, 0x0101FF00U, 95));
     legion.setReturnValue = 1;
 
+    // Super Hotkey 4-byte LE OSData input with 4-byte LE OSData return, and OSNumber fallback.
+    WMI hkBuf;
+    hkBuf.superHotkeyDataReturn = true;
+    IdeaWMIHotkey hk2;
+    hk2.YWMI = &hkBuf;
+    hk2.processWMI();
+    assert(hk2.micMuteLEDSupport && hk2.muteLEDSupport && hkBuf.superHotkeyDataCalls == 2 && hkBuf.superHotkeyNumberCalls == 0);
+    WMI hkNumFallback;
+    hkNumFallback.superHotkeyRejectDataInput = true;
+    IdeaWMIHotkey hk3;
+    hk3.YWMI = &hkNumFallback;
+    hk3.processWMI();
+    assert(hk3.micMuteLEDSupport && hk3.muteLEDSupport && hkNumFallback.superHotkeyDataCalls == 2 && hkNumFallback.superHotkeyNumberCalls == 2);
+
     // Older firmware reporting unsupported versions must disable writes.
     yoga.micVer = 0; yoga.audioVer = 0;
     hk.processWMI();
@@ -644,6 +681,73 @@ int main() {{
             folder = pathlib.Path(folder)
             src = folder / 'wmi_contracts_test.cpp'
             exe = folder / 'wmi_contracts_test.exe'
+            src.write_text(harness, encoding='utf-8')
+            abi = ['-mno-ms-bitfields'] if sys.platform == 'win32' else []
+            build = subprocess.run([compiler, *abi, '-std=c++14', '-Wall', '-Wextra', '-Werror',
+                                    str(src), '-o', str(exe)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    @unittest.skipUnless(shutil.which('g++') or shutil.which('clang++'), 'C++ compiler required')
+    def test_gamezone_get_thermal_mode_fallback(self):
+        gz_src = (ROOT / 'ReYogaSMC/WMI/IdeaWMIGameZone.cpp').read_text(encoding='utf-8')
+        get_tm_fn = function(gz_src, 'bool IdeaWMIGameZone::getThermalMode(')
+        harness = f'''
+#include <cassert>
+#include <cstdint>
+#include <map>
+
+using UInt32 = uint32_t;
+constexpr UInt32 GAME_ZONE_WMI_GET_SMARTFAN_MODE = 0x2D;
+constexpr UInt32 GAME_ZONE_WMI_GET_THERMAL_MODE = 0x37;
+
+struct IdeaWMIGameZone {{
+    std::map<UInt32, UInt32> responses;
+    bool getGameZoneData(UInt32 query, UInt32 *result) {{
+        auto it = responses.find(query);
+        if (it == responses.end()) return false;
+        *result = it->second;
+        return true;
+    }}
+    bool getThermalMode(UInt32 *result);
+}};
+
+{get_tm_fn}
+
+int main() {{
+    // Gen 6/7/8: 0x2D returns Balanced (2), 0x37 returns 0.
+    IdeaWMIGameZone gen7;
+    gen7.responses[GAME_ZONE_WMI_GET_SMARTFAN_MODE] = 2;
+    gen7.responses[GAME_ZONE_WMI_GET_THERMAL_MODE] = 0;
+    UInt32 mode = 99;
+    assert(gen7.getThermalMode(&mode) && mode == 2);
+
+    // Gen 9/10: 0x2D returns 0 (or missing), 0x37 returns Custom (0xFF) or Extreme (0xE0).
+    IdeaWMIGameZone gen10Custom;
+    gen10Custom.responses[GAME_ZONE_WMI_GET_SMARTFAN_MODE] = 0;
+    gen10Custom.responses[GAME_ZONE_WMI_GET_THERMAL_MODE] = 0xFFU;
+    assert(gen10Custom.getThermalMode(&mode) && mode == 0xFFU);
+
+    IdeaWMIGameZone gen10Extreme;
+    gen10Extreme.responses[GAME_ZONE_WMI_GET_THERMAL_MODE] = 0xE0U;
+    assert(gen10Extreme.getThermalMode(&mode) && mode == 0xE0U);
+
+    // Both returning 0 fails closed without clobbering *result.
+    IdeaWMIGameZone invalid;
+    invalid.responses[GAME_ZONE_WMI_GET_SMARTFAN_MODE] = 0;
+    invalid.responses[GAME_ZONE_WMI_GET_THERMAL_MODE] = 0;
+    mode = 77;
+    assert(!invalid.getThermalMode(&mode) && mode == 77);
+    assert(!invalid.getThermalMode(nullptr));
+    return 0;
+}}
+'''
+        compiler = shutil.which('g++') or shutil.which('clang++')
+        with tempfile.TemporaryDirectory() as folder:
+            folder = pathlib.Path(folder)
+            src = folder / 'gz_thermal_mode_test.cpp'
+            exe = folder / 'gz_thermal_mode_test.exe'
             src.write_text(harness, encoding='utf-8')
             abi = ['-mno-ms-bitfields'] if sys.platform == 'win32' else []
             build = subprocess.run([compiler, *abi, '-std=c++14', '-Wall', '-Wextra', '-Werror',
