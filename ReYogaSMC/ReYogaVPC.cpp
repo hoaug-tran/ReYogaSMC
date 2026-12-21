@@ -146,81 +146,7 @@ bool ReYogaVPC::start(IOService *provider) {
     setProperty("ACPIExportVersion", 1, 32);
     if (!safeMode && !getProperty("FirmwareMachineType")) {
         ReYogaFirmware::Identity identity;
-        const auto table = vpc->getACPITableData("DSDT", 0);
-        if (table && table->getLength() >= 36 && table->getLength() <= 1024 * 1024) {
-            const auto bytes = static_cast<const UInt8 *>(table->getBytesNoCopy());
-            const UInt32 length = bytes[4] | UInt32(bytes[5]) << 8 | UInt32(bytes[6]) << 16 | UInt32(bytes[7]) << 24;
-            UInt8 checksum = 0;
-            for (unsigned i = 0; i < table->getLength(); ++i)
-                checksum += bytes[i];
-            if (!memcmp(bytes, "DSDT", 4) && length == table->getLength() && checksum == 0) {
-                ReYogaFirmware::readDSDT(bytes, length, identity);
-                char oemTableID[9]{};
-                memcpy(oemTableID, bytes + 16, 8);
-                for (int i = 7; i >= 0 && (oemTableID[i] == ' ' || oemTableID[i] == 0); --i)
-                    oemTableID[i] = 0;
-                setProperty("FirmwareDSDTOEMTableID", oemTableID);
-            }
-        }
-        auto readIdentity = [&](IORegistryEntry *entry) {
-            if (!entry)
-                return;
-            const char *identityKeys[] = {"OEMProduct", "OEMBoard", "product-name", "board-product", "machine-type", "OEMBIOS", "OEMBIOSVersion"};
-            for (const char *key : identityKeys) {
-                auto object = entry->getProperty(key);
-                const bool bios = !strcmp(key, "OEMBIOS") || !strcmp(key, "OEMBIOSVersion");
-                if (auto text = OSDynamicCast(OSString, object))
-                    identity.add(text->getCStringNoCopy(), text->getLength(), bios);
-                else if (auto data = OSDynamicCast(OSData, object))
-                    identity.add(static_cast<const char *>(data->getBytesNoCopy()), data->getLength(), bios);
-            }
-        };
-        readIdentity(vpc);
-        const char *platformPaths[] = {"/", "/efi/platform"};
-        for (const char *path : platformPaths) {
-            auto platform = IORegistryEntry::fromPath(path, gIODTPlane);
-            readIdentity(platform);
-            OSSafeReleaseNULL(platform);
-        }
-        auto options = IORegistryEntry::fromPath("/options", gIODTPlane);
-        auto properties = options ? options->dictionaryWithProperties() : nullptr;
-        auto keys = properties ? OSCollectionIterator::withCollection(properties) : nullptr;
-        if (keys) {
-            while (auto key = OSDynamicCast(OSString, keys->getNextObject())) {
-                const char *suffix = key->getCStringNoCopy();
-                while (const char *colon = strchr(suffix, ':'))
-                    suffix = colon + 1;
-                const bool bios = !strcmp(suffix, "OEMBIOSVersion");
-                if (!bios && strcmp(suffix, "OEMProduct"))
-                    continue;
-                auto object = properties->getObject(key);
-                if (auto text = OSDynamicCast(OSString, object))
-                    identity.add(text->getCStringNoCopy(), text->getLength(), bios);
-                else if (auto data = OSDynamicCast(OSData, object))
-                    identity.add(static_cast<const char *>(data->getBytesNoCopy()), data->getLength(), bios);
-            }
-        }
-        OSSafeReleaseNULL(keys);
-        OSSafeReleaseNULL(properties);
-        OSSafeReleaseNULL(options);
-        auto iterator = IORegistryIterator::iterateOver(gIOServicePlane, kIORegistryIterateRecursively);
-        if (iterator) {
-            unsigned count = 0;
-            while (auto entry = OSDynamicCast(IORegistryEntry, iterator->getNextObject())) {
-                if (++count > 4096)
-                    break;
-                if (entry->metaCast("IOPlatformExpertDevice"))
-                    readIdentity(entry);
-                if (entry->metaCast("AppleSMBIOS")) {
-                    if (auto data = OSDynamicCast(OSData, entry->getProperty("SMBIOS")))
-                        ReYogaFirmware::readSMBIOS(static_cast<const UInt8 *>(data->getBytesNoCopy()), data->getLength(), identity);
-                }
-            }
-            iterator->release();
-        }
-        setProperty("FirmwareMachineType", identity.machine);
-        setProperty("FirmwareBIOSFamily", identity.bios);
-        setProperty("FirmwareIdentityConflict", identity.conflict);
+        collectFirmwareIdentity(identity, false, true);
     }
 
     if (!safeMode) {
@@ -556,4 +482,152 @@ IOReturn ReYogaVPC::readPlatformFanRPM(UInt32, UInt32 &, UInt8 *control) {
     if (control)
         *control = 0xff;
     return kIOReturnUnsupported;
+}
+
+UInt64 ReYogaVPC::uptimeMilliseconds() {
+    UInt64 uptime = 0, nanoseconds = 0;
+    clock_get_uptime(&uptime);
+    absolutetime_to_nanoseconds(uptime, &nanoseconds);
+    return nanoseconds / 1000000;
+}
+
+UInt32 ReYogaVPC::thermalProfileFromDYTC() const {
+    auto thermal = OSDynamicCast(OSDictionary, getProperty("DYTC"));
+    auto mode = thermal ? OSDynamicCast(OSString, thermal->getObject("PerfMode")) : nullptr;
+    if (!mode)
+        return 0;
+    if (mode->isEqualTo("Quiet"))
+        return 1;
+    if (mode->isEqualTo("Balance"))
+        return 2;
+    const char *text = mode->getCStringNoCopy();
+    if (text && !strncmp(text, "Performance", 11))
+        return 3;
+    return 0;
+}
+
+bool ReYogaVPC::collectFirmwareIdentity(ReYogaFirmware::Identity &identity, bool scanSubsystems, bool publishDSDTProperties) {
+    bool validDSDT = false;
+    const auto table = vpc ? vpc->getACPITableData("DSDT", 0) : nullptr;
+    if (table && table->getLength() >= 36 && table->getLength() <= 1024 * 1024) {
+        const auto bytes = static_cast<const UInt8 *>(table->getBytesNoCopy());
+        const UInt32 length = bytes[4] | UInt32(bytes[5]) << 8 | UInt32(bytes[6]) << 16 | UInt32(bytes[7]) << 24;
+        UInt8 checksum = 0;
+        for (unsigned i = 0; i < table->getLength(); ++i)
+            checksum += bytes[i];
+        if (!memcmp(bytes, "DSDT", 4) && length == table->getLength() && checksum == 0) {
+            validDSDT = true;
+            ReYogaFirmware::readDSDT(bytes, length, identity);
+            if (publishDSDTProperties) {
+                char oemTableID[9]{};
+                memcpy(oemTableID, bytes + 16, 8);
+                for (int i = 7; i >= 0 && (oemTableID[i] == ' ' || oemTableID[i] == 0); --i)
+                    oemTableID[i] = 0;
+                setProperty("FirmwareDSDTLength", length, 32);
+                setProperty("FirmwareDSDTChecksum", bytes[9], 32);
+                setProperty("FirmwareDSDTOEMTableID", oemTableID);
+            }
+        }
+    }
+    auto readIdentity = [&](IORegistryEntry *entry) {
+        if (!entry)
+            return;
+        const char *identityKeys[] = {"OEMProduct", "OEMBoard", "product-name", "board-product", "machine-type", "OEMBIOS", "OEMBIOSVersion"};
+        for (const char *key : identityKeys) {
+            auto object = entry->getProperty(key);
+            const bool bios = !strcmp(key, "OEMBIOS") || !strcmp(key, "OEMBIOSVersion");
+            if (auto text = OSDynamicCast(OSString, object))
+                identity.add(text->getCStringNoCopy(), text->getLength(), bios);
+            else if (auto data = OSDynamicCast(OSData, object))
+                identity.add(static_cast<const char *>(data->getBytesNoCopy()), data->getLength(), bios);
+        }
+    };
+    readIdentity(vpc);
+    const char *platformPaths[] = {"/", "/efi/platform"};
+    for (const char *path : platformPaths) {
+        auto platform = IORegistryEntry::fromPath(path, gIODTPlane);
+        readIdentity(platform);
+        OSSafeReleaseNULL(platform);
+    }
+    auto options = IORegistryEntry::fromPath("/options", gIODTPlane);
+    auto properties = options ? options->dictionaryWithProperties() : nullptr;
+    auto keys = properties ? OSCollectionIterator::withCollection(properties) : nullptr;
+    if (keys) {
+        while (auto key = OSDynamicCast(OSString, keys->getNextObject())) {
+            const char *suffix = key->getCStringNoCopy();
+            while (const char *colon = strchr(suffix, ':'))
+                suffix = colon + 1;
+            const bool bios = !strcmp(suffix, "OEMBIOSVersion");
+            if (!bios && strcmp(suffix, "OEMProduct"))
+                continue;
+            auto object = properties->getObject(key);
+            if (auto text = OSDynamicCast(OSString, object))
+                identity.add(text->getCStringNoCopy(), text->getLength(), bios);
+            else if (auto data = OSDynamicCast(OSData, object))
+                identity.add(static_cast<const char *>(data->getBytesNoCopy()), data->getLength(), bios);
+        }
+    }
+    OSSafeReleaseNULL(keys);
+    OSSafeReleaseNULL(properties);
+    OSSafeReleaseNULL(options);
+    auto iterator = IORegistryIterator::iterateOver(gIOServicePlane, kIORegistryIterateRecursively);
+    if (iterator) {
+        unsigned count = 0;
+        while (auto entry = OSDynamicCast(IORegistryEntry, iterator->getNextObject())) {
+            if (++count > 4096)
+                break;
+            if (entry->metaCast("IOPlatformExpertDevice"))
+                readIdentity(entry);
+            if (scanSubsystems && entry->metaCast("IOPCIDevice")) {
+                auto number = [&](const char *key) -> UInt32 {
+                    auto object = entry->getProperty(key);
+                    if (auto value = OSDynamicCast(OSNumber, object))
+                        return value->unsigned32BitValue();
+                    if (auto data = OSDynamicCast(OSData, object)) {
+                        const auto raw = static_cast<const UInt8 *>(data->getBytesNoCopy());
+                        if (data->getLength() == 2)
+                            return UInt32(raw[0]) | UInt32(raw[1]) << 8;
+                        if (data->getLength() == 4)
+                            return UInt32(raw[0]) | UInt32(raw[1]) << 8 | UInt32(raw[2]) << 16 | UInt32(raw[3]) << 24;
+                    }
+                    return 0;
+                };
+                UInt32 vendor = number("subsystem-vendor-id");
+                UInt32 device = number("subsystem-id");
+                if (!device)
+                    device = number("subsystem-device-id");
+                identity.addPCI(vendor, device);
+            }
+            if (scanSubsystems && entry->metaCast("IOACPIPlatformDevice")) {
+                auto acpi = static_cast<IOACPIPlatformDevice *>(entry);
+                OSObject *sub = nullptr;
+                if (acpi->validateObject("_SUB") == kIOReturnSuccess &&
+                    acpi->evaluateObject("_SUB", &sub) == kIOReturnSuccess && sub) {
+                    if (auto text = OSDynamicCast(OSString, sub))
+                        identity.addSubsystem(text->getCStringNoCopy(), text->getLength());
+                    else if (auto data = OSDynamicCast(OSData, sub)) {
+                        if (data->getLength() == 4) {
+                            const auto raw = static_cast<const UInt8 *>(data->getBytesNoCopy());
+                            uint32_t val = UInt32(raw[0]) | UInt32(raw[1]) << 8 | UInt32(raw[2]) << 16 | UInt32(raw[3]) << 24;
+                            identity.addEncodedLenovoSubsystem(val);
+                        } else {
+                            identity.addSubsystem(static_cast<const char *>(data->getBytesNoCopy()), data->getLength());
+                        }
+                    } else if (auto num = OSDynamicCast(OSNumber, sub)) {
+                        identity.addEncodedLenovoSubsystem(num->unsigned32BitValue());
+                    }
+                    sub->release();
+                }
+            }
+            if (entry->metaCast("AppleSMBIOS")) {
+                if (auto data = OSDynamicCast(OSData, entry->getProperty("SMBIOS")))
+                    ReYogaFirmware::readSMBIOS(static_cast<const UInt8 *>(data->getBytesNoCopy()), data->getLength(), identity);
+            }
+        }
+        iterator->release();
+    }
+    setProperty("FirmwareMachineType", identity.machine);
+    setProperty("FirmwareBIOSFamily", identity.bios);
+    setProperty("FirmwareIdentityConflict", identity.conflict);
+    return validDSDT;
 }

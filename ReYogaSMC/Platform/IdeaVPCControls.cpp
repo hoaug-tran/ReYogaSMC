@@ -95,6 +95,22 @@ void IdeaVPC::setPropertiesGated(OSObject *props) {
                     continue;
                 }
                 conservationModeLock = value->getValue();
+            } else if (key->isEqualTo(muteLEDPrompt)) {
+                auto value = ReYogaProperty::get<OSBoolean>(dict, muteLEDPrompt);
+                if (value == nullptr) {
+                    AlwaysLog(valueInvalid, muteLEDPrompt);
+                    continue;
+                }
+                setMuteLED(value->getValue());
+            } else if (key->isEqualTo(micMuteLEDPrompt)) {
+                auto value = ReYogaProperty::get<OSNumber>(dict, micMuteLEDPrompt);
+                auto bval = OSDynamicCast(OSBoolean, dict->getObject(micMuteLEDPrompt));
+                if (value != nullptr)
+                    setMicMuteLED(value->unsigned32BitValue() != 0);
+                else if (bval != nullptr)
+                    setMicMuteLED(bval->getValue());
+                else
+                    AlwaysLog(valueInvalid, micMuteLEDPrompt);
             } else if (key->isEqualTo(updatePrompt)) {
                 updateAll();
             } else if (key->isEqualTo(resetPrompt)) {
@@ -118,13 +134,13 @@ bool IdeaVPC::toggleAlwaysOnUSB() {
 }
 
 bool IdeaVPC::setAlwaysOnUSBState(UInt32 state) {
-    if (!alwaysOnUSBCap || state > 2)
+    if (!alwaysOnUSBCap || state > 2 || (state == 2 && !alwaysOnUSBBatCap))
         return false;
 
     UInt32 result = 0;
     IOReturn ret = evaluateIntegerParam(setKeyboardMode, &result,
                                         state == 0 ? HACMD_AOUSB_OFF : HACMD_AOUSB_ON);
-    if (ret == kIOReturnSuccess)
+    if (ret == kIOReturnSuccess && alwaysOnUSBBatCap)
         ret = evaluateIntegerParam(setKeyboardMode, &result,
                                    state == 2 ? HACMD_AOUSBBAT_ON : HACMD_AOUSBBAT_OFF);
     updateKeyboard(false);
@@ -135,43 +151,59 @@ bool IdeaVPC::setAlwaysOnUSBState(UInt32 state) {
     return alwaysOnUSBState == state;
 }
 
-bool IdeaVPC::setYLogo(bool enable) {
+bool IdeaVPC::setMuteLED(bool muted) {
+    if (!muteLEDSupport || !wmih)
+        return false;
+    if (!wmih->setMuteLED(muted))
+        return false;
+    muteLEDState = muted;
+    setProperty(muteLEDPrompt, muted);
+    return true;
+}
+
+bool IdeaVPC::setMicMuteLED(bool muted) {
+    if (!micMuteLEDSupport || !wmih)
+        return false;
+    if (!wmih->setMicMuteLED(muted))
+        return false;
+    micMuteLEDState = muted;
+    setProperty(micMuteLEDPrompt, muted ? 2 : 0, 32);
+    return true;
+}
+
+bool IdeaVPC::setLightingControl(bool enable, bool (IdeaWMIGameZone::*setter)(bool), bool (IdeaWMIGameZone::*getter)(bool *), bool &mode, const char *property) {
     if (!wmig)
         return false;
-    bool ok = wmig->setYLogoStatus(enable);
+    bool ok = (wmig->*setter)(enable);
     bool actual = false;
-    if (ok && wmig->getYLogoStatus(&actual)) {
-        yLogoMode = actual;
-        setProperty(yLogoPrompt, actual);
+    if (ok && (wmig->*getter)(&actual)) {
+        mode = actual;
+        setProperty(property, actual);
     } else {
-        removeProperty(yLogoPrompt);
+        removeProperty(property);
     }
     return ok;
+}
+
+bool IdeaVPC::setYLogo(bool enable) {
+    return setLightingControl(enable, &IdeaWMIGameZone::setYLogoStatus, &IdeaWMIGameZone::getYLogoStatus, yLogoMode, yLogoPrompt);
 }
 
 bool IdeaVPC::setPortLighting(bool enable) {
-    if (!wmig)
-        return false;
-    bool ok = wmig->setPortLightingStatus(enable);
-    bool actual = false;
-    if (ok && wmig->getPortLightingStatus(&actual)) {
-        portLightingMode = actual;
-        setProperty(portLightingPrompt, actual);
-    } else {
-        removeProperty(portLightingPrompt);
-    }
-    return ok;
+    return setLightingControl(enable, &IdeaWMIGameZone::setPortLightingStatus, &IdeaWMIGameZone::getPortLightingStatus, portLightingMode, portLightingPrompt);
 }
 
-bool IdeaVPC::toggleConservation() {
-    if (!conservationMode && rapidChargeMode && !toggleRapidCharge())
+bool IdeaVPC::toggleBatteryMode(bool &current, bool &other, bool (IdeaVPC::*disableOther)(),
+                                UInt32 defaultOn, UInt32 defaultOff, const char *acpiOn, const char *acpiOff,
+                                const char *prompt, bool emitBatteryNotification) {
+    if (!current && other && !(this->*disableOther)())
         return false;
     UInt32 firmwareResult = 0;
-    UInt32 command = conservationMode ? BMCMD0_CONSERVATION_OFF : BMCMD0_CONSERVATION_ON;
+    UInt32 command = current ? defaultOff : defaultOn;
     auto schema = OSDynamicCast(OSNumber, getProperty("BatteryStateSchemaVersion"));
     if (schema && schema->unsigned32BitValue() >= 2) {
         if (schema->unsigned32BitValue() < 4 || !ec ||
-            ec->evaluateInteger(conservationMode ? "RYCF" : "RYCO", &command) != kIOReturnSuccess)
+            ec->evaluateInteger(current ? acpiOff : acpiOn, &command) != kIOReturnSuccess)
             return false;
     }
     setProperty("BatteryCommand", command, 32);
@@ -179,52 +211,51 @@ bool IdeaVPC::toggleConservation() {
     setProperty("BatteryCommandResult", firmwareResult, 32);
     if (ret != kIOReturnSuccess || firmwareResult != 0) {
         AlwaysLog("SBMC firmware status=0x%x", firmwareResult);
-        AlwaysLog(toggleError, conservationPrompt, ret);
+        AlwaysLog(toggleError, prompt, ret);
         return false;
     }
 
-    conservationMode = !conservationMode;
-    DebugLog(toggleSuccess, conservationPrompt, (conservationMode ? BMCMD0_CONSERVATION_ON : BMCMD0_CONSERVATION_OFF), (conservationMode ? "on" : "off"));
-    setProperty(conservationPrompt, conservationMode);
+    current = !current;
+    DebugLog(toggleSuccess, prompt, (current ? defaultOn : defaultOff), (current ? "on" : "off"));
+    setProperty(prompt, current);
 
     updateBattery(false);
-    notifyBattery();
+    if (emitBatteryNotification)
+        notifyBattery();
     return true;
+}
+
+bool IdeaVPC::toggleConservation() {
+    return toggleBatteryMode(conservationMode, rapidChargeMode, &IdeaVPC::toggleRapidCharge,
+                             BMCMD0_CONSERVATION_ON, BMCMD0_CONSERVATION_OFF, "RYCO", "RYCF",
+                             conservationPrompt, true);
 }
 
 bool IdeaVPC::toggleRapidCharge() {
     if (!rapidChargeCap)
         return false;
-
-    if (!rapidChargeMode && conservationMode && !toggleConservation())
-        return false;
-    UInt32 firmwareResult = 0;
-    UInt32 command = rapidChargeMode ? BMCMD0_RAPIDCHARGE_OFF : BMCMD0_RAPIDCHARGE_ON;
-    auto schema = OSDynamicCast(OSNumber, getProperty("BatteryStateSchemaVersion"));
-    if (schema && schema->unsigned32BitValue() >= 2) {
-        if (schema->unsigned32BitValue() < 4 || !ec ||
-            ec->evaluateInteger(rapidChargeMode ? "RYRF" : "RYRO", &command) != kIOReturnSuccess)
-            return false;
-    }
-    setProperty("BatteryCommand", command, 32);
-    IOReturn ret = evaluateIntegerParam(setBatteryMode, &firmwareResult, command);
-    setProperty("BatteryCommandResult", firmwareResult, 32);
-    if (ret != kIOReturnSuccess || firmwareResult != 0) {
-        AlwaysLog("SBMC firmware status=0x%x", firmwareResult);
-        AlwaysLog(toggleError, rapidChargePrompt, ret);
-        return false;
-    }
-
-    rapidChargeMode = !rapidChargeMode;
-    DebugLog(toggleSuccess, rapidChargePrompt, (rapidChargeMode ? BMCMD0_RAPIDCHARGE_ON : BMCMD0_RAPIDCHARGE_OFF), (rapidChargeMode ? "on" : "off"));
-    setProperty(rapidChargePrompt, rapidChargeMode);
-    updateBattery(false);
-    return true;
+    return toggleBatteryMode(rapidChargeMode, conservationMode, &IdeaVPC::toggleConservation,
+                             BMCMD0_RAPIDCHARGE_ON, BMCMD0_RAPIDCHARGE_OFF, "RYRO", "RYRF",
+                             rapidChargePrompt, false);
 }
 
 bool IdeaVPC::setBacklight(UInt32 level) {
     if (!backlightCap)
         return true;
+
+    if (kbdBacklightType != 0) {
+        if (level > 2)
+            return false;
+        const UInt32 cmd = (level << 16) | (UInt32(kbdBacklightType) << 4) | KBD_BL_COMMAND_SET;
+        IOReturn ret = evaluateIntegerParam(kbdBacklightControl, nullptr, cmd);
+        if (ret != kIOReturnSuccess) {
+            AlwaysLog(toggleError, backlightPrompt, ret);
+            return false;
+        }
+        backlightLevel = level;
+        setProperty(backlightPrompt, backlightLevel, 32);
+        return true;
+    }
 
     IOReturn ret = evaluateIntegerParam(setKeyboardMode, nullptr, level ? HACMD_BACKLIGHT_ON : HACMD_BACKLIGHT_OFF);
     if (ret != kIOReturnSuccess) {
@@ -308,6 +339,8 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
     if (!strcmp(key, smartFanPrompt)) {
         if (number == nullptr || target < 1 || target > 3)
             return kIOReturnBadArgument;
+        if (!gzSmartFanCap && supportsThermalProfiles())
+            return setThermalProfile(target) ? kIOReturnSuccess : kIOReturnIOError;
         UInt32 currentProfile = 0;
         if (powerLimitsSaved && wmig && wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &currentProfile) && currentProfile != powerLimitsProfile) {
             if (target != powerLimitsProfile)
@@ -384,15 +417,22 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
             return kIOReturnBadArgument;
         return wmig->setGameZoneData(GAME_ZONE_WMI_SET_OVER_DRIVE, target) ? kIOReturnSuccess : kIOReturnIOError;
     }
-    if (!strcmp(key, winKeyPrompt)) {
-        if (number == nullptr || target > 1)
-            return kIOReturnBadArgument;
-        return wmig->setGameZoneData(GAME_ZONE_WMI_SET_WIN_KEY, target) ? kIOReturnSuccess : kIOReturnIOError;
-    }
     if (!strcmp(key, touchpadLockPrompt)) {
         if (number == nullptr || target > 1)
             return kIOReturnBadArgument;
-        return wmig->setGameZoneData(GAME_ZONE_WMI_SET_TOUCHPAD, target) ? kIOReturnSuccess : kIOReturnIOError;
+        if (gzTouchpadCap && wmig)
+            return wmig->setGameZoneData(GAME_ZONE_WMI_SET_TOUCHPAD, target) ? kIOReturnSuccess : kIOReturnIOError;
+        if (!touchpadCap)
+            return kIOReturnUnsupported;
+        UInt32 retries = 0, actual = 0;
+        // VPC polarity: 1 = touchpad enabled, 0 = locked (inverted vs TouchpadLock).
+        if (!write_ec_data(VPCCMD_W_TOUCHPAD, target == 0 ? 1 : 0, &retries) ||
+            !read_ec_data(VPCCMD_R_TOUCHPAD, &actual, &retries))
+            return kIOReturnIOError;
+        TouchPadEnabledHW = (actual != 0);
+        touchpadStateKnown = true;
+        setProperty(touchpadLockPrompt, static_cast<UInt32>(TouchPadEnabledHW ? 0 : 1), 32);
+        return (TouchPadEnabledHW ? 0U : 1U) == target ? kIOReturnSuccess : kIOReturnIOError;
     }
     if (!strcmp(key, yLogoPrompt)) {
         if (boolean == nullptr || target > 1)

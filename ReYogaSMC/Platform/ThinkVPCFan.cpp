@@ -30,10 +30,7 @@ void ThinkVPC::updateFans() {
         }
     }
     if (telemetry) {
-        UInt64 uptime, ns;
-        clock_get_uptime(&uptime);
-        absolutetime_to_nanoseconds(uptime, &ns);
-        ReYogaProperty::setNumber(telemetry, "SensorSampleTimeMS", ns / 1000000, 64);
+        ReYogaProperty::setNumber(telemetry, "SensorSampleTimeMS", uptimeMilliseconds(), 64);
         setProperty("ThinkFanTelemetry", telemetry);
         telemetry->release();
     } else {
@@ -90,13 +87,6 @@ void ThinkVPC::exitPlatformControls() {
     }
 }
 
-static UInt64 thinkFanTimeMS() {
-    UInt64 absolute = 0, nanoseconds = 0;
-    clock_get_uptime(&absolute);
-    absolutetime_to_nanoseconds(absolute, &nanoseconds);
-    return nanoseconds / 1000000;
-}
-
 IOReturn ThinkVPC::accessPlatformFanCurve(UInt32 fan, UInt32 requested, UInt8 output[3]) {
     if (!output || fan > 1 || !((requested >= 1 && requested <= 7) || requested == 0x47))
         return kIOReturnBadArgument;
@@ -117,7 +107,7 @@ IOReturn ThinkVPC::accessPlatformFanCurve(UInt32 fan, UInt32 requested, UInt8 ou
             return kIOReturnNotAttached;
         // Arm before the write: failed transport may still have changed the EC.
         const bool running = self->thinkFanLease.active();
-        self->thinkFanLease.renew(request->fan, thinkFanTimeMS());
+        self->thinkFanLease.renew(request->fan, ReYogaVPC::uptimeMilliseconds());
         if (!running)
             self->thinkFanWatchdog->setTimeoutMS(1000);
         return self->accessThinkFanGated(request->fan, request->target, request->output);
@@ -133,7 +123,7 @@ void ThinkVPC::expireThinkFanCurve(OSObject *, IOTimerEventSource *) {
         if (self->stopping || !self->thinkFanWatchdog)
             return kIOReturnNotAttached;
         for (unsigned fan = 0; fan < 2; ++fan) {
-            if (!self->thinkFanLease.expired(fan, thinkFanTimeMS()))
+            if (!self->thinkFanLease.expired(fan, ReYogaVPC::uptimeMilliseconds()))
                 continue;
             UInt8 output[3]{};
             if (self->accessThinkFanGated(fan, 0x84, output) == kIOReturnSuccess) {

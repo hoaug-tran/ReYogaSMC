@@ -25,7 +25,11 @@ void IdeaSMC::addVSMCKey() {
     }
 
     char bootArgument[16];
-    if ((!wmig && (!sensorProvider || !sensorProvider->getProperty("HardwareProfile"))) ||
+    const bool hasProviderSensors = sensorProvider && (sensorProvider->getProperty("HardwareProfile") ||
+                                                       sensorProvider->getProperty("Fan number") ||
+                                                       sensorProvider->getProperty("CPUTemp") ||
+                                                       sensorProvider->getProperty("GPUTemp"));
+    if ((!wmig && !hasProviderSensors) ||
         PE_parse_boot_argn("-reynosmc", bootArgument, sizeof(bootArgument)) ||
         PE_parse_boot_argn("-reynosensors", bootArgument, sizeof(bootArgument))) {
         super::addVSMCKey();
@@ -87,14 +91,16 @@ void IdeaSMC::addVSMCKey() {
             sensorIndex[sensorCount++] = GAME_ZONE_WMI_GET_TMP_IR;
         }
 
-        const bool hasCpuSensor = (wmig && wmig->getGameZoneData(GAME_ZONE_WMI_GET_TMP_CPU, &value) && value) ||
+        const bool hasCpuSensor = (wmig && ((wmig->getGameZoneData(GAME_ZONE_WMI_GET_TMP_CPU, &value) && value) ||
+                                            (wmig->getCPUTemperature(&value) && value))) ||
                                   (sensorProvider && (sensorProvider->getProperty("CPUTemp") != nullptr || sensorProvider->getProperty("HardwareProfile") != nullptr));
         if (hasCpuSensor && sensorCount < MAX_SENSOR) {
             VirtualSMCAPI::addKey(KeyTCXC, vsmcPlugin.data, VirtualSMCAPI::valueWithSp(0, SmcKeyTypeSp78, new atomicSpKey(&currentSensor[sensorCount])));
             sensorIndex[sensorCount++] = GAME_ZONE_WMI_GET_TMP_CPU;
         }
 
-        const bool hasGpuSensor = (wmig && wmig->getGameZoneData(GAME_ZONE_WMI_GET_TMP_GPU, &value) && value) ||
+        const bool hasGpuSensor = (wmig && ((wmig->getGameZoneData(GAME_ZONE_WMI_GET_TMP_GPU, &value) && value) ||
+                                            (wmig->getGPUTemperature(&value) && value))) ||
                                   (sensorProvider && (sensorProvider->getProperty("GPUTemp") != nullptr || sensorProvider->getProperty("HardwareProfile") != nullptr));
         if (hasGpuSensor && sensorCount < MAX_SENSOR) {
             VirtualSMCAPI::addKey(KeyTCGC, vsmcPlugin.data, VirtualSMCAPI::valueWithSp(0, SmcKeyTypeSp78, new atomicSpKey(&currentSensor[sensorCount])));
@@ -125,16 +131,21 @@ void IdeaSMC::updateECVendor() {
             }
         }
         if (code >= FanMethodBase) {
-            if (wmig && wmig->getFanSpeed(code - FanMethodBase, &value))
+            if (wmig && !wmig->isInactive() && wmig->getFanSpeed(code - FanMethodBase, &value))
                 atomic_store_explicit(&currentSensor[index], value, memory_order_release);
         } else if (code == CPUTemperatureMethod) {
-            if (wmig && wmig->getCPUTemperature(&value))
+            if (wmig && !wmig->isInactive() && wmig->getCPUTemperature(&value))
                 atomic_store_explicit(&currentSensor[index], value, memory_order_release);
         } else if (code == GPUTemperatureMethod) {
-            if (wmig && wmig->getGPUTemperature(&value))
+            if (wmig && !wmig->isInactive() && wmig->getGPUTemperature(&value))
                 atomic_store_explicit(&currentSensor[index], value, memory_order_release);
-        } else {
-            if (wmig && wmig->getGameZoneData(code, &value))
+        } else if (wmig && !wmig->isInactive()) {
+            const bool ok = wmig->getGameZoneData(code, &value) ||
+                            ((code == GAME_ZONE_WMI_GET_FAN_ONE || code == GAME_ZONE_WMI_GET_FAN_TWO) &&
+                             wmig->getOtherModeFanSpeed(code == GAME_ZONE_WMI_GET_FAN_ONE ? 0 : 1, &value)) ||
+                            (code == GAME_ZONE_WMI_GET_TMP_CPU && wmig->getCPUTemperature(&value)) ||
+                            (code == GAME_ZONE_WMI_GET_TMP_GPU && wmig->getGPUTemperature(&value));
+            if (ok)
                 atomic_store_explicit(&currentSensor[index], value, memory_order_release);
         }
     }
@@ -142,5 +153,21 @@ void IdeaSMC::updateECVendor() {
 
 void IdeaSMC::getWMISensor(IOService *provder) {
     sensorProvider = provder;
-    wmig = OSDynamicCast(IdeaWMIGameZone, provder->getProperty("Game Zone"));
+    auto *next = provder ? OSDynamicCast(IdeaWMIGameZone, provder->getProperty("Game Zone")) : nullptr;
+    if (next == wmig)
+        return;
+    OSSafeReleaseNULL(wmig);
+    wmig = next;
+    if (wmig)
+        wmig->retain();
+}
+
+void IdeaSMC::stop(IOService *provider) {
+    OSSafeReleaseNULL(wmig);
+    super::stop(provider);
+}
+
+void IdeaSMC::free() {
+    OSSafeReleaseNULL(wmig);
+    super::free();
 }

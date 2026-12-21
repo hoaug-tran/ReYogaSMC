@@ -6,6 +6,7 @@ constexpr bool validControlEnvelopeLengths(unsigned propertyLength, unsigned req
     return propertyLength <= 64 && requestIDLength <= 64;
 }
 constexpr unsigned kThinkFanQueryRPM = 0x100;
+constexpr unsigned kMaxValidFanRPM = 20000;
 constexpr unsigned kThinkFanControlOffset = 0x2f;
 constexpr unsigned kThinkFanRPMOffset = 0x84;
 constexpr unsigned kThinkFanSelectorOffset = 0x31;

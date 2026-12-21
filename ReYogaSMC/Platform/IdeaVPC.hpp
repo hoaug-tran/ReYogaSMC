@@ -160,6 +160,18 @@ enum {
 
 #define IDEAPAD_EC_TIMEOUT (200) /* in ms */
 
+// KBLC keyboard backlight protocol (from linux/drivers/platform/x86/lenovo/ideapad-laptop.c)
+enum {
+    KBD_BL_STANDARD = 1,
+    KBD_BL_TRISTATE = 2,
+    KBD_BL_TRISTATE_AUTO = 3,
+    KBD_BL_QUERY_TYPE = 0x1,
+    KBD_BL_TRISTATE_TYPE = 0x5,
+    KBD_BL_TRISTATE_AUTO_TYPE = 0x7,
+    KBD_BL_COMMAND_GET = 0x2,
+    KBD_BL_COMMAND_SET = 0x3,
+};
+
 class IdeaVPC : public ReYogaVPC {
     typedef ReYogaVPC super;
 OSDeclareDefaultStructors(IdeaVPC)
@@ -177,6 +189,7 @@ OSDeclareDefaultStructors(IdeaVPC)
     static constexpr const char *setBatteryMode = "SBMC";
     static constexpr const char *getKeyboardMode = "HALS";
     static constexpr const char *setKeyboardMode = "SALS";
+    static constexpr const char *kbdBacklightControl = "KBLC";
     static constexpr const char *readVPCStatus = "VPCR";
     static constexpr const char *writeVPCStatus = "VPCW";
 
@@ -187,6 +200,8 @@ OSDeclareDefaultStructors(IdeaVPC)
     bool exitVPC() APPLE_KEXT_OVERRIDE;
 
     class IdeaWMIGameZone *wmig{nullptr};
+    class IdeaWMIOtherMode *wmio{nullptr};
+    class IdeaWMIHotkey *wmih{nullptr};
     IOTimerEventSource *telemetryPoller{nullptr};
     bool telemetryAwake{true};
     bool safeMode{false};
@@ -211,6 +226,7 @@ OSDeclareDefaultStructors(IdeaVPC)
     void initNativeProfile();
     void initBridge();
     void syncLegionFanCapability();
+    void mergeWMIFanCount(IOService *provider);
     const ReYogaNativeProfile *nativeProfile{nullptr};
     void updateFeatureStatus();
     void onBacklightWakeObserved() APPLE_KEXT_OVERRIDE { updateFeatureStatus(); }
@@ -229,10 +245,25 @@ OSDeclareDefaultStructors(IdeaVPC)
      *  Always on USB mode capability, will be update on init
      */
     bool alwaysOnUSBCap{false};
+    bool alwaysOnUSBBatCap{false};
     bool alwaysOnUSBMode{false};
     UInt32 alwaysOnUSBState{0};
+    UInt8 kbdBacklightType{0};
+    bool touchpadCap{false};
+    bool touchpadStateKnown{false};
+    bool gzSmartFanCap{false};
+    bool gzTouchpadCap{false};
+    bool muteLEDSupport{false};
+    bool micMuteLEDSupport{false};
+    bool muteLEDState{false};
+    bool muteLEDStateSaved{false};
+    bool micMuteLEDState{false};
+    bool micMuteLEDStateSaved{false};
     bool yLogoMode{false};
     bool portLightingMode{false};
+    IOReturn messageGated(UInt32 type, IOService *provider, void *argument);
+    bool setMuteLED(bool muted);
+    bool setMicMuteLED(bool muted);
 
     /**
      *  Saved brightness level
@@ -404,8 +435,12 @@ OSDeclareDefaultStructors(IdeaVPC)
      */
     bool toggleAlwaysOnUSB();
     bool setAlwaysOnUSBState(UInt32 state);
+    bool setLightingControl(bool enable, bool (IdeaWMIGameZone::*setter)(bool), bool (IdeaWMIGameZone::*getter)(bool *), bool &mode, const char *property);
     bool setYLogo(bool enable);
     bool setPortLighting(bool enable);
+    bool toggleBatteryMode(bool &current, bool &other, bool (IdeaVPC::*disableOther)(),
+                           UInt32 defaultOn, UInt32 defaultOff, const char *acpiOn, const char *acpiOff,
+                           const char *prompt, bool emitBatteryNotification);
 
     /**
      *  Toggle battery conservation mode

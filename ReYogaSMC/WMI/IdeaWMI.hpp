@@ -10,6 +10,7 @@
 #ifndef IdeaWMI_hpp
 #define IdeaWMI_hpp
 
+#include <stdatomic.h>
 #include "ReYogaWMI.hpp"
 
 #define WBAT_BAT0_BatMaker 0
@@ -37,6 +38,10 @@
 #define LENOVO_GPU_METHOD "da7547f1-824d-405f-be79-d9903e29ced7"
 #define LENOVO_LIGHTING_DATA "4dd5bd84-15a9-47e2-ad65-cc61a5c62fd0"
 #define LENOVO_LIGHTING_METHOD "8c5b9127-ecd4-4657-980f-851019f99ca5"
+#define LENOVO_OTHER_MODE_METHOD "dc2a8805-3a8c-41ba-a6f7-092e0089cd3b"
+#define LENOVO_CAPDATA00_DATA "362a3afe-3d96-4665-8530-96dad5bb300e"
+#define LENOVO_SUPER_HOTKEY_METHOD "ce6c0974-0407-4f50-88ba-4fc3b6559ad8"
+#define LENOVO_FN_KEYS_WMI_EVENT "8fc0de0c-b4e4-43fd-b0f3-8871711c1294"
 #define GAME_ZONE_SMART_FAN_EVENT "d320289e-8fea-41e0-86f9-611d83151b5f"
 #define GAME_ZONE_THERMAL_EVENT "d320289e-8fea-41e0-86f9-911d83151b5f"
 #define GAME_ZONE_CHARGE_EVENT "d320289e-8fea-41e0-86f9-711d83151b5f"
@@ -198,6 +203,13 @@ class IdeaWMIBattery : public ReYogaWMI {
     void processWMI() APPLE_KEXT_OVERRIDE;
 };
 
+struct LenovoOtherModeCache {
+    bool fansProbed{false};
+    UInt32 fanAttrs[2]{0, 0};
+    UInt8 cpuTempState{0};
+    UInt8 gpuTempState{0};
+};
+
 class IdeaWMIGameZone : public ReYogaWMI {
     typedef ReYogaWMI super;
     OSDeclareDefaultStructors(IdeaWMIGameZone)
@@ -220,7 +232,10 @@ public:
 
     bool getGameZoneData(UInt32 query, UInt32 *result);
     bool setGameZoneData(UInt32 query, UInt32 value);
+    bool getComponentLighting(UInt8 component, const char *rawStateKey, const char *rawBrightnessKey, const char *reasonKey, bool *enabled);
     bool getFanSpeed(UInt32 fanId, UInt32 *result);
+    bool getOtherModeFanSpeed(UInt32 fanId, UInt32 *result);
+    LenovoOtherModeCache otherModeCache{};
     bool getSensorTemperature(UInt32 sensorId, UInt32 *result);
     bool setComponentLighting(UInt8 component, bool enable);
     bool supportsStateLighting(UInt8 component);
@@ -245,5 +260,43 @@ public:
     void ACPIEvent(UInt32 argument) APPLE_KEXT_OVERRIDE;
     const char *registerEvent(OSString *guid, UInt32 id) APPLE_KEXT_OVERRIDE;
 };
+
+class IdeaWMIOtherMode : public ReYogaWMI {
+    typedef ReYogaWMI super;
+    OSDeclareDefaultStructors(IdeaWMIOtherMode)
+
+        static constexpr const char *feature = "Other Mode";
+    LenovoOtherModeCache cache{};
+
+public:
+    UInt32 fanCount{0};
+    bool getFanSpeed(UInt32 fanId, UInt32 *result);
+    bool getCPUTemperature(UInt32 *result);
+    bool getGPUTemperature(UInt32 *result);
+    void processWMI() APPLE_KEXT_OVERRIDE;
+};
+
+class IdeaWMIHotkey : public ReYogaWMI {
+    typedef ReYogaWMI super;
+    OSDeclareDefaultStructors(IdeaWMIHotkey)
+
+        static constexpr const char *feature = "Super Hotkey";
+    UInt32 fnKeyEvent{0xd0};
+    _Atomic(bool) thermalRefreshPending;
+
+public:
+    bool muteLEDSupport{false};
+    bool micMuteLEDSupport{false};
+
+    bool consumeThermalRefresh();
+    bool setMuteLED(bool muted);
+    bool setMicMuteLED(bool muted);
+    void processWMI() APPLE_KEXT_OVERRIDE;
+    void ACPIEvent(UInt32 argument) APPLE_KEXT_OVERRIDE;
+    const char *registerEvent(OSString *guid, UInt32 id) APPLE_KEXT_OVERRIDE;
+};
+
+bool queryLenovoOtherModeFanRPM(WMI *wmi, UInt32 fanId, UInt32 *result, LenovoOtherModeCache &cache);
+bool queryLenovoOtherModeTemperature(WMI *wmi, UInt32 attrId, UInt32 *result, UInt8 &state);
 
 #endif

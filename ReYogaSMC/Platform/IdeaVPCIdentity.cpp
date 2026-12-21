@@ -47,31 +47,43 @@ bool IdeaVPC::initEC() {
 }
 
 void IdeaVPC::updateKeyboardCapability() {
-    UInt32 kbdState;
-    IOReturn ret;
+    UInt32 kbdState = 0;
+    const bool hasHals = vpc->evaluateInteger(getKeyboardMode, &kbdState) == kIOReturnSuccess;
+    if (!hasHals)
+        AlwaysLog(toggleError, keyboardPrompt, kIOReturnError);
 
-    ret = vpc->evaluateInteger(getKeyboardMode, &kbdState);
-    if (ret != kIOReturnSuccess) {
-        AlwaysLog(toggleError, keyboardPrompt, ret);
-        return;
+    backlightCap = hasHals && (BIT(HA_BACKLIGHT_CAP) & kbdState);
+    kbdBacklightType = 0;
+    if (vpc->validateObject(kbdBacklightControl) == kIOReturnSuccess) {
+        UInt32 kblcType = 0;
+        if (evaluateIntegerParam(kbdBacklightControl, &kblcType, KBD_BL_QUERY_TYPE) == kIOReturnSuccess) {
+            if (kblcType == KBD_BL_TRISTATE_TYPE) {
+                kbdBacklightType = KBD_BL_TRISTATE;
+                backlightCap = true;
+            } else if (kblcType == KBD_BL_TRISTATE_AUTO_TYPE) {
+                kbdBacklightType = KBD_BL_TRISTATE_AUTO;
+                backlightCap = true;
+            }
+        }
     }
-
-    backlightCap = BIT(HA_BACKLIGHT_CAP) & kbdState;
     if (!backlightCap)
         setProperty(backlightPrompt, "unsupported");
-    else
-        setProperty(autoBacklightPrompt, automaticBacklightMode, 8);
+    setProperty(autoBacklightPrompt, automaticBacklightMode, 8);
 
-    FnlockCap = BIT(HA_FNLOCK_CAP) & kbdState;
+    FnlockCap = hasHals && (BIT(HA_FNLOCK_CAP) & kbdState);
     if (!FnlockCap)
         setProperty(FnKeyPrompt, "unsupported");
 
-    if (BIT(HA_PRIMEKEY_BIT) & kbdState)
-        setProperty("PrimeKeyType", "HotKey");
-    else
-        setProperty("PrimeKeyType", "FnKey");
+    if (hasHals) {
+        if (BIT(HA_PRIMEKEY_BIT) & kbdState)
+            setProperty("PrimeKeyType", "HotKey");
+        else
+            setProperty("PrimeKeyType", "FnKey");
+    }
 
-    alwaysOnUSBCap = BIT(HA_AOUSB_CAP) & kbdState;
+    alwaysOnUSBCap = hasHals && (BIT(HA_AOUSB_CAP) & kbdState);
+    alwaysOnUSBBatCap = hasHals && (BIT(HA_AOUSBBAT_CAP) & kbdState);
+    setProperty("AlwaysOnUSBBatteryCap", alwaysOnUSBBatCap);
     if (!alwaysOnUSBCap)
         setProperty(alwaysOnUSBPrompt, "unsupported");
 }
@@ -177,120 +189,7 @@ void IdeaVPC::initNativeProfile() {
     AlwaysLog("Profile match evidence: DSDT length=%u checksum=0x%02x oem_table_id=%s", length, bytes[9], oemTableID);
 
     ReYogaFirmware::Identity identity;
-    ReYogaFirmware::readDSDT(bytes, length, identity);
-    auto readIdentity = [&](IORegistryEntry *entry) {
-        if (!entry)
-            return;
-        const char *productKeys[] = {"OEMProduct", "OEMBoard", "product-name", "board-product", "machine-type"};
-        const char *biosKeys[] = {"OEMBIOS", "OEMBIOSVersion"};
-        auto read = [&](const char *key, bool bios) {
-            auto object = entry->getProperty(key);
-            if (auto text = OSDynamicCast(OSString, object))
-                identity.add(text->getCStringNoCopy(), text->getLength(), bios);
-            else if (auto data = OSDynamicCast(OSData, object))
-                identity.add(static_cast<const char *>(data->getBytesNoCopy()), data->getLength(), bios);
-        };
-        for (const char *key : productKeys)
-            read(key, false);
-        for (const char *key : biosKeys)
-            read(key, true);
-    };
-    const char *paths[] = {"/", "/efi/platform"};
-    for (const char *path : paths) {
-        auto entry = IORegistryEntry::fromPath(path, gIODTPlane);
-        readIdentity(entry);
-        OSSafeReleaseNULL(entry);
-    }
-    auto iterator = IORegistryIterator::iterateOver(gIOServicePlane, kIORegistryIterateRecursively);
-    if (iterator) {
-        while (auto entry = iterator->getNextObject()) {
-            if (entry->metaCast("IOPlatformExpertDevice"))
-                readIdentity(entry);
-            if (entry->metaCast("IOPCIDevice")) {
-                auto number = [&](const char *key) -> UInt32 {
-                    auto object = entry->getProperty(key);
-                    if (auto value = OSDynamicCast(OSNumber, object))
-                        return value->unsigned32BitValue();
-                    if (auto data = OSDynamicCast(OSData, object)) {
-                        const auto raw = static_cast<const UInt8 *>(data->getBytesNoCopy());
-                        if (data->getLength() == 2)
-                            return UInt32(raw[0]) | UInt32(raw[1]) << 8;
-                        if (data->getLength() == 4)
-                            return UInt32(raw[0]) | UInt32(raw[1]) << 8 | UInt32(raw[2]) << 16 | UInt32(raw[3]) << 24;
-                    }
-                    return 0;
-                };
-                UInt32 vendor = number("subsystem-vendor-id");
-                UInt32 device = number("subsystem-id");
-                if (!device)
-                    device = number("subsystem-device-id");
-                identity.addPCI(vendor, device);
-            }
-            if (entry->metaCast("IOACPIPlatformDevice")) {
-                auto acpi = static_cast<IOACPIPlatformDevice *>(entry);
-                OSObject *sub = nullptr;
-                if (acpi->validateObject("_SUB") == kIOReturnSuccess &&
-                    acpi->evaluateObject("_SUB", &sub) == kIOReturnSuccess && sub) {
-                    if (auto text = OSDynamicCast(OSString, sub))
-                        identity.addSubsystem(text->getCStringNoCopy(), text->getLength());
-                    else if (auto data = OSDynamicCast(OSData, sub)) {
-                        if (data->getLength() == 4) {
-                            const auto raw = static_cast<const UInt8 *>(data->getBytesNoCopy());
-                            uint32_t val = UInt32(raw[0]) | UInt32(raw[1]) << 8 | UInt32(raw[2]) << 16 | UInt32(raw[3]) << 24;
-                            if ((val & 0xffff) == 0x17aa)
-                                identity.addPCI(0x17aa, (val >> 16) & 0xffff);
-                            else if (((val >> 16) & 0xffff) == 0x17aa)
-                                identity.addPCI(0x17aa, val & 0xffff);
-                        } else {
-                            identity.addSubsystem(static_cast<const char *>(data->getBytesNoCopy()), data->getLength());
-                        }
-                    } else if (auto num = OSDynamicCast(OSNumber, sub)) {
-                        uint32_t val = num->unsigned32BitValue();
-                        if ((val & 0xffff) == 0x17aa)
-                            identity.addPCI(0x17aa, (val >> 16) & 0xffff);
-                        else if (((val >> 16) & 0xffff) == 0x17aa)
-                            identity.addPCI(0x17aa, val & 0xffff);
-                    }
-                    sub->release();
-                }
-            }
-            if (entry->metaCast("AppleSMBIOS")) {
-                if (auto data = OSDynamicCast(OSData, entry->getProperty("SMBIOS")))
-                    ReYogaFirmware::readSMBIOS(static_cast<const UInt8 *>(data->getBytesNoCopy()), data->getLength(), identity);
-            }
-        }
-        iterator->release();
-    }
-    // Some bootloaders preserve OEM identity as EFI option properties. Read
-    // only the named values, including GUID-prefixed NVRAM representations.
-    auto options = IORegistryEntry::fromPath("/options", gIODTPlane);
-    if (options) {
-        auto properties = options->dictionaryWithProperties();
-        auto keys = properties ? OSCollectionIterator::withCollection(properties) : nullptr;
-        if (keys) {
-            while (auto key = OSDynamicCast(OSString, keys->getNextObject())) {
-                const char *name = key->getCStringNoCopy();
-                const char *suffix = name;
-                while (const char *colon = strchr(suffix, ':'))
-                    suffix = colon + 1;
-                const bool product = !strcmp(suffix, "OEMProduct");
-                const bool bios = !strcmp(suffix, "OEMBIOSVersion");
-                if (!product && !bios)
-                    continue;
-                auto object = properties->getObject(key);
-                if (auto text = OSDynamicCast(OSString, object))
-                    identity.add(text->getCStringNoCopy(), text->getLength(), bios);
-                else if (auto data = OSDynamicCast(OSData, object))
-                    identity.add(static_cast<const char *>(data->getBytesNoCopy()), data->getLength(), bios);
-            }
-            keys->release();
-        }
-        OSSafeReleaseNULL(properties);
-        options->release();
-    }
-    setProperty("FirmwareMachineType", identity.machine);
-    setProperty("FirmwareBIOSFamily", identity.bios);
-    setProperty("FirmwareIdentityConflict", identity.conflict);
+    collectFirmwareIdentity(identity, true, false);
     constexpr unsigned checked = sizeof(ReYogaNativeProfiles) / sizeof(ReYogaNativeProfiles[0]);
     setProperty("ProfileMatchProfilesChecked", checked, 32);
     if (memcmp(bytes + 10, "LENOVO", 6)) {
@@ -398,6 +297,16 @@ void IdeaVPC::initBridge() {
     }
 }
 
+void IdeaVPC::mergeWMIFanCount(IOService *provider) {
+    auto fans = provider->getProperty("Fan number");
+    auto num = OSDynamicCast(OSNumber, fans);
+    if (num == nullptr || num->unsigned32BitValue() == 0 || num->unsigned32BitValue() > 2)
+        return;
+    auto existing = OSDynamicCast(OSNumber, getProperty("Fan number"));
+    if (existing == nullptr || num->unsigned32BitValue() > existing->unsigned32BitValue())
+        setProperty("Fan number", fans);
+}
+
 bool IdeaVPC::examineWMI(IOService *provider) {
     auto feature = OSDynamicCast(OSString, provider->getProperty("Feature"));
     if (feature && feature->isEqualTo("Game Zone")) {
@@ -406,15 +315,22 @@ bool IdeaVPC::examineWMI(IOService *provider) {
             setProperty("Game Zone", provider);
             setProperty("LenovoFanMethod", wmig->hasFanMethod);
             setProperty("LenovoLightingMethod", wmig->hasLightingMethod);
-            if (auto fans = provider->getProperty("Fan number")) {
-                auto num = OSDynamicCast(OSNumber, fans);
-                if (num && num->unsigned32BitValue() > 0 && num->unsigned32BitValue() <= 2) {
-                    auto existing = OSDynamicCast(OSNumber, getProperty("Fan number"));
-                    if (existing == nullptr || num->unsigned32BitValue() > existing->unsigned32BitValue())
-                        setProperty("Fan number", fans);
-                }
-            }
+            mergeWMIFanCount(provider);
             updateAll();
+        }
+    } else if (feature && feature->isEqualTo("Other Mode")) {
+        wmio = OSDynamicCast(IdeaWMIOtherMode, provider);
+        if (wmio) {
+            mergeWMIFanCount(provider);
+            updateTelemetry();
+        }
+    } else if (feature && feature->isEqualTo("Super Hotkey")) {
+        wmih = OSDynamicCast(IdeaWMIHotkey, provider);
+        if (wmih) {
+            muteLEDSupport = wmih->muteLEDSupport;
+            micMuteLEDSupport = wmih->micMuteLEDSupport;
+            setProperty("MuteLEDSupport", muteLEDSupport);
+            setProperty("MicMuteLEDSupport", micMuteLEDSupport);
         }
     }
     return true;

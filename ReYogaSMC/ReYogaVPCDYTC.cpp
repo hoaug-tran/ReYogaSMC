@@ -21,16 +21,15 @@ bool ReYogaVPC::DYTCCommand(DYTC_CMD command, DYTC_RESULT *result, UInt8 ICFunc,
     const IOReturn transport = evaluateIntegerParam(setThermalControl, &(result->raw), command.raw);
     auto diagnostic = OSDictionary::withCapacity(8);
     if (diagnostic) {
-        UInt64 uptime = 0, nanoseconds = 0;
-        clock_get_uptime(&uptime);
-        absolutetime_to_nanoseconds(uptime, &nanoseconds);
-        ReYogaProperty::setNumber(diagnostic, "UptimeMS", nanoseconds / 1000000, 64);
+        ReYogaProperty::setNumber(diagnostic, "UptimeMS", uptimeMilliseconds(), 64);
         ReYogaProperty::setNumber(diagnostic, "CommandRaw", command.raw, 32);
         ReYogaProperty::setNumber(diagnostic, "TransportStatus", transport, 32);
         ReYogaProperty::setNumber(diagnostic, "ResultRaw", result->raw, 32);
         diagnostic->setObject("ResultValid", transport == kIOReturnSuccess ? kOSBooleanTrue : kOSBooleanFalse);
-        if (transport == kIOReturnSuccess)
-            ReYogaProperty::setNumber(diagnostic, "FirmwareError", result->errorcode, 8);
+        if (transport == kIOReturnSuccess) {
+            ReYogaProperty::setNumber(diagnostic, "FirmwareStatus", result->errorcode, 8);
+            ReYogaProperty::setBoolean(diagnostic, "FirmwareSuccess", result->errorcode == DYTC_SUCCESS);
+        }
         ReYogaProperty::setNumber(diagnostic, "Revision", DYTCRevision, 8);
         ReYogaProperty::setNumber(diagnostic, "Capabilities", DYTCCap, 16);
         setProperty("LastDYTCCommand", diagnostic);
@@ -90,7 +89,7 @@ void ReYogaVPC::initDYTC() {
 
     DYTCCap = BIT(DYTC_FUNCTION_STD);
     if (DYTCRevision < 5)
-        DYTCCap |= BIT(DYTC_FUNCTION_MMC) | BIT(DYTC_FUNCTION_CQL);
+        DYTCCap |= BIT(DYTC_FUNCTION_CQL);
 
     DYTCVersion = OSDictionary::withCapacity(3);
     if (!DYTCVersion) {
@@ -256,8 +255,7 @@ bool ReYogaVPC::parseDYTC(DYTC_RESULT result) {
             } else if (readbackFunction == DYTC_FUNCTION_STP && mmcReadable) {
                 readbackFunction = DYTC_FUNCTION_MMC;
                 const UInt32 profile = (activeThermalProfile >= 1 && activeThermalProfile <= 3) ? activeThermalProfile : 2;
-                result.get.perfmode = profile == 1 ? DYTC_MODE_QUIET : profile == 2 ? DYTC_MODE_BALANCE
-                                                                                    : DYTC_MODE_PERFORM;
+                result.get.perfmode = mmcThermalMode(profile);
                 ReYogaProperty::setString(DYTCStatus, "ReadbackSource", activeThermalProfile ? "Configured profile" : "Platform default profile");
             } else if ((readbackFunction == DYTC_FUNCTION_CQL || readbackFunction == DYTC_FUNCTION_STP) && !mmcActive && !pscActive) {
                 readbackFunction = DYTC_FUNCTION_STD;
@@ -271,8 +269,6 @@ bool ReYogaVPC::parseDYTC(DYTC_RESULT result) {
         activeThermalProfile = 2;
         ReYogaProperty::setString(DYTCStatus, "FuncMode", "Standard");
         ReYogaProperty::setString(DYTCStatus, "PerfMode", "Balance");
-        if (!activeThermalProfile)
-            activeThermalProfile = 2;
         break;
 
     case DYTC_FUNCTION_CQL:
@@ -297,20 +293,12 @@ bool ReYogaVPC::parseDYTC(DYTC_RESULT result) {
         case DYTC_MODE_QUIET:
             activeThermalProfile = 1;
             ReYogaProperty::setString(DYTCStatus, "PerfMode", "Quiet");
-            if (!lapmode && !stpmode)
-                activeThermalProfile = 1;
-            else if (!activeThermalProfile)
-                activeThermalProfile = 1;
             break;
 
         case 0:
         case DYTC_MODE_BALANCE:
             activeThermalProfile = 2;
             ReYogaProperty::setString(DYTCStatus, "PerfMode", "Balance");
-            if (!lapmode && !stpmode)
-                activeThermalProfile = 2;
-            else if (!activeThermalProfile)
-                activeThermalProfile = 2;
             break;
 
         default:
@@ -329,18 +317,10 @@ bool ReYogaVPC::parseDYTC(DYTC_RESULT result) {
             (DYTCRevision < 9 && result.get.perfmode >= 1 && result.get.perfmode <= 4)) {
             activeThermalProfile = 1;
             ReYogaProperty::setString(DYTCStatus, "PerfMode", "Quiet");
-            if (!lapmode && !stpmode)
-                activeThermalProfile = 1;
-            else if (!activeThermalProfile)
-                activeThermalProfile = 1;
         } else if ((DYTCRevision >= 9 && result.get.perfmode == pscThermalMode(2)) ||
                    (DYTCRevision < 9 && result.get.perfmode >= 5 && result.get.perfmode <= 6)) {
             activeThermalProfile = 2;
             ReYogaProperty::setString(DYTCStatus, "PerfMode", "Balance");
-            if (!lapmode && !stpmode)
-                activeThermalProfile = 2;
-            else if (!activeThermalProfile)
-                activeThermalProfile = 2;
         } else if ((DYTCRevision >= 9 && result.get.perfmode == pscThermalMode(3)) ||
                    (DYTCRevision < 9 && result.get.perfmode >= 7 && result.get.perfmode <= 8)) {
             ReYogaProperty::setString(DYTCStatus, "PerfMode",
@@ -434,28 +414,18 @@ bool ReYogaVPC::updateDYTC() {
             return unavailable();
     }
 
-    // X1C7 X1C7 X1C7 X1C7 X1C7 X1C7 X1C7 X1C7
     if (result.get.funcmode == DYTC_FUNCTION_CQL && supportsMMCThermal() && !mmcGetCap) {
         UInt32 dummyMode = 0;
         if (!evaluateNamedThermalMode("SMMC", &dummyMode)) {
             result.get.funcmode = DYTC_FUNCTION_MMC;
-            result.get.perfmode = activeThermalProfile == 1 ? DYTC_MODE_QUIET : activeThermalProfile == 3 ? DYTC_MODE_PERFORM
-                                                                                                          : DYTC_MODE_BALANCE;
+            result.get.perfmode = mmcThermalMode(activeThermalProfile);
         }
     } else if (result.get.funcmode == DYTC_FUNCTION_CSC && supportsMMCThermal() && !mmcGetCap) {
         UInt32 dummyMode = 0;
         if (!evaluateNamedThermalMode("SMMC", &dummyMode)) {
             const bool mmcActive = (result.get.func_sta & DYTCCap & BIT(DYTC_FUNCTION_MMC)) != 0;
             result.get.funcmode = DYTC_FUNCTION_MMC;
-            if (!mmcActive) {
-                result.get.perfmode = DYTC_MODE_BALANCE;
-            } else if (activeThermalProfile == 1) {
-                result.get.perfmode = DYTC_MODE_QUIET;
-            } else if (activeThermalProfile == 3) {
-                result.get.perfmode = DYTC_MODE_PERFORM;
-            } else {
-                result.get.perfmode = DYTC_MODE_BALANCE;
-            }
+            result.get.perfmode = mmcActive ? mmcThermalMode(activeThermalProfile) : DYTC_MODE_BALANCE;
         }
     }
 
@@ -469,9 +439,7 @@ bool ReYogaVPC::setThermalProfile(UInt32 profile) {
     activeThermalProfile = profile;
     const bool useMMC = supportsMMCThermal();
     const int func = useMMC ? DYTC_FUNCTION_MMC : DYTC_FUNCTION_PSC;
-    const int mode = useMMC ? (profile == 1 ? DYTC_MODE_QUIET : profile == 2 ? DYTC_MODE_BALANCE
-                                                                             : DYTC_MODE_PERFORM)
-                            : pscThermalMode(profile);
+    const int mode = useMMC ? static_cast<int>(mmcThermalMode(profile)) : pscThermalMode(profile);
     const bool ok = setDYTC(func, mode);
     if (!ok) {
         activeThermalProfile = previousProfile;
@@ -557,10 +525,7 @@ bool ReYogaVPC::restoreThermalOnWake() {
                          (restore ? setThermalProfile(requested) : updateDYTC());
     auto diagnostic = OSDictionary::withCapacity(10);
     if (diagnostic) {
-        UInt64 uptime = 0, nanoseconds = 0;
-        clock_get_uptime(&uptime);
-        absolutetime_to_nanoseconds(uptime, &nanoseconds);
-        ReYogaProperty::setNumber(diagnostic, "UptimeMS", nanoseconds / 1000000, 64);
+        ReYogaProperty::setNumber(diagnostic, "UptimeMS", uptimeMilliseconds(), 64);
         ReYogaProperty::setBoolean(diagnostic, "STPCapable", (DYTCCap & BIT(DYTC_FUNCTION_STP)) != 0);
         ReYogaProperty::setBoolean(diagnostic, "STPCleared", clearedSTP);
         ReYogaProperty::setBoolean(diagnostic, "CQLCapable", (DYTCCap & BIT(DYTC_FUNCTION_CQL)) != 0);

@@ -8,6 +8,10 @@
 #include "ReYogaBaseService.hpp"
 #include "ReYogaSMCUserClientPrivate.hpp"
 
+namespace ReYogaFirmware {
+struct Identity;
+}
+
 class ReYogaVPC : public ReYogaBaseService {
     typedef ReYogaBaseService super;
     OSDeclareDefaultStructors(ReYogaVPC);
@@ -31,14 +35,20 @@ private:
     void backlightRest(OSObject *owner, IOTimerEventSource *timer);
 
 protected:
-    bool supportsThermalProfiles() const { return (DYTCCap & (BIT(DYTC_FUNCTION_MMC) | BIT(DYTC_FUNCTION_PSC))) != 0; }
+    static UInt64 uptimeMilliseconds();
+    static UInt32 mmcThermalMode(UInt32 profile) {
+        return profile == 1 ? DYTC_MODE_QUIET : profile == 3 ? DYTC_MODE_PERFORM
+                                                             : DYTC_MODE_BALANCE;
+    }
+    UInt32 thermalProfileFromDYTC() const;
+    bool supportsThermalProfiles() const { return DYTCRevision >= 5 && (DYTCCap & (BIT(DYTC_FUNCTION_MMC) | BIT(DYTC_FUNCTION_PSC))) != 0; }
     int pscThermalMode(UInt32 profile) const {
         return DYTCRevision >= 9 ? (profile == 1 ? 1 : profile == 2 ? 3
                                                                     : 4)
                                  : (profile == 1 ? 3 : profile == 2 ? 5
                                                                     : 7);
     }
-    bool supportsMMCThermal() const { return (DYTCCap & BIT(DYTC_FUNCTION_MMC)) != 0; }
+    bool supportsMMCThermal() const { return DYTCRevision >= 5 && (DYTCCap & BIT(DYTC_FUNCTION_MMC)) != 0; }
     bool evaluateNamedThermalMode(const char *name, UInt32 *out);
 
     // FCAP bits 16..31, indexed by the four-bit function ID.
@@ -70,6 +80,7 @@ protected:
     virtual void initPlatformControls() {}
     virtual void exitPlatformControls() {}
     virtual void exportACPITables();
+    bool collectFirmwareIdentity(ReYogaFirmware::Identity &identity, bool scanSubsystems, bool publishDSDTProperties);
 
     // Policy bits: sleep backlight, convertible backlight, _SST, mute, mic mute.
     UInt32 automaticBacklightMode{0x17};

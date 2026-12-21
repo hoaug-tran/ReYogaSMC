@@ -174,13 +174,10 @@ void ThinkVPC::updateControlStatus() {
     setProperty("BatteryIndividualAddressing", individual);
     add("BatteryIndex", individual, "Single battery platform");
     setProperty("BatteryIndex", batnum, 32);
-    auto thermal = OSDynamicCast(OSDictionary, getProperty("DYTC"));
-    auto mode = thermal ? OSDynamicCast(OSString, thermal->getObject("PerfMode")) : nullptr;
-    UInt32 profile = mode && mode->isEqualTo("Quiet") ? 1 : mode && mode->isEqualTo("Balance")                            ? 2
-                                                        : mode && (!strncmp(mode->getCStringNoCopy(), "Performance", 11)) ? 3
-                                                                                                                          : 0;
+    const UInt32 profile = thermalProfileFromDYTC();
     const bool thermalSupported = supportsThermalProfiles();
-    add("SmartFanMode", thermalSupported, "DYTC desk thermal profiles unavailable");
+    add("SmartFanMode", thermalSupported,
+        (DYTCRevision > 0 && DYTCRevision < 5) ? "DYTC thermal profiles require DYTC revision 5 or newer" : "DYTC desk thermal profiles unavailable");
     if (thermalSupported) {
         if (profile != 0)
             setProperty("SmartFanMode", profile, 32);
@@ -578,6 +575,8 @@ bool ThinkVPC::updateMicMuteLEDStatus(bool logChanges) {
 }
 
 bool ThinkVPC::setMicMuteLEDStatus(UInt32 status) {
+    if (!micMuteLEDSupport || !vpc)
+        return false;
     if (evaluateIntegerParam(setMicMuteLED, nullptr, status) != kIOReturnSuccess) {
         AlwaysLog(toggleFailure, micMuteLEDPrompt);
         return false;

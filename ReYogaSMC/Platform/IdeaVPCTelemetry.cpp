@@ -237,17 +237,47 @@ bool IdeaVPC::updateKeyboard(bool fromKeyboardEvent) {
     if (!FnlockCap && !backlightCap && !alwaysOnUSBCap)
         return true;
 
-    UInt32 state;
+    bool ok = true;
+    if (kbdBacklightType != 0) {
+        UInt32 kblcValue = 0;
+        const UInt32 cmd = (UInt32(kbdBacklightType) << 4) | KBD_BL_COMMAND_GET;
+        if (evaluateIntegerParam(kbdBacklightControl, &kblcValue, cmd) == kIOReturnSuccess &&
+            (kblcValue & 0x1U) != 0) {
+            const UInt32 level = (kblcValue >> 1) & 0x7FFFU;
+            if (level <= 2) {
+                backlightLevel = level;
+                setProperty(backlightPrompt, backlightLevel, 32);
+            } else if (level == 3) {
+                // Auto mode reports as off (matching ideapad-laptop).
+                backlightLevel = 0;
+                setProperty(backlightPrompt, backlightLevel, 32);
+            } else {
+                AlwaysLog(updateFailure, backlightPrompt);
+                removeProperty(backlightPrompt);
+                ok = false;
+            }
+        } else {
+            AlwaysLog(updateFailure, backlightPrompt);
+            removeProperty(backlightPrompt);
+            ok = false;
+        }
+    }
 
+    const bool needHals = FnlockCap || alwaysOnUSBCap || (backlightCap && kbdBacklightType == 0);
+    if (!needHals)
+        return ok;
+
+    UInt32 state;
     if (vpc->evaluateInteger(getKeyboardMode, &state) != kIOReturnSuccess) {
         AlwaysLog(updateFailure, keyboardPrompt);
-        removeProperty(backlightPrompt);
+        if (kbdBacklightType == 0)
+            removeProperty(backlightPrompt);
         removeProperty(FnKeyPrompt);
         removeProperty(alwaysOnUSBStatePrompt);
         return false;
     }
 
-    if (backlightCap) {
+    if (backlightCap && kbdBacklightType == 0) {
         // Preserve low / high level on non keyboard triggered events
         if (!fromKeyboardEvent && backlightLevel)
             backlightLevel -= 1;
@@ -259,7 +289,7 @@ bool IdeaVPC::updateKeyboard(bool fromKeyboardEvent) {
         DebugLog(updateSuccess, keyboardPrompt, state);
     }
 
-    if (backlightCap)
+    if (backlightCap && kbdBacklightType == 0)
         setProperty(backlightPrompt, backlightLevel, 32);
     if (FnlockCap) {
         FnlockMode = BIT(HA_FNLOCK_BIT) & state;
@@ -269,7 +299,7 @@ bool IdeaVPC::updateKeyboard(bool fromKeyboardEvent) {
         alwaysOnUSBMode = (BIT(HA_AOUSB_BIT) & state) != 0;
         if (!alwaysOnUSBMode)
             alwaysOnUSBState = 0;
-        else if (BIT(23) & state)
+        else if (alwaysOnUSBBatCap && (BIT(HA_AOUSBBAT_BIT) & state))
             alwaysOnUSBState = 2;
         else
             alwaysOnUSBState = 1;
@@ -277,7 +307,7 @@ bool IdeaVPC::updateKeyboard(bool fromKeyboardEvent) {
         setProperty(alwaysOnUSBStatePrompt, alwaysOnUSBState, 32);
     }
 
-    return true;
+    return ok;
 }
 
 bool IdeaVPC::isPowerChanged() {
@@ -323,7 +353,7 @@ void IdeaVPC::updateFeatureStatus() {
         "ACPI");
     add(alwaysOnUSBStatePrompt, alwaysOnUSBCap && keyboardSetter && getProperty(alwaysOnUSBStatePrompt), alwaysOnUSBCap ? "" : "HALS Always-On USB capability is clear", "ACPI");
     add(FnKeyPrompt, FnlockCap && keyboardSetter && getProperty(FnKeyPrompt), FnlockCap ? "" : "HALS Fn Lock capability is clear", "ACPI");
-    const bool backlightAvailable = backlightCap && keyboardSetter && getProperty(backlightPrompt);
+    const bool backlightAvailable = backlightCap && (kbdBacklightType != 0 || keyboardSetter) && getProperty(backlightPrompt);
     add(backlightPrompt, backlightAvailable, backlightCap ? "" : "ACPI backlight unavailable; RGB may use USB HID", "ACPI");
     const bool backlightTimeoutAvailable = backlightAvailable && backlightPoller && backlightWakeObserved;
     add(backlightTimeoutPrompt, backlightTimeoutAvailable,
@@ -347,10 +377,50 @@ void IdeaVPC::updateFeatureStatus() {
         else
             removeProperty(key);
     };
-    wmi(smartFanPrompt, GAME_ZONE_WMI_CAP_SMARTFAN, GAME_ZONE_WMI_GET_SMARTFAN_MODE);
+    UInt32 smartFanCap = 0, smartFanActual = 0;
+    const bool gzSmartFan = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_SMARTFAN, &smartFanCap) &&
+                            smartFanCap && wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &smartFanActual);
+    gzSmartFanCap = gzSmartFan;
+    if (gzSmartFan) {
+        add(smartFanPrompt, true, "", "WMI Game Zone");
+        setProperty(smartFanPrompt, smartFanActual, 32);
+    } else if (supportsThermalProfiles()) {
+        const UInt32 profile = thermalProfileFromDYTC();
+        add(smartFanPrompt, true, "", "ACPI DYTC");
+        if (profile != 0)
+            setProperty(smartFanPrompt, profile, 32);
+        else
+            removeProperty(smartFanPrompt);
+    } else {
+        const char *reason = (!wmig && DYTCRevision > 0 && DYTCRevision < 5)
+                                 ? "DYTC thermal profiles require DYTC revision 5 or newer"
+                                 : (!wmig ? "WMI Game Zone provider unavailable" : "Firmware reports this capability unavailable");
+        add(smartFanPrompt, false, reason, !wmig ? "ACPI DYTC" : "WMI Game Zone");
+        removeProperty(smartFanPrompt);
+    }
     wmi(overDrivePrompt, GAME_ZONE_WMI_CAP_OVER_DRIVE, GAME_ZONE_WMI_GET_OVER_DRIVE);
-    wmi(winKeyPrompt, GAME_ZONE_WMI_CAP_WIN_KEY, GAME_ZONE_WMI_GET_WIN_KEY);
-    wmi(touchpadLockPrompt, GAME_ZONE_WMI_CAP_TOUCHPAD, GAME_ZONE_WMI_GET_TOUCHPAD);
+    UInt32 tpCap = 0, tpActual = 0;
+    const bool gzTouchpad = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_TOUCHPAD, &tpCap) &&
+                            tpCap && wmig->getGameZoneData(GAME_ZONE_WMI_GET_TOUCHPAD, &tpActual);
+    gzTouchpadCap = gzTouchpad;
+    if (!gzTouchpad && touchpadCap && !touchpadStateKnown) {
+        UInt32 tpState = 0, retries = 0;
+        if (read_ec_data(VPCCMD_R_TOUCHPAD, &tpState, &retries)) {
+            TouchPadEnabledHW = (tpState != 0);
+            touchpadStateKnown = true;
+        }
+    }
+    if (gzTouchpad) {
+        add(touchpadLockPrompt, true, "", "WMI Game Zone");
+        setProperty(touchpadLockPrompt, tpActual, 32);
+    } else if (touchpadCap && touchpadStateKnown) {
+        add(touchpadLockPrompt, true, "", "ACPI VPC");
+        setProperty(touchpadLockPrompt, static_cast<UInt32>(TouchPadEnabledHW ? 0 : 1), 32);
+    } else {
+        const char *reason = !wmig ? "Touchpad control unavailable" : "Firmware reports this capability unavailable";
+        add(touchpadLockPrompt, false, reason, !wmig ? "ACPI VPC" : "WMI Game Zone");
+        removeProperty(touchpadLockPrompt);
+    }
     bool state = false;
     UInt32 coolingCapability = 0;
     const bool coolingCapabilityRead = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_FAN_COOLING, &coolingCapability);
@@ -550,7 +620,7 @@ void IdeaVPC::updateTelemetry() {
         const auto &sensor = ReYogaSensor::descriptors[i];
         UInt32 value = 0;
         bool ok = false;
-        if (sensor.isFan && !legionBridge && !nativeProfile && wmig && wmig->fanCount > 0 && i >= wmig->fanCount) {
+        if (sensor.isFan && !legionBridge && !nativeProfile && wmig && !wmio && wmig->fanCount > 0 && i >= wmig->fanCount) {
             removeProperty(sensor.property);
             if (status)
                 ReYogaProperty::setString(status, sensor.property, "not reported by the firmware fan count");
@@ -564,14 +634,27 @@ void IdeaVPC::updateTelemetry() {
             ok = evaluateProfileField(i, value);
         const char *source = legionBridge ? "ACPI bridge" : nativeProfile ? "Native ACPI"
                                                                           : "WMI";
-        auto valid = [&sensor](UInt32 sample) { return sensor.isFan ? sample < 0xFFFF : sample > 0 && sample < 125; };
+        auto valid = [&sensor](UInt32 sample) { return sensor.isFan ? sample < ReYogaControl::kMaxValidFanRPM : sample > 0 && sample < 125; };
         ok = ok && valid(value);
         if (!ok && wmig) {
             source = "WMI";
-            if (sensor.isFan)
+            if (sensor.isFan) {
                 ok = wmig->hasFanMethod ? wmig->getFanSpeed(i, &value) : wmig->getGameZoneData(i == ReYogaSensor::Fan1 ? GAME_ZONE_WMI_GET_FAN_ONE : GAME_ZONE_WMI_GET_FAN_TWO, &value);
-            else
+                if (!ok) {
+                    source = "WMI Other Mode";
+                    ok = wmig->getOtherModeFanSpeed(i, &value);
+                }
+            } else {
                 ok = i == ReYogaSensor::CPU ? wmig->getCPUTemperature(&value) : wmig->getGPUTemperature(&value);
+            }
+            ok = ok && valid(value);
+        }
+        if (!ok && wmio) {
+            source = "WMI Other Mode";
+            if (sensor.isFan)
+                ok = wmio->getFanSpeed(i, &value);
+            else
+                ok = i == ReYogaSensor::CPU ? wmio->getCPUTemperature(&value) : wmio->getGPUTemperature(&value);
             ok = ok && valid(value);
         }
         if (sources)
@@ -606,21 +689,25 @@ void IdeaVPC::updateTelemetry() {
         setProperty("CPUPowerPendingProfile", powerLimitsProfile, 32);
     else
         removeProperty("CPUPowerPendingProfile");
+    if (wmih && wmih->consumeThermalRefresh() && !gzSmartFanCap && supportsThermalProfiles()) {
+        updateDYTC();
+        updateFeatureStatus();
+    }
     if (sampleSequence % 4 == 0) {
         updateBattery(false);
         updateKeyboard(false);
+        if (!gzSmartFanCap && supportsThermalProfiles())
+            updateDYTC();
         updateFeatureStatus();
     }
-    UInt64 uptime = 0, ns = 0;
-    clock_get_uptime(&uptime);
-    absolutetime_to_nanoseconds(uptime, &ns);
-    setProperty("SensorSampleTimeMS", ns / 1000000, 64);
+    const UInt64 ms = uptimeMilliseconds();
+    setProperty("SensorSampleTimeMS", ms, 64);
     setProperty("SensorSampleSequence", ++sampleSequence, 64);
     if (sampleSequence == 1 || sampleSequence % (detailedTelemetry ? 4 : 20) == 0)
         DebugLog("sample=%llu source=%s timeMS=%llu", sampleSequence,
                  legionBridge ? "ACPI-bridge" : nativeProfile ? "Native ACPI"
                                                               : "WMI",
-                 ns / 1000000);
+                 ms);
     if (trace)
         AlwaysLog("Firmware end: telemetry");
 }

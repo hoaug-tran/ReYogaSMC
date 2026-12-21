@@ -31,7 +31,7 @@ IOReturn IdeaVPC::readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control) {
         return kIOReturnBadArgument;
     if (safeMode)
         return kIOReturnUnsupported;
-    if (fan && !legionBridge && !nativeProfile && wmig && wmig->fanCount > 0 && fan >= wmig->fanCount)
+    if (fan && !legionBridge && !nativeProfile && wmig && !wmio && wmig->fanCount > 0 && fan >= wmig->fanCount)
         return kIOReturnUnsupported;
 
     const unsigned sensorIndex = fan == 0 ? ReYogaSensor::Fan1 : ReYogaSensor::Fan2;
@@ -41,27 +41,37 @@ IOReturn IdeaVPC::readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control) {
     if (legionBridge && ec) {
         const char *bridgeMethod = ReYogaSensor::descriptors[sensorIndex].bridgeMethod;
         UInt32 raw = 0;
-        if (ec->evaluateInteger(bridgeMethod, &raw) == kIOReturnSuccess && raw < 20000) {
+        if (ec->evaluateInteger(bridgeMethod, &raw) == kIOReturnSuccess && raw < ReYogaControl::kMaxValidFanRPM) {
             readRPM = raw;
             gotRPM = true;
         }
     }
 
-    if (!gotRPM && nativeProfile && evaluateProfileField(sensorIndex, readRPM) && readRPM < 20000)
+    if (!gotRPM && nativeProfile && evaluateProfileField(sensorIndex, readRPM) && readRPM < ReYogaControl::kMaxValidFanRPM)
         gotRPM = true;
 
     if (!gotRPM && wmig) {
         UInt32 raw = 0;
-        const bool ok = wmig->hasFanMethod
-                            ? wmig->getFanSpeed(fan, &raw)
-                            : wmig->getGameZoneData(fan == 0 ? GAME_ZONE_WMI_GET_FAN_ONE : GAME_ZONE_WMI_GET_FAN_TWO, &raw);
-        if (ok && raw < 20000) {
+        bool ok = wmig->hasFanMethod
+                      ? wmig->getFanSpeed(fan, &raw)
+                      : wmig->getGameZoneData(fan == 0 ? GAME_ZONE_WMI_GET_FAN_ONE : GAME_ZONE_WMI_GET_FAN_TWO, &raw);
+        if (!ok)
+            ok = wmig->getOtherModeFanSpeed(fan, &raw);
+        if (ok && raw < ReYogaControl::kMaxValidFanRPM) {
             readRPM = raw;
             gotRPM = true;
         }
     }
 
-    if (!gotRPM || readRPM >= 20000 || readRPM == 0xFFFF) {
+    if (!gotRPM && wmio) {
+        UInt32 raw = 0;
+        if (wmio->getFanSpeed(fan, &raw) && raw < ReYogaControl::kMaxValidFanRPM) {
+            readRPM = raw;
+            gotRPM = true;
+        }
+    }
+
+    if (!gotRPM || readRPM >= ReYogaControl::kMaxValidFanRPM || readRPM == 0xFFFF) {
         rpm = 0;
         if (control)
             *control = 0xff;

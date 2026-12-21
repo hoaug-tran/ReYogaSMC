@@ -96,6 +96,8 @@ void IdeaWMIYoga::stop(IOService *provider) {
 }
 
 IOReturn IdeaWMIYoga::setPowerState(unsigned long powerStateOrdinal, IOService *whatDevice) {
+    if (isInactive())
+        return kIOPMAckImplied;
     if (super::setPowerState(powerStateOrdinal, whatDevice) != kIOPMAckImplied)
         return kIOReturnInvalid;
 

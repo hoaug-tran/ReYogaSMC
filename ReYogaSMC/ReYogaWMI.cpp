@@ -290,6 +290,8 @@ void ReYogaWMI::ACPIEvent(UInt32 argument) {
 
 IOReturn ReYogaWMI::message(UInt32 type, IOService *provider, void *argument) {
     if (type == kIOACPIMessageDeviceNotification) {
+        if (isInactive())
+            return kIOReturnNotAttached;
         if (!argument) {
             AlwaysLog("ACPI notification from %s has no argument",
                       provider ? provider->getName() : "unknown");

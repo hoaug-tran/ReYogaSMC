@@ -38,6 +38,10 @@ OSDeclareDefaultStructors(IdeaSMC)
     void updateECVendor() APPLE_KEXT_OVERRIDE;
 
     void getWMISensor(IOService *provider) APPLE_KEXT_OVERRIDE;
+
+public:
+    void stop(IOService *provider) APPLE_KEXT_OVERRIDE;
+    void free() APPLE_KEXT_OVERRIDE;
 };
 
 #endif /* IdeaSMC_hpp */

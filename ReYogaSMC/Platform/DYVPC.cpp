@@ -84,15 +84,27 @@ bool DYVPC::initVPC() {
 }
 
 bool DYVPC::exitVPC() {
-    if (inputCap)
+    if (inputCap && YWMI)
         YWMI->enableEvent(INPUT_WMI_EVENT, false);
 
-    if (YWMI)
+    if (YWMI) {
         delete YWMI;
+        YWMI = nullptr;
+    }
 
     OSSafeReleaseNULL(readCommandDateSize);
     OSSafeReleaseNULL(writeCommandDateSize);
     return super::exitVPC();
+}
+
+void DYVPC::free() {
+    if (YWMI) {
+        delete YWMI;
+        YWMI = nullptr;
+    }
+    OSSafeReleaseNULL(readCommandDateSize);
+    OSSafeReleaseNULL(writeCommandDateSize);
+    super::free();
 }
 
 void DYVPC::updateVPC(UInt32 event) {
