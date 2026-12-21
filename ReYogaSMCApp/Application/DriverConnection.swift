@@ -89,7 +89,7 @@ final class DriverConnection: NSObject {
             for service in candidates {
                 found = true
                 guard let props = getProperties(service), let provider = props["IOClass"] as? String,
-                      ["IdeaVPC", "ThinkVPC", "DYVPC", "ReYogaHIDD"].contains(provider) else {
+                      ["IdeaVPC", "ThinkVPC", "ReYogaVPC", "DYVPC", "ReYogaHIDD"].contains(provider) else {
                     if error.hasPrefix("ReYogaSMC.kext is required") {
                         error = "The kext is loaded, but no supported Lenovo firmware control interface is available. Independent SMC sensors and USB RGB remain available."
                     }
@@ -100,7 +100,7 @@ final class DriverConnection: NSObject {
                     continue
                 }
                 let protocolVersion = (props["ControlProtocolVersion"] as? Int) ?? 0
-                if ["IdeaVPC", "ThinkVPC"].contains(provider) && protocolVersion != 1 {
+                if ["IdeaVPC", "ThinkVPC", "ReYogaVPC"].contains(provider) && protocolVersion != 1 {
                     error = "The loaded driver does not provide a compatible control protocol. Boot the matching ReYogaSMC driver and retry."
                     continue
                 }
@@ -224,6 +224,9 @@ final class DriverConnection: NSObject {
 
             ensureThinkWakeObserver()
             syncThinkMuteLEDObserver()
+        case "ReYogaVPC":
+            isOpen = registerNotification(context)
+            prepareControls()
         case "ReYogaHIDD":
             context.events = HIDDEvents
             isOpen = registerNotification(context)
@@ -240,7 +243,7 @@ final class DriverConnection: NSObject {
         }
         manager.installFanHelpers(fanHelper, secondary: fanHelper2)
         manager.setFirmwareEventsUnavailable(!isOpen && provider != "DYVPC")
-        if isOpen && provider != "ReYogaHIDD" { loadEvents(&context.events) }
+        if isOpen && !["ReYogaHIDD", "ReYogaVPC"].contains(provider) { loadEvents(&context.events) }
         else if !isOpen && provider != "DYVPC" {
             ReYogaDiagnostics.shared.record("firmware_notifications_unavailable", ["provider": provider, "reason": "Notification registration failed"])
         }
@@ -373,7 +376,7 @@ final class DriverConnection: NSObject {
         guard context.service != 0 else { return }
         if !context.events.isEmpty,
            Bundle.main.bundlePath.hasPrefix("/Applications"),
-           provider != "ReYogaHIDD" {
+           !["ReYogaHIDD", "ReYogaVPC"].contains(provider) {
             saveEvents(context.events)
         }
 

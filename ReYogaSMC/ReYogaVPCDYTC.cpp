@@ -472,6 +472,35 @@ bool ReYogaVPC::updateDYTC() {
     if (!DYTCCommand(dytc_get_cmd, &result))
         return unavailable();
 
+    if (DYTCRevision == 4 && !dytcHasFCAP &&
+        dytcThermalState == ReYogaControl::CapabilityState::temporarilyUnavailable) {
+        bool probed = false;
+        if (result.get.funcmode == DYTC_FUNCTION_MMC || (result.get.func_sta & BIT(DYTC_FUNCTION_MMC)) != 0) {
+            DYTCCap |= BIT(DYTC_FUNCTION_MMC);
+            dytcThermalState = ReYogaControl::CapabilityState::readWrite;
+            dytcThermalReason = "";
+            probed = true;
+        } else if (result.get.funcmode == DYTC_FUNCTION_STD) {
+            DYTC_RESULT probeResult{};
+            if (DYTCCommand(dytc_set_cmd, &probeResult, DYTC_FUNCTION_MMC, DYTC_MODE_BALANCE, false)) {
+                DYTCCap |= BIT(DYTC_FUNCTION_MMC);
+                dytcThermalState = ReYogaControl::CapabilityState::readWrite;
+                dytcThermalReason = "";
+            } else if (lastDYTCError == DYTC_DPTF_UNAVAILABLE) {
+                dytcThermalState = ReYogaControl::CapabilityState::firmwareBlocked;
+                dytcThermalReason = "Firmware DYTC requires Intel DPTF, which is inactive on macOS";
+            } else {
+                dytcThermalState = ReYogaControl::CapabilityState::unsupported;
+                dytcThermalReason = "Firmware DYTC revision 4 does not accept thermal profile commands";
+            }
+            probed = true;
+        }
+        if (probed && DYTCVersion) {
+            ReYogaProperty::setString(DYTCVersion, "ThermalCapabilityState", ReYogaControl::capabilityStateName(dytcThermalState));
+            ReYogaProperty::setString(DYTCVersion, "ThermalCapabilityReason", dytcThermalReason);
+        }
+    }
+
     if (disableSTPMode && (DYTCCap & BIT(DYTC_FUNCTION_STP)) &&
         (result.get.funcmode == DYTC_FUNCTION_STP || (result.get.func_sta & BIT(DYTC_FUNCTION_STP)) != 0)) {
         if (!clearSTP() || !DYTCCommand(dytc_get_cmd, &result) ||

@@ -32,8 +32,9 @@ struct HardwareSnapshot {
 
     static func providerPriority(_ name: String) -> Int {
         switch name {
-        case "ThinkVPC": return 3
-        case "IdeaVPC": return 2
+        case "ThinkVPC": return 4
+        case "IdeaVPC": return 3
+        case "ReYogaVPC": return 2
         case "DYVPC": return 1
         default: return 0
         }

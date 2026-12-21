@@ -97,6 +97,9 @@ bool ThinkVPC::initVPC() {
     setProperty("MuteLEDSupport", muteLEDSupport);
 
     micMuteLEDSupport = (vpc->validateObject(setMicMuteLED) == kIOReturnSuccess);
+    if (micMuteLEDSupport && vpc->evaluateInteger(getMicMuteLED, &micMuteLEDcap) == kIOReturnSuccess &&
+        (micMuteLEDcap & TPACPI_AML_MIC_MUTE_HDMC) != 0)
+        micMuteLEDSupport = false;
     setProperty("MicMuteLEDSupport", micMuteLEDSupport);
 
     yogaModeSupport = (vpc->validateObject(getMultiModeState) == kIOReturnSuccess);
@@ -330,6 +333,7 @@ void ThinkVPC::updateVPC(UInt32 event) {
         case TP_HKEY_EV_PROFILE_TOGGLE_2024:
         case TP_HKEY_EV_PROFILE_TOGGLE_2025:
             updateDYTC();
+            updateControlStatus();
             break;
 
         default:
@@ -396,6 +400,7 @@ void ThinkVPC::updateVPC(UInt32 event) {
         case TP_HKEY_EV_THM_CSM_COMPLETED:
             DebugLog("Thermal Control Command set completed (DYTC)");
             updateDYTC();
+            updateControlStatus();
             return;
 
         case TP_HKEY_EV_THM_TRANSFM_CHANGED:

@@ -75,7 +75,12 @@ struct HardwareCapabilities {
             let minimum = HardwareSnapshot.integer(props[index == 0 ? "Fan1MinRPM" : "Fan2MinRPM"]) ?? 0
             let maximum = HardwareSnapshot.fanRPM(props[index == 0 ? "Fan1MaxRPM" : "Fan2MaxRPM"])
             let current = HardwareSnapshot.fanRPM(props[key])
-            if maximum <= 0 || minimum < 0 || minimum >= maximum || current < 0 || current > maximum || fanSteps[index] <= 0 || fanSteps[index] > maximum {
+            let step = fanSteps[index]
+            let validBounds = maximum > 0 && minimum >= 0 && minimum < maximum && step > 0 && step <= maximum
+            let alignedMin = validBounds
+                ? (minimum % step == 0 ? Int64(minimum) : (Int64(minimum) / Int64(step) + 1) * Int64(step))
+                : Int64(maximum)
+            if !validBounds || alignedMin >= Int64(maximum) || current < 0 || current > maximum || (current != 0 && current < minimum) {
                 availability[key] = HardwareFeatureStatus(available: false,
                     reason: "The driver did not provide a valid fan adjustment range and step.", backend: availability[key]?.backend ?? "Unavailable")
             }

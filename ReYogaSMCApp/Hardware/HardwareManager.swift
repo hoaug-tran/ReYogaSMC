@@ -543,7 +543,7 @@ extension HardwareManager {
     private func acceptHardwareIdentity(_ props: NSDictionary, matchState: String) {
         let firmwareIdentity = props["FirmwareIdentityConflict"] as? Bool == true ? detectedIdentity :
             LaptopIdentity.resolve(strings: [(props["FirmwareMachineType"] as? String) ?? ""], pciIDs: [],
-                                   lenovo: ["IdeaVPC", "ThinkVPC"].contains((props["IOClass"] as? String) ?? ""),
+                                   lenovo: ["IdeaVPC", "ThinkVPC", "ReYogaVPC"].contains((props["IOClass"] as? String) ?? ""),
                                    cpuBrand: cpuBrand)
         let displayIdentity = firmwareIdentity.name != "Lenovo Laptop" && firmwareIdentity.name != "Unknown Laptop" ? firmwareIdentity : detectedIdentity
         if let driverModelName = props["HardwareProfileName"] as? String, !driverModelName.isEmpty,
@@ -552,7 +552,7 @@ extension HardwareManager {
             publish(\.modelSource, matchState == "pci_matched" ? "PCI subsystem ID" : "Lenovo firmware identity")
             publish(\.modelWarning, "")
         } else {
-            let lenovo = ["IdeaVPC", "ThinkVPC"].contains((props["IOClass"] as? String) ?? "")
+            let lenovo = ["IdeaVPC", "ThinkVPC", "ReYogaVPC"].contains((props["IOClass"] as? String) ?? "")
             let isThinkPad = props["IOClass"] as? String == "ThinkVPC"
             let fallbackName = isThinkPad ? "ThinkPad" : "Lenovo Laptop"
             let name = (displayIdentity.name == "Unknown Laptop" || (displayIdentity.name == "Lenovo Laptop" && isThinkPad)) && lenovo ? fallbackName : displayIdentity.name
@@ -848,7 +848,9 @@ extension HardwareManager {
         return SavedHardwareSettings(identity: preferenceIdentity)
     }
     private func saveHardwareSetting(_ key: String, target: Int, boolean: Bool) {
-        guard !preferenceIdentity.isEmpty, key != "BatteryIndex", !key.hasPrefix("Charge") else { return }
+        guard !preferenceIdentity.isEmpty,
+              !["BatteryIndex", "InhibitCharge", "ForceDischarge", "CPUPowerReset"].contains(key),
+              !key.hasPrefix("Charge") else { return }
         var saved = loadHardwareSettings()
         saved.record(key, value: SavedControlValue(value: target, boolean: boolean,
             powerProfile: key == "CPUBoostPower" || key == "CPUSustainedPower" || key.contains("TargetRPM") ? powerProfile : nil))
