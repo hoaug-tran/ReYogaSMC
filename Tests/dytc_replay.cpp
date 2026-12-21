@@ -367,17 +367,20 @@ int main(int argc, char **argv) {
         device.firmware.lap = false;
         assert(device.setThermalProfile(1));
         assert(device.lastMutation.numbers.at("CommandRaw") == 0x13d001);
-        assert(device.lastMutation.numbers.at("FirmwareError") == 1);
+        assert(device.lastMutation.numbers.at("FirmwareStatus") == 1);
+        assert(device.lastMutation.numbers.at("FirmwareSuccess") == 1);
         device.firmware.transportFailure = true;
         assert(!device.setThermalProfile(3));
         assert(device.lastMutation.numbers.at("CommandRaw") == 0x17d001);
         assert(device.lastMutation.numbers.at("ResultValid") == 0);
-        assert(!device.lastMutation.numbers.count("FirmwareError"));
+        assert(!device.lastMutation.numbers.count("FirmwareStatus"));
+        assert(!device.lastMutation.numbers.count("FirmwareSuccess"));
         device.firmware.rejectPSC = true;
         assert(!device.setThermalProfile(1));
-        assert(device.lastMutation.numbers.at("FirmwareError") == 6);
+        assert(device.lastMutation.numbers.at("FirmwareStatus") == 6);
+        assert(device.lastMutation.numbers.at("FirmwareSuccess") == 0);
         assert(device.updateDYTC());
-        assert(device.lastMutation.numbers.at("FirmwareError") == 6);
+        assert(device.lastMutation.numbers.at("FirmwareStatus") == 6);
         assert(device.lastMutation.numbers.at("CommandRaw") == 0x13d001);
         DYTC_RESULT result;
         assert(device.DYTCCommand(dytc_reset_cmd, &result));
@@ -388,7 +391,8 @@ int main(int argc, char **argv) {
         for (int mode = 0; mode <= 15; ++mode) {
             const bool valid = mode >= 1 && mode <= 8;
             assert(device.setDYTC(13, mode) == valid);
-            assert(device.lastMutation.numbers.at("FirmwareError") == (valid ? 1U : 10U));
+            assert(device.lastMutation.numbers.at("FirmwareStatus") == (valid ? 1U : 10U));
+            assert(device.lastMutation.numbers.at("FirmwareSuccess") == (valid ? 1U : 0U));
         }
         assert(device.setThermalProfile(3));
         assert(device.published.strings.at("PerfMode") == "Performance");
@@ -406,7 +410,7 @@ int main(int argc, char **argv) {
             for (unsigned from : {1U, 2U, 3U}) {
                 for (unsigned to : {1U, 2U, 3U}) {
                     const auto before = device.firmware.commands.size();
-                    if (!machine.capabilities) {
+                    if (!machine.capabilities || machine.revision < 5) {
                         assert(!device.setThermalProfile(to));
                         assert(device.firmware.commands.size() == before);
                         continue;
@@ -552,7 +556,8 @@ int main(int argc, char **argv) {
         assert(device.firmware.command(2, &captured) == kIOReturnSuccess);
         assert(captured == 0x4803fe01);
         assert(device.setThermalProfile(3));
-        assert(device.lastMutation.numbers.at("FirmwareError") == 1);
+        assert(device.lastMutation.numbers.at("FirmwareStatus") == 1);
+        assert(device.lastMutation.numbers.at("FirmwareSuccess") == 1);
         assert(device.published.strings.at("PerfMode") == (device.firmware.lap ? "Performance (Reduced as lapmode active)" : "Performance"));
         assert(device.firmware.csc && device.firmware.lap && !device.firmware.resets);
         assert(device.setThermalProfile(1));
@@ -625,6 +630,17 @@ int main(int argc, char **argv) {
         assert(device.updateDYTC());
         assert(device.published.strings["PerfMode"] == "Performance (Reduced as lapmode active)");
         assert(device.published.strings["ReadbackSource"] == "DYTC MMC_GET");
+    } else if (test == "rev4-readonly") {
+        // ThinkPad X1 Tablet Gen 3 runs DYTC rev 4.2 where DPTF is inactive on macOS.
+        device.DYTCRevision = 4;
+        device.DYTCCap = 0x2d13;
+        device.firmware.commands.clear();
+        assert(!device.supportsThermalProfiles());
+        assert(!device.supportsMMCThermal());
+        for (unsigned profile : {1U, 2U, 3U}) {
+            assert(!device.setThermalProfile(profile));
+        }
+        assert(device.firmware.commands.empty());
     } else if (test == "amt-psc-toggle") {
         device.DYTCCap = 0xa013;
         device.firmware.lap = false;

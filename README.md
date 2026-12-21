@@ -36,10 +36,10 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 
 ## What it does
 
-ReYogaSMC pairs a kernel driver (`ReYogaSMC.kext`) with a macOS app (`ReYogaSMC.app`) covering Overview, Monitoring, Cooling, Battery, Keyboard & Lighting, Diagnostics, and Settings.
+ReYogaSMC pairs a kernel driver (`ReYogaSMC.kext`) with a macOS app (`ReYogaSMC.app`) covering Overview, Monitoring, Cooling, Battery, Keyboard, Diagnostics, and Settings.
 
-- ThinkPad (HKEY and EC): hotkeys, Fn Lock, keyboard backlight, charge thresholds, DYTC power profiles, speaker/mic mute LEDs, manual fan modes, and an interactive Custom Curve with a kernel watchdog.
-- IdeaPad, Yoga, Legion, and LOQ: conservation mode, rapid charge, keyboard backlight, Fn Lock, Always-On USB, native ACPI sensors via [HardwareProfiles](HardwareProfiles/README.md), and Game Zone WMI controls (power profiles, Full Speed, Display Overdrive, Touchpad control, Y-Logo/port lights, and opt-in CPU power limits via `-reycpupower`).
+- ThinkPad (HKEY and EC): hotkeys, Fn Lock, keyboard backlight, charge thresholds, DYTC rev 5+ power profiles, speaker/mic mute LEDs, manual fan modes, and an interactive Custom Curve with a kernel watchdog.
+- IdeaPad, Yoga, Legion, and LOQ: conservation mode, rapid charge, keyboard backlight (`HALS`/`SALS` and 3-level `KBLC`), Fn Lock, Touchpad Lock (WMI or ACPI VPC fallback), Always-On USB (up to 3 states where supported), Super Hotkey speaker/mic mute LEDs, DYTC rev 5+ power profiles, native ACPI sensors via [HardwareProfiles](HardwareProfiles/README.md), read-only WMI Other Mode fan/temperature fallback, and Game Zone WMI controls (power profiles, Full Speed, Display Overdrive, Y-Logo/port lights, and opt-in CPU power limits via `-reycpupower`).
 - HP WMI and Intel HID: mapped temperature and fan RPM sensors alongside supported hotkey events.
 - Independent telemetry and lighting: AppleSmartBattery wear and electrical metrics, AppleSMC temperatures, read-only NVMe SMART drive temperatures, and ITE c968 USB RGB (`048d:c968`) work even without a VPC driver loaded.
 - App tools: 1 Hz CPU, memory, storage, network, and sensor history with local CSV export (up to 300 samples), menu bar readings and profile switching, hidden launch at login, in-app language selection, read-only OpenCore `config.plist` inspection, and signed app/kext updates with rollback.

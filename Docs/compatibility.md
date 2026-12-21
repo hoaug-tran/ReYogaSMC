@@ -10,8 +10,8 @@ ReYogaSMC binds to specific firmware interfaces rather than promising uniform su
 ThinkPad controls talk to HKEY and EC methods directly and do not require a JSON profile from `HardwareProfiles/`.
 
 - Charge thresholds accept start 0-99% and stop 1-100% when supported by firmware. Dual-battery selection appears only when firmware exposes individual battery addressing.
-- Power profiles require a DYTC MMC or PSC interface with readable state. Polling preserves lap mode (CQL), and wake restores the active profile. When CQL masks DYTC readback on PSC models with unreadable ACPI fields, the driver keeps the configured profile active rather than dropping controls.
-- Speaker mute LED sync requires firmware `GSMS`/`SSMS` (`MuteLEDSupport`) and CoreAudio output mute observation. Mic mute LED sync requires `MMTG`/`MMTS`.
+- Power profiles require a DYTC revision 5 or newer MMC or PSC interface with readable state. Polling preserves lap mode (CQL), and wake restores the active profile. When CQL masks DYTC readback on PSC models with unreadable ACPI fields, the driver keeps the configured profile active rather than dropping controls. DYTC command diagnostics record `FirmwareStatus` and `FirmwareSuccess` (`1` / `DYTC_SUCCESS`) separately from transport errors.
+- Speaker mute LED sync requires firmware `SSMS` (`MuteLEDSupport`) and CoreAudio output mute observation. Mic mute LED sync requires `MMTS` (`MicMuteLEDSupport`).
 - Fan RPM reads use EC helpers or native fan methods; failed reads show unavailable, while a stopped fan reads 0 RPM.
 - Manual and Full Speed fan modes need ThinkPad fan protocol v1, EC read/write helpers, root fan authorization, and confirmed mode readback. Level 0 requires both the app's fan-stop preference and `-reyfanstop`.
 - Custom Curve also requires the driver watchdog (`ThinkFanCurveVersion = 1`) and fresh CPU temperature data while the app stays open. Stale readings, app exit, disconnect, or sleep stop the curve and request BIOS Auto, and the watchdog falls back to Auto if updates stop.
@@ -23,13 +23,16 @@ Enabling **Restore fan mode at startup** restores confirmed Auto, Manual, or Ful
 
 ## IdeaPad, Yoga, Legion, and LOQ
 
-Generic battery conservation, rapid charge, keyboard backlight, Fn Lock, and Always-On USB controls use standard IdeaPad ACPI methods and work without Game Zone WMI. Conservation mode uses the firmware's charge target, which varies by model.
+Generic battery conservation, rapid charge, keyboard backlight (legacy `HALS`/`SALS` or 3-level `KBLC`), Fn Lock, Touchpad Lock (Game Zone WMI or `VPCR`/`VPCW` fallback), and Always-On USB controls (state 2 requires firmware `HA_AOUSBBAT_CAP`) use standard IdeaPad ACPI methods and work without Game Zone WMI. Conservation mode uses the firmware's charge target, which varies by model. DYTC revision 5 or newer models without Game Zone also support Quiet, Balanced, and Performance profiles.
+
+Lenovo Super Hotkey WMI (`CE6C0974` / `8FC0DE0C`) enables speaker and microphone mute LED sync when firmware reports supported versions (`MuteLEDSupport` / `MicMuteLEDSupport`) and triggers thermal-state refreshes on Fn+Q events. Read-only Lenovo WMI Other Mode (`DC2A8805`) paired with `CapData00` (`362A3AFE`) provides Fan 1/2 RPM fallback (including fan attribute `0x04030004` when `0x04030002` is disabled) and CPU/GPU temperature fallback (`0x05040000` / `0x05050000`).
 
 Native ACPI sensors use [HardwareProfiles](../HardwareProfiles/README.md). Matching requires a Lenovo DSDT, matching OEM table ID, and a unique machine type or PCI/ACPI `_SUB` subsystem ID. Reported BIOS families must agree, and conflicting identities disable model-specific access. Each sensor is checked independently, falling back to WMI where supported.
 
 On Legion Game Zone WMI firmware:
 
 - Full Speed requires firmware capability and confirmed readback; a zero transport return alone does not confirm activation.
+- Power profiles, Display Overdrive, Touchpad Lock, Y-Logo lighting, and rear port lighting are exposed when firmware advertises capability and readable state.
 - CPU power limits stay disabled by default, including getters. Add `-reycpupower` to allow sustained and boost wattage requests within firmware range, step, and readback checks. Saved limits stay bound to the edited power profile.
 - Shared cooling loops, offline dGPUs, and EC policies vary by model and BIOS; an offline GPU sensor never changes thermal policy or unlocks writes.
 

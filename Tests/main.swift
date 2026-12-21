@@ -267,6 +267,35 @@ func testHardwareSnapshot() {
     require(HardwareSnapshot.thinkSpeakerMuteLEDSupported(providerClass: "ThinkVPC", properties: [:]), "Legacy ThinkVPC speaker mute LED fallback rejected")
     require(!HardwareSnapshot.thinkSpeakerMuteLEDSupported(providerClass: "ThinkVPC", properties: ["MuteLEDSupport": false]), "Unsupported ThinkVPC speaker mute LED accepted")
     require(!HardwareSnapshot.thinkSpeakerMuteLEDSupported(providerClass: "IdeaVPC", properties: ["MuteLEDSupport": true]), "Non-ThinkVPC provider inherited speaker mute LED support")
+    require(HardwareSnapshot.speakerMuteLEDSupported(providerClass: "ThinkVPC", properties: [:]), "ThinkVPC speaker mute LED support rejected")
+    require(HardwareSnapshot.speakerMuteLEDSupported(providerClass: "IdeaVPC", properties: ["MuteLEDSupport": true]), "IdeaVPC WMIU speaker mute LED support rejected")
+    require(!HardwareSnapshot.speakerMuteLEDSupported(providerClass: "IdeaVPC", properties: [:]), "IdeaVPC speaker mute LED defaulted to true without MuteLEDSupport")
+    require(HardwareSnapshot.micMuteLEDSupported(providerClass: "ThinkVPC", properties: ["MicMuteLEDSupport": true]), "ThinkVPC mic mute LED support rejected")
+    require(HardwareSnapshot.micMuteLEDSupported(providerClass: "IdeaVPC", properties: ["MicMuteLEDSupport": true]), "IdeaVPC mic mute LED support rejected")
+    require(!HardwareSnapshot.micMuteLEDSupported(providerClass: "IdeaVPC", properties: [:]), "IdeaVPC mic mute LED defaulted to true without MicMuteLEDSupport")
+    let usbNoBatCaps = HardwareCapabilities([
+        "IOClass": "IdeaVPC",
+        "ControlProtocolVersion": 1,
+        "AlwaysOnUSBState": 2,
+        "AlwaysOnUSBBatteryCap": false,
+        "FeatureStatus": ["AlwaysOnUSBState": ["Available": true, "Reason": "", "Backend": "ACPI"]],
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
+    require(usbNoBatCaps.features["AlwaysOnUSBState"]?.available == false, "AlwaysOnUSBState=2 accepted without AlwaysOnUSBBatteryCap")
+    let usbAcOnlyCaps = HardwareCapabilities([
+        "IOClass": "IdeaVPC",
+        "ControlProtocolVersion": 1,
+        "AlwaysOnUSBState": 1,
+        "AlwaysOnUSBBatteryCap": false,
+        "FeatureStatus": ["AlwaysOnUSBState": ["Available": true, "Reason": "", "Backend": "ACPI"]],
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
+    require(usbAcOnlyCaps.features["AlwaysOnUSBState"]?.available == true, "AlwaysOnUSBState=1 rejected without AlwaysOnUSBBatteryCap")
+    let usbLegacyCaps = HardwareCapabilities([
+        "IOClass": "IdeaVPC",
+        "ControlProtocolVersion": 1,
+        "AlwaysOnUSBState": 2,
+        "FeatureStatus": ["AlwaysOnUSBState": ["Available": true, "Reason": "", "Backend": "ACPI"]],
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
+    require(usbLegacyCaps.features["AlwaysOnUSBState"]?.available == true, "Legacy AlwaysOnUSBState=2 rejected when AlwaysOnUSBBatteryCap absent")
     let suite = "ReYogaSMC.Test.MuteLEDFixup.\(ProcessInfo.processInfo.processIdentifier)"
     let defaults = UserDefaults(suiteName: suite)!
     defaults.removePersistentDomain(forName: suite)

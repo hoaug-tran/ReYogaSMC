@@ -67,7 +67,9 @@ class AppSafetyTests(unittest.TestCase):
         body = function(kernel_sources('IdeaVPC'), 'void IdeaVPC::initNativeProfile(')
         self.assertLess(body.index('ReYogaFirmware::select'), body.index('nativeProfile = candidate'))
         self.assertNotIn('SHA256_Final', body)
-        self.assertIn('FirmwareIdentityConflict', body)
+        self.assertIn('collectFirmwareIdentity(', body)
+        collect_body = function(kernel_sources('ReYogaVPC'), 'bool ReYogaVPC::collectFirmwareIdentity(')
+        self.assertIn('FirmwareIdentityConflict', collect_body)
         self.assertTrue('if (checksum)' in body)
         self.assertTrue('if (!candidate)' in body)
     def test_native_telemetry_evaluates_leaf_before_full_path(self):
@@ -100,8 +102,10 @@ class AppSafetyTests(unittest.TestCase):
 
         vpc = kernel_sources('ReYogaVPC')
         start_fn = function(vpc, 'bool ReYogaVPC::start(')
-        self.assertIn('/efi/platform', start_fn)
-        self.assertIn('IOPlatformExpertDevice', start_fn)
+        self.assertIn('collectFirmwareIdentity(', start_fn)
+        collect_fn = function(vpc, 'bool ReYogaVPC::collectFirmwareIdentity(')
+        self.assertIn('/efi/platform', collect_fn)
+        self.assertIn('IOPlatformExpertDevice', collect_fn)
         msg_fn = function(vpc, 'IOReturn ReYogaVPC::message(')
         self.assertIn('!controller->backlightWakeObserved', msg_fn)
         self.assertIn('onBacklightWakeObserved()', msg_fn)

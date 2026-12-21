@@ -51,4 +51,4 @@ Monitoring combines a 60-second history with current macOS-reported CPU topology
 
 Pause, recording and export share the monitoring toolbar. Recording holds up to 300 samples locally; Export CSV writes the selected recording, including available GPU counters. Turning monitoring off retains the export buffer. No process list, SSID or network addresses are written to the metrics CSV.
 
-Keyboard interception uses macOS Accessibility. Optional HID/macro and USB RGB access uses Input Monitoring. Manage these under Settings - Permissions; these permissions do not enable or disable system monitoring.
+Keyboard interception uses macOS Accessibility. Optional HID/macro and USB RGB access uses Input Monitoring. Manage these under **Settings -> Permissions**; these permissions do not enable or disable system monitoring.

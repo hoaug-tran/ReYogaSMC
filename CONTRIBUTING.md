@@ -27,6 +27,7 @@ Name files after their primary type or responsibility. Preserve stable identifie
 | `ReYogaSMCApp/Hardware/`                                          | Device state, capability checks, sensors, lighting, input, ACPI, and hardware transactions |
 | `ReYogaSMCApp/Views/`                                             | SwiftUI pages, reusable components, dialogs, formatting, and status HUD                    |
 | `ReYogaSMCApp/Events/`, `Preferences/`, `Diagnostics/`, `System/` | Event mappings, preferences, release/update services, report collection, and macOS actions |
+| `ReYogaSMCApp/Shared/` | Shared types, error definitions, configuration constants, and localization helpers |
 | `ReYogaSMCFanHelper/`                                             | Root fan-authorization broker and XPC client (no firmware commands)                        |
 | `ReYogaSMCHelper/`                                                | Legacy login item helper for macOS 11 and 12                                               |
 | `ReYogaSMCUpdateInstaller/`                                       | One-shot privileged installer and recovery executable for signed updates                   |

@@ -44,7 +44,7 @@ class LegionFanRetirementStaticTests(unittest.TestCase):
         self.assertIn('return kIOReturnUnsupported;', function(fan_src, 'IOReturn IdeaVPC::accessPlatformFan('))
         self.assertIn('return kIOReturnUnsupported;', function(fan_src, 'IOReturn IdeaVPC::accessPlatformFanCurve('))
         rpm_fn = function(fan_src, 'IOReturn IdeaVPC::readPlatformFanRPM(')
-        self.assertIn('readRPM >= 20000 || readRPM == 0xFFFF', rpm_fn)
+        self.assertIn('readRPM >= ReYogaControl::kMaxValidFanRPM || readRPM == 0xFFFF', rpm_fn)
         self.assertIn('return kIOReturnUnderrun;', rpm_fn)
         self.assertIn('*control = 0xff;', rpm_fn)
 
@@ -72,7 +72,7 @@ class LegionFanRetirementStaticTests(unittest.TestCase):
         controls_src = (ROOT / 'ReYogaSMC/Platform/IdeaVPCControls.cpp').read_text(encoding='utf-8')
 
         status_fn = function(telemetry_src, 'void IdeaVPC::updateFeatureStatus(')
-        self.assertIn('const bool backlightAvailable = backlightCap && keyboardSetter && getProperty(backlightPrompt);', status_fn)
+        self.assertIn('const bool backlightAvailable = backlightCap && (kbdBacklightType != 0 || keyboardSetter) && getProperty(backlightPrompt);', status_fn)
         self.assertIn('const bool backlightTimeoutAvailable = backlightAvailable && backlightPoller && backlightWakeObserved;', status_fn)
         self.assertIn('add(backlightTimeoutPrompt, backlightTimeoutAvailable,', status_fn)
 
@@ -134,14 +134,17 @@ constexpr int kIOReturnIOError = 5;
 constexpr int kIOReturnUnderrun = 6;
 
 enum {
+    GAME_ZONE_WMI_CAP_SMARTFAN = 0x2B,
     GAME_ZONE_WMI_GET_SMARTFAN_MODE = 0x2D,
     GAME_ZONE_WMI_SET_SMARTFAN_MODE = 0x2C,
     GAME_ZONE_WMI_CAP_FAN_COOLING = 0x0C,
     GAME_ZONE_WMI_GET_FAN_ONE = 0x3A,
     GAME_ZONE_WMI_GET_FAN_TWO = 0x3B,
     GAME_ZONE_WMI_SET_OVER_DRIVE = 0x33,
-    GAME_ZONE_WMI_SET_WIN_KEY = 0x16,
+    GAME_ZONE_WMI_CAP_TOUCHPAD = 0x18,
     GAME_ZONE_WMI_SET_TOUCHPAD = 0x19,
+    VPCCMD_R_TOUCHPAD = 0x1B,
+    VPCCMD_W_TOUCHPAD = 0x1C,
 };
 
 static const char *smartFanPrompt = "SmartFanMode";
@@ -152,7 +155,6 @@ static const char *backlightTimeoutPrompt = "BacklightTimeout";
 static const char *conservationPrompt = "ConservationMode";
 static const char *rapidChargePrompt = "RapidChargeMode";
 static const char *overDrivePrompt = "DisplayOverDrive";
-static const char *winKeyPrompt = "WinKeyLock";
 static const char *touchpadLockPrompt = "TouchpadLock";
 static const char *yLogoPrompt = "YLogoStatus";
 static const char *portLightingPrompt = "PortLighting";
@@ -211,12 +213,27 @@ struct IdeaWMIGameZone {
     UInt32 fanCount{2};
     bool fullFan{false};
     bool getFanSpeed(UInt32, UInt32 *) { return false; }
+    bool getOtherModeFanSpeed(UInt32, UInt32 *) { return false; }
     bool setFanFullSpeed(bool on) { fullFan = on; return true; }
     bool getFanFullSpeed(bool *on) { if (on) *on = fullFan; return true; }
     bool getGameZoneData(UInt32, UInt32 *) { return false; }
     bool setGameZoneData(UInt32, UInt32) { return false; }
     bool getPowerLimit(UInt32, UInt32[4]) { return false; }
     bool setPowerLimit(UInt32, UInt32) { return false; }
+};
+
+namespace ReYogaControl {
+constexpr unsigned kMaxValidFanRPM = 20000;
+}
+
+struct IdeaWMIOtherMode {
+    UInt32 rpm[2]{0, 0};
+    bool readable[2]{false, false};
+    bool getFanSpeed(UInt32 fan, UInt32 *out) {
+        if (fan > 1 || !readable[fan] || !out) return false;
+        *out = rpm[fan];
+        return true;
+    }
 };
 
 class IdeaVPC {
@@ -227,6 +244,8 @@ public:
     MockACPI *vpc = &mockEC;
     IdeaWMIGameZone mockWMI;
     IdeaWMIGameZone *wmig = &mockWMI;
+    IdeaWMIOtherMode mockWMIO;
+    IdeaWMIOtherMode *wmio{nullptr};
     const ReYogaNativeProfile *nativeProfile{nullptr};
     bool safeMode{false};
     bool legionBridge{true};
@@ -235,6 +254,15 @@ public:
     UInt32 originalPowerLimits[2]{0, 0};
     bool conservationMode{false};
     bool rapidChargeMode{false};
+    bool touchpadCap{false};
+    bool touchpadStateKnown{false};
+    bool TouchPadEnabledHW{true};
+    bool gzSmartFanCap{false};
+    bool gzTouchpadCap{false};
+    bool dytcSupported{false};
+    UInt32 lastThermalProfile{0};
+    UInt32 lastTouchpadLockProp{99};
+    UInt32 ecTouchpad{1};
     UInt32 lastBacklightTimeout{0xFFFFFFFFu};
     OSDictionary featureDict;
     OSDictionary featureEntry;
@@ -249,9 +277,22 @@ public:
         return nullptr;
     }
     void setProperty(const char *, const char *) {}
-    void setProperty(const char *, UInt32, unsigned) {}
+    void setProperty(const char *key, UInt32 val, unsigned) {
+        if (!strcmp(key, "TouchpadLock")) lastTouchpadLockProp = val;
+    }
     void setProperty(const char *, bool) {}
     void removeProperty(const char *) {}
+
+    bool supportsThermalProfiles() const { return dytcSupported; }
+    bool setThermalProfile(UInt32 profile) { lastThermalProfile = profile; return true; }
+    bool write_ec_data(UInt32 cmd, UInt32 value, UInt32 *) {
+        if (cmd == VPCCMD_W_TOUCHPAD) { ecTouchpad = value; return true; }
+        return false;
+    }
+    bool read_ec_data(UInt32 cmd, UInt32 *result, UInt32 *) {
+        if (cmd == VPCCMD_R_TOUCHPAD && result) { *result = ecTouchpad; return true; }
+        return false;
+    }
 
     bool restorePowerLimits() { return true; }
     bool setAlwaysOnUSBState(UInt32) { return false; }
@@ -298,9 +339,46 @@ int main() {
     assert(dev.setControl("BacklightTimeout", &overSec) == kIOReturnBadArgument);
     assert(dev.setControl("BacklightTimeout", &flag) == kIOReturnBadArgument);
 
-    // Read-only RPM readback and sanitization
+    // WinKeyLock is removed (Windows-only, maps to Command on macOS).
+    assert(dev.setControl("WinKeyLock", &one) == kIOReturnUnsupported);
+
+    // DYTC SmartFanMode fallback when GameZone does not support it.
+    dev.wmig = nullptr;
+    dev.dytcSupported = true;
+    OSNumber three(3);
+    assert(dev.setControl("SmartFanMode", &three) == kIOReturnSuccess && dev.lastThermalProfile == 3);
+    dev.dytcSupported = false;
+    assert(dev.setControl("SmartFanMode", &three) == kIOReturnIOError);
+
+    // TouchpadLock VPC fallback preserves inverted polarity (1=locked <-> VPCR 0=disabled).
+    dev.touchpadCap = true;
+    assert(dev.setControl("TouchpadLock", &one) == kIOReturnSuccess);
+    assert(dev.ecTouchpad == 0 && !dev.TouchPadEnabledHW && dev.lastTouchpadLockProp == 1);
+    assert(dev.setControl("TouchpadLock", &zero) == kIOReturnSuccess);
+    assert(dev.ecTouchpad == 1 && dev.TouchPadEnabledHW && dev.lastTouchpadLockProp == 0);
+    dev.touchpadCap = false;
+    assert(dev.setControl("TouchpadLock", &one) == kIOReturnUnsupported);
+
+    // Read-only RPM fallback through IdeaWMIOtherMode when bridge/native/GameZone unavailable.
     UInt32 rpm = 0;
     UInt8 ctrl = 0;
+    dev.legionBridge = false;
+    dev.wmig = nullptr;
+    dev.mockWMIO.readable[0] = true;
+    dev.mockWMIO.rpm[0] = 3100;
+    dev.wmio = &dev.mockWMIO;
+    assert(dev.readPlatformFanRPM(0, rpm, &ctrl) == kIOReturnSuccess && rpm == 3100 && ctrl == 0xff);
+    // wmio Fan2 must not be suppressed by wmig->fanCount == 1
+    dev.mockWMI.fanCount = 1;
+    dev.wmig = &dev.mockWMI;
+    dev.mockWMIO.readable[1] = true;
+    dev.mockWMIO.rpm[1] = 2800;
+    assert(dev.readPlatformFanRPM(1, rpm, &ctrl) == kIOReturnSuccess && rpm == 2800 && ctrl == 0xff);
+    dev.mockWMI.fanCount = 2;
+    dev.wmio = nullptr;
+    dev.legionBridge = true;
+    dev.wmig = &dev.mockWMI;
+    // Read-only RPM readback and sanitization
     assert(dev.readPlatformFanRPM(0, rpm, &ctrl) == kIOReturnSuccess && rpm == 2400 && ctrl == 0xff);
     dev.mockEC.ryf0 = 20000;
     assert(dev.readPlatformFanRPM(0, rpm, &ctrl) == kIOReturnUnderrun && rpm == 0 && ctrl == 0xff);

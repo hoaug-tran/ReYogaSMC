@@ -155,10 +155,10 @@ class ProjectStructureTests(unittest.TestCase):
         catalogue = re.search(r'root.appendingPathComponent\("([^"\n]+AppIcon.appiconset)"\)', brand).group(1)
         self.assertTrue((ROOT / catalogue / 'Contents.json').is_file(), catalogue)
 
-    def test_typed_localizations_exist_in_both_languages(self):
+    def test_typed_localizations_exist_in_all_languages(self):
         catalogue = (ROOT / 'ReYogaSMCApp/Shared/LocalizedKey.swift').read_text(encoding='utf-8')
         keys = set(re.findall(r'case \w+ = "([A-Z_]+)"', catalogue))
-        for language in ('en', 'vi'):
+        for language in ('en', 'vi', 'zh-Hans'):
             strings = (ROOT / f'{language}.lproj/Localizable.strings').read_text(encoding='utf-8')
             translated = set(re.findall(r'^"([^"\n]+)"\s*=', strings, re.MULTILINE))
             self.assertEqual(keys - translated, set(), language)

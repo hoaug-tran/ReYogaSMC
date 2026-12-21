@@ -35,7 +35,7 @@ class LocalizationTests(unittest.TestCase):
     def test_fan_reason_is_translated_at_the_display_boundary(self):
         policy = (ROOT / 'ReYogaSMCApp/Hardware/Fans/ThinkFanHelper.swift').read_text(encoding='utf-8')
         localization = (ROOT / 'ReYogaSMCApp/Shared/LocalizedKey.swift').read_text(encoding='utf-8')
-        production = function(policy, 'static func unavailableReason(')
+        production = function(policy, 'static func hasCustomFanCurveCapability(') + '\n' + function(policy, 'static func unavailableReason(')
         renderer = function(localization, 'func renderLocalizedMessage(')
         source = '''import Foundation
 enum Policy {

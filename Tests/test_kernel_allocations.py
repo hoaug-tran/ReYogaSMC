@@ -240,6 +240,7 @@ void setNumber(OSDictionary *dict, const char *key, UInt64 value, int) { dict->v
 struct ThinkVPC {
     bool failed = false;
     OSDictionary props, sample;
+    static UInt64 uptimeMilliseconds() { return 1000; }
     bool getProperty(const char *) { return true; }
     void setProperty(const char *key, UInt32 rpm, int) { props.values[key] = rpm; }
     void setProperty(const char *, OSDictionary *d) { sample.values = d->values; }

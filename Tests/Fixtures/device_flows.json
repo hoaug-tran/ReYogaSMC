@@ -262,7 +262,8 @@
         "LastDYTCCommand": {
           "Capabilities": 30995,
           "CommandRaw": 2,
-          "FirmwareError": 1,
+          "FirmwareStatus": 1,
+          "FirmwareSuccess": true,
           "ResultRaw": 1074003457,
           "ResultValid": true,
           "Revision": 5,
@@ -499,6 +500,47 @@
         "FnlockMode",
         "RapidChargeMode",
         "SmartFanMode"
+      ],
+      "expectedCurve": false
+    },
+    {
+      "id": "ideapad-vpc-controls",
+      "model": "IdeaPad VPC2004",
+      "provenance": {
+        "kind": "synthetic-ui-fixture",
+        "description": "IdeaVPC AC-only Always-On USB, ACPI VPC TouchpadLock fallback, and Super Hotkey MuteLEDSupport"
+      },
+      "snapshot": {
+        "IOClass": "IdeaVPC",
+        "ControlProtocolVersion": 1,
+        "AlwaysOnUSBState": 1,
+        "AlwaysOnUSBBatteryCap": false,
+        "TouchpadLock": 0,
+        "MuteLEDSupport": true,
+        "MicMuteLEDSupport": true,
+        "BacklightLevel": 2,
+        "FeatureStatus": {
+          "AlwaysOnUSBState": {
+            "Available": true,
+            "Backend": "ACPI",
+            "Reason": ""
+          },
+          "TouchpadLock": {
+            "Available": true,
+            "Backend": "ACPI VPC",
+            "Reason": ""
+          },
+          "BacklightLevel": {
+            "Available": true,
+            "Backend": "ACPI",
+            "Reason": ""
+          }
+        }
+      },
+      "expectedAvailable": [
+        "AlwaysOnUSBState",
+        "BacklightLevel",
+        "TouchpadLock"
       ],
       "expectedCurve": false
     }

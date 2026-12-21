@@ -38,8 +38,8 @@ struct Gate {
     IOReturn runAction(Action action, void *context=nullptr) { return action(owner, context, nullptr, nullptr, nullptr); }
 };
 static unsigned long long nowMS=0;
-static unsigned long long thinkFanTimeMS() { return nowMS; }
 struct ReYogaVPC {
+    static unsigned long long uptimeMilliseconds() { return nowMS; }
     IOReturn accessThinkFanCurve(UInt32, UInt32, UInt8 *);
     virtual IOReturn accessPlatformFanCurve(UInt32, UInt32, UInt8 *);
 };
