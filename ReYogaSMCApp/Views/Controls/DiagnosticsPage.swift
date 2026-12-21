@@ -48,13 +48,18 @@ struct DiagnosticsPage: View {
             }
             ControlSection(loc(.diagnosticsSectionCapabilities)) {
                 DisclosureGroup(loc(.diagnosticsSectionCapabilities), isExpanded: $reviewExpanded) {
-                    ForEach(manager.featureStatus.keys.sorted(), id: \.self) { key in
+                    ForEach(displayedCapabilityKeys, id: \.self) { key in
                         if let feature = manager.featureStatus[key] {
                             HStack(alignment: .top, spacing: 10) {
-                                AnimatedSymbol(feature.available ? "checkmark.circle.fill" : "minus.circle")
-                                    .foregroundColor(feature.available ? AppTheme.connected : .secondary)
+                                AnimatedSymbol(symbolName(for: feature.state))
+                                    .foregroundColor(symbolColor(for: feature.state))
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(localizedMessage(HardwareFeatureStatus.catalog[key] ?? key)).font(.system(size: 12, weight: .medium))
+                                    HStack(spacing: 6) {
+                                        Text(localizedMessage(HardwareFeatureStatus.catalog[key] ?? key)).font(.system(size: 12, weight: .medium))
+                                        Text(localizedMessage(feature.state.label))
+                                            .font(.caption2)
+                                            .foregroundColor(symbolColor(for: feature.state))
+                                    }
                                     Text(localizedMessage(feature.available ? feature.backend : feature.reason)).font(.caption).foregroundColor(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
@@ -106,6 +111,32 @@ struct DiagnosticsPage: View {
                 }
             }
             LiveLogView()
+        }
+    }
+    private var displayedCapabilityKeys: [String] {
+        manager.featureStatus.keys.sorted().filter { key in
+            guard let feature = manager.featureStatus[key] else { return false }
+            if manager.isConnected && !feature.available && feature.reason == "No backend for this device" {
+                return false
+            }
+            return true
+        }
+    }
+    private func symbolName(for state: HardwareFeatureStatus.State) -> String {
+        switch state {
+        case .readWrite: return "checkmark.circle.fill"
+        case .readOnly: return "eye.circle"
+        case .firmwareBlocked: return "lock.circle"
+        case .temporarilyUnavailable: return "clock.badge.exclamationmark"
+        case .unsupported, .unknown: return "minus.circle"
+        }
+    }
+    private func symbolColor(for state: HardwareFeatureStatus.State) -> Color {
+        switch state {
+        case .readWrite: return AppTheme.connected
+        case .readOnly: return .accentColor
+        case .firmwareBlocked, .temporarilyUnavailable: return .orange
+        case .unsupported, .unknown: return .secondary
         }
     }
     private func exportDiagnostics() {
