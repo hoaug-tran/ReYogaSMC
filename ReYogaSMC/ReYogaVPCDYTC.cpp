@@ -41,11 +41,13 @@ bool ReYogaVPC::DYTCCommand(DYTC_CMD command, DYTC_RESULT *result, UInt8 ICFunc,
         diagnostic->release();
     }
     if (transport != kIOReturnSuccess) {
+        lastDYTCError = 0xFF;
         AlwaysLog(toggleFailure, DYTCPrompt);
         DYTCLock = false;
         return false;
     }
 
+    lastDYTCError = result->errorcode;
     switch (result->errorcode) {
     case DYTC_SUCCESS:
         DebugLog("%s command 0x%x result 0x%08x", DYTCPrompt, command.raw, result->raw);
@@ -86,12 +88,16 @@ void ReYogaVPC::initDYTC() {
     }
 
     DYTCRevision = result.query.rev;
+    dytcHasFCAP = false;
+    mmcQuietMode = DYTC_MODE_QUIET;
+    dytcThermalState = ReYogaControl::CapabilityState::unsupported;
+    dytcThermalReason = "DYTC thermal profiles unavailable";
 
     DYTCCap = BIT(DYTC_FUNCTION_STD);
     if (DYTCRevision < 5)
         DYTCCap |= BIT(DYTC_FUNCTION_CQL);
 
-    DYTCVersion = OSDictionary::withCapacity(3);
+    DYTCVersion = OSDictionary::withCapacity(7);
     if (!DYTCVersion) {
         DYTCCap = 0;
         return;
@@ -99,12 +105,63 @@ void ReYogaVPC::initDYTC() {
     ReYogaProperty::setNumber(DYTCVersion, "Revision", result.query.rev, 4);
     ReYogaProperty::setNumber(DYTCVersion, "SubRevision", (result.query.subrev_hi << 8) + result.query.subrev_lo, 12);
 
-    if (DYTCRevision >= 5 && DYTCCommand(dytc_func_cap_cmd, &result)) {
+    UInt32 dpte = 0;
+    const bool hasDPTE = vpc->validateObject("\\_SB.IETM.DPTE") == kIOReturnSuccess &&
+                         vpc->evaluateInteger("\\_SB.IETM.DPTE", &dpte) == kIOReturnSuccess;
+    if (hasDPTE)
+        ReYogaProperty::setNumber(DYTCVersion, "DPTE", dpte, 32);
+
+    if (DYTCRevision >= 4 && DYTCCommand(dytc_func_cap_cmd, &result)) {
         DYTCCap = result.func_cap.bitmap;
-#ifdef DEBUG
+        dytcHasFCAP = true;
         ReYogaProperty::setNumber(DYTCVersion, "FCAP", result.func_cap.bitmap, 16);
-#endif
+        if ((DYTCCap & (BIT(DYTC_FUNCTION_MMC) | BIT(DYTC_FUNCTION_PSC))) != 0) {
+            dytcThermalState = ReYogaControl::CapabilityState::readWrite;
+            dytcThermalReason = "";
+        }
+    } else if (DYTCRevision == 4) {
+        if (hasDPTE && dpte == 0) {
+            dytcThermalState = ReYogaControl::CapabilityState::firmwareBlocked;
+            dytcThermalReason = "Firmware DYTC requires Intel DPTF, which is inactive on macOS";
+        } else {
+            DYTC_RESULT getResult{};
+            if (!DYTCCommand(dytc_get_cmd, &getResult)) {
+                if (lastDYTCError == DYTC_DPTF_UNAVAILABLE) {
+                    dytcThermalState = ReYogaControl::CapabilityState::firmwareBlocked;
+                    dytcThermalReason = "Firmware DYTC requires Intel DPTF, which is inactive on macOS";
+                } else {
+                    dytcThermalState = ReYogaControl::CapabilityState::unsupported;
+                    dytcThermalReason = "Firmware DYTC revision 4 does not accept thermal profile commands";
+                }
+            } else if (getResult.get.funcmode == DYTC_FUNCTION_MMC ||
+                       (getResult.get.func_sta & BIT(DYTC_FUNCTION_MMC)) != 0) {
+                DYTCCap |= BIT(DYTC_FUNCTION_MMC);
+                dytcThermalState = ReYogaControl::CapabilityState::readWrite;
+                dytcThermalReason = "";
+            } else if (getResult.get.funcmode == DYTC_FUNCTION_STD) {
+                // Non-destructive probe: leaves already-Balanced firmware unchanged;
+                // DPTF-gated firmware returns DYTC_DPTF_UNAVAILABLE before touching state.
+                DYTC_RESULT probeResult{};
+                if (DYTCCommand(dytc_set_cmd, &probeResult, DYTC_FUNCTION_MMC, DYTC_MODE_BALANCE, false)) {
+                    DYTCCap |= BIT(DYTC_FUNCTION_MMC);
+                    dytcThermalState = ReYogaControl::CapabilityState::readWrite;
+                    dytcThermalReason = "";
+                } else if (lastDYTCError == DYTC_DPTF_UNAVAILABLE) {
+                    dytcThermalState = ReYogaControl::CapabilityState::firmwareBlocked;
+                    dytcThermalReason = "Firmware DYTC requires Intel DPTF, which is inactive on macOS";
+                } else {
+                    dytcThermalState = ReYogaControl::CapabilityState::unsupported;
+                    dytcThermalReason = "Firmware DYTC revision 4 does not accept thermal profile commands";
+                }
+            } else {
+                dytcThermalState = ReYogaControl::CapabilityState::temporarilyUnavailable;
+                dytcThermalReason = "DYTC thermal profiles unavailable while another mode is active";
+            }
+        }
     }
+
+    ReYogaProperty::setString(DYTCVersion, "ThermalCapabilityState", ReYogaControl::capabilityStateName(dytcThermalState));
+    ReYogaProperty::setString(DYTCVersion, "ThermalCapabilityReason", dytcThermalReason);
 
     mmcGetCap = false;
     if (DYTCRevision >= 6 && (DYTCCap & BIT(DYTC_FUNCTION_MMC))) {
@@ -237,7 +294,7 @@ bool ReYogaVPC::parseDYTC(DYTC_RESULT result) {
         }
         if (readbackFunction == DYTC_FUNCTION_CQL || readbackFunction == DYTC_FUNCTION_CSC || readbackFunction == DYTC_FUNCTION_STP) {
             if (mmcReadable && evaluateNamedThermalMode("SMMC", &mode) &&
-                (mode == 0 || mode == DYTC_MODE_PERFORM || mode == DYTC_MODE_QUIET || mode == DYTC_MODE_BALANCE)) {
+                (mode == 0 || (mode == 1 && DYTCRevision < 5) || mode == DYTC_MODE_PERFORM || mode == DYTC_MODE_QUIET || mode == DYTC_MODE_BALANCE)) {
                 readbackFunction = DYTC_FUNCTION_MMC;
                 result.get.perfmode = mode;
                 ReYogaProperty::setString(DYTCStatus, "ReadbackSource", "ACPI SMMC");
@@ -288,6 +345,21 @@ bool ReYogaVPC::parseDYTC(DYTC_RESULT result) {
                 activeThermalProfile = 3;
             else if (!activeThermalProfile)
                 activeThermalProfile = 3;
+            break;
+
+        case 1:
+            if (DYTCRevision < 5) {
+                mmcQuietMode = 1;
+                activeThermalProfile = 1;
+                ReYogaProperty::setString(DYTCStatus, "PerfMode", "Quiet");
+                break;
+            }
+            AlwaysLog(valueUnknown, DYTCPerfPrompt, result.get.perfmode);
+            {
+                char Unknown[16];
+                snprintf(Unknown, 16, "UnknownPerf:0x%x", result.get.perfmode);
+                ReYogaProperty::setString(DYTCStatus, "PerfMode", Unknown);
+            }
             break;
 
         case DYTC_MODE_QUIET:
@@ -440,9 +512,32 @@ bool ReYogaVPC::setThermalProfile(UInt32 profile) {
     const bool useMMC = supportsMMCThermal();
     const int func = useMMC ? DYTC_FUNCTION_MMC : DYTC_FUNCTION_PSC;
     const int mode = useMMC ? static_cast<int>(mmcThermalMode(profile)) : pscThermalMode(profile);
-    const bool ok = setDYTC(func, mode);
+    bool ok = setDYTC(func, mode);
+    // Rev 4.x firmware may encode MMC Quiet as 0x01 instead of 0x03.
+    if (!ok && useMMC && profile == 1 && DYTCRevision < 5 &&
+        lastDYTCError == DYTC_MODE_INVALID && mmcQuietMode == DYTC_MODE_QUIET) {
+        if (setDYTC(DYTC_FUNCTION_MMC, 1)) {
+            mmcQuietMode = 1;
+            ok = true;
+        }
+    }
     if (!ok) {
         activeThermalProfile = previousProfile;
+        bool demoted = false;
+        if (!dytcHasFCAP && lastDYTCError == DYTC_DPTF_UNAVAILABLE) {
+            dytcThermalState = ReYogaControl::CapabilityState::firmwareBlocked;
+            dytcThermalReason = "Firmware DYTC requires Intel DPTF, which is inactive on macOS";
+            demoted = true;
+        } else if (!dytcHasFCAP && (lastDYTCError == DYTC_MODE_INVALID || lastDYTCError == DYTC_FUNC_INVALID || lastDYTCError == DYTC_UNSUPPORTED)) {
+            dytcThermalState = ReYogaControl::CapabilityState::unsupported;
+            dytcThermalReason = "Firmware rejected thermal profile command";
+            demoted = true;
+        }
+        if (demoted && DYTCVersion) {
+            ReYogaProperty::setString(DYTCVersion, "ThermalCapabilityState", ReYogaControl::capabilityStateName(dytcThermalState));
+            ReYogaProperty::setString(DYTCVersion, "ThermalCapabilityReason", dytcThermalReason);
+            setProperty("DYTC", DYTCVersion);
+        }
         return false;
     }
     if (!useMMC && (DYTCCap & BIT(DYTC_FUNCTION_AMT))) {

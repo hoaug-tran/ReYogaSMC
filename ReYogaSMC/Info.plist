@@ -148,6 +148,10 @@
 					<key>name</key>
 					<string>LEN0068</string>
 				</dict>
+				<dict>
+					<key>name</key>
+					<string>IBM0068</string>
+				</dict>
 			</array>
 			<key>IOProviderClass</key>
 			<string>IOACPIPlatformDevice</string>
@@ -215,6 +219,22 @@
 				<dict>
 					<key>name</key>
 					<string>INTC1054</string>
+				</dict>
+				<dict>
+					<key>name</key>
+					<string>INTC1070</string>
+				</dict>
+				<dict>
+					<key>name</key>
+					<string>INTC1076</string>
+				</dict>
+				<dict>
+					<key>name</key>
+					<string>INTC1077</string>
+				</dict>
+				<dict>
+					<key>name</key>
+					<string>INTC1078</string>
 				</dict>
 			</array>
 			<key>IOProviderClass</key>

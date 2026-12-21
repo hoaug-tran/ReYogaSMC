@@ -8,12 +8,22 @@
 //
 
 #include "ReYogaVPC.hpp"
+#include "ControlRequest.hpp"
 #include "ControlValidation.hpp"
 #include "FirmwareIdentity.hpp"
+#include "ReYogaWMI.hpp"
 #include <IOKit/IODeviceTreeSupport.h>
 #include <pexpert/pexpert.h>
 
 OSDefineMetaClassAndStructors(ReYogaVPC, ReYogaBaseService);
+
+bool ReYogaVPC::isStandaloneVPC() const {
+    return !strcmp(getMetaClass()->getClassName(), "ReYogaVPC");
+}
+
+IOService *ReYogaVPC::initWMI(WMI *candidate) {
+    return isStandaloneVPC() ? ReYogaWMI::withIdeaWMI(candidate) : nullptr;
+}
 
 IOService *ReYogaVPC::probe(IOService *provider, SInt32 *score) {
     if (!super::probe(provider, score))
@@ -44,6 +54,8 @@ IOService *ReYogaVPC::probe(IOService *provider, SInt32 *score) {
         setProperty("SafeMode", true);
         setProperty("SafeModeReason", "-reysafe: ACPI, EC and WMI hardware access disabled");
         vendorWMISupport = false;
+    } else if (isStandaloneVPC()) {
+        vendorWMISupport = !PE_parse_boot_argn("-reynowmi", &isolationArgument, sizeof(isolationArgument));
     }
     if (vendorWMISupport)
         probeWMI();
@@ -206,6 +218,9 @@ bool ReYogaVPC::initVPC() {
         DebugLog("BrightnessPoller enabled");
     }
 
+    if (isStandaloneVPC())
+        setProperty("ControlProtocolVersion", 1, 32);
+
     return true;
 }
 
@@ -270,6 +285,90 @@ void ReYogaVPC::updateAll() {
     updateClamshell();
     if (!updateDYTC())
         AlwaysLog("Update DYTC failed");
+    if (isStandaloneVPC())
+        updateStandaloneFeatureStatus();
+}
+
+void ReYogaVPC::updateStandaloneFeatureStatus() {
+    auto features = OSDictionary::withCapacity(4);
+    if (!features)
+        return;
+    auto add = [&](const char *key, bool available, const char *reason, const char *backend,
+                   ReYogaControl::CapabilityState state = ReYogaControl::CapabilityState::unsupported) {
+        auto entry = OSDictionary::withCapacity(4);
+        if (!entry)
+            return;
+        const auto finalState = available ? ReYogaControl::CapabilityState::readWrite : state;
+        entry->setObject("Available", available ? kOSBooleanTrue : kOSBooleanFalse);
+        ReYogaProperty::setString(entry, "State", ReYogaControl::capabilityStateName(finalState));
+        ReYogaProperty::setString(entry, "Reason", available ? "" : reason);
+        ReYogaProperty::setString(entry, "Backend", backend);
+        features->setObject(key, entry);
+        entry->release();
+    };
+    const bool thermalSupported = supportsThermalProfiles();
+    const auto thermalState = thermalSupported ? ReYogaControl::CapabilityState::readWrite
+                              : dytcThermalState == ReYogaControl::CapabilityState::unknown
+                                  ? ReYogaControl::CapabilityState::unsupported
+                                  : dytcThermalState;
+    const char *thermalReason = (dytcThermalReason && dytcThermalReason[0] != '\0') ? dytcThermalReason : "DYTC thermal profiles unavailable";
+    add(smartFanPrompt, thermalSupported, thermalReason, "ACPI DYTC", thermalState);
+    if (thermalSupported) {
+        const UInt32 profile = thermalProfileFromDYTC();
+        if (profile != 0)
+            setProperty(smartFanPrompt, profile, 32);
+        else
+            removeProperty(smartFanPrompt);
+    } else {
+        removeProperty(smartFanPrompt);
+    }
+    add(backlightPrompt, backlightCap && getProperty(backlightPrompt) != nullptr, "Keyboard backlight not advertised", "ACPI VPC");
+    add(backlightTimeoutPrompt, backlightCap && backlightPoller && backlightWakeObserved,
+        "Keyboard idle timeout requires a compatible keyboard wake notification", "ACPI VPC",
+        (backlightCap && backlightPoller && !backlightWakeObserved) ? ReYogaControl::CapabilityState::temporarilyUnavailable : ReYogaControl::CapabilityState::unsupported);
+    setProperty("FeatureStatus", features);
+    features->release();
+}
+
+void ReYogaVPC::handleStandaloneControlRequest(OSDictionary *request) {
+    ReYogaControl::ControlEnvelope envelope;
+    if (!ReYogaControl::parseControlEnvelope(request, envelope))
+        return;
+    auto key = envelope.property;
+    auto number = OSDynamicCast(OSNumber, envelope.value);
+    updateAll();
+    auto features = OSDynamicCast(OSDictionary, getProperty("FeatureStatus"));
+    auto feature = features ? OSDynamicCast(OSDictionary, features->getObject(key)) : nullptr;
+    IOReturn status = kIOReturnUnsupported;
+    if (feature && feature->getObject("Available") == kOSBooleanTrue && number != nullptr) {
+        status = kIOReturnBadArgument;
+        const UInt64 raw = number->unsigned64BitValue();
+        if (key->isEqualTo(smartFanPrompt) && raw >= 1 && raw <= 3)
+            status = setThermalProfile(static_cast<UInt32>(raw)) ? kIOReturnSuccess : kIOReturnIOError;
+        else if (key->isEqualTo(backlightPrompt) && raw <= 2)
+            status = setUserBacklight(static_cast<UInt32>(raw)) ? kIOReturnSuccess : kIOReturnIOError;
+        else if (key->isEqualTo(backlightTimeoutPrompt) && raw <= maximumBacklightTimeoutSeconds)
+            status = setBacklightTimeout(static_cast<UInt32>(raw)) ? kIOReturnSuccess : kIOReturnIOError;
+    }
+    const IOReturn commandStatus = status;
+    if (status == kIOReturnSuccess)
+        updateAll();
+    OSObject *actual = getProperty(key->getCStringNoCopy());
+    auto actualNumber = OSDynamicCast(OSNumber, actual);
+    const bool readbackMatched = status == kIOReturnSuccess &&
+                                 number != nullptr &&
+                                 actualNumber != nullptr &&
+                                 actualNumber->unsigned64BitValue() == number->unsigned64BitValue();
+    if (status == kIOReturnSuccess && !readbackMatched)
+        status = kIOReturnIOError;
+    auto result = ReYogaControl::makeControlResult(envelope, actual, commandStatus, status);
+    if (!result)
+        return;
+    ReYogaProperty::setString(result, "Reason", readbackMatched ? "Firmware readback matched" : status == kIOReturnBadArgument ? "Invalid type or value"
+                                                                                              : status == kIOReturnUnsupported   ? "Feature unavailable; inspect FeatureStatus"
+                                                                                                                                 : "Firmware command failed or readback did not match");
+    setProperty("LastControlResult", result);
+    result->release();
 }
 
 bool ReYogaVPC::notifyBattery() {
@@ -299,6 +398,8 @@ IOReturn ReYogaVPC::setBacklightPowerState(unsigned long powerStateOrdinal, IOSe
         return kIOReturnInvalid;
 
     firmwareAwake = powerStateOrdinal != 0;
+    if (isStandaloneVPC() && firmwareAwake)
+        restoreThermalOnWake();
 
     if (!backlightCap)
         return kIOPMAckImplied;

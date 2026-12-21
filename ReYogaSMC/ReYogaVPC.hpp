@@ -36,24 +36,36 @@ private:
 
 protected:
     static UInt64 uptimeMilliseconds();
-    static UInt32 mmcThermalMode(UInt32 profile) {
-        return profile == 1 ? DYTC_MODE_QUIET : profile == 3 ? DYTC_MODE_PERFORM
-                                                             : DYTC_MODE_BALANCE;
+    UInt32 mmcThermalMode(UInt32 profile) const {
+        return profile == 1 ? mmcQuietMode : profile == 3 ? DYTC_MODE_PERFORM
+                                                          : DYTC_MODE_BALANCE;
     }
     UInt32 thermalProfileFromDYTC() const;
-    bool supportsThermalProfiles() const { return DYTCRevision >= 5 && (DYTCCap & (BIT(DYTC_FUNCTION_MMC) | BIT(DYTC_FUNCTION_PSC))) != 0; }
+    bool supportsThermalProfiles() const {
+        if (dytcThermalState == ReYogaControl::CapabilityState::firmwareBlocked ||
+            dytcThermalState == ReYogaControl::CapabilityState::unsupported)
+            return false;
+        if (dytcThermalState == ReYogaControl::CapabilityState::unknown && DYTCRevision < 5)
+            return false;
+        return (DYTCCap & (BIT(DYTC_FUNCTION_MMC) | BIT(DYTC_FUNCTION_PSC))) != 0;
+    }
     int pscThermalMode(UInt32 profile) const {
         return DYTCRevision >= 9 ? (profile == 1 ? 1 : profile == 2 ? 3
                                                                     : 4)
                                  : (profile == 1 ? 3 : profile == 2 ? 5
                                                                     : 7);
     }
-    bool supportsMMCThermal() const { return DYTCRevision >= 5 && (DYTCCap & BIT(DYTC_FUNCTION_MMC)) != 0; }
+    bool supportsMMCThermal() const { return supportsThermalProfiles() && (DYTCCap & BIT(DYTC_FUNCTION_MMC)) != 0; }
     bool evaluateNamedThermalMode(const char *name, UInt32 *out);
 
     // FCAP bits 16..31, indexed by the four-bit function ID.
     UInt16 DYTCCap{0};
     UInt8 DYTCRevision{0};
+    ReYogaControl::CapabilityState dytcThermalState{ReYogaControl::CapabilityState::unknown};
+    const char *dytcThermalReason{"DYTC thermal profiles unavailable"};
+    bool dytcHasFCAP{false};
+    UInt8 lastDYTCError{0};
+    UInt8 mmcQuietMode{DYTC_MODE_QUIET};
     bool mmcGetCap{false};
     bool disableLapMode{false};
     bool disableSTPMode{false};
@@ -63,8 +75,11 @@ protected:
     OSOrderedSet *WMIProvCollection{nullptr}; // Own retained provider elements.
     bool clamshellMode{false};
     bool vendorWMISupport{false};
+    bool isStandaloneVPC() const;
+    void updateStandaloneFeatureStatus();
+    void handleStandaloneControlRequest(OSDictionary *request);
 
-    virtual IOService *initWMI(WMI *) { return nullptr; }
+    virtual IOService *initWMI(WMI *);
     virtual bool examineWMI(IOService *) { return true; }
     virtual bool probeVPC(IOService *) { return true; }
     virtual void updateVPC(UInt32 event = 0) {}

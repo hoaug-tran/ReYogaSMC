@@ -7,6 +7,12 @@ void ReYogaVPC::setPropertiesGated(OSObject *props) {
     auto dict = OSDynamicCast(OSDictionary, props);
     if (!dict)
         return;
+    if (isStandaloneVPC()) {
+        if (auto request = OSDynamicCast(OSDictionary, dict->getObject("ControlRequest"))) {
+            handleStandaloneControlRequest(request);
+            return;
+        }
+    }
     // Preserve the existing exclusive export dispatch for mixed dictionaries.
     const char *exports[] = {"ExportACPITables", "ExportDSDT"};
     for (const char *key : exports) {
