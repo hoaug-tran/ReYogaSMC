@@ -31,7 +31,7 @@ void IdeaVPC::updateAll() {
         AlwaysLog("Firmware end: VPC event handshake");
     if (wmig) {
         UInt32 val = 0;
-        if (wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &val))
+        if (wmig->getThermalMode(&val))
             setProperty(smartFanPrompt, val, 32);
         if (wmig->getGameZoneData(GAME_ZONE_WMI_GET_OVER_DRIVE, &val))
             setProperty(overDrivePrompt, val, 32);
@@ -228,6 +228,7 @@ void IdeaVPC::brightnessAction(OSObject *owner, IOTimerEventSource *timer) {
 
 bool IdeaVPC::exitVPC() {
     telemetryAwake = false;
+    restorePlatformFans();
     restorePowerLimits();
     wmig = nullptr;
     wmio = nullptr;
@@ -650,8 +651,16 @@ IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
     if (state != 0) {
         telemetryAwake = true;
         auto currentFullFan = getProperty(fullFanPrompt);
-        if (currentFullFan == kOSBooleanTrue && wmig)
-            wmig->setFanFullSpeed(true);
+        if (currentFullFan == kOSBooleanTrue) {
+            UInt32 coolingCapability = 0;
+            const bool gzBlocked = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_FAN_COOLING, &coolingCapability) && coolingCapability == 0;
+            if (!gzBlocked && wmig && wmig->supportsFanFullSpeed())
+                wmig->setFanFullSpeed(true);
+            else if (wmig && wmig->supportsOtherModeFanFullSpeed())
+                wmig->setOtherModeFanFullSpeed(true);
+            else if (wmio && wmio->supportsFanFullSpeed())
+                wmio->setFanFullSpeed(true);
+        }
         if (!gzSmartFanCap && supportsThermalProfiles())
             restoreThermalOnWake();
         if (touchpadCap && !gzTouchpadCap) {

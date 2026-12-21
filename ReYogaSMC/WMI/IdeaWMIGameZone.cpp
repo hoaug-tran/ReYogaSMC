@@ -152,7 +152,24 @@ bool IdeaWMIGameZone::setOtherModePowerLimit(UInt8 featureId, UInt32 watts, UInt
 
 bool IdeaWMIGameZone::supportsFanFullSpeed() {
     return hasFanMethod || (YWMI && YWMI->hasMethod(GAME_ZONE_DATA_WMI_METHOD)) ||
-           supportsLenovoOtherModeFanFullSpeed(YWMI, otherModeCache);
+           supportsOtherModeFanFullSpeed();
+}
+
+bool IdeaWMIGameZone::supportsOtherModeFanFullSpeed() {
+    return supportsLenovoOtherModeFanFullSpeed(YWMI, otherModeCache);
+}
+
+bool IdeaWMIGameZone::setOtherModeFanFullSpeed(bool enable) {
+    return setLenovoOtherModeFanFullSpeed(YWMI, enable, otherModeCache);
+}
+
+bool IdeaWMIGameZone::getOtherModeFanFullSpeed(bool *enabled) {
+    if (!enabled)
+        return false;
+    if (!getLenovoOtherModeFanFullSpeed(YWMI, enabled, otherModeCache))
+        return false;
+    setProperty("FanFullSpeedRaw", *enabled ? 1U : 0U, 32);
+    return true;
 }
 
 bool IdeaWMIGameZone::setFanFullSpeed(bool enable) {
@@ -423,7 +440,7 @@ void IdeaWMIGameZone::processWMI() {
 void IdeaWMIGameZone::ACPIEvent(UInt32 argument) {
     if (argument == smartFanEvent) {
         UInt32 mode = 0;
-        if (getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &mode))
+        if (getThermalMode(&mode))
             setProperty("SmartFanMode", mode, 32);
         return;
     }

@@ -469,15 +469,20 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         UInt32 coolingCapability = 0;
         const bool gzBlocked = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_FAN_COOLING, &coolingCapability) && coolingCapability == 0;
         const bool useWMIG = !gzBlocked && wmig && wmig->supportsFanFullSpeed();
-        const bool useWMIO = !useWMIG && wmio && wmio->supportsFanFullSpeed();
-        if (!useWMIG && !useWMIO)
+        const bool useWMIGOtherMode = !useWMIG && wmig && wmig->supportsOtherModeFanFullSpeed();
+        const bool useWMIO = !useWMIG && !useWMIGOtherMode && wmio && wmio->supportsFanFullSpeed();
+        if (!useWMIG && !useWMIGOtherMode && !useWMIO)
             return kIOReturnUnsupported;
         setProperty("FanFullSpeedCommandBackend", useWMIG ? "WMI / firmware discards EC return status" : "WMI Other Mode");
-        bool res = useWMIG ? wmig->setFanFullSpeed(target != 0) : wmio->setFanFullSpeed(target != 0);
+        bool res = useWMIG ? wmig->setFanFullSpeed(target != 0)
+                   : useWMIGOtherMode ? wmig->setOtherModeFanFullSpeed(target != 0)
+                                      : wmio->setFanFullSpeed(target != 0);
         if (res) {
             setProperty(fullFanPrompt, target != 0);
             bool state = !target;
-            const bool readOk = useWMIG ? wmig->getFanFullSpeed(&state) : wmio->getFanFullSpeed(&state);
+            const bool readOk = useWMIG ? wmig->getFanFullSpeed(&state)
+                                : useWMIGOtherMode ? wmig->getOtherModeFanFullSpeed(&state)
+                                                   : wmio->getFanFullSpeed(&state);
             setProperty("FanFullSpeedReadbackLatched", readOk && state == (target != 0));
         }
         return res ? kIOReturnSuccess : kIOReturnIOError;

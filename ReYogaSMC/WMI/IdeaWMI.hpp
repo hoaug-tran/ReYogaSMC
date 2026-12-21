@@ -223,6 +223,7 @@ struct LenovoFanRange {
 struct LenovoOtherModePowerCache {
     bool probed{false};
     bool hasCapData{false};
+    bool cvModeFound{false};
     UInt8 cdModeId{0};
     UInt8 cvModeId{0};
     LenovoCapData01 cap{};
@@ -280,10 +281,13 @@ public:
     bool getOtherModePowerLimit(UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4], bool *writable, bool *customModeOnly);
     bool setOtherModePowerLimit(UInt8 featureId, UInt32 watts, UInt32 activeThermalMode);
     bool supportsFanFullSpeed();
+    bool supportsOtherModeFanFullSpeed();
     bool getCPUTemperature(UInt32 *result);
     bool getGPUTemperature(UInt32 *result);
     bool setFanFullSpeed(bool enable);
     bool getFanFullSpeed(bool *enabled);
+    bool setOtherModeFanFullSpeed(bool enable);
+    bool getOtherModeFanFullSpeed(bool *enabled);
     bool getYLogoStatus(bool *enabled);
     bool setYLogoStatus(bool enable);
     bool getPortLightingStatus(bool *enabled);

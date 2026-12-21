@@ -58,7 +58,7 @@ ReYogaWMI *ReYogaWMI::withIdeaWMI(WMI *provider) {
 namespace {
 constexpr UInt32 kOtherModeGetMethod = 17U;
 constexpr UInt32 kOtherModeSetMethod = 18U;
-constexpr UInt32 kOtherModeFanAttrCandidates[3] = {0x04030001U, 0x04030002U, 0x04030004U};
+constexpr UInt32 kOtherModeFanAttrCandidates[4] = {0x04030001U, 0x04030002U, 0x04030003U, 0x04030004U};
 constexpr UInt32 kOtherModeFanFullSpeedAttr = 0x04020000U;
 constexpr UInt32 kOtherModeCPUTempAttr = 0x05040000U;
 constexpr UInt32 kOtherModeGPUTempAttr = 0x05050000U;
@@ -142,28 +142,61 @@ bool capData00HasReadableAttr(WMI *wmi, UInt32 attrId) {
            (supported & kCapDataReadableMask) == kCapDataReadableMask;
 }
 
+bool decodeWMIUInt32(OSObject *obj, UInt32 *out) {
+    if (!obj || !out)
+        return false;
+    if (auto num = OSDynamicCast(OSNumber, obj)) {
+        *out = num->unsigned32BitValue();
+        return true;
+    }
+    if (auto data = OSDynamicCast(OSData, obj)) {
+        if (data->getLength() >= 4) {
+            *out = readLE32(static_cast<const UInt8 *>(data->getBytesNoCopy()));
+            return true;
+        }
+    }
+    return false;
+}
+
 bool evaluateOtherModeAttr(WMI *wmi, UInt32 attrId, UInt32 *result) {
-    UInt8 payload[4]{};
+    if (!wmi || !result)
+        return false;
+    // Upstream wmi_method_args_32 passes {arg0, arg1} as 8 little-endian bytes.
+    UInt8 payload[8]{};
     writeLE32(payload, attrId);
     OSData *in = OSData::withBytes(payload, sizeof(payload));
     if (!in)
         return false;
-    const IOReturn ret = wmi->evaluateInteger(LENOVO_OTHER_MODE_METHOD, 0, kOtherModeGetMethod, result, in, true);
+    OSObject *obj = nullptr;
+    const IOReturn ret = wmi->evaluateMethod(LENOVO_OTHER_MODE_METHOD, 0, kOtherModeGetMethod, &obj, in, true);
     in->release();
-    return ret == kIOReturnSuccess;
+    const bool ok = ret == kIOReturnSuccess && decodeWMIUInt32(obj, result);
+    OSSafeReleaseNULL(obj);
+    return ok;
 }
 
 bool setOtherModeAttr(WMI *wmi, UInt32 attrId, UInt32 value) {
+    if (!wmi)
+        return false;
     UInt8 payload[8]{};
     writeLE32(payload, attrId);
     writeLE32(payload + 4, value);
     OSData *in = OSData::withBytes(payload, sizeof(payload));
     if (!in)
         return false;
-    UInt32 status = 0;
-    const IOReturn ret = wmi->evaluateInteger(LENOVO_OTHER_MODE_METHOD, 0, kOtherModeSetMethod, &status, in, true);
+    OSObject *obj = nullptr;
+    const IOReturn ret = wmi->evaluateMethod(LENOVO_OTHER_MODE_METHOD, 0, kOtherModeSetMethod, &obj, in, true);
     in->release();
-    return ret == kIOReturnSuccess && (status == 0 || status == 1);
+    if (ret != kIOReturnSuccess) {
+        OSSafeReleaseNULL(obj);
+        return false;
+    }
+    if (!obj)
+        return true;
+    UInt32 status = 0;
+    const bool ok = decodeWMIUInt32(obj, &status) && (status == 0 || status == 1);
+    OSSafeReleaseNULL(obj);
+    return ok;
 }
 } // namespace
 
@@ -391,27 +424,38 @@ bool queryLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 activeTher
                 break;
             }
         }
-        if (cache.hasCapData) {
-            const UInt8 cvModes[2] = {0xFFU, 0x00U};
-            UInt32 sample = 0;
-            cache.cvModeId = cache.cdModeId;
-            for (UInt8 mode : cvModes) {
-                if (evaluateOtherModeAttr(wmi, makeOtherModeAttrId(0x01U, featureId, mode, 0x00U), &sample) && sample > 0) {
-                    cache.cvModeId = mode;
-                    break;
-                }
-            }
-        }
     }
     if (!cache.hasCapData)
         return false;
+    if (!cache.cvModeFound) {
+        const UInt8 cvModes[2] = {static_cast<UInt8>(cache.cdModeId == 0x00U ? 0x00U : 0xFFU),
+                                  static_cast<UInt8>(cache.cdModeId == 0x00U ? 0xFFU : 0x00U)};
+        UInt32 sample = 0;
+        for (UInt8 mode : cvModes) {
+            if (evaluateOtherModeAttr(wmi, makeOtherModeAttrId(0x01U, featureId, mode, 0x00U), &sample) && sample > 0) {
+                cache.cvModeId = mode;
+                cache.cvModeFound = true;
+                break;
+            }
+        }
+        if (!cache.cvModeFound)
+            return false;
+    } else if (cache.cdModeId == 0xFFU && cache.cvModeId == 0x00U && activeThermalMode == 0xFFU) {
+        UInt32 sample = 0;
+        if (evaluateOtherModeAttr(wmi, makeOtherModeAttrId(0x01U, featureId, 0xFFU, 0x00U), &sample) && sample > 0)
+            cache.cvModeId = 0xFFU;
+    }
     UInt32 current = 0;
-    if (!evaluateOtherModeAttr(wmi, makeOtherModeAttrId(0x01U, featureId, cache.cvModeId, 0x00U), &current))
+    const bool useActiveMode = cache.cvModeId != 0x00U && activeThermalMode != 0 && activeThermalMode <= 0xFFU;
+    const bool readOk = (useActiveMode && evaluateOtherModeAttr(wmi, makeOtherModeAttrId(0x01U, featureId, static_cast<UInt8>(activeThermalMode), 0x00U), &current)) ||
+                        evaluateOtherModeAttr(wmi, makeOtherModeAttrId(0x01U, featureId, cache.cvModeId, 0x00U), &current);
+    if (!readOk)
         return false;
     const bool validRange = cache.cap.step > 0 && cache.cap.minValue < cache.cap.maxValue;
     const bool hasSet = (cache.cap.supported & kCapDataWritableMask) == kCapDataWritableMask && validRange;
     if (hasSet) {
-        if (cache.cdModeId == 0x00U || activeThermalMode == 0xFFU)
+        const bool allowsWrite = activeThermalMode != 0 ? (activeThermalMode == 0xFFU) : (cache.cdModeId == 0x00U);
+        if (allowsWrite)
             *writable = true;
         else
             *customModeOnly = true;
@@ -432,7 +476,10 @@ bool setLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 watts, UInt3
         return false;
     if (!range[1] || watts < range[2] || watts > range[3] || (watts - range[2]) % range[1] != 0)
         return false;
-    const UInt32 attrId = makeOtherModeAttrId(0x01U, featureId, cache.cvModeId, 0x00U);
+    const UInt8 modeId = cache.cvModeId == 0x00U ? 0x00U
+                         : (activeThermalMode != 0 && activeThermalMode <= 0xFFU) ? static_cast<UInt8>(activeThermalMode)
+                                                                                  : cache.cvModeId;
+    const UInt32 attrId = makeOtherModeAttrId(0x01U, featureId, modeId, 0x00U);
     if (!setOtherModeAttr(wmi, attrId, watts))
         return false;
     UInt32 readback = 0;

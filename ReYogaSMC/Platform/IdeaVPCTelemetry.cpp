@@ -442,14 +442,21 @@ void IdeaVPC::updateFeatureStatus() {
         setProperty("FanCoolingCapability", coolingCapability, 32);
     else
         removeProperty("FanCoolingCapability");
-    bool ok = (wmig && wmig->getFanFullSpeed(&state)) || (wmio && wmio->getFanFullSpeed(&state));
-    const bool wmiCoolingSupported = (wmig && wmig->supportsFanFullSpeed() && (!coolingCapabilityRead || coolingCapability != 0)) ||
-                                     (wmio && wmio->supportsFanFullSpeed());
+    const bool gzBlocked = coolingCapabilityRead && coolingCapability == 0;
+    const bool gzCooling = !gzBlocked && wmig && wmig->supportsFanFullSpeed();
+    const bool omCooling = !gzCooling && ((wmig && wmig->supportsOtherModeFanFullSpeed()) ||
+                                          (wmio && wmio->supportsFanFullSpeed()));
+    const bool wmiCoolingSupported = gzCooling || omCooling;
+    bool ok = false;
+    if (gzCooling)
+        ok = wmig->getFanFullSpeed(&state);
+    else if (omCooling)
+        ok = (wmig && wmig->getOtherModeFanFullSpeed(&state)) || (wmio && wmio->getFanFullSpeed(&state));
     const bool coolingAvailable = ok && wmiCoolingSupported;
     add(fullFanPrompt, coolingAvailable,
         !wmiCoolingSupported ? "Firmware does not advertise fan cooling control" : ok ? ""
                                                                                       : "Fan full-speed getter failed or interface missing",
-        (wmig && wmig->supportsFanFullSpeed()) ? "WMI Fan" : "WMI Other Mode");
+        gzCooling ? "WMI Fan" : "WMI Other Mode");
     if (coolingAvailable && ok)
         setProperty(fullFanPrompt, state);
     else
@@ -605,12 +612,13 @@ void IdeaVPC::updateFeatureStatus() {
         }
     }
 
-    const bool powerProfileMatches = nativePowerLimitActive ? nativeProfileMatches : legacyProfileMatches;
+    const bool nativeMode = nativePowerLimitActive || powerLimitsUseNative;
+    const bool powerProfileMatches = nativeMode ? nativeProfileMatches : legacyProfileMatches;
     const bool resetAvailable = powerSupported[0] && powerSupported[1] && powerProfileMatches;
     add("CPUPowerReset", resetAvailable, !powerProfileMatches ? "Return to the modified power profile before resetting its limits" : resetAvailable ? ""
-                                                                                                                                 : !powerAccess && !nativePowerLimitActive ? "CPU power access is opt-in (-reycpupower)"
-                                                                                                                                                                           : "CPU profile reset interface unavailable",
-        nativePowerLimitActive ? "WMI CapData01" : "WMI CPU",
+                                                                                                                                 : !powerAccess && !nativeMode ? "CPU power access is opt-in (-reycpupower)"
+                                                                                                                                                               : "CPU profile reset interface unavailable",
+        nativeMode ? "WMI CapData01" : "WMI CPU",
         !powerProfileMatches ? ReYogaControl::CapabilityState::temporarilyUnavailable : ReYogaControl::CapabilityState::unsupported);
     setProperty("CPUPowerModified", powerLimitsSaved);
     if (powerLimitsSaved)

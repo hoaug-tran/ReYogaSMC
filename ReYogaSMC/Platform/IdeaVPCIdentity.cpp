@@ -334,6 +334,7 @@ bool IdeaVPC::examineWMI(IOService *provider) {
             mergeWMIFanCount(provider);
             copyFanBounds(provider);
             updateTelemetry();
+            updateFeatureStatus();
         }
     } else if (feature && feature->isEqualTo("Super Hotkey")) {
         wmih = OSDynamicCast(IdeaWMIHotkey, provider);

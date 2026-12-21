@@ -236,6 +236,26 @@
 					<key>name</key>
 					<string>INTC1078</string>
 				</dict>
+				<dict>
+					<key>name</key>
+					<string>INTC107B</string>
+				</dict>
+				<dict>
+					<key>name</key>
+					<string>INTC10CB</string>
+				</dict>
+				<dict>
+					<key>name</key>
+					<string>INTC10CC</string>
+				</dict>
+				<dict>
+					<key>name</key>
+					<string>INTC10F1</string>
+				</dict>
+				<dict>
+					<key>name</key>
+					<string>INTC10F2</string>
+				</dict>
 			</array>
 			<key>IOProviderClass</key>
 			<string>IOACPIPlatformDevice</string>
