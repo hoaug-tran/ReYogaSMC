@@ -111,8 +111,48 @@ bool IdeaWMIGameZone::getGPUTemperature(UInt32 *result) {
     return queryLenovoOtherModeTemperature(YWMI, 0x05050000U, result, otherModeCache.gpuTempState);
 }
 
+bool IdeaWMIGameZone::getThermalMode(UInt32 *result) {
+    if (!result)
+        return false;
+    if (getGameZoneData(GAME_ZONE_WMI_GET_THERMAL_MODE, result))
+        return true;
+    return getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, result);
+}
+
+bool IdeaWMIGameZone::getFanRange(UInt32 fanId, LenovoFanRange *range) {
+    return queryLenovoOtherModeFanRange(YWMI, fanId, range, otherModeCache);
+}
+
+bool IdeaWMIGameZone::supportsFanTarget(UInt32 fanId) {
+    return supportsLenovoOtherModeFanTarget(YWMI, fanId, otherModeCache);
+}
+
+bool IdeaWMIGameZone::setFanTarget(UInt32 fanId, UInt32 targetRPM) {
+    return setLenovoOtherModeFanTarget(YWMI, fanId, targetRPM, otherModeCache);
+}
+
+UInt32 IdeaWMIGameZone::getFanTarget(UInt32 fanId) const {
+    return fanId < 2 ? otherModeCache.fanTargetRPM[fanId] : 0;
+}
+
+bool IdeaWMIGameZone::getOtherModePowerLimit(UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4],
+                                             bool *writable, bool *customModeOnly) {
+    if (featureId != 0x01U && featureId != 0x02U)
+        return false;
+    return queryLenovoOtherModePowerLimit(YWMI, featureId, activeThermalMode, range, writable, customModeOnly,
+                                          otherModeCache.powerCache[featureId - 1U]);
+}
+
+bool IdeaWMIGameZone::setOtherModePowerLimit(UInt8 featureId, UInt32 watts, UInt32 activeThermalMode) {
+    if (featureId != 0x01U && featureId != 0x02U)
+        return false;
+    return setLenovoOtherModePowerLimit(YWMI, featureId, watts, activeThermalMode,
+                                        otherModeCache.powerCache[featureId - 1U]);
+}
+
 bool IdeaWMIGameZone::supportsFanFullSpeed() {
-    return hasFanMethod || (YWMI && YWMI->hasMethod(GAME_ZONE_DATA_WMI_METHOD));
+    return hasFanMethod || (YWMI && YWMI->hasMethod(GAME_ZONE_DATA_WMI_METHOD)) ||
+           supportsLenovoOtherModeFanFullSpeed(YWMI, otherModeCache);
 }
 
 bool IdeaWMIGameZone::setFanFullSpeed(bool enable) {
@@ -131,7 +171,9 @@ bool IdeaWMIGameZone::setFanFullSpeed(bool enable) {
     }
     OSSafeReleaseNULL(result);
     OSSafeReleaseNULL(in);
-    return (ret == kIOReturnSuccess);
+    if (ret == kIOReturnSuccess)
+        return true;
+    return setLenovoOtherModeFanFullSpeed(YWMI, enable, otherModeCache);
 }
 
 bool IdeaWMIGameZone::getFanFullSpeed(bool *enabled) {
@@ -151,6 +193,10 @@ bool IdeaWMIGameZone::getFanFullSpeed(bool *enabled) {
     if (ret == kIOReturnSuccess) {
         setProperty("FanFullSpeedRaw", result, 32);
         *enabled = (result & 1) != 0;
+        return true;
+    }
+    if (getLenovoOtherModeFanFullSpeed(YWMI, enabled, otherModeCache)) {
+        setProperty("FanFullSpeedRaw", *enabled ? 1U : 0U, 32);
         return true;
     }
     return false;
@@ -346,13 +392,29 @@ void IdeaWMIGameZone::processWMI() {
         AlwaysLog("WMI does not provide readable fan telemetry on this firmware");
     }
 
+    LenovoFanRange fanRange{};
+    if (getFanRange(0, &fanRange)) {
+        setProperty("Fan1MinRPM", fanRange.minRPM, 32);
+        setProperty("Fan1MaxRPM", fanRange.maxRPM, 32);
+    }
+    if (getFanRange(1, &fanRange)) {
+        setProperty("Fan2MinRPM", fanRange.minRPM, 32);
+        setProperty("Fan2MaxRPM", fanRange.maxRPM, 32);
+    }
+
     if (getGameZoneData(GAME_ZONE_WMI_CAP_KEYBOARD, &result))
         setProperty("Keyboard Feature", result, 32);
     else
         AlwaysLog("Failed to get keyboard feature");
 
-    if (getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &result))
+    if (getThermalMode(&result))
         setProperty("SmartFanMode", result, 32);
+
+    if (getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_STA, &result))
+        setProperty("SmartFanStatus", result, 32);
+
+    if (getGameZoneData(GAME_ZONE_WMI_GET_CHARGE_MODE, &result))
+        setProperty("ACAdapterChargeMode", result, 32);
 
     if (getGameZoneData(GAME_ZONE_WMI_GET_OVER_DRIVE, &result))
         setProperty("DisplayOverDrive", result, 32);

@@ -85,4 +85,29 @@ IOReturn IdeaVPC::readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control) {
 }
 
 void IdeaVPC::restorePlatformFans() {
+    if (!wmiFanManualModified)
+        return;
+    bool allRestored = true;
+    bool supported[2]{false, false};
+    UInt32 targets[2]{0, 0};
+    for (UInt32 fan = 0; fan < 2; ++fan) {
+        if (wmig && wmig->supportsFanTarget(fan)) {
+            supported[fan] = true;
+            if (!wmig->setFanTarget(fan, 0))
+                allRestored = false;
+            targets[fan] = wmig->getFanTarget(fan);
+        } else if (wmio && wmio->supportsFanTarget(fan)) {
+            supported[fan] = true;
+            if (!wmio->setFanTarget(fan, 0))
+                allRestored = false;
+            targets[fan] = wmio->getFanTarget(fan);
+        }
+    }
+    if (allRestored)
+        wmiFanManualModified = false;
+    setProperty("FanControlMode", static_cast<UInt32>((targets[0] > 0 || targets[1] > 0) ? 1 : 0), 32);
+    if (supported[0])
+        setProperty("Fan1TargetRPM", targets[0], 32);
+    if (supported[1])
+        setProperty("Fan2TargetRPM", targets[1], 32);
 }

@@ -8,6 +8,7 @@
 //
 
 #include "IdeaSMC.hpp"
+#include "ControlValidation.hpp"
 #include "SensorDescriptors.hpp"
 OSDefineMetaClassAndStructors(IdeaSMC, ReYogaSMC);
 
@@ -48,13 +49,36 @@ void IdeaSMC::addVSMCKey() {
     if (fanCount > 2)
         fanCount = 2;
 
-    UInt32 value;
+    UInt32 value = 0;
+    auto addFanBounds = [&](UInt32 fan, bool skipMax) {
+        if (sensorProvider) {
+            const char *minKey = fan == 0 ? "Fan1MinRPM" : "Fan2MinRPM";
+            const char *maxKey = fan == 0 ? "Fan1MaxRPM" : "Fan2MaxRPM";
+            auto minProp = sensorProvider->copyProperty(minKey);
+            if (auto num = OSDynamicCast(OSNumber, minProp)) {
+                const UInt32 minRPM = num->unsigned32BitValue();
+                if (minRPM > 0 && minRPM < ReYogaControl::kMaxValidFanRPM)
+                    VirtualSMCAPI::addKey(KeyF0Mn(fan), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(minRPM, SmcKeyTypeFpe2, nullptr, SMC_KEY_ATTRIBUTE_READ));
+            }
+            OSSafeReleaseNULL(minProp);
+            if (!skipMax) {
+                auto maxProp = sensorProvider->copyProperty(maxKey);
+                if (auto num = OSDynamicCast(OSNumber, maxProp)) {
+                    const UInt32 maxRPM = num->unsigned32BitValue();
+                    if (maxRPM > 0 && maxRPM < ReYogaControl::kMaxValidFanRPM)
+                        VirtualSMCAPI::addKey(KeyF0Mx(fan), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(maxRPM, SmcKeyTypeFpe2, nullptr, SMC_KEY_ATTRIBUTE_READ));
+                }
+                OSSafeReleaseNULL(maxProp);
+            }
+        }
+    };
     if (wmig && wmig->hasFanMethod) {
         UInt8 exportedFans = 0;
         for (UInt32 fan = 0; fan < fanCount && sensorCount < MAX_SENSOR - 2; ++fan) {
             if (!VirtualSMCAPI::addKey(KeyF0Ac(fan), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(0, SmcKeyTypeFpe2, new atomicFpKey(&currentSensor[sensorCount]))))
                 break;
             sensorIndex[sensorCount++] = FanMethodBase + fan;
+            addFanBounds(fan, false);
             ++exportedFans;
         }
         if (exportedFans)
@@ -79,11 +103,14 @@ void IdeaSMC::addVSMCKey() {
         if (exportedFans) {
             VirtualSMCAPI::addKey(KeyFNum, vsmcPlugin.data, VirtualSMCAPI::valueWithUint8(exportedFans, nullptr, SMC_KEY_ATTRIBUTE_CONST | SMC_KEY_ATTRIBUTE_READ));
 
-            if (wmig && wmig->getGameZoneData(GAME_ZONE_WMI_GET_FAN_MAX, &value)) {
+            const bool hasLegacyFanMax = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_GET_FAN_MAX, &value);
+            if (hasLegacyFanMax) {
                 VirtualSMCAPI::addKey(KeyF0Mx(0), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(value, SmcKeyTypeFpe2, nullptr, SMC_KEY_ATTRIBUTE_WRITE | SMC_KEY_ATTRIBUTE_READ));
                 if (exportedFans >= 2)
                     VirtualSMCAPI::addKey(KeyF0Mx(1), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(value, SmcKeyTypeFpe2, nullptr, SMC_KEY_ATTRIBUTE_WRITE | SMC_KEY_ATTRIBUTE_READ));
             }
+            for (UInt32 fan = 0; fan < exportedFans; ++fan)
+                addFanBounds(fan, hasLegacyFanMax);
         }
 
         if (sensorCount < MAX_SENSOR && wmig && wmig->getGameZoneData(GAME_ZONE_WMI_GET_TMP_IR, &value) && value) {
@@ -112,7 +139,7 @@ void IdeaSMC::addVSMCKey() {
 }
 
 void IdeaSMC::updateECVendor() {
-    UInt32 value;
+    UInt32 value = 0;
     for (UInt8 index = 0; index < ECSensorBase; ++index) {
         UInt8 code = sensorIndex[index];
         atomic_store_explicit(&currentSensor[index], UINT32_MAX, memory_order_release);

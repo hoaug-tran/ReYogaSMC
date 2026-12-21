@@ -8,6 +8,7 @@
 //
 
 #include "IdeaWMI.hpp"
+#include "../ControlValidation.hpp"
 
 ReYogaWMI *ReYogaWMI::withIdeaWMI(WMI *provider) {
     ReYogaWMI *dev = nullptr;
@@ -56,11 +57,18 @@ ReYogaWMI *ReYogaWMI::withIdeaWMI(WMI *provider) {
 
 namespace {
 constexpr UInt32 kOtherModeGetMethod = 17U;
+constexpr UInt32 kOtherModeSetMethod = 18U;
 constexpr UInt32 kOtherModeFanAttrCandidates[3] = {0x04030001U, 0x04030002U, 0x04030004U};
+constexpr UInt32 kOtherModeFanFullSpeedAttr = 0x04020000U;
 constexpr UInt32 kOtherModeCPUTempAttr = 0x05040000U;
 constexpr UInt32 kOtherModeGPUTempAttr = 0x05050000U;
+constexpr UInt32 kCapDataValidMask = 0x1U;
 constexpr UInt32 kCapDataReadableMask = 0x3U;
+constexpr UInt32 kCapDataWritableMask = 0x7U;
 constexpr UInt8 kCapDataMaxInstances = 64U;
+constexpr UInt8 kCapData01MaxInstances = 128U;
+constexpr UInt32 kFanTestMaxFans = 8U;
+constexpr UInt32 kOtherModeFanDiv = 100U;
 constexpr UInt32 kSuperHotkeyVersionMethod = 1U;
 constexpr UInt32 kSuperHotkeyLEDMethod = 2U;
 constexpr UInt64 kSuperHotkeyMicQuery = 20ULL;
@@ -69,9 +77,27 @@ constexpr UInt64 kSuperHotkeyAudioQuery = 26ULL;
 constexpr UInt32 kSuperHotkeyAudioSupported = 27U;
 constexpr UInt32 kFnKeyPerformanceToggle = 0x3dU;
 constexpr UInt32 kFnKeyModePicker = 0x46U;
+constexpr UInt32 kFnKeyCameraOn = 0x0cU;
+constexpr UInt32 kFnKeyCameraOff = 0x0dU;
 
-bool capData00HasReadableAttr(WMI *wmi, UInt32 attrId) {
-    if (!wmi)
+inline UInt32 readLE32(const UInt8 *bytes) {
+    return UInt32(bytes[0]) | (UInt32(bytes[1]) << 8) |
+           (UInt32(bytes[2]) << 16) | (UInt32(bytes[3]) << 24);
+}
+
+inline void writeLE32(UInt8 *bytes, UInt32 value) {
+    bytes[0] = static_cast<UInt8>(value & 0xFFU);
+    bytes[1] = static_cast<UInt8>((value >> 8) & 0xFFU);
+    bytes[2] = static_cast<UInt8>((value >> 16) & 0xFFU);
+    bytes[3] = static_cast<UInt8>((value >> 24) & 0xFFU);
+}
+
+inline UInt32 makeOtherModeAttrId(UInt8 deviceId, UInt8 featureId, UInt8 modeId, UInt8 typeId) {
+    return (UInt32(deviceId) << 24) | (UInt32(featureId) << 16) | (UInt32(modeId) << 8) | UInt32(typeId);
+}
+
+bool capData00GetAttrSupport(WMI *wmi, UInt32 attrId, UInt32 *supportedOut) {
+    if (!wmi || !supportedOut)
         return false;
     const UInt8 count = wmi->getInstanceCount(LENOVO_CAPDATA00_DATA);
     if (!count || count > kCapDataMaxInstances)
@@ -83,26 +109,21 @@ bool capData00HasReadableAttr(WMI *wmi, UInt32 attrId) {
             continue;
         }
         bool matched = false;
-        bool readable = false;
         if (auto array = OSDynamicCast(OSArray, result)) {
             auto idObj = OSDynamicCast(OSNumber, array->getObject(0));
             auto supObj = OSDynamicCast(OSNumber, array->getObject(1));
             if (idObj && supObj && idObj->unsigned32BitValue() == attrId) {
                 matched = true;
-                readable = (supObj->unsigned32BitValue() & kCapDataReadableMask) == kCapDataReadableMask;
+                *supportedOut = supObj->unsigned32BitValue();
             }
         } else if (auto data = OSDynamicCast(OSData, result)) {
             const unsigned length = data->getLength();
             if (length >= 12 && (length % 12) == 0) {
                 const auto *bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
                 for (unsigned off = 0; off + 12 <= length; off += 12) {
-                    const UInt32 id = UInt32(bytes[off]) | UInt32(bytes[off + 1]) << 8 |
-                                      UInt32(bytes[off + 2]) << 16 | UInt32(bytes[off + 3]) << 24;
-                    const UInt32 supported = UInt32(bytes[off + 4]) | UInt32(bytes[off + 5]) << 8 |
-                                             UInt32(bytes[off + 6]) << 16 | UInt32(bytes[off + 7]) << 24;
-                    if (id == attrId) {
+                    if (readLE32(bytes + off) == attrId) {
                         matched = true;
-                        readable = (supported & kCapDataReadableMask) == kCapDataReadableMask;
+                        *supportedOut = readLE32(bytes + off + 4);
                         break;
                     }
                 }
@@ -110,20 +131,143 @@ bool capData00HasReadableAttr(WMI *wmi, UInt32 attrId) {
         }
         result->release();
         if (matched)
-            return readable;
+            return true;
     }
     return false;
 }
 
+bool capData00HasReadableAttr(WMI *wmi, UInt32 attrId) {
+    UInt32 supported = 0;
+    return capData00GetAttrSupport(wmi, attrId, &supported) &&
+           (supported & kCapDataReadableMask) == kCapDataReadableMask;
+}
+
 bool evaluateOtherModeAttr(WMI *wmi, UInt32 attrId, UInt32 *result) {
-    OSNumber *in = OSNumber::withNumber(static_cast<uint64_t>(attrId), 32);
-    if (in == nullptr)
+    UInt8 payload[4]{};
+    writeLE32(payload, attrId);
+    OSData *in = OSData::withBytes(payload, sizeof(payload));
+    if (!in)
         return false;
     const IOReturn ret = wmi->evaluateInteger(LENOVO_OTHER_MODE_METHOD, 0, kOtherModeGetMethod, result, in, true);
     in->release();
     return ret == kIOReturnSuccess;
 }
+
+bool setOtherModeAttr(WMI *wmi, UInt32 attrId, UInt32 value) {
+    UInt8 payload[8]{};
+    writeLE32(payload, attrId);
+    writeLE32(payload + 4, value);
+    OSData *in = OSData::withBytes(payload, sizeof(payload));
+    if (!in)
+        return false;
+    UInt32 status = 0;
+    const IOReturn ret = wmi->evaluateInteger(LENOVO_OTHER_MODE_METHOD, 0, kOtherModeSetMethod, &status, in, true);
+    in->release();
+    return ret == kIOReturnSuccess && (status == 0 || status == 1);
+}
 } // namespace
+
+bool queryLenovoCapData01(WMI *wmi, UInt32 attrId, LenovoCapData01 *out) {
+    if (!wmi || !out)
+        return false;
+    const UInt8 count = wmi->getInstanceCount(LENOVO_CAPDATA01_DATA);
+    if (!count || count > kCapData01MaxInstances)
+        return false;
+    for (UInt32 instance = 0; instance < count; ++instance) {
+        OSObject *result = nullptr;
+        if (wmi->queryBlock(LENOVO_CAPDATA01_DATA, instance, &result, true) != kIOReturnSuccess || !result) {
+            OSSafeReleaseNULL(result);
+            continue;
+        }
+        bool matched = false;
+        if (auto array = OSDynamicCast(OSArray, result)) {
+            auto idObj = OSDynamicCast(OSNumber, array->getObject(0));
+            auto supObj = OSDynamicCast(OSNumber, array->getObject(1));
+            auto defObj = OSDynamicCast(OSNumber, array->getObject(2));
+            auto stepObj = OSDynamicCast(OSNumber, array->getObject(3));
+            auto minObj = OSDynamicCast(OSNumber, array->getObject(4));
+            auto maxObj = OSDynamicCast(OSNumber, array->getObject(5));
+            if (idObj && supObj && defObj && stepObj && minObj && maxObj &&
+                idObj->unsigned32BitValue() == attrId) {
+                out->id = idObj->unsigned32BitValue();
+                out->supported = supObj->unsigned32BitValue();
+                out->defaultValue = defObj->unsigned32BitValue();
+                out->step = stepObj->unsigned32BitValue();
+                out->minValue = minObj->unsigned32BitValue();
+                out->maxValue = maxObj->unsigned32BitValue();
+                matched = true;
+            }
+        } else if (auto data = OSDynamicCast(OSData, result)) {
+            const unsigned length = data->getLength();
+            if (length >= 24 && (length % 24) == 0) {
+                const auto *bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
+                for (unsigned off = 0; off + 24 <= length; off += 24) {
+                    if (readLE32(bytes + off) == attrId) {
+                        out->id = readLE32(bytes + off);
+                        out->supported = readLE32(bytes + off + 4);
+                        out->defaultValue = readLE32(bytes + off + 8);
+                        out->step = readLE32(bytes + off + 12);
+                        out->minValue = readLE32(bytes + off + 16);
+                        out->maxValue = readLE32(bytes + off + 20);
+                        matched = true;
+                        break;
+                    }
+                }
+            }
+        }
+        result->release();
+        if (matched)
+            return true;
+    }
+    return false;
+}
+
+bool queryLenovoFanTestData(WMI *wmi, const UInt32 fanAttrIds[2], LenovoFanRange out[2]) {
+    if (!wmi || !fanAttrIds || !out)
+        return false;
+    out[0] = LenovoFanRange{};
+    out[1] = LenovoFanRange{};
+    if (!wmi->getInstanceCount(LENOVO_FAN_TEST_DATA))
+        return false;
+    OSObject *result = nullptr;
+    if (wmi->queryBlock(LENOVO_FAN_TEST_DATA, 0, &result, true) != kIOReturnSuccess || !result) {
+        OSSafeReleaseNULL(result);
+        return false;
+    }
+    bool foundAny = false;
+    if (auto data = OSDynamicCast(OSData, result)) {
+        const unsigned length = data->getLength();
+        if (length >= 4) {
+            const auto *bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
+            const UInt32 nr = readLE32(bytes);
+            if (nr >= 1 && nr <= kFanTestMaxFans && length == 4U + 12U * nr) {
+                const UInt8 *ids = bytes + 4U;
+                const UInt8 *maxes = ids + 4U * nr;
+                const UInt8 *mins = maxes + 4U * nr;
+                for (UInt32 slot = 0; slot < 2; ++slot) {
+                    const UInt32 targetType = fanAttrIds[slot] & 0xFFU;
+                    if (targetType == 0)
+                        continue;
+                    for (UInt32 i = 0; i < nr; ++i) {
+                        if (readLE32(ids + 4U * i) == targetType) {
+                            const UInt32 maxRPM = readLE32(maxes + 4U * i);
+                            const UInt32 minRPM = readLE32(mins + 4U * i);
+                            if (maxRPM > 0 && minRPM <= maxRPM && maxRPM < ReYogaControl::kMaxValidFanRPM) {
+                                out[slot].minRPM = minRPM;
+                                out[slot].maxRPM = maxRPM;
+                                out[slot].valid = true;
+                                foundAny = true;
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    result->release();
+    return foundAny;
+}
 
 bool queryLenovoOtherModeFanRPM(WMI *wmi, UInt32 fanId, UInt32 *result, LenovoOtherModeCache &cache) {
     if (!wmi || !result || fanId > 1 || !wmi->hasMethod(LENOVO_OTHER_MODE_METHOD))
@@ -144,6 +288,50 @@ bool queryLenovoOtherModeFanRPM(WMI *wmi, UInt32 fanId, UInt32 *result, LenovoOt
     return evaluateOtherModeAttr(wmi, attrId, result);
 }
 
+bool queryLenovoOtherModeFanRange(WMI *wmi, UInt32 fanId, LenovoFanRange *range, LenovoOtherModeCache &cache) {
+    if (!wmi || !range || fanId > 1)
+        return false;
+    if (!cache.fansProbed) {
+        UInt32 dummy = 0;
+        queryLenovoOtherModeFanRPM(wmi, 0, &dummy, cache);
+    }
+    if (!cache.fanRangesProbed) {
+        cache.fanRangesProbed = true;
+        queryLenovoFanTestData(wmi, cache.fanAttrs, cache.fanRanges);
+    }
+    if (!cache.fanRanges[fanId].valid)
+        return false;
+    *range = cache.fanRanges[fanId];
+    return true;
+}
+
+bool supportsLenovoOtherModeFanTarget(WMI *wmi, UInt32 fanId, LenovoOtherModeCache &cache) {
+    if (!wmi || fanId > 1 || !wmi->hasMethod(LENOVO_OTHER_MODE_METHOD))
+        return false;
+    if (cache.fanTargetSupport[fanId] == 0) {
+        LenovoFanRange range{};
+        UInt32 supported = 0;
+        const bool ok = queryLenovoOtherModeFanRange(wmi, fanId, &range, cache) &&
+                        cache.fanAttrs[fanId] != 0 &&
+                        capData00GetAttrSupport(wmi, cache.fanAttrs[fanId], &supported) &&
+                        (supported & kCapDataWritableMask) == kCapDataWritableMask;
+        cache.fanTargetSupport[fanId] = ok ? 2 : 1;
+    }
+    return cache.fanTargetSupport[fanId] == 2;
+}
+
+bool setLenovoOtherModeFanTarget(WMI *wmi, UInt32 fanId, UInt32 targetRPM, LenovoOtherModeCache &cache) {
+    if (!supportsLenovoOtherModeFanTarget(wmi, fanId, cache))
+        return false;
+    const LenovoFanRange &range = cache.fanRanges[fanId];
+    if (targetRPM != 0 && (targetRPM < range.minRPM || targetRPM > range.maxRPM || (targetRPM % kOtherModeFanDiv) != 0))
+        return false;
+    if (!setOtherModeAttr(wmi, cache.fanAttrs[fanId], targetRPM))
+        return false;
+    cache.fanTargetRPM[fanId] = targetRPM;
+    return true;
+}
+
 bool queryLenovoOtherModeTemperature(WMI *wmi, UInt32 attrId, UInt32 *result, UInt8 &state) {
     if (!wmi || !result || !wmi->hasMethod(LENOVO_OTHER_MODE_METHOD))
         return false;
@@ -152,6 +340,103 @@ bool queryLenovoOtherModeTemperature(WMI *wmi, UInt32 attrId, UInt32 *result, UI
     if (state != 2)
         return false;
     return evaluateOtherModeAttr(wmi, attrId, result) && *result < 125;
+}
+
+bool supportsLenovoOtherModeFanFullSpeed(WMI *wmi, LenovoOtherModeCache &cache) {
+    if (!wmi || !wmi->hasMethod(LENOVO_OTHER_MODE_METHOD))
+        return false;
+    if (cache.fullSpeedState == 0) {
+        UInt32 supported = 0;
+        cache.fullSpeedState = (capData00GetAttrSupport(wmi, kOtherModeFanFullSpeedAttr, &supported) &&
+                                (supported & kCapDataWritableMask) == kCapDataWritableMask)
+                                   ? 2
+                                   : 1;
+    }
+    return cache.fullSpeedState == 2;
+}
+
+bool getLenovoOtherModeFanFullSpeed(WMI *wmi, bool *enabled, LenovoOtherModeCache &cache) {
+    if (!enabled || !supportsLenovoOtherModeFanFullSpeed(wmi, cache))
+        return false;
+    UInt32 value = 0;
+    if (!evaluateOtherModeAttr(wmi, kOtherModeFanFullSpeedAttr, &value))
+        return false;
+    *enabled = (value & 1U) != 0;
+    return true;
+}
+
+bool setLenovoOtherModeFanFullSpeed(WMI *wmi, bool enable, LenovoOtherModeCache &cache) {
+    if (!supportsLenovoOtherModeFanFullSpeed(wmi, cache))
+        return false;
+    return setOtherModeAttr(wmi, kOtherModeFanFullSpeedAttr, enable ? 1U : 0U);
+}
+
+bool queryLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4],
+                                    bool *writable, bool *customModeOnly, LenovoOtherModePowerCache &cache) {
+    if (!wmi || !range || !writable || !customModeOnly || (featureId != 0x01U && featureId != 0x02U) ||
+        !wmi->hasMethod(LENOVO_OTHER_MODE_METHOD))
+        return false;
+    *writable = false;
+    *customModeOnly = false;
+    if (!cache.probed) {
+        cache.probed = true;
+        const UInt8 cdModes[2] = {0xFFU, 0x00U};
+        for (UInt8 mode : cdModes) {
+            LenovoCapData01 cap{};
+            if (queryLenovoCapData01(wmi, makeOtherModeAttrId(0x01U, featureId, mode, 0x00U), &cap) &&
+                (cap.supported & kCapDataValidMask) != 0) {
+                cache.cap = cap;
+                cache.cdModeId = mode;
+                cache.hasCapData = true;
+                break;
+            }
+        }
+        if (cache.hasCapData) {
+            const UInt8 cvModes[2] = {0xFFU, 0x00U};
+            UInt32 sample = 0;
+            cache.cvModeId = cache.cdModeId;
+            for (UInt8 mode : cvModes) {
+                if (evaluateOtherModeAttr(wmi, makeOtherModeAttrId(0x01U, featureId, mode, 0x00U), &sample) && sample > 0) {
+                    cache.cvModeId = mode;
+                    break;
+                }
+            }
+        }
+    }
+    if (!cache.hasCapData)
+        return false;
+    UInt32 current = 0;
+    if (!evaluateOtherModeAttr(wmi, makeOtherModeAttrId(0x01U, featureId, cache.cvModeId, 0x00U), &current))
+        return false;
+    const bool validRange = cache.cap.step > 0 && cache.cap.minValue < cache.cap.maxValue;
+    const bool hasSet = (cache.cap.supported & kCapDataWritableMask) == kCapDataWritableMask && validRange;
+    if (hasSet) {
+        if (cache.cdModeId == 0x00U || activeThermalMode == 0xFFU)
+            *writable = true;
+        else
+            *customModeOnly = true;
+    }
+    range[0] = current;
+    range[1] = cache.cap.step;
+    range[2] = cache.cap.minValue;
+    range[3] = cache.cap.maxValue;
+    return true;
+}
+
+bool setLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 watts, UInt32 activeThermalMode,
+                                  LenovoOtherModePowerCache &cache) {
+    UInt32 range[4]{};
+    bool writable = false;
+    bool customModeOnly = false;
+    if (!queryLenovoOtherModePowerLimit(wmi, featureId, activeThermalMode, range, &writable, &customModeOnly, cache) || !writable)
+        return false;
+    if (!range[1] || watts < range[2] || watts > range[3] || (watts - range[2]) % range[1] != 0)
+        return false;
+    const UInt32 attrId = makeOtherModeAttrId(0x01U, featureId, cache.cvModeId, 0x00U);
+    if (!setOtherModeAttr(wmi, attrId, watts))
+        return false;
+    UInt32 readback = 0;
+    return evaluateOtherModeAttr(wmi, attrId, &readback) && readback == watts;
 }
 
 OSDefineMetaClassAndStructors(IdeaWMIOtherMode, ReYogaWMI);
@@ -170,6 +455,15 @@ void IdeaWMIOtherMode::processWMI() {
     }
     if (fanCount)
         setProperty("Fan number", fanCount, 32);
+    LenovoFanRange range{};
+    if (getFanRange(0, &range)) {
+        setProperty("Fan1MinRPM", range.minRPM, 32);
+        setProperty("Fan1MaxRPM", range.maxRPM, 32);
+    }
+    if (getFanRange(1, &range)) {
+        setProperty("Fan2MinRPM", range.minRPM, 32);
+        setProperty("Fan2MaxRPM", range.maxRPM, 32);
+    }
     if (getCPUTemperature(&value))
         setProperty("CPUTemp", value, 32);
     if (getGPUTemperature(&value))
@@ -180,12 +474,55 @@ bool IdeaWMIOtherMode::getFanSpeed(UInt32 fanId, UInt32 *result) {
     return queryLenovoOtherModeFanRPM(YWMI, fanId, result, cache);
 }
 
+bool IdeaWMIOtherMode::getFanRange(UInt32 fanId, LenovoFanRange *range) {
+    return queryLenovoOtherModeFanRange(YWMI, fanId, range, cache);
+}
+
+bool IdeaWMIOtherMode::supportsFanTarget(UInt32 fanId) {
+    return supportsLenovoOtherModeFanTarget(YWMI, fanId, cache);
+}
+
+bool IdeaWMIOtherMode::setFanTarget(UInt32 fanId, UInt32 targetRPM) {
+    return setLenovoOtherModeFanTarget(YWMI, fanId, targetRPM, cache);
+}
+
+UInt32 IdeaWMIOtherMode::getFanTarget(UInt32 fanId) const {
+    return fanId < 2 ? cache.fanTargetRPM[fanId] : 0;
+}
+
 bool IdeaWMIOtherMode::getCPUTemperature(UInt32 *result) {
     return queryLenovoOtherModeTemperature(YWMI, kOtherModeCPUTempAttr, result, cache.cpuTempState);
 }
 
 bool IdeaWMIOtherMode::getGPUTemperature(UInt32 *result) {
     return queryLenovoOtherModeTemperature(YWMI, kOtherModeGPUTempAttr, result, cache.gpuTempState);
+}
+
+bool IdeaWMIOtherMode::supportsFanFullSpeed() {
+    return supportsLenovoOtherModeFanFullSpeed(YWMI, cache);
+}
+
+bool IdeaWMIOtherMode::getFanFullSpeed(bool *enabled) {
+    return getLenovoOtherModeFanFullSpeed(YWMI, enabled, cache);
+}
+
+bool IdeaWMIOtherMode::setFanFullSpeed(bool enable) {
+    return setLenovoOtherModeFanFullSpeed(YWMI, enable, cache);
+}
+
+bool IdeaWMIOtherMode::getOtherModePowerLimit(UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4],
+                                              bool *writable, bool *customModeOnly) {
+    if (featureId != 0x01U && featureId != 0x02U)
+        return false;
+    return queryLenovoOtherModePowerLimit(YWMI, featureId, activeThermalMode, range, writable, customModeOnly,
+                                          cache.powerCache[featureId - 1U]);
+}
+
+bool IdeaWMIOtherMode::setOtherModePowerLimit(UInt8 featureId, UInt32 watts, UInt32 activeThermalMode) {
+    if (featureId != 0x01U && featureId != 0x02U)
+        return false;
+    return setLenovoOtherModePowerLimit(YWMI, featureId, watts, activeThermalMode,
+                                        cache.powerCache[featureId - 1U]);
 }
 
 OSDefineMetaClassAndStructors(IdeaWMIHotkey, ReYogaWMI);
@@ -209,6 +546,10 @@ void IdeaWMIHotkey::ACPIEvent(UInt32 argument) {
             setProperty("LastFnKeyEvent", code, 32);
             if (code == kFnKeyPerformanceToggle || code == kFnKeyModePicker)
                 atomic_store_explicit(&thermalRefreshPending, true, memory_order_release);
+            else if (code == kFnKeyCameraOn)
+                setProperty("CameraShutterActive", false);
+            else if (code == kFnKeyCameraOff)
+                setProperty("CameraShutterActive", true);
             DebugLog("Super Hotkey Fn-key event: 0x%x", code);
         }
     }

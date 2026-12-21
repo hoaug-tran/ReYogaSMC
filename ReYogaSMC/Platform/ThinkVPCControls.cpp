@@ -130,21 +130,26 @@ void ThinkVPC::updateControlStatus() {
     auto features = OSDictionary::withCapacity(6);
     if (!features)
         return;
-    auto add = [&](const char *key, bool available, const char *reason) {
-        auto feature = OSDictionary::withCapacity(3);
+    auto add = [&](const char *key, bool available, const char *reason,
+                   ReYogaControl::CapabilityState state = ReYogaControl::CapabilityState::unsupported) {
+        auto feature = OSDictionary::withCapacity(4);
         if (!feature)
             return;
+        const auto finalState = available ? ReYogaControl::CapabilityState::readWrite : state;
         feature->setObject("Available", available ? kOSBooleanTrue : kOSBooleanFalse);
+        ReYogaProperty::setString(feature, "State", ReYogaControl::capabilityStateName(finalState));
         ReYogaProperty::setString(feature, "Reason", available ? "" : reason);
         ReYogaProperty::setString(feature, "Backend", "ThinkPad ACPI");
         features->setObject(key, feature);
         feature->release();
     };
     add(FnKeyPrompt, getProperty(FnKeyPrompt) && vpc->validateObject(setMediaKeyStatus) == kIOReturnSuccess, "Fn Lock getter/setter unavailable");
-    add(backlightPrompt, backlightCap && vpc->validateObject(setKBDBacklightLevel) == kIOReturnSuccess, "Keyboard backlight not advertised");
-    add(backlightTimeoutPrompt, backlightCap && backlightPoller && getProperty(backlightPrompt) &&
-        vpc->validateObject(setKBDBacklightLevel) == kIOReturnSuccess && backlightWakeObserved,
-        "Keyboard idle timeout requires a compatible keyboard wake notification");
+    const bool backlightAvailable = backlightCap && vpc->validateObject(setKBDBacklightLevel) == kIOReturnSuccess;
+    add(backlightPrompt, backlightAvailable, "Keyboard backlight not advertised");
+    const bool backlightTimeoutHardware = backlightAvailable && backlightPoller && getProperty(backlightPrompt);
+    add(backlightTimeoutPrompt, backlightTimeoutHardware && backlightWakeObserved,
+        "Keyboard idle timeout requires a compatible keyboard wake notification",
+        backlightTimeoutHardware ? ReYogaControl::CapabilityState::temporarilyUnavailable : ReYogaControl::CapabilityState::unsupported);
     const char *batteryKeys[] = {"BAT_ANY", "BAT_PRIMARY", "BAT_SECONDARY"};
     auto battery = OSDynamicCast(OSDictionary, getProperty(batteryKeys[batnum]));
     const char *keys[] = {"ChargeStartThreshold", "ChargeStopThreshold"};
@@ -174,10 +179,24 @@ void ThinkVPC::updateControlStatus() {
     setProperty("BatteryIndividualAddressing", individual);
     add("BatteryIndex", individual, "Single battery platform");
     setProperty("BatteryIndex", batnum, 32);
+    auto addBatteryFlag = [&](const char *key, const char *getter, const char *setter, unsigned capBit, const char *reason) {
+        auto raw = battery ? OSDynamicCast(OSNumber, battery->getObject(getter)) : nullptr;
+        const UInt32 value = raw != nullptr ? raw->unsigned32BitValue() : 0;
+        const bool supported = raw != nullptr && !(value & BIT(31)) && (value & BIT(capBit)) != 0 &&
+                               vpc->validateObject(setter) == kIOReturnSuccess;
+        if (supported)
+            setProperty(key, (value & 1U) != 0);
+        else
+            removeProperty(key);
+        add(key, supported, reason);
+    };
+    addBatteryFlag("InhibitCharge", getCMInhibitCharge, setCMInhibitCharge, 5, "Inhibit charge not supported by firmware");
+    addBatteryFlag("ForceDischarge", getCMForceDischarge, setCMForceDischarge, 8, "Force discharge not supported by firmware");
     const UInt32 profile = thermalProfileFromDYTC();
     const bool thermalSupported = supportsThermalProfiles();
-    add("SmartFanMode", thermalSupported,
-        (DYTCRevision > 0 && DYTCRevision < 5) ? "DYTC thermal profiles require DYTC revision 5 or newer" : "DYTC desk thermal profiles unavailable");
+    const auto thermalState = thermalSupported ? ReYogaControl::CapabilityState::readWrite : dytcThermalState == ReYogaControl::CapabilityState::unknown ? ReYogaControl::CapabilityState::unsupported : dytcThermalState;
+    const char *thermalReason = (dytcThermalReason && dytcThermalReason[0] != '\0') ? dytcThermalReason : "DYTC desk thermal profiles unavailable";
+    add("SmartFanMode", thermalSupported, thermalReason, thermalState);
     if (thermalSupported) {
         if (profile != 0)
             setProperty("SmartFanMode", profile, 32);
@@ -209,6 +228,10 @@ void ThinkVPC::controlRequest(OSDictionary *request) {
         status = kIOReturnBadArgument;
         if (key->isEqualTo(FnKeyPrompt) && boolean) {
             status = setFnLock(boolean->getValue()) ? kIOReturnSuccess : kIOReturnIOError;
+        } else if (key->isEqualTo("InhibitCharge") && boolean) {
+            status = setConservation(setCMInhibitCharge, boolean->getValue() ? 1 : 0) ? kIOReturnSuccess : kIOReturnIOError;
+        } else if (key->isEqualTo("ForceDischarge") && boolean) {
+            status = setConservation(setCMForceDischarge, boolean->getValue() ? 1 : 0) ? kIOReturnSuccess : kIOReturnIOError;
         } else if (key->isEqualTo(backlightTimeoutPrompt) && number &&
                    number->unsigned64BitValue() <= maximumBacklightTimeoutSeconds) {
             status = setBacklightTimeout(number->unsigned32BitValue()) ? kIOReturnSuccess : kIOReturnIOError;

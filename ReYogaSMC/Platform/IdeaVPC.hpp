@@ -216,6 +216,7 @@ OSDeclareDefaultStructors(IdeaVPC)
     // Retry PCI matching (~60 s at 500 ms ticks) if dGPU was published late
     UInt32 profileRetriesLeft{120};
     bool powerLimitsSaved{false};
+    bool powerLimitsUseNative{false};
     UInt32 originalPowerLimits[2]{0, 0};
     UInt32 powerLimitsProfile{0};
     IOReturn setPowerStateGated(unsigned long state, IOService *device);
@@ -251,6 +252,11 @@ OSDeclareDefaultStructors(IdeaVPC)
     UInt8 kbdBacklightType{0};
     bool touchpadCap{false};
     bool touchpadStateKnown{false};
+    bool cameraCap{false};
+    bool yogaModeWMI{false};
+    bool nativePowerLimitActive{false};
+    bool wmiFanManualModified{false};
+    bool gzCustomThermalCap{false};
     bool gzSmartFanCap{false};
     bool gzTouchpadCap{false};
     bool muteLEDSupport{false};

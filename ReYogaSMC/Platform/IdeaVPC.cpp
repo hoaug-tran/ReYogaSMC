@@ -178,6 +178,14 @@ bool IdeaVPC::initVPC() {
             setProperty(touchpadLockPrompt, static_cast<UInt32>(TouchPadEnabledHW ? 0 : 1), 32);
         }
     }
+    cameraCap = configAvailable && ((config >> CFG_CAMERA_BIT) & 0x1) &&
+                vpc->validateObject(readVPCStatus) == kIOReturnSuccess &&
+                vpc->validateObject(writeVPCStatus) == kIOReturnSuccess;
+    if (cameraCap) {
+        UInt32 camState = 0, retries = 0;
+        if (read_ec_data(VPCCMD_R_CAMERA, &camState, &retries))
+            setProperty("CameraEnabled", camState != 0);
+    }
     updateKeyboardCapability();
     AlwaysLog("Boot stage: keyboard capabilities read; reading battery capabilities");
     updateBatteryCapability();
@@ -274,6 +282,14 @@ IOReturn IdeaVPC::messageGated(UInt32 type, IOService *provider, void *argument)
             return kIOReturnBadArgument;
         UInt32 mode = *(reinterpret_cast<UInt32 *>(argument));
         DebugLog("message: %s Yoga mode 0x%x", provider->getName(), mode);
+        if (yogaModeWMI) {
+            const char *posture = mode == 1 ? "Laptop" : mode == 2 ? "Tablet"
+                                                     : mode == 3   ? "Stand"
+                                                     : mode == 4   ? "Tent"
+                                                                   : nullptr;
+            if (posture)
+                setProperty("YogaMode", posture);
+        }
         notifyClient(0x10, mode); // Since vpc_bit is less than 16
         if (backlightCap && automaticBacklightMode & BIT(1)) {
             updateKeyboard();
@@ -460,6 +476,10 @@ void IdeaVPC::updateVPC(UInt32 event) {
                 break;
 
             case 7:
+                if (cameraCap && read_ec_data(VPCCMD_R_CAMERA, &result, &retries)) {
+                    setProperty("CameraEnabled", result != 0);
+                    data = result;
+                }
                 DebugLog("Fn+F8 camera");
                 time = 1;
                 break;
@@ -609,6 +629,7 @@ IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
         return kIOReturnInvalid;
     if (state == 0) {
         telemetryAwake = false;
+        restorePlatformFans();
         restorePowerLimits();
         if (telemetryPoller)
             telemetryPoller->cancelTimeout();

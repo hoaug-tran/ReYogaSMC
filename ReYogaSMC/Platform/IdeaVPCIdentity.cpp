@@ -309,6 +309,15 @@ void IdeaVPC::mergeWMIFanCount(IOService *provider) {
 
 bool IdeaVPC::examineWMI(IOService *provider) {
     auto feature = OSDynamicCast(OSString, provider->getProperty("Feature"));
+    auto copyFanBounds = [&](IOService *source) {
+        const char *boundKeys[] = {"Fan1MinRPM", "Fan1MaxRPM", "Fan2MinRPM", "Fan2MaxRPM"};
+        for (const char *key : boundKeys) {
+            if (!getProperty(key)) {
+                if (auto val = source->getProperty(key))
+                    setProperty(key, val);
+            }
+        }
+    };
     if (feature && feature->isEqualTo("Game Zone")) {
         wmig = OSDynamicCast(IdeaWMIGameZone, provider);
         if (wmig) {
@@ -316,12 +325,14 @@ bool IdeaVPC::examineWMI(IOService *provider) {
             setProperty("LenovoFanMethod", wmig->hasFanMethod);
             setProperty("LenovoLightingMethod", wmig->hasLightingMethod);
             mergeWMIFanCount(provider);
+            copyFanBounds(provider);
             updateAll();
         }
     } else if (feature && feature->isEqualTo("Other Mode")) {
         wmio = OSDynamicCast(IdeaWMIOtherMode, provider);
         if (wmio) {
             mergeWMIFanCount(provider);
+            copyFanBounds(provider);
             updateTelemetry();
         }
     } else if (feature && feature->isEqualTo("Super Hotkey")) {
@@ -332,6 +343,11 @@ bool IdeaVPC::examineWMI(IOService *provider) {
             setProperty("MuteLEDSupport", muteLEDSupport);
             setProperty("MicMuteLEDSupport", micMuteLEDSupport);
         }
+    } else if (feature && feature->isEqualTo("Yoga Mode Control")) {
+        yogaModeWMI = true;
+        setProperty("YogaModeWMI", true);
+        if (auto posture = provider->getProperty("YogaMode"))
+            setProperty("YogaMode", posture);
     }
     return true;
 }
