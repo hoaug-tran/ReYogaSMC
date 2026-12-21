@@ -23,6 +23,8 @@ void clock_get_uptime(UInt64 *out) { *out = replayUptime; }
 void absolutetime_to_nanoseconds(UInt64 value, UInt64 *out) { *out = value; }
 const bool kOSBooleanTrue = true, kOSBooleanFalse = false;
 const char *DYTCPerfPrompt = "DYTCPerf", *DYTCFuncPrompt = "DYTCFunc", *DYTCPrompt = "DYTC";
+const char *updateFailure = "updateFailure";
+static inline bool PE_parse_boot_argn(const char *, void *, int) { return false; }
 
 struct OSDictionary {
     std::map<std::string, UInt64> numbers;
@@ -44,10 +46,22 @@ struct Firmware {
     bool lap = true, mmc = false, psc = false, csc = false, amt = false, fieldsAvailable = true;
     bool rejectPSC = false; // Inject command-specific firmware rejection, not a model capability.
     bool transportFailure = false, ignoreClear = false;
+    bool fcapSupported = true, dptePresent = false;
+    bool rejectAllMMC = false, rejectInvalidMMC = false, mmcLegacyQuietOnly = false;
+    unsigned dytcQueryRev = 5, fcapBitmap = 0x7913, dpteValue = 1;
     unsigned failCommand = 0, rejectedFunction = 16;
     unsigned mmcMode = 0, pscMode = 0, amtMode = 0, otherActive = BIT(0), resets = 0;
     std::vector<unsigned> commands;
+    int validateObject(const char *name) const {
+        if (!strcmp(name, "\\_SB.IETM.DPTE") && dptePresent)
+            return kIOReturnSuccess;
+        return kIOReturnUnsupported;
+    }
     int evaluateInteger(const char *name, UInt32 *out) {
+        if (!strcmp(name, "\\_SB.IETM.DPTE") && dptePresent) {
+            *out = dpteValue;
+            return kIOReturnSuccess;
+        }
         if (!fieldsAvailable)
             return kIOReturnUnsupported;
         if (!strcmp(name, "\\SMMC") || !strcmp(name, "SMMC") || !strcmp(name, "^SMMC"))
@@ -67,7 +81,11 @@ struct Firmware {
             return kIOReturnUnsupported;
         }
         const unsigned command = raw & 0x1ff;
-        if (command == DYTC_CMD_GET) {
+        if (command == DYTC_CMD_QUERY) {
+            *out = 1 | (1U << 8) | (dytcQueryRev << 28);
+        } else if (command == DYTC_CMD_FCAP) {
+            *out = fcapSupported ? (1U | (fcapBitmap << 16)) : 4U;
+        } else if (command == DYTC_CMD_GET) {
             unsigned function = 0, mode = 15;
             // Captured X1C7 responses select CSC even with CQL active.
             if (otherActive & BIT(4))
@@ -98,10 +116,18 @@ struct Firmware {
             *out = 1;
             if (ignoreClear && (function == 1 || function == 4))
                 return kIOReturnSuccess;
-            if (function == rejectedFunction || (function == 13 && rejectPSC))
+            if (function == rejectedFunction || (function == 13 && rejectPSC) || (function == 11 && rejectAllMMC))
                 *out = 6;
+            else if (function == 11 && rejectInvalidMMC)
+                *out = 10;
             else if (function == 11) {
-                if ((enabled && (mode == 2 || mode == 3)) || (!enabled && mode == 15)) {
+                if (mmcLegacyQuietOnly) {
+                    if ((enabled && (mode == 1 || mode == 2)) || (!enabled && mode == 15)) {
+                        mmc = enabled;
+                        mmcMode = enabled ? mode : 0;
+                    } else
+                        *out = 10;
+                } else if ((enabled && (mode == 2 || mode == 3)) || (!enabled && mode == 15)) {
                     mmc = enabled;
                     mmcMode = enabled ? mode : 0;
                 } else
@@ -135,6 +161,11 @@ struct ReYogaVPC {
     Firmware *vpc = &firmware;
     UInt16 DYTCCap = 0x7913;
     UInt8 DYTCRevision = 5;
+    ReYogaControl::CapabilityState dytcThermalState = ReYogaControl::CapabilityState::unknown;
+    const char *dytcThermalReason = "DYTC thermal profiles unavailable";
+    bool dytcHasFCAP = false;
+    UInt8 lastDYTCError = 0;
+    UInt8 mmcQuietMode = DYTC_MODE_QUIET;
     bool DYTCLock = false, disabled = false, mmcGetCap = false;
     bool disableLapMode = false, disableSTPMode = false;
     UInt32 activeThermalProfile = 2;
@@ -143,6 +174,7 @@ struct ReYogaVPC {
     const char *setThermalControl = "DYTC";
     int evaluateIntegerParam(const char *, UInt32 *out, unsigned raw) { return firmware.command(raw, out); }
     void setProperty(const char *, unsigned, unsigned) {}
+    void setProperty(const char *, const char *) {}
     void setProperty(const char *key, bool value) {
         if (!strcmp(key, "DYTC"))
             disabled = !value;
@@ -163,6 +195,7 @@ struct ReYogaVPC {
     }
     // Production thermal helpers are inserted here by test_dytc_replay.py.
     bool DYTCCommand(DYTC_CMD command, DYTC_RESULT *result, UInt8 function = 0, UInt8 mode = 0, bool enabled = false);
+    void initDYTC();
     bool evaluateNamedThermalMode(const char *name, UInt32 *out);
     bool parseDYTC(DYTC_RESULT result);
     bool updateDYTC();
@@ -631,7 +664,7 @@ int main(int argc, char **argv) {
         assert(device.published.strings["PerfMode"] == "Performance (Reduced as lapmode active)");
         assert(device.published.strings["ReadbackSource"] == "DYTC MMC_GET");
     } else if (test == "rev4-readonly") {
-        // ThinkPad X1 Tablet Gen 3 runs DYTC rev 4.2 where DPTF is inactive on macOS.
+        // Unprobed DYTC rev 4 fails closed until initDYTC probes firmware support.
         device.DYTCRevision = 4;
         device.DYTCCap = 0x2d13;
         device.firmware.commands.clear();
@@ -641,6 +674,78 @@ int main(int argc, char **argv) {
             assert(!device.setThermalProfile(profile));
         }
         assert(device.firmware.commands.empty());
+    } else if (test == "rev4-dptf-blocked") {
+        // ThinkPad X1 Tablet Gen 3: DYTC rev 4.2 without FCAP, blocked by inactive DPTF.
+        ReYogaVPC x1;
+        x1.firmware.dytcQueryRev = 4;
+        x1.firmware.fcapSupported = false;
+        x1.firmware.lap = false;
+        x1.firmware.dptePresent = true;
+        x1.firmware.dpteValue = 0;
+        x1.initDYTC();
+        assert(x1.dytcThermalState == ReYogaControl::CapabilityState::firmwareBlocked);
+        assert(!x1.supportsThermalProfiles());
+        for (unsigned raw : x1.firmware.commands)
+            assert((raw & 0x1ff) != DYTC_CMD_SET);
+        // When DPTE is absent, probe SET(MMC, BALANCE, false) hits 0x06 and blocks cleanly.
+        ReYogaVPC x1NoDPTE;
+        x1NoDPTE.firmware.dytcQueryRev = 4;
+        x1NoDPTE.firmware.fcapSupported = false;
+        x1NoDPTE.firmware.lap = false;
+        x1NoDPTE.firmware.rejectAllMMC = true;
+        x1NoDPTE.initDYTC();
+        assert(x1NoDPTE.dytcThermalState == ReYogaControl::CapabilityState::firmwareBlocked);
+        assert(!x1NoDPTE.supportsThermalProfiles());
+        assert(x1NoDPTE.published.strings.at("ThermalCapabilityState") == "firmware_blocked");
+        const auto before = x1NoDPTE.firmware.commands.size();
+        assert(!x1NoDPTE.setThermalProfile(3));
+        assert(x1NoDPTE.firmware.commands.size() == before);
+    } else if (test == "rev4-ideapad-writable") {
+        // IdeaPad 3/5: DYTC rev 4.0 without FCAP or DPTF dependency, accepting standard MMC.
+        ReYogaVPC idea;
+        idea.firmware.dytcQueryRev = 4;
+        idea.firmware.fcapSupported = false;
+        idea.firmware.lap = false;
+        idea.firmware.fieldsAvailable = false;
+        idea.initDYTC();
+        assert(idea.dytcThermalState == ReYogaControl::CapabilityState::readWrite);
+        assert(idea.supportsThermalProfiles());
+        assert(idea.supportsMMCThermal());
+        assert(idea.setThermalProfile(3));
+        assert(idea.published.strings.at("PerfMode") == "Performance");
+        assert(idea.setThermalProfile(1));
+        assert(idea.published.strings.at("PerfMode") == "Quiet");
+        assert(idea.setThermalProfile(2));
+        assert(idea.published.strings.at("PerfMode") == "Balance");
+    } else if (test == "rev4-runtime-demotion") {
+        // Rev 4 without FCAP that rejects a later SET with DYTC_MODE_INVALID demotes to unsupported.
+        ReYogaVPC dev;
+        dev.firmware.dytcQueryRev = 4;
+        dev.firmware.fcapSupported = false;
+        dev.firmware.lap = false;
+        dev.initDYTC();
+        assert(dev.supportsThermalProfiles());
+        dev.firmware.rejectInvalidMMC = true;
+        assert(!dev.setThermalProfile(3));
+        assert(dev.dytcThermalState == ReYogaControl::CapabilityState::unsupported);
+        assert(!dev.supportsThermalProfiles());
+    } else if (test == "rev4-mmc-quiet-mode1") {
+        // Rev 4.x firmware encoding Quiet as 0x01 instead of 0x03 retries cleanly and locks mmcQuietMode.
+        ReYogaVPC legacy;
+        legacy.firmware.dytcQueryRev = 4;
+        legacy.firmware.fcapSupported = false;
+        legacy.firmware.lap = false;
+        legacy.firmware.mmcLegacyQuietOnly = true;
+        legacy.firmware.fieldsAvailable = false;
+        legacy.initDYTC();
+        assert(legacy.supportsThermalProfiles());
+        assert(legacy.setThermalProfile(1));
+        assert(legacy.mmcQuietMode == 1);
+        assert(legacy.published.strings.at("PerfMode") == "Quiet");
+        assert(legacy.setThermalProfile(3));
+        assert(legacy.published.strings.at("PerfMode") == "Performance");
+        assert(legacy.setThermalProfile(1));
+        assert(legacy.published.strings.at("PerfMode") == "Quiet");
     } else if (test == "amt-psc-toggle") {
         device.DYTCCap = 0xa013;
         device.firmware.lap = false;

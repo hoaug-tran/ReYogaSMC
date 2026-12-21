@@ -208,14 +208,43 @@ struct MockACPI {
     }
 };
 
+struct LenovoFanRange {
+    UInt32 minRPM{0};
+    UInt32 maxRPM{0};
+    bool valid{false};
+};
+
 struct IdeaWMIGameZone {
     bool hasFanMethod{false};
     UInt32 fanCount{2};
     bool fullFan{false};
+    bool fanTargetSupported[2]{false, false};
+    UInt32 fanTarget[2]{0, 0};
+    LenovoFanRange fanRange[2]{{1600, 5200, true}, {1700, 5400, true}};
     bool getFanSpeed(UInt32, UInt32 *) { return false; }
     bool getOtherModeFanSpeed(UInt32, UInt32 *) { return false; }
+    bool getThermalMode(UInt32 *out) { if (out) *out = 2; return true; }
+    bool getOtherModePowerLimit(UInt8, UInt32, UInt32[4], bool *writable, bool *customOnly) {
+        if (writable) *writable = false;
+        if (customOnly) *customOnly = false;
+        return false;
+    }
+    bool setOtherModePowerLimit(UInt8, UInt32, UInt32) { return false; }
+    bool supportsFanFullSpeed() const { return true; }
     bool setFanFullSpeed(bool on) { fullFan = on; return true; }
     bool getFanFullSpeed(bool *on) { if (on) *on = fullFan; return true; }
+    bool supportsFanTarget(UInt32 fan) const { return fan < 2 && fanTargetSupported[fan]; }
+    bool getFanRange(UInt32 fan, LenovoFanRange *r) const {
+        if (fan >= 2 || !fanRange[fan].valid || !r) return false;
+        *r = fanRange[fan];
+        return true;
+    }
+    bool setFanTarget(UInt32 fan, UInt32 rpm) {
+        if (!supportsFanTarget(fan)) return false;
+        fanTarget[fan] = rpm;
+        return true;
+    }
+    UInt32 getFanTarget(UInt32 fan) const { return fan < 2 ? fanTarget[fan] : 0; }
     bool getGameZoneData(UInt32, UInt32 *) { return false; }
     bool setGameZoneData(UInt32, UInt32) { return false; }
     bool getPowerLimit(UInt32, UInt32[4]) { return false; }
@@ -229,11 +258,35 @@ constexpr unsigned kMaxValidFanRPM = 20000;
 struct IdeaWMIOtherMode {
     UInt32 rpm[2]{0, 0};
     bool readable[2]{false, false};
+    bool fanTargetSupported[2]{false, false};
+    UInt32 fanTarget[2]{0, 0};
+    LenovoFanRange fanRange[2]{{1600, 5200, true}, {1700, 5400, true}};
     bool getFanSpeed(UInt32 fan, UInt32 *out) {
         if (fan > 1 || !readable[fan] || !out) return false;
         *out = rpm[fan];
         return true;
     }
+    bool getOtherModePowerLimit(UInt8, UInt32, UInt32[4], bool *writable, bool *customOnly) {
+        if (writable) *writable = false;
+        if (customOnly) *customOnly = false;
+        return false;
+    }
+    bool setOtherModePowerLimit(UInt8, UInt32, UInt32) { return false; }
+    bool supportsFanFullSpeed() const { return false; }
+    bool setFanFullSpeed(bool) { return false; }
+    bool getFanFullSpeed(bool *) { return false; }
+    bool supportsFanTarget(UInt32 fan) const { return fan < 2 && fanTargetSupported[fan]; }
+    bool getFanRange(UInt32 fan, LenovoFanRange *r) const {
+        if (fan >= 2 || !fanRange[fan].valid || !r) return false;
+        *r = fanRange[fan];
+        return true;
+    }
+    bool setFanTarget(UInt32 fan, UInt32 target) {
+        if (!supportsFanTarget(fan)) return false;
+        fanTarget[fan] = target;
+        return true;
+    }
+    UInt32 getFanTarget(UInt32 fan) const { return fan < 2 ? fanTarget[fan] : 0; }
 };
 
 class IdeaVPC {
@@ -250,6 +303,7 @@ public:
     bool safeMode{false};
     bool legionBridge{true};
     bool powerLimitsSaved{false};
+    bool powerLimitsUseNative{false};
     UInt32 powerLimitsProfile{0};
     UInt32 originalPowerLimits[2]{0, 0};
     bool conservationMode{false};
@@ -258,7 +312,10 @@ public:
     bool touchpadStateKnown{false};
     bool TouchPadEnabledHW{true};
     bool gzSmartFanCap{false};
+    bool gzCustomThermalCap{false};
     bool gzTouchpadCap{false};
+    bool nativePowerLimitActive{false};
+    bool wmiFanManualModified{false};
     bool dytcSupported{false};
     UInt32 lastThermalProfile{0};
     UInt32 lastTouchpadLockProp{99};
@@ -324,15 +381,28 @@ int main() {
     assert(dev.accessPlatformFanCurve(0, 5, out) == kIOReturnUnsupported);
     dev.restorePlatformFans();
 
-    // Control requests for manual fan / custom curve must fail closed
+    // Control requests for manual fan / custom curve must fail closed when WMI fan target is unsupported
     OSNumber one(1);
     assert(dev.setControl("Fan1TargetRPM", &one) == kIOReturnUnsupported);
     assert(dev.setControl("Fan2TargetRPM", &one) == kIOReturnUnsupported);
     assert(dev.setControl("FanControlMode", &one) == kIOReturnUnsupported);
     assert(dev.setControl("CustomFanCurve", &one) == kIOReturnUnsupported);
 
+    // WMI OtherMode FanTargetRPM when advertised by CapData00 + FanTestData [1600..5200]
+    dev.mockWMI.fanTargetSupported[0] = true;
+    OSNumber lowRPM(1000), highRPM(6000), oddRPM(2050), validRPM(2400), zero(0);
+    assert(dev.setControl("Fan1TargetRPM", &lowRPM) == kIOReturnBadArgument);
+    assert(dev.setControl("Fan1TargetRPM", &highRPM) == kIOReturnBadArgument);
+    assert(dev.setControl("Fan1TargetRPM", &oddRPM) == kIOReturnBadArgument);
+    assert(dev.setControl("Fan1TargetRPM", &validRPM) == kIOReturnSuccess);
+    assert(dev.mockWMI.fanTarget[0] == 2400 && dev.wmiFanManualModified);
+    // Restore to BIOS Auto clears manual flag and sends 0 RPM
+    assert(dev.setControl("FanControlMode", &zero) == kIOReturnSuccess);
+    assert(dev.mockWMI.fanTarget[0] == 0 && !dev.wmiFanManualModified);
+    dev.mockWMI.fanTargetSupported[0] = false;
+
     // BacklightTimeout accepts 0..3600 and rejects >3600 or non-number
-    OSNumber zero(0), maxSec(3600), overSec(3601);
+    OSNumber maxSec(3600), overSec(3601);
     OSBoolean flag(true);
     assert(dev.setControl("BacklightTimeout", &zero) == kIOReturnSuccess && dev.lastBacklightTimeout == 0);
     assert(dev.setControl("BacklightTimeout", &maxSec) == kIOReturnSuccess && dev.lastBacklightTimeout == 3600);

@@ -187,12 +187,30 @@ int main() {{
     def test_other_mode_capdata00_and_super_hotkey_wmi(self):
         wmi_src = (ROOT / 'ReYogaSMC/WMI/IdeaWMI.cpp').read_text(encoding='utf-8')
         wmi_hdr = (ROOT / 'ReYogaSMC/WMI/IdeaWMI.hpp').read_text(encoding='utf-8')
-        cache_struct = function(wmi_hdr, 'struct LenovoOtherModeCache')
-        constants = wmi_src.split('namespace {', 1)[1].split('bool capData00HasReadableAttr(', 1)[0]
+        cache_struct = function(wmi_hdr, 'struct LenovoCapData01') + ';\n' + \
+            function(wmi_hdr, 'struct LenovoFanRange') + ';\n' + \
+            function(wmi_hdr, 'struct LenovoOtherModePowerCache') + ';\n' + \
+            function(wmi_hdr, 'struct LenovoOtherModeCache')
+        constants = wmi_src.split('namespace {', 1)[1].split('inline UInt32 readLE32(', 1)[0]
+        le_read_fn = function(wmi_src, 'inline UInt32 readLE32(')
+        le_write_fn = function(wmi_src, 'inline void writeLE32(')
+        make_attr_fn = function(wmi_src, 'inline UInt32 makeOtherModeAttrId(')
+        cap_sup_fn = function(wmi_src, 'bool capData00GetAttrSupport(')
         cap_fn = function(wmi_src, 'bool capData00HasReadableAttr(')
         eval_fn = function(wmi_src, 'bool evaluateOtherModeAttr(')
+        set_attr_fn = function(wmi_src, 'bool setOtherModeAttr(')
+        cap01_fn = function(wmi_src, 'bool queryLenovoCapData01(')
+        fantest_fn = function(wmi_src, 'bool queryLenovoFanTestData(')
         rpm_fn = function(wmi_src, 'bool queryLenovoOtherModeFanRPM(')
+        fanrange_fn = function(wmi_src, 'bool queryLenovoOtherModeFanRange(')
         temp_fn = function(wmi_src, 'bool queryLenovoOtherModeTemperature(')
+        fs_sup_fn = function(wmi_src, 'bool supportsLenovoOtherModeFanFullSpeed(')
+        fs_get_fn = function(wmi_src, 'bool getLenovoOtherModeFanFullSpeed(')
+        fs_set_fn = function(wmi_src, 'bool setLenovoOtherModeFanFullSpeed(')
+        ft_sup_fn = function(wmi_src, 'bool supportsLenovoOtherModeFanTarget(')
+        ft_set_fn = function(wmi_src, 'bool setLenovoOtherModeFanTarget(')
+        pwr_get_fn = function(wmi_src, 'bool queryLenovoOtherModePowerLimit(')
+        pwr_set_fn = function(wmi_src, 'bool setLenovoOtherModePowerLimit(')
         hk_reg = function(wmi_src, 'const char *IdeaWMIHotkey::registerEvent(')
         hk_ev = function(wmi_src, 'void IdeaWMIHotkey::ACPIEvent(')
         hk_consume = function(wmi_src, 'bool IdeaWMIHotkey::consumeThermalRefresh(')
@@ -217,8 +235,11 @@ constexpr IOReturn kIOReturnSuccess = 0;
 constexpr IOReturn kIOReturnError = -1;
 #define LENOVO_OTHER_MODE_METHOD "dc2a8805-3a8c-41ba-a6f7-092e0089cd3b"
 #define LENOVO_CAPDATA00_DATA "362a3afe-3d96-4665-8530-96dad5bb300e"
+#define LENOVO_CAPDATA01_DATA "7a8f5407-cb67-4d6e-b547-39b3be018154"
+#define LENOVO_FAN_TEST_DATA "b642801b-3d21-45de-90ae-6e86f164fb21"
 #define LENOVO_SUPER_HOTKEY_METHOD "ce6c0974-0407-4f50-88ba-4fc3b6559ad8"
 #define LENOVO_FN_KEYS_WMI_EVENT "8fc0de0c-b4e4-43fd-b0f3-8871711c1294"
+namespace ReYogaControl {{ constexpr unsigned kMaxValidFanRPM = 20000; }}
 #define DebugLog(...) ((void)0)
 #define OSSafeReleaseNULL(x) do {{ if (x) {{ (x)->release(); (x) = nullptr; }} }} while (0)
 
@@ -263,16 +284,49 @@ template <> OSArray *OSDynamicCastImpl<OSArray>(OSObject *obj) {{ return dynamic
 
 struct WMI {{
     struct CapRec {{ UInt32 id; UInt32 sup; }};
+    struct Cap01Rec {{ UInt32 id; UInt32 sup; UInt32 def; UInt32 step; UInt32 minVal; UInt32 maxVal; }};
     bool hasOther{{true}};
     std::vector<CapRec> caps;
+    std::vector<Cap01Rec> caps01;
+    std::vector<UInt8> fanTestBlob;
     std::map<UInt32, UInt32> attrValues;
     bool useDataBlob{{false}};
+    bool useCap01Blob{{false}};
+    UInt32 setReturnValue{{0}};
     UInt32 micVer{{25}}, audioVer{{27}};
     UInt32 nextEventCode{{0x3d}};
     std::vector<std::vector<UInt8>> hotkeyPayloads;
     bool hasMethod(const char *guid) const {{ return hasOther && !strcmp(guid, LENOVO_OTHER_MODE_METHOD); }}
-    UInt8 getInstanceCount(const char *) const {{ return static_cast<UInt8>(caps.size()); }}
-    IOReturn queryBlock(const char *, UInt32 instance, OSObject **out, bool) {{
+    UInt8 getInstanceCount(const char *guid) const {{
+        if (!strcmp(guid, LENOVO_CAPDATA00_DATA)) return static_cast<UInt8>(caps.size());
+        if (!strcmp(guid, LENOVO_CAPDATA01_DATA)) return static_cast<UInt8>(caps01.size());
+        if (!strcmp(guid, LENOVO_FAN_TEST_DATA)) return fanTestBlob.empty() ? 0 : 1;
+        return 0;
+    }}
+    IOReturn queryBlock(const char *guid, UInt32 instance, OSObject **out, bool) {{
+        if (!strcmp(guid, LENOVO_FAN_TEST_DATA)) {{
+            if (instance != 0 || fanTestBlob.empty()) return kIOReturnError;
+            *out = OSData::withBytes(fanTestBlob.data(), static_cast<unsigned>(fanTestBlob.size()));
+            return kIOReturnSuccess;
+        }}
+        if (!strcmp(guid, LENOVO_CAPDATA01_DATA)) {{
+            if (instance >= caps01.size()) return kIOReturnError;
+            const auto &r = caps01[instance];
+            if (useCap01Blob) {{
+                UInt32 recs[6] = {{r.id, r.sup, r.def, r.step, r.minVal, r.maxVal}};
+                *out = OSData::withBytes(recs, sizeof(recs));
+                return kIOReturnSuccess;
+            }}
+            auto *arr = new OSArray;
+            arr->items.push_back(OSNumber::withNumber(r.id, 32));
+            arr->items.push_back(OSNumber::withNumber(r.sup, 32));
+            arr->items.push_back(OSNumber::withNumber(r.def, 32));
+            arr->items.push_back(OSNumber::withNumber(r.step, 32));
+            arr->items.push_back(OSNumber::withNumber(r.minVal, 32));
+            arr->items.push_back(OSNumber::withNumber(r.maxVal, 32));
+            *out = arr;
+            return kIOReturnSuccess;
+        }}
         if (instance >= caps.size()) return kIOReturnError;
         if (useDataBlob) {{
             UInt32 recs[3] = {{caps[instance].id, caps[instance].sup, 1U}};
@@ -291,11 +345,26 @@ struct WMI {{
         return true;
     }}
     IOReturn evaluateInteger(const char *guid, UInt8, UInt32 methodId, UInt32 *result, OSObject *input, bool) {{
-        auto *num = OSDynamicCast(OSNumber, input);
-        if (!strcmp(guid, LENOVO_OTHER_MODE_METHOD) && methodId == 17 && num) {{
-            auto it = attrValues.find(num->unsigned32BitValue());
+        if (!strcmp(guid, LENOVO_OTHER_MODE_METHOD) && methodId == 17) {{
+            auto *d = OSDynamicCast(OSData, input);
+            assert(d && d->getLength() == 4);
+            const auto *b = static_cast<const UInt8 *>(d->getBytesNoCopy());
+            const UInt32 attrId = UInt32(b[0]) | (UInt32(b[1]) << 8) | (UInt32(b[2]) << 16) | (UInt32(b[3]) << 24);
+            auto it = attrValues.find(attrId);
             if (it != attrValues.end()) {{ *result = it->second; return kIOReturnSuccess; }}
+            return kIOReturnError;
         }}
+        if (!strcmp(guid, LENOVO_OTHER_MODE_METHOD) && methodId == 18) {{
+            auto *d = OSDynamicCast(OSData, input);
+            assert(d && d->getLength() == 8);
+            const auto *b = static_cast<const UInt8 *>(d->getBytesNoCopy());
+            const UInt32 attrId = UInt32(b[0]) | (UInt32(b[1]) << 8) | (UInt32(b[2]) << 16) | (UInt32(b[3]) << 24);
+            const UInt32 value = UInt32(b[4]) | (UInt32(b[5]) << 8) | (UInt32(b[6]) << 16) | (UInt32(b[7]) << 24);
+            attrValues[attrId] = value;
+            *result = setReturnValue;
+            return kIOReturnSuccess;
+        }}
+        auto *num = OSDynamicCast(OSNumber, input);
         if (!strcmp(guid, LENOVO_SUPER_HOTKEY_METHOD) && methodId == 1 && num) {{
             if (num->unsigned32BitValue() == 20) {{ *result = micVer; return kIOReturnSuccess; }}
             if (num->unsigned32BitValue() == 26) {{ *result = audioVer; return kIOReturnSuccess; }}
@@ -316,11 +385,26 @@ struct WMI {{
 
 namespace {{
 {constants}
+{le_read_fn}
+{le_write_fn}
+{make_attr_fn}
+{cap_sup_fn}
 {cap_fn}
 {eval_fn}
+{set_attr_fn}
 }}
+{cap01_fn}
+{fantest_fn}
 {rpm_fn}
+{fanrange_fn}
 {temp_fn}
+{fs_sup_fn}
+{fs_get_fn}
+{fs_set_fn}
+{ft_sup_fn}
+{ft_set_fn}
+{pwr_get_fn}
+{pwr_set_fn}
 
 struct ReYogaWMI {{
     UInt32 superEventCount{{0}};
@@ -392,7 +476,7 @@ int main() {{
     assert(!queryLenovoOtherModeFanRPM(&noCap, 0, &val, ncache));
     assert(!queryLenovoOtherModeTemperature(&noCap, 0x05040000U, &val, ncache.cpuTempState));
 
-    // 4. Super Hotkey version probe (20->25, 26->27), LED payloads (4/5, 1/2), and 8fc0de0c Fn+Q event
+    // 4. Super Hotkey version probe (20->25, 26->27), LED payloads (4/5, 1/2), and 8fc0de0c events
     IdeaWMIHotkey hk;
     hk.YWMI = &yoga;
     hk.processWMI();
@@ -406,8 +490,70 @@ int main() {{
     assert(hk.registerEvent(&fnGuid, 0xD0) != nullptr);
     hk.ACPIEvent(0xD0);
     assert(hk.props["LastFnKeyEvent"] == 0x3d && hk.consumeThermalRefresh() && !hk.consumeThermalRefresh());
+    yoga.nextEventCode = 0x0d;
+    hk.ACPIEvent(0xD0);
+    assert(hk.props["CameraShutterActive"] == 1);
+    yoga.nextEventCode = 0x0c;
+    hk.ACPIEvent(0xD0);
+    assert(hk.props["CameraShutterActive"] == 0);
     hk.ACPIEvent(0xD9);
     assert(hk.superEventCount == 1);
+
+    // 5. FanTestData (b642801b) for 3-fan Legion Pro 7 layout [1,2,4] matching fanAttrs [0x04030001, 0x04030002]
+    WMI legion;
+    legion.useCap01Blob = true;
+    legion.caps = {{{{0x04030001U, 7}}, {{0x04030002U, 7}}, {{0x04020000U, 7}}}};
+    const UInt32 ft3[10] = {{3, 1, 2, 4, 5200, 5400, 6500, 1600, 1700, 2300}};
+    const auto *ftBytes = reinterpret_cast<const UInt8 *>(ft3);
+    legion.fanTestBlob.assign(ftBytes, ftBytes + sizeof(ft3));
+    LenovoOtherModeCache lcache;
+    LenovoFanRange fr{{}};
+    assert(queryLenovoOtherModeFanRange(&legion, 0, &fr, lcache) && fr.minRPM == 1600 && fr.maxRPM == 5200);
+    assert(queryLenovoOtherModeFanRange(&legion, 1, &fr, lcache) && fr.minRPM == 1700 && fr.maxRPM == 5400);
+    // Reject truncated FanTestData blob
+    WMI badFt;
+    badFt.fanTestBlob = {{3, 0, 0, 0, 1, 0, 0, 0}};
+    const UInt32 twoIds[2] = {{0x04030001U, 0x04030002U}};
+    LenovoFanRange outFr[2];
+    assert(!queryLenovoFanTestData(&badFt, twoIds, outFr));
+
+    // 6. OtherMode FanFullSpeed (0x04020000) & FanTargetRPM (0x04030001) via CapData00 + FanTestData
+    legion.attrValues[0x04020000U] = 0;
+    legion.setReturnValue = 1;
+    bool fsEnabled = false;
+    assert(supportsLenovoOtherModeFanFullSpeed(&legion, lcache));
+    assert(setLenovoOtherModeFanFullSpeed(&legion, true, lcache));
+    assert(getLenovoOtherModeFanFullSpeed(&legion, &fsEnabled, lcache) && fsEnabled);
+    assert(supportsLenovoOtherModeFanTarget(&legion, 0, lcache));
+    assert(!setLenovoOtherModeFanTarget(&legion, 0, 1200, lcache)); // below min 1600
+    assert(!setLenovoOtherModeFanTarget(&legion, 0, 5500, lcache)); // above max 5200
+    assert(!setLenovoOtherModeFanTarget(&legion, 0, 2050, lcache)); // not multiple of 100
+    assert(setLenovoOtherModeFanTarget(&legion, 0, 2400, lcache) && lcache.fanTargetRPM[0] == 2400);
+    assert(legion.attrValues[0x04030001U] == 2400);
+    assert(setLenovoOtherModeFanTarget(&legion, 0, 0, lcache) && lcache.fanTargetRPM[0] == 0);
+
+    // 7. Native CapData01 + OtherMode CPU power limit (SPPT 0x0101FF00 sup=7)
+    // Verify cvModeId probes 0xFF before 0x00 (matching Linux wmi-other.c), so SET writes 0x0101FF00!
+    legion.caps01 = {{{{0x01010100U, 1, 55, 1, 45, 95}}, {{0x0101FF00U, 7, 75, 1, 45, 140}}}};
+    legion.attrValues[0x01010000U] = 80;
+    legion.attrValues[0x0101FF00U] = 80;
+    UInt32 pwrRange[4]{{}};
+    bool writable = false, customOnly = false;
+    assert(queryLenovoOtherModePowerLimit(&legion, 0x01U, 2, pwrRange, &writable, &customOnly, lcache.powerCache[0]));
+    assert(!writable && customOnly && pwrRange[0] == 80 && pwrRange[2] == 45 && pwrRange[3] == 140);
+    assert(!setLenovoOtherModePowerLimit(&legion, 0x01U, 90, 2, lcache.powerCache[0]));
+    assert(queryLenovoOtherModePowerLimit(&legion, 0x01U, 0xFFU, pwrRange, &writable, &customOnly, lcache.powerCache[0]));
+    assert(writable && !customOnly);
+    assert(setLenovoOtherModePowerLimit(&legion, 0x01U, 90, 0xFFU, lcache.powerCache[0]));
+    assert(legion.attrValues[0x0101FF00U] == 90 && legion.attrValues[0x01010000U] == 80);
+    // Read-only CapData01 (sup=3, missing SET bit 4) never allows writes
+    WMI roPwr;
+    roPwr.caps01 = {{{{0x01020000U, 3, 60, 1, 30, 80}}}};
+    roPwr.attrValues[0x01020000U] = 60;
+    LenovoOtherModePowerCache roCache;
+    assert(queryLenovoOtherModePowerLimit(&roPwr, 0x02U, 0xFFU, pwrRange, &writable, &customOnly, roCache));
+    assert(!writable && !customOnly);
+    assert(!setLenovoOtherModePowerLimit(&roPwr, 0x02U, 65, 0xFFU, roCache));
 
     // Older firmware reporting unsupported versions must disable writes.
     yoga.micVer = 0; yoga.audioVer = 0;

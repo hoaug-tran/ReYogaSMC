@@ -35,7 +35,7 @@ Clicking the menu bar icon displays the identified model, active sensor readings
 Click **Diagnostics -> Export diagnostics** to save `ReYoga-diagnostics.zip` locally.
 
 1. ReYogaSMC requests macOS administrator approval to run fixed read-only commands: `dmesg`, the last 30 minutes of `RYSMC` kernel logs, `kmutil showloaded`, `pmset -g therm`, and a 5-second `powermetrics --samplers cpu_power -i 1000 -n 5` snapshot. Your password is never read or stored.
-2. Unprivileged commands run next: `sysctl kern.bootargs`, OS/CPU/memory `sysctl`, `pmset -g custom` and `assertions`, `csrutil status`, and `ioreg` snapshots for `ThinkVPC`, `IdeaVPC`, `DYVPC`, `ReYogaHIDD`, and `ReYogaSMC`.
+2. Unprivileged commands run next: `sysctl kern.bootargs`, OS/CPU/memory `sysctl`, `pmset -g custom` and `assertions`, `csrutil status`, and `ioreg` snapshots for `ThinkVPC`, `IdeaVPC`, `ReYogaVPC`, `ReYogaWMI`, `DYVPC`, `ReYogaHIDD`, and `ReYogaSMC`.
 3. Commands already captured with privileges (`dmesg`, `kernel-reyoga`, `loaded-kexts`) are not repeated. Canceling administrator approval still completes the unprivileged pass.
 
 Every command runs with fixed arguments, timeouts (15 s unprivileged, 180 s privileged), and stream caps (4 MiB / 8 MiB), recorded in `collection-manifest.plist`.
@@ -44,6 +44,8 @@ Every command runs with fixed arguments, timeouts (15 s unprivileged, 180 s priv
 > JSON snapshots redact `serial` keys and `IOPlatformUUID` and omit `ExportedDSDT`, but raw command outputs and ACPI tables can still contain device identifiers or local paths. Review `ReYoga-diagnostics.zip` before attaching it to a public issue.
 
 Enable **Show live log** in Diagnostics to inspect up to the last 100 app events (64 KiB cap), refreshed every second while open. Turn on **Detailed logging** in Settings to include extra telemetry samples.
+
+The **Capabilities** section displays each feature's state reported by the driver (`read_write`, `read_only`, `firmware_blocked`, `temporarily_unavailable`, `unsupported`, or `unknown`) along with its backend and reason. Legacy drivers that omit `State` default to `read_write` when available and `unsupported` otherwise. Stale snapshots downgrade writable controls to `temporarily_unavailable` until refreshed.
 
 ## Monitoring details
 

@@ -53,6 +53,7 @@ struct Timer {void cancelTimeout(){};void setTimeout(unsigned,int){};};
 struct ReYogaVPC:IOService {
     using super=IOService;
     bool stopping=false,inactive=false,safe=false,firmwareAwake=true,backlightCap=false,backlightAutomaticOff=false;
+    bool standalone=false; int wakeRestores=0;
     Gate gate; Gate *commandGate=&gate; int propertyCalls=0;
     ReYogaVPC(){gate.owner=this;}
     IOReturn setProperties(OSObject*);
@@ -61,6 +62,8 @@ struct ReYogaVPC:IOService {
     Timer *backlightPoller=nullptr;
     bool isInactive(){return inactive;}
     bool isFirmwareAwake()const{return firmwareAwake;}
+    bool isStandaloneVPC()const{return standalone;}
+    bool restoreThermalOnWake(){++wakeRestores;return true;}
     void *getProperty(const char*){return safe?kOSBooleanTrue:nullptr;}
     void updateBacklight(){} bool setBacklight(unsigned){return true;}
     IOReturn setBacklightPowerState(unsigned long,IOService*);

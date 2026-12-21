@@ -296,6 +296,55 @@ func testHardwareSnapshot() {
         "FeatureStatus": ["AlwaysOnUSBState": ["Available": true, "Reason": "", "Backend": "ACPI"]],
     ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
     require(usbLegacyCaps.features["AlwaysOnUSBState"]?.available == true, "Legacy AlwaysOnUSBState=2 rejected when AlwaysOnUSBBatteryCap absent")
+    let stateCaps = HardwareCapabilities([
+        "IOClass": "ThinkVPC",
+        "ControlProtocolVersion": 1,
+        "FeatureStatus": [
+            "SmartFanMode": ["Available": false, "State": "firmware_blocked", "Reason": "DPTF inactive", "Backend": "ACPI DYTC"],
+            "CPUBoostPower": ["Available": false, "State": "read_only", "Reason": "Read-only", "Backend": "WMI CapData01"],
+            "BacklightTimeout": ["Available": false, "State": "temporarily_unavailable", "Reason": "Waiting for wake", "Backend": "ACPI"],
+            "FnlockMode": ["Available": true, "Reason": "", "Backend": "ThinkPad ACPI"],
+        ],
+        "FnlockMode": true,
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
+    require(stateCaps.features["SmartFanMode"]?.state == .firmwareBlocked, "firmware_blocked state did not decode")
+    require(stateCaps.features["CPUBoostPower"]?.state == .readOnly, "read_only state did not decode")
+    require(stateCaps.features["BacklightTimeout"]?.state == .temporarilyUnavailable, "temporarily_unavailable state did not decode")
+    require(stateCaps.features["FnlockMode"]?.state == .readWrite, "Legacy Available=true did not default to read_write")
+    let staleCaps = HardwareCapabilities([
+        "IOClass": "ThinkVPC",
+        "ControlProtocolVersion": 1,
+        "FeatureStatus": ["FnlockMode": ["Available": true, "State": "read_write", "Reason": "", "Backend": "ThinkPad ACPI"]],
+        "FnlockMode": true,
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: true, profiles: [])
+    require(staleCaps.features["FnlockMode"]?.available == false && staleCaps.features["FnlockMode"]?.state == .temporarilyUnavailable, "Stale snapshot did not downgrade to temporarily_unavailable")
+    let customCaps = HardwareCapabilities([
+        "IOClass": "IdeaVPC",
+        "ControlProtocolVersion": 1,
+        "CustomThermalModeSupported": true,
+        "SmartFanMode": 0xFF,
+        "FeatureStatus": ["SmartFanMode": ["Available": true, "State": "read_write", "Reason": "", "Backend": "WMI Game Zone"]],
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
+    require(customCaps.features["SmartFanMode"]?.available == true, "Custom thermal mode 0xFF rejected when supported")
+    let noCustomCaps = HardwareCapabilities([
+        "IOClass": "IdeaVPC",
+        "ControlProtocolVersion": 1,
+        "CustomThermalModeSupported": false,
+        "SmartFanMode": 0xFF,
+        "FeatureStatus": ["SmartFanMode": ["Available": true, "State": "read_write", "Reason": "", "Backend": "WMI Game Zone"]],
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
+    require(noCustomCaps.features["SmartFanMode"]?.available == false, "Custom thermal mode 0xFF accepted without capability")
+    let thinkBatCaps = HardwareCapabilities([
+        "IOClass": "ThinkVPC",
+        "ControlProtocolVersion": 1,
+        "InhibitCharge": true,
+        "ForceDischarge": false,
+        "FeatureStatus": [
+            "InhibitCharge": ["Available": true, "State": "read_write", "Reason": "", "Backend": "ThinkPad ACPI"],
+            "ForceDischarge": ["Available": true, "State": "read_write", "Reason": "", "Backend": "ThinkPad ACPI"],
+        ],
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
+    require(thinkBatCaps.features["InhibitCharge"]?.available == true && thinkBatCaps.features["ForceDischarge"]?.available == true, "ThinkPad InhibitCharge/ForceDischarge rejected")
     let suite = "ReYogaSMC.Test.MuteLEDFixup.\(ProcessInfo.processInfo.processIdentifier)"
     let defaults = UserDefaults(suiteName: suite)!
     defaults.removePersistentDomain(forName: suite)
