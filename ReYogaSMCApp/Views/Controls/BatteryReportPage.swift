@@ -165,7 +165,9 @@ struct BatteryChargingControls: View {
                     Picker("", selection: Binding(get: { manager.alwaysOnUSBState }, set: { manager.setAlwaysOnUSBState($0) })) {
                         Text(loc(.commonOff)).tag(0)
                         Text(loc(.deviceUsbAcOnly)).tag(1)
-                        Text(loc(.deviceUsbAcBattery)).tag(2)
+                        if manager.alwaysOnUSBBatteryCap {
+                            Text(loc(.deviceUsbAcBattery)).tag(2)
+                        }
                     }
                     .labelsHidden()
                     .frame(width: 130)

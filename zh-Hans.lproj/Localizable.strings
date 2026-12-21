@@ -111,7 +111,7 @@
 "BATTERY_INSTALLED" = "已安装";
 "BATTERY_DETAILS_HEADER" = "详情";
 "BATTERY_ABOUT_READINGS_TITLE" = "关于这些读数";
-"BATTERY_ABOUT_READINGS_TEXT" = "充满电容量是电池组当前报告的最大容量；设计容量是其原始额定值。容量保持率由这两个值计算得出。\n\n负电流和负功率表示放电；功率由电压 × 电流计算得出。\n\n温度由 macOS 报告，可能与 Lenovo ACPI 不同。\n\n仅在当前电源状态提供估算时显示时间。充电控制位于设备页面。";
+"BATTERY_ABOUT_READINGS_TEXT" = "充满电容量是电池组当前报告的最大容量；设计容量是其原始额定值。容量保持率由这两个值计算得出。\n\n负电流和负功率表示放电；功率由电压 × 电流计算得出。\n\n温度由 macOS 报告，可能与 Lenovo ACPI 不同。\n\n仅在当前电源状态提供估算时显示时间。";
 "BATTERY_RAW_FIELDS_TITLE" = "原始电池字段";
 "BATTERY_DATA_UNAVAILABLE" = "电池数据不可用";
 "BATTERY_DATA_UNAVAILABLE_DESC" = "数据提供方尚未提供电池快照。如果有 Lenovo ACPI 数据，将在下方显示。";
@@ -125,7 +125,7 @@
 "LIGHTING_LOGO_LED" = "标志灯";
 "LIGHTING_PORT_ICONS" = "后部接口图标";
 "LIGHTING_SPEAKER_MUTE_LED" = "同步扬声器静音指示灯";
-"LIGHTING_SPEAKER_MUTE_LED_DESC" = "将 macOS 音频输出的静音状态同步到 ThinkPad 扬声器静音键指示灯。";
+"LIGHTING_SPEAKER_MUTE_LED_DESC" = "将 macOS 音频输出的静音状态同步到扬声器静音键指示灯。";
 "LIGHTING_BRIGHTNESS" = "亮度";
 "LIGHTING_MODE" = "模式";
 "LIGHTING_MODE_STATIC" = "静态";
@@ -770,7 +770,7 @@
 "Fan curve" = "风扇曲线";
 "Applying change…" = "正在应用更改…";
 "Compatibility" = "兼容性";
-"Enabled by default. Disable only if another driver manages the ThinkPad speaker mute LED." = "默认启用。仅在另一个驱动管理 ThinkPad 扬声器静音指示灯时禁用。";
+"Enabled by default. Disable only if another driver manages the speaker mute LED." = "默认启用。仅在另一个驱动管理扬声器静音指示灯时禁用。";
 "MAX" = "最大";
 "Malformed driver response" = "驱动响应格式错误";
 "Export saved" = "导出已保存";
@@ -1207,3 +1207,9 @@
 "The graphics driver does not publish GPU counters." = "图形驱动程序未提供 GPU 计数器。";
 "GPU utilization and system memory are reported by the graphics driver. Missing values are unavailable; system memory is not dedicated video memory." = "GPU 使用率和系统内存由图形驱动报告。缺失值不可用；系统内存并非独立显存。";
 "Optional" = "可选";
+"DYTC thermal profiles require DYTC revision 5 or newer" = "DYTC 散热模式需要 DYTC 版本 5 或更高版本";
+"Touchpad control unavailable" = "触控板控制不可用";
+"ACPI DYTC" = "ACPI DYTC";
+"ACPI VPC" = "ACPI VPC";
+"WMI Other Mode" = "WMI Other Mode";
+"Manual fan speed and custom fan curve control is unsupported on this firmware; use firmware thermal profiles or WMI full-speed mode where supported" = "此固件不支持手动风扇转速和自定义风扇曲线控制；如支持，请使用固件散热模式或 WMI 全速模式";

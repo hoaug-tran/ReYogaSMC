@@ -38,7 +38,8 @@ struct HardwareCapabilities {
             availability[key] = HardwareFeatureStatus(available: false,
                 reason: "The driver did not provide a current value for this control.", backend: availability[key]?.backend ?? "Unavailable")
         }
-        for (key, range) in ["SmartFanMode": 1...3, "BacklightLevel": 0...2, "AlwaysOnUSBState": 0...2,
+        let alwaysOnUSBRange = HardwareSnapshot.alwaysOnUSBBatteryCap(props) ? 0...2 : 0...1
+        for (key, range) in ["SmartFanMode": 1...3, "BacklightLevel": 0...2, "AlwaysOnUSBState": alwaysOnUSBRange,
                              "BacklightTimeout": 0...3600,
                              "FanControlMode": 0...1, "ChargeStartThreshold": 0...99,
                              "ChargeStopThreshold": 1...100, "BatteryIndex": 1...2] where availability[key]?.available == true {

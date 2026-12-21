@@ -58,6 +58,7 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var hasSpeakerMuteLED: Bool = false
     @Published public private(set) var syncSpeakerMuteLED: Bool = HardwareSnapshot.isThinkMuteLEDFixupEnabled()
     @Published public private(set) var hasAlwaysOnUSB: Bool = false
+    @Published public private(set) var alwaysOnUSBBatteryCap: Bool = true
 
     @Published public private(set) var fan1RPM: Int = -1
     @Published public private(set) var fan2RPM: Int = -1
@@ -221,7 +222,7 @@ public final class HardwareManager: ObservableObject {
                 thinkFanProtocolVersion = 0
                 fanLabels = ["Fan 1", "Fan 2"]
                 hasDualFan = false; hasPowerProfiles = false; powerProfilesReady = false; hasConservation = false; hasRapidCharge = false
-                hasOverDrive = false; hasTouchpadLock = false; hasYLogo = false; hasPortLighting = false; hasSpeakerMuteLED = false; hasAlwaysOnUSB = false; hasFanFullSpeed = false; isFanFullSpeedOn = false
+                hasOverDrive = false; hasTouchpadLock = false; hasYLogo = false; hasPortLighting = false; hasSpeakerMuteLED = false; hasAlwaysOnUSB = false; alwaysOnUSBBatteryCap = true; hasFanFullSpeed = false; isFanFullSpeedOn = false
                 preferenceIdentity = ""
                 modelName = detectedIdentity.name; modelSource = detectedIdentity.source; modelWarning = ""
                 telemetryStatus = "Driver unavailable"
@@ -739,6 +740,7 @@ extension HardwareManager {
         publish(\.hasConservation, supported("ConservationMode"))
         publish(\.hasRapidCharge, supported("RapidChargeMode"))
         publish(\.hasAlwaysOnUSB, supported("AlwaysOnUSBState"))
+        publish(\.alwaysOnUSBBatteryCap, HardwareSnapshot.alwaysOnUSBBatteryCap(props))
         publish(\.hasPowerProfiles, descriptors["SmartFanMode"]?["Available"] as? Bool == true)
         publish(\.powerProfilesReady, supported("SmartFanMode"))
         let profileResult = props["LastControlResult"] as? [String: Any]
@@ -749,7 +751,7 @@ extension HardwareManager {
         publish(\.hasTouchpadLock, supported("TouchpadLock"))
         publish(\.hasYLogo, supported("YLogoStatus"))
         publish(\.hasPortLighting, supported("PortLighting"))
-        publish(\.hasSpeakerMuteLED, HardwareSnapshot.thinkSpeakerMuteLEDSupported(providerClass: providerClass, properties: props))
+        publish(\.hasSpeakerMuteLED, HardwareSnapshot.speakerMuteLEDSupported(providerClass: providerClass, properties: props))
         publish(\.hasFanFullSpeed, supported("FanFullSpeed"))
         publish(\.hasRGBHardware, providerClass != "ThinkVPC" &&
             (lighting.matchedProfileID != nil || HardwareProfiles.hasRGBHardware(profileID: firmwareProfileID)))

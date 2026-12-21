@@ -96,7 +96,7 @@ struct SettingsPage: View {
                     VStack(alignment: .leading, spacing: 6) {
                         settingsToggle(loc(.lightingSpeakerMuteLed), value: Binding(
                             get: { manager.syncSpeakerMuteLED }, set: { manager.setSyncSpeakerMuteLED($0) }))
-                        Text(localizedMessage("Enabled by default. Disable only if another driver manages the ThinkPad speaker mute LED."))
+                        Text(localizedMessage("Enabled by default. Disable only if another driver manages the speaker mute LED."))
                             .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(.vertical, 4)
                 }

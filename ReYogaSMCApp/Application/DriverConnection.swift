@@ -19,7 +19,9 @@ final class DriverConnection: NSObject {
     private var authorizationGeneration: UInt64 = 0
     private var thinkWakeObserver: NSObjectProtocol?
     private let outputMuteObserver = CoreAudioMuteObserver()
+    private let inputMuteObserver = CoreAudioMuteObserver(input: true)
     private var supportsMuteLED = false
+    private var supportsMicMuteLED = false
     private var fanHelper: ThinkFanHelper?
     private var fanHelper2: ThinkFanHelper?
     private var subscriptions = Set<AnyCancellable>()
@@ -115,7 +117,8 @@ final class DriverConnection: NSObject {
                 }
                 IOObjectRetain(service)
                 context.service = service; context.connect = connection; self.provider = provider
-                supportsMuteLED = HardwareSnapshot.thinkSpeakerMuteLEDSupported(providerClass: provider, properties: props)
+                supportsMuteLED = HardwareSnapshot.speakerMuteLEDSupported(providerClass: provider, properties: props)
+                supportsMicMuteLED = HardwareSnapshot.micMuteLEDSupported(providerClass: provider, properties: props)
                 manager.setDriverState(.ready, message: "Hardware driver ready")
                 watchDriverTermination(service)
                 loadConfig()
@@ -172,8 +175,11 @@ final class DriverConnection: NSObject {
         if let observer = thinkWakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         thinkWakeObserver = nil
         supportsMuteLED = false
+        supportsMicMuteLED = false
         outputMuteObserver.stop()
+        inputMuteObserver.stop()
         resetMuteLEDStatusCache()
+        resetMicMuteLEDStatusCache()
         if context.connect != 0 {
             _ = IOConnectCallScalarMethod(context.connect, UInt32(kRYSMCUCClose), nil, 0, nil, nil)
             IOServiceClose(context.connect); context.connect = 0
@@ -198,6 +204,9 @@ final class DriverConnection: NSObject {
                 }
             }
             ensureThinkWakeObserver()
+            syncThinkMuteLEDObserver()
+            if canSyncMicMuteLED { micMuteLEDHelper(context.service) }
+            if canSyncThinkMuteLED { muteLEDHelper(context.service) }
         case "ThinkVPC":
             context.events = thinkEvents
             isOpen = registerNotification(context)
@@ -213,7 +222,7 @@ final class DriverConnection: NSObject {
                 }
             }
 
-            thinkWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.thinkWakeup() }
+            ensureThinkWakeObserver()
             syncThinkMuteLEDObserver()
         case "ReYogaHIDD":
             context.events = HIDDEvents
@@ -248,7 +257,8 @@ final class DriverConnection: NSObject {
 
     private func ensureThinkWakeObserver() {
         guard thinkWakeObserver == nil else { return }
-        if provider == "ThinkVPC" || (provider == "IdeaVPC" && getNumber("ThinkFanProtocolVersion", context.service) == 1) {
+        if provider == "ThinkVPC" || supportsMuteLED || supportsMicMuteLED ||
+            (provider == "IdeaVPC" && getNumber("ThinkFanProtocolVersion", context.service) == 1) {
             thinkWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.thinkWakeup() }
         }
@@ -386,12 +396,19 @@ final class DriverConnection: NSObject {
     }
 
     private var canSyncThinkMuteLED: Bool {
-        provider == "ThinkVPC" && supportsMuteLED && context.service != 0 &&
+        supportsMuteLED && context.service != 0 &&
             HardwareSnapshot.isThinkMuteLEDFixupEnabled(defaults)
     }
 
+    private var canSyncMicMuteLED: Bool {
+        supportsMicMuteLED && context.service != 0
+    }
+
     @objc private func thinkWakeup() {
-        micMuteLEDHelper(context.service)
+        if canSyncMicMuteLED {
+            inputMuteObserver.refreshDevice()
+            micMuteLEDHelper(context.service)
+        }
         if canSyncThinkMuteLED {
             outputMuteObserver.refreshDevice()
             muteLEDHelper(context.service)
@@ -414,7 +431,7 @@ final class DriverConnection: NSObject {
     }
 
     func refreshThinkMuteLEDFixup() {
-        guard provider == "ThinkVPC", supportsMuteLED, context.service != 0 else { return }
+        guard supportsMuteLED, context.service != 0 else { return }
         syncThinkMuteLEDObserver()
         if canSyncThinkMuteLED {
             muteLEDHelper(context.service)
@@ -424,13 +441,21 @@ final class DriverConnection: NSObject {
     }
 
     private func syncThinkMuteLEDObserver() {
-        guard canSyncThinkMuteLED else {
+        if canSyncThinkMuteLED {
+            outputMuteObserver.start { [weak self] in
+                guard let self = self, self.canSyncThinkMuteLED else { return }
+                muteLEDHelper(self.context.service, false)
+            }
+        } else {
             outputMuteObserver.stop()
-            return
         }
-        outputMuteObserver.start { [weak self] in
-            guard let self = self, self.canSyncThinkMuteLED else { return }
-            muteLEDHelper(self.context.service, false)
+        if canSyncMicMuteLED {
+            inputMuteObserver.start { [weak self] in
+                guard let self = self, self.canSyncMicMuteLED else { return }
+                micMuteLEDHelper(self.context.service, false)
+            }
+        } else {
+            inputMuteObserver.stop()
         }
     }
 

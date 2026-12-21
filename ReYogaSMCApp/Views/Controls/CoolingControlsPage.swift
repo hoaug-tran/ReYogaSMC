@@ -55,9 +55,7 @@ struct CoolingControlsPage: View {
             }
             if manager.providerClass == "IdeaVPC", !manager.thinkFanCurveSupported {
                 unavailableCoolingCard("Custom Fan Curve", icon: "chart.xyaxis.line",
-                    detail: manager.featureStatus["CustomFanCurve"]?.reason == "Legion custom fan curve unavailable" ?
-                        "Custom curves require a supported firmware control protocol with readback and automatic recovery. Read-only sensor bridges do not provide fan control." :
-                        manager.featureStatus["CustomFanCurve"]?.reason ?? "No verified manual fan interface", tint: AppTheme.cpu)
+                    detail: manager.featureStatus["CustomFanCurve"]?.reason ?? "No verified manual fan interface", tint: AppTheme.cpu)
             }
             if hasCPUPowerControls { CPUPowerControls(manager: manager) }
             else {
