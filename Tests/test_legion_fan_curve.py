@@ -231,8 +231,11 @@ struct IdeaWMIGameZone {
     }
     bool setOtherModePowerLimit(UInt8, UInt32, UInt32) { return false; }
     bool supportsFanFullSpeed() const { return true; }
+    bool supportsOtherModeFanFullSpeed() const { return false; }
     bool setFanFullSpeed(bool on) { fullFan = on; return true; }
     bool getFanFullSpeed(bool *on) { if (on) *on = fullFan; return true; }
+    bool setOtherModeFanFullSpeed(bool) { return false; }
+    bool getOtherModeFanFullSpeed(bool *) { return false; }
     bool supportsFanTarget(UInt32 fan) const { return fan < 2 && fanTargetSupported[fan]; }
     bool getFanRange(UInt32 fan, LenovoFanRange *r) const {
         if (fan >= 2 || !fanRange[fan].valid || !r) return false;

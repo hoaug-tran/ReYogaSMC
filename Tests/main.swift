@@ -249,6 +249,9 @@ func testHardwareSnapshot() {
     require(HardwareSnapshot.temperature(45) == 45 && HardwareSnapshot.temperature(0) == -1 && HardwareSnapshot.temperature(125) == -1, "Invalid temperatures were displayed as readings")
     require(HardwareSnapshot.temperature(55.5) == 55.5, "Fractional firmware temperatures were rounded")
     require(HardwareSnapshot.temperature(true) == -1 && HardwareSnapshot.temperature(Double.nan) == -1 && HardwareSnapshot.temperature(Double.infinity) == -1, "Invalid numeric temperature accepted")
+    require(HardwareSnapshot.providerPriority("ThinkVPC") > HardwareSnapshot.providerPriority("IdeaVPC"), "ThinkVPC must outrank IdeaVPC")
+    require(HardwareSnapshot.providerPriority("IdeaVPC") > HardwareSnapshot.providerPriority("ReYogaVPC"), "IdeaVPC must outrank standalone ReYogaVPC")
+    require(HardwareSnapshot.providerPriority("ReYogaVPC") > HardwareSnapshot.providerPriority("DYVPC"), "Standalone ReYogaVPC must outrank DYVPC")
     require(HardwareSnapshot.providerPriority("ThinkVPC") > HardwareSnapshot.providerPriority("ReYogaHIDD"), "Generic HID must not hide ThinkPad controls")
     require(!HardwareSnapshot.stale(["SensorSampleTimeMS": 99000, "TelemetryIntervalMS": 500], observedAge: 5, uptime: 100), "Fresh device timestamp was rejected")
     require(HardwareSnapshot.stale(["SensorSampleTimeMS": 90000, "TelemetryIntervalMS": 500], observedAge: 0, uptime: 100), "Cached sample was incorrectly marked live on first connection")
@@ -946,6 +949,16 @@ func testCapabilityBoundaries() {
     props["CPUBoostPower"] = 30
     props["PowerLimitRanges"] = ["CPUBoostPower": ["Min": 10, "Max": 50, "Step": 0]]
     require(capabilities().features["CPUBoostPower"]?.available == false, "Zero power step accepted")
+    props["ManualFanProtocolVersion"] = 1
+    props["Fan1MinRPM"] = 4950
+    props["Fan1MaxRPM"] = 5000
+    props["Fan1TargetRPM"] = 0
+    require(capabilities().features["Fan1TargetRPM"]?.available == false, "Fan range with no stepped target below max accepted")
+    props["Fan1MinRPM"] = 1600
+    props["Fan1TargetRPM"] = 500
+    require(capabilities().features["Fan1TargetRPM"]?.available == false, "Nonzero current fan target below min accepted")
+    props["Fan1TargetRPM"] = 0
+    require(capabilities().features["Fan1TargetRPM"]?.available == true, "Zero (Auto) fan target below min rejected")
     let stale = capabilities(stale: true, rgb: availableRGB)
     require(stale.features["CPUBoostPower"]?.available == false, "Stale firmware controls enabled")
     require(stale.features["YLogoStatus"]?.available == true, "Independent USB lighting lost to stale firmware")

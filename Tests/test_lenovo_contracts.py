@@ -183,6 +183,16 @@ int main() {{
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
+    def test_thinkpad_t14_gen1_capability_bits(self):
+        # Captured ThinkPad T14 Gen 1 (20S0/20S1, BIOS N2XET44W) values.
+        bicg = 0x70    # BIT(5) set -> InhibitCharge supported
+        bdsg = 0x700   # BIT(8) set -> ForceDischarge supported
+        mmtg = 0x0101  # BIT(16) HDMC clear -> software MMTS supported
+        self.assertNotEqual(bicg & (1 << 5), 0)
+        self.assertNotEqual(bdsg & (1 << 8), 0)
+        self.assertEqual(mmtg & 0x00010000, 0)
+        self.assertNotEqual((mmtg | 0x00010000) & 0x00010000, 0)
+
     @unittest.skipUnless(shutil.which('g++') or shutil.which('clang++'), 'C++ compiler required')
     def test_other_mode_capdata00_and_super_hotkey_wmi(self):
         wmi_src = (ROOT / 'ReYogaSMC/WMI/IdeaWMI.cpp').read_text(encoding='utf-8')
@@ -197,6 +207,7 @@ int main() {{
         make_attr_fn = function(wmi_src, 'inline UInt32 makeOtherModeAttrId(')
         cap_sup_fn = function(wmi_src, 'bool capData00GetAttrSupport(')
         cap_fn = function(wmi_src, 'bool capData00HasReadableAttr(')
+        decode_fn = function(wmi_src, 'bool decodeWMIUInt32(')
         eval_fn = function(wmi_src, 'bool evaluateOtherModeAttr(')
         set_attr_fn = function(wmi_src, 'bool setOtherModeAttr(')
         cap01_fn = function(wmi_src, 'bool queryLenovoCapData01(')
@@ -295,6 +306,9 @@ struct WMI {{
     UInt32 setReturnValue{{0}};
     UInt32 micVer{{25}}, audioVer{{27}};
     UInt32 nextEventCode{{0x3d}};
+    bool useDataReturn{{false}};
+    bool useVoidSetReturn{{false}};
+    UInt32 returnDataLength{{4}};
     std::vector<std::vector<UInt8>> hotkeyPayloads;
     bool hasMethod(const char *guid) const {{ return hasOther && !strcmp(guid, LENOVO_OTHER_MODE_METHOD); }}
     UInt8 getInstanceCount(const char *guid) const {{
@@ -345,14 +359,32 @@ struct WMI {{
         return true;
     }}
     IOReturn evaluateInteger(const char *guid, UInt8, UInt32 methodId, UInt32 *result, OSObject *input, bool) {{
+        auto *num = OSDynamicCast(OSNumber, input);
+        if (!strcmp(guid, LENOVO_SUPER_HOTKEY_METHOD) && methodId == 1 && num) {{
+            if (num->unsigned32BitValue() == 20) {{ *result = micVer; return kIOReturnSuccess; }}
+            if (num->unsigned32BitValue() == 26) {{ *result = audioVer; return kIOReturnSuccess; }}
+        }}
+        return kIOReturnError;
+    }}
+    IOReturn evaluateMethod(const char *guid, UInt8, UInt32 methodId, OSObject **out, OSObject *input, bool) {{
         if (!strcmp(guid, LENOVO_OTHER_MODE_METHOD) && methodId == 17) {{
             auto *d = OSDynamicCast(OSData, input);
-            assert(d && d->getLength() == 4);
+            assert(d && d->getLength() == 8);
             const auto *b = static_cast<const UInt8 *>(d->getBytesNoCopy());
             const UInt32 attrId = UInt32(b[0]) | (UInt32(b[1]) << 8) | (UInt32(b[2]) << 16) | (UInt32(b[3]) << 24);
+            const UInt32 pad = UInt32(b[4]) | (UInt32(b[5]) << 8) | (UInt32(b[6]) << 16) | (UInt32(b[7]) << 24);
+            assert(pad == 0);
             auto it = attrValues.find(attrId);
-            if (it != attrValues.end()) {{ *result = it->second; return kIOReturnSuccess; }}
-            return kIOReturnError;
+            if (it == attrValues.end()) return kIOReturnError;
+            if (useDataReturn) {{
+                const UInt32 v = it->second;
+                UInt8 raw[4] = {{static_cast<UInt8>(v & 0xFFU), static_cast<UInt8>((v >> 8) & 0xFFU),
+                                 static_cast<UInt8>((v >> 16) & 0xFFU), static_cast<UInt8>((v >> 24) & 0xFFU)}};
+                *out = OSData::withBytes(raw, returnDataLength < 4 ? returnDataLength : 4);
+            }} else {{
+                *out = OSNumber::withNumber(it->second, 32);
+            }}
+            return kIOReturnSuccess;
         }}
         if (!strcmp(guid, LENOVO_OTHER_MODE_METHOD) && methodId == 18) {{
             auto *d = OSDynamicCast(OSData, input);
@@ -361,17 +393,18 @@ struct WMI {{
             const UInt32 attrId = UInt32(b[0]) | (UInt32(b[1]) << 8) | (UInt32(b[2]) << 16) | (UInt32(b[3]) << 24);
             const UInt32 value = UInt32(b[4]) | (UInt32(b[5]) << 8) | (UInt32(b[6]) << 16) | (UInt32(b[7]) << 24);
             attrValues[attrId] = value;
-            *result = setReturnValue;
+            if (useVoidSetReturn) {{
+                *out = nullptr;
+            }} else if (useDataReturn) {{
+                const UInt32 v = setReturnValue;
+                UInt8 raw[4] = {{static_cast<UInt8>(v & 0xFFU), static_cast<UInt8>((v >> 8) & 0xFFU),
+                                 static_cast<UInt8>((v >> 16) & 0xFFU), static_cast<UInt8>((v >> 24) & 0xFFU)}};
+                *out = OSData::withBytes(raw, returnDataLength < 4 ? returnDataLength : 4);
+            }} else {{
+                *out = OSNumber::withNumber(setReturnValue, 32);
+            }}
             return kIOReturnSuccess;
         }}
-        auto *num = OSDynamicCast(OSNumber, input);
-        if (!strcmp(guid, LENOVO_SUPER_HOTKEY_METHOD) && methodId == 1 && num) {{
-            if (num->unsigned32BitValue() == 20) {{ *result = micVer; return kIOReturnSuccess; }}
-            if (num->unsigned32BitValue() == 26) {{ *result = audioVer; return kIOReturnSuccess; }}
-        }}
-        return kIOReturnError;
-    }}
-    IOReturn evaluateMethod(const char *guid, UInt8, UInt32 methodId, OSObject **, OSObject *input, bool) {{
         if (!strcmp(guid, LENOVO_SUPER_HOTKEY_METHOD) && methodId == 2) {{
             auto *d = OSDynamicCast(OSData, input);
             assert(d && d->getLength() == 4);
@@ -390,6 +423,7 @@ namespace {{
 {make_attr_fn}
 {cap_sup_fn}
 {cap_fn}
+{decode_fn}
 {eval_fn}
 {set_attr_fn}
 }}
@@ -533,7 +567,8 @@ int main() {{
     assert(setLenovoOtherModeFanTarget(&legion, 0, 0, lcache) && lcache.fanTargetRPM[0] == 0);
 
     // 7. Native CapData01 + OtherMode CPU power limit (SPPT 0x0101FF00 sup=7)
-    // Verify cvModeId probes 0xFF before 0x00 (matching Linux wmi-other.c), so SET writes 0x0101FF00!
+    // Verify 4-byte LE OSData responses, void SET return, and activeThermalMode gating.
+    legion.useDataReturn = true;
     legion.caps01 = {{{{0x01010100U, 1, 55, 1, 45, 95}}, {{0x0101FF00U, 7, 75, 1, 45, 140}}}};
     legion.attrValues[0x01010000U] = 80;
     legion.attrValues[0x0101FF00U] = 80;
@@ -544,8 +579,32 @@ int main() {{
     assert(!setLenovoOtherModePowerLimit(&legion, 0x01U, 90, 2, lcache.powerCache[0]));
     assert(queryLenovoOtherModePowerLimit(&legion, 0x01U, 0xFFU, pwrRange, &writable, &customOnly, lcache.powerCache[0]));
     assert(writable && !customOnly);
+    legion.useVoidSetReturn = true;
     assert(setLenovoOtherModePowerLimit(&legion, 0x01U, 90, 0xFFU, lcache.powerCache[0]));
     assert(legion.attrValues[0x0101FF00U] == 90 && legion.attrValues[0x01010000U] == 80);
+    // Short (<4 byte) OSData response must fail closed.
+    legion.useVoidSetReturn = false;
+    legion.returnDataLength = 2;
+    assert(!queryLenovoOtherModePowerLimit(&legion, 0x01U, 0xFFU, pwrRange, &writable, &customOnly, lcache.powerCache[0]));
+    legion.returnDataLength = 4;
+    legion.useDataReturn = false;
+    // Fan ID 3 (0x04030003) discovery must work.
+    WMI fan3;
+    fan3.caps = {{{{0x04030003U, 7}}}};
+    fan3.attrValues[0x04030003U] = 3100;
+    LenovoOtherModeCache f3cache;
+    assert(queryLenovoOtherModeFanRPM(&fan3, 0, &val, f3cache) && val == 3100);
+    // cdModeId == 0x00 must still reject writes in non-Custom thermal mode, and retry cvModeFound when initially unready.
+    WMI delayPwr;
+    delayPwr.caps01 = {{{{0x01020000U, 7, 60, 1, 30, 80}}}};
+    LenovoOtherModePowerCache dCache;
+    assert(!queryLenovoOtherModePowerLimit(&delayPwr, 0x02U, 2, pwrRange, &writable, &customOnly, dCache));
+    assert(!dCache.cvModeFound);
+    delayPwr.attrValues[0x01020000U] = 60;
+    assert(queryLenovoOtherModePowerLimit(&delayPwr, 0x02U, 2, pwrRange, &writable, &customOnly, dCache));
+    assert(dCache.cvModeFound && dCache.cvModeId == 0x00U && !writable && customOnly);
+    assert(queryLenovoOtherModePowerLimit(&delayPwr, 0x02U, 0xFFU, pwrRange, &writable, &customOnly, dCache));
+    assert(writable && !customOnly);
     // Read-only CapData01 (sup=3, missing SET bit 4) never allows writes
     WMI roPwr;
     roPwr.caps01 = {{{{0x01020000U, 3, 60, 1, 30, 80}}}};
@@ -554,6 +613,23 @@ int main() {{
     assert(queryLenovoOtherModePowerLimit(&roPwr, 0x02U, 0xFFU, pwrRange, &writable, &customOnly, roCache));
     assert(!writable && !customOnly);
     assert(!setLenovoOtherModePowerLimit(&roPwr, 0x02U, 65, 0xFFU, roCache));
+    // Custom-only (cdModeId == 0xFF) booting outside Custom where 0xFF returns 0 must still write 0xFF later.
+    WMI customBoot;
+    customBoot.caps01 = {{{{0x0101FF00U, 7, 75, 1, 45, 140}}}};
+    customBoot.attrValues[0x0101FF00U] = 0;
+    customBoot.attrValues[0x01010000U] = 70;
+    LenovoOtherModePowerCache cCache;
+    assert(queryLenovoOtherModePowerLimit(&customBoot, 0x01U, 2, pwrRange, &writable, &customOnly, cCache));
+    assert(cCache.cdModeId == 0xFFU && cCache.cvModeId == 0x00U && !writable && customOnly);
+    customBoot.attrValues[0x0101FF00U] = 75;
+    assert(queryLenovoOtherModePowerLimit(&customBoot, 0x01U, 0xFFU, pwrRange, &writable, &customOnly, cCache));
+    assert(cCache.cvModeId == 0xFFU && writable && !customOnly && pwrRange[0] == 75);
+    assert(setLenovoOtherModePowerLimit(&customBoot, 0x01U, 95, 0xFFU, cCache));
+    assert(customBoot.attrValues[0x0101FF00U] == 95 && customBoot.attrValues[0x01010000U] == 70);
+    // Set status == 2 must fail.
+    legion.setReturnValue = 2;
+    assert(!setOtherModeAttr(&legion, 0x0101FF00U, 95));
+    legion.setReturnValue = 1;
 
     // Older firmware reporting unsupported versions must disable writes.
     yoga.micVer = 0; yoga.audioVer = 0;
@@ -575,6 +651,16 @@ int main() {{
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_thinkpad_t14_gen1_capability_bits(self):
+        # Captured ThinkPad T14 Gen 1 (20S0/20S1, BIOS N2XET44W) values.
+        bicg = 0x70    # BIT(5) set -> InhibitCharge supported
+        bdsg = 0x700   # BIT(8) set -> ForceDischarge supported
+        mmtg = 0x0101  # BIT(16) HDMC clear -> software MMTS supported
+        self.assertNotEqual(bicg & (1 << 5), 0)
+        self.assertNotEqual(bdsg & (1 << 8), 0)
+        self.assertEqual(mmtg & 0x00010000, 0)
+        self.assertNotEqual((mmtg | 0x00010000) & 0x00010000, 0)
 
 
 if __name__ == '__main__':

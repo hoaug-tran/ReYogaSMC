@@ -755,6 +755,46 @@ int main(int argc, char **argv) {
         assert(!device.firmware.amt && device.firmware.amtMode == 15);
         assert(device.setThermalProfile(3));
         assert(!device.firmware.amt && device.firmware.amtMode == 15);
+    } else if (test == "t14g1-profiles") {
+        // ThinkPad T14 Gen 1 (Intel, 20S0/20S1, BIOS N2XET44W): DYTC rev 6.0, FCAP=0x7813, MMC_GET.
+        ReYogaVPC t14;
+        t14.firmware.dytcQueryRev = 6;
+        t14.firmware.fcapSupported = true;
+        t14.firmware.fcapBitmap = 0x7813;
+        t14.firmware.lap = false;
+        t14.firmware.mmc = false;
+        t14.initDYTC();
+        assert(t14.DYTCRevision == 6 && t14.DYTCCap == 0x7813 && t14.mmcGetCap);
+        assert(t14.dytcThermalState == ReYogaControl::CapabilityState::readWrite);
+        assert(t14.supportsThermalProfiles() && t14.supportsMMCThermal());
+        assert(t14.setThermalProfile(1) && t14.published.strings.at("PerfMode") == "Quiet");
+        assert(t14.setThermalProfile(3) && t14.published.strings.at("PerfMode") == "Performance");
+        t14.firmware.lap = true;
+        assert(t14.updateDYTC());
+        assert(t14.published.strings.at("ReadbackSource") == "DYTC MMC_GET");
+        assert(t14.published.strings.at("FuncMode") == "Lap");
+        assert(t14.published.strings.at("PerfMode") == "Performance (Reduced as lapmode active)");
+    } else if (test == "rev4-cql-recovery") {
+        // Rev 4.0 without FCAP booting in CQL stays temporarily_unavailable and re-probes once CQL clears.
+        ReYogaVPC dev;
+        dev.firmware.dytcQueryRev = 4;
+        dev.firmware.fcapSupported = false;
+        dev.firmware.lap = true;
+        dev.firmware.fieldsAvailable = false;
+        dev.initDYTC();
+        assert(dev.dytcThermalState == ReYogaControl::CapabilityState::temporarilyUnavailable);
+        assert(!dev.supportsThermalProfiles());
+        assert(dev.published.strings.at("ThermalCapabilityState") == "temporarily_unavailable");
+        // Still in CQL: updateDYTC keeps temporarily_unavailable.
+        assert(dev.updateDYTC());
+        assert(dev.dytcThermalState == ReYogaControl::CapabilityState::temporarilyUnavailable);
+        // Once CQL clears back to STD, updateDYTC re-probes non-destructively and promotes to read_write.
+        dev.firmware.lap = false;
+        assert(dev.updateDYTC());
+        assert(dev.dytcThermalState == ReYogaControl::CapabilityState::readWrite);
+        assert(dev.supportsThermalProfiles());
+        assert(dev.published.strings.at("ThermalCapabilityState") == "read_write");
+        assert(dev.setThermalProfile(3) && dev.published.strings.at("PerfMode") == "Performance");
     } else
         return 2;
     puts("PASS production DYTC replay");
