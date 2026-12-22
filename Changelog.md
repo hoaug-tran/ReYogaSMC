@@ -1,5 +1,37 @@
 # Releases
 
+## 2.2.2-beta.3
+
+### Added
+
+- Add dynamic DYTC revision 4+ capability detection without boot arguments. Firmware exposing `FCAP` uses its reported bitmap directly, while revision 4 firmware without `FCAP` checks `\_SB.IETM.DPTE`, runs a non-destructive `MMC` Balance probe (handling both `0x03` and legacy `0x01` Quiet encodings), re-probes automatically after leaving lap mode (CQL), and fails closed as `firmware_blocked` when DPTF is required.
+- Add a shared driver/app capability state model (`read_write`, `read_only`, `firmware_blocked`, `temporarily_unavailable`, `unsupported`, `unknown`) displayed in Diagnostics.
+- Add Lenovo WMI Other Mode (`DC2A8805`) and `CapData00` (`362A3AFE`) support for fan RPM (`0x04030001`-`0x04030004`), CPU/GPU temperature fallback (`0x05040000`/`0x05050000`), `FanFullSpeed` (`0x04020000`) fallback, and manual fan target RPM bounded by `FanTestData` (`B642801B`), returning to BIOS Auto on sleep, exit, or unload.
+- Add native `CapData01` (`7A8F5407`) discovery for CPU boost (`SPPT`) and sustained (`SPL`) power limits without `-reycpupower`, keeping writes gated by firmware `VALID|GET|SET` flags and the active thermal mode.
+- Add Lenovo Super Hotkey WMI (`CE6C0974`/`8FC0DE0C`) speaker and microphone mute LED synchronization, camera shutter event tracking, and Fn+Q thermal refreshes.
+- Add ThinkPad `InhibitCharge` (`BICG`/`BICS`) and `ForceDischarge` (`BDSG`/`BDSS`) battery controls gated by firmware capability bits and excluded from startup persistence.
+- Add Custom (`0xFF`) thermal mode selection on Game Zone Smart Fan v4+ firmware and Extreme (`0xE0`) read-only thermal-mode readback with English, Vietnamese, and Simplified Chinese labels.
+- Add standalone `ReYogaVPC` (`VPC0000`) backend wiring in the app with WMI probing and capability reporting without requiring `VPC2004`.
+- Add ThinkPad HKEY event definitions (`0x131A`, `0x131B`, `0x131F`, `0x1401`) and Intel HID (`ReYogaHIDD`) ACPI IDs (`INTC107B`, `INTC10CB`, `INTC10CC`, `INTC10F1`, `INTC10F2`).
+- Add a ThinkPad T14 Gen 1 (`20S0`/`20S1`, BIOS `N2XET44W`) diagnostic fixture and expand Lenovo WMI contract, DYTC replay, and lifecycle tests.
+
+### Fixed
+
+- Fix Legion Gen 6/7/8 thermal-mode readback by querying `GAME_ZONE_WMI_GET_SMARTFAN_MODE` (`0x2D`) before `GAME_ZONE_WMI_GET_THERMAL_MODE` (`0x37`) and rejecting invalid zero responses.
+- Fix WMI Other Mode method calls to send 8-byte little-endian `{attrId, value}` arguments and decode integer, 4-byte `OSData`, and void/status `0`/`1` responses safely.
+- Fix Super Hotkey version probing (`CE6C0974`, method `1`) to send a 4-byte little-endian buffer with integer fallback for DSDTs expecting either input type.
+- Fix IdeaPad 3-level `KBLC` backlight handling, `AlwaysOnUSBState` bit 15 (`HA_AOUSBBAT_BIT`) gating, and `VPCR`/`VPCW` Touchpad Lock fallback.
+- Fix `IdeaVPC` teardown, wake, and profile-switch behavior: restore manual fans before power limits and clearing WMI pointers, preserve Other Mode `FanFullSpeed` across thermal profile switches and wake, keep `CPUPowerReset` and native power-limit writes bound to the active provider and thermal mode, and refresh `FeatureStatus` when Other Mode attaches.
+- Fix ThinkPad mic mute LED detection to skip software `MMTS` when `MMTG` sets the hardware-managed `HDMC` bit (`0x10000`), and refresh control status after DYTC hotkey events.
+- Fix DYTC AMT synchronization so failed AMT toggles return an error and successful toggles refresh the published `DYTC` dictionary.
+- Fix `IdeaSMC` and `DYSMC` WMI teardown ordering so sensor polling stops before releasing WMI references, serialize `DYVPC` and `ReYogaWMI` ACPI event delivery on the command gate, fix single-digit WMI notify-ID formatting (`%02x`), require administrator privileges on remaining legacy IORegistry EC/BIOS/battery/LED diagnostic keys, and tighten app fan-target range validation (`alignedMin < maximum` and nonzero target `>= minimum`).
+
+### Changed
+
+- Rename DYTC diagnostic fields from `FirmwareError` to `FirmwareStatus` and `FirmwareSuccess` (`1` = `DYTC_SUCCESS`), and publish `FCAP` in Release builds.
+- Update provider priority order to `ThinkVPC` > `IdeaVPC` > `ReYogaVPC` > `DYVPC`.
+- Update Diagnostics, Overview, Battery, Cooling, and `en`/`vi`/`zh-Hans` localization catalogs for capability states, Custom/Extreme modes, and ThinkPad battery flags.
+
 ## 2.2.2-beta.2
 
 ### Added

@@ -38,9 +38,9 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 
 ReYogaSMC pairs a kernel driver (`ReYogaSMC.kext`) with a macOS app (`ReYogaSMC.app`) covering Overview, Monitoring, Cooling, Battery, Keyboard, Diagnostics, and Settings.
 
-- ThinkPad (HKEY and EC): hotkeys, Fn Lock, keyboard backlight, charge thresholds, inhibit charge and force discharge where advertised, DYTC rev 4+ power profiles (auto-detected by firmware capability; DPTF-gated models fail closed), speaker/mic mute LEDs, manual fan modes, and an interactive Custom Curve with a kernel watchdog.
-- IdeaPad, Yoga, Legion, and LOQ: conservation mode, rapid charge, keyboard backlight (`HALS`/`SALS` and 3-level `KBLC`), Fn Lock, Touchpad Lock (WMI or ACPI VPC fallback), read-only camera shutter status, Always-On USB (up to 3 states where supported), Super Hotkey speaker/mic mute LEDs, DYTC rev 4+ power profiles, standalone `VPC0000` WMI support, native ACPI sensors via [HardwareProfiles](HardwareProfiles/README.md), WMI Other Mode fan/temperature/full-speed fallback and validated manual fan target RPM with `FanTestData` bounds, native `CapData01` CPU power limits (no boot-args required), and Game Zone WMI controls (power profiles including Custom `0xFF`, Full Speed, Display Overdrive, Y-Logo/port lights, and legacy `-reycpupower` opt-in for `14AFD777`).
-- HP WMI and Intel HID: mapped temperature and fan RPM sensors alongside supported hotkey events.
+- ThinkPad (HKEY and EC): hotkeys, Fn Lock, keyboard backlight, charge thresholds, inhibit charge and force discharge where advertised, DYTC rev 4+ power profiles (auto-detected by firmware capability; DPTF-gated models fail closed), speaker/mic mute LEDs (skipping software mic LED writes when `HDMC` is set), manual fan modes, and an interactive Custom Curve with a kernel watchdog.
+- IdeaPad, Yoga, Legion, and LOQ: conservation mode, rapid charge, keyboard backlight (`HALS`/`SALS` and 3-level `KBLC`), Fn Lock, Touchpad Lock (WMI or ACPI VPC fallback), read-only camera shutter status, Always-On USB (up to 3 states where supported), Super Hotkey speaker/mic mute LEDs, DYTC rev 4+ power profiles, standalone `VPC0000` WMI support, native ACPI sensors via [HardwareProfiles](HardwareProfiles/README.md), WMI Other Mode fan/temperature/full-speed fallback (`0x04030001`-`0x04030004`) and validated manual fan target RPM with `FanTestData` bounds, native `CapData01` CPU power limits (no boot-args required), and Game Zone WMI controls (power profiles including Custom `0xFF` and Extreme `0xE0` readback, Full Speed, Display Overdrive, Y-Logo/port lights, and legacy `-reycpupower` opt-in for `14AFD777`).
+- HP WMI and Intel HID: mapped temperature and fan RPM sensors alongside supported hotkey events across `INT33D5` through `INTC10F2`.
 - Independent telemetry and lighting: AppleSmartBattery wear and electrical metrics, AppleSMC temperatures, read-only NVMe SMART drive temperatures, and ITE c968 USB RGB (`048d:c968`) work even without a VPC driver loaded.
 - App tools: 1 Hz CPU, memory, storage, network, and sensor history with local CSV export (up to 300 samples), menu bar readings and profile switching, hidden launch at login, in-app language selection, read-only OpenCore `config.plist` inspection, and signed app/kext updates with rollback.
 
@@ -154,7 +154,7 @@ Check active sensor sources in Diagnostics. Where firmware does not expose CPU o
 <details>
 <summary>Fan controls are locked or unavailable</summary>
 
-Read the exact reason shown in Cooling. Confirm EC read/write helpers are loaded (ThinkPad), verify `-reysafe` is not active, and check that the app and kext protocol versions match. On Legion laptops, experimental MMIO fan curves remain disabled unless a profile passes target-hardware write validation.
+Read the exact reason shown in Cooling. Confirm EC read/write helpers are loaded (ThinkPad), verify `-reysafe` is not active, and check that the app and kext protocol versions match. On Legion laptops, raw-MMIO fan curves have been retired; manual WMI fan target RPM is exposed only when firmware provides Other Mode, `CapData00` `VALID|GET|SET`, and `FanTestData` RPM bounds.
 
 </details>
 
@@ -185,7 +185,7 @@ Make sure `ReYogaSMC.app` lives in `/Applications`, check System Settings -> Log
 - [Updates and EFI recovery](Docs/updates-and-recovery.md) - Release checks, signed app/kext updates, read-only OpenCore inspection, Vault limits, and interrupted-update rollback.
 - [Hardware report tool](Docs/hardware-tool.md) - Collecting ACPI dumps, Windows probes, and read-only EC snapshots for device support requests.
 - [Hardware profiles](HardwareProfiles/README.md) - Shipped ACPI and USB RGB profiles, schema fields, and header regeneration.
-- [Legion fan control contracts](Docs/Legion-Custom-Fan-Curve-Research.md) - MMIO register layout, write-authorization gates, and recovery contracts for the experimental Legion backend.
+- [Legion fan control contracts](Docs/Legion-Custom-Fan-Curve-Research.md) - Why raw-MMIO fan writes were retired and which WMI cooling and telemetry paths are supported.
 - [Contributing](CONTRIBUTING.md) - Code layout, build and test workflows, signing, update packaging, and CI.
 - [Security policy](SECURITY.md) - Vulnerability reporting, fan-broker boundaries, legacy privilege checks, and helper removal.
 
@@ -207,7 +207,7 @@ Build outputs are written to `build/`. Pinned dependency revisions and SHA-256 c
 
 - [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](https://github.com/zhen-zen); original copyright and license notices are retained.
 - [Acidanthera](https://github.com/acidanthera) for Lilu, VirtualSMC, MacKernelSDK, and MaciASL.
-- Protocol references: Linux [thinkpad_acpi](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/lenovo/thinkpad_acpi.c), [ideapad-laptop](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/lenovo/ideapad-laptop.c), [LenovoLegionLinux](https://github.com/johnfanv2/LenovoLegionLinux), [LenovoLegionToolkit](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit), and [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB).
+- Protocol references: Linux [thinkpad_acpi](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/lenovo/thinkpad_acpi.c), [ideapad-laptop](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/lenovo/ideapad-laptop.c), [lenovo-wmi](https://github.com/torvalds/linux/tree/master/drivers/platform/x86/lenovo) (`other`, `capdata`, `gamezone`, `hotkey-utilities`), [LenovoLegionLinux](https://github.com/johnfanv2/LenovoLegionLinux), [LenovoLegionToolkit](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit), and [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB).
 - Optional sensor kexts: [SMCAMDProcessor](https://github.com/trulyspinach/SMCAMDProcessor) and [SMCRadeonSensors](https://github.com/ChefKissInc/SMCRadeonSensors).
 - ACPI tools: [ACPICA](https://github.com/open-acpica/acpica).
 
