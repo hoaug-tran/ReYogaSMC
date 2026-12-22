@@ -87,6 +87,14 @@ final class KeyMappingEngine {
         }
     }
 
+    static func isSecureInputEnabled() -> Bool {
+        #if canImport(Carbon)
+        return IsSecureEventInputEnabled()
+        #else
+        return false
+        #endif
+    }
+
     static func effectiveModifiers(eventFlagsRaw: UInt64, physicalFnDown: Bool) -> UInt64 {
         var modifiers = eventFlagsRaw & KeyMappingModifiers.standard
         if physicalFnDown {
@@ -320,7 +328,7 @@ private final class WorkerSession {
         drainPendingConfiguration()
         if isStopRequested() { return }
 
-        secureInputObserved = Self.isSecureInputEnabled()
+        secureInputObserved = KeyMappingEngine.isSecureInputEnabled()
         engine?.deliverState(true, message: activeStatusMessage(), generation: generation, cancelCapture: secureInputObserved)
         CFRunLoopRun()
         #else
@@ -358,14 +366,6 @@ private final class WorkerSession {
         return "Active (Keyboard and Media; grant Input Monitoring for observe-only HID keys)."
     }
 
-    private static func isSecureInputEnabled() -> Bool {
-        #if canImport(Carbon)
-        return IsSecureEventInputEnabled()
-        #else
-        return false
-        #endif
-    }
-
     #if canImport(ApplicationServices)
     private func checkHealth() {
         guard !isStopRequested() else {
@@ -380,7 +380,7 @@ private final class WorkerSession {
             stopForFailure("macOS disabled the keyboard event tap. Re-enable Function Key Mapping.")
             return
         }
-        let secure = Self.isSecureInputEnabled()
+        let secure = KeyMappingEngine.isSecureInputEnabled()
         if secure != secureInputObserved {
             secureInputObserved = secure
             physicalFnDown = false
@@ -421,7 +421,7 @@ private final class WorkerSession {
         }
 
         guard !isStopRequested() else { return Unmanaged.passUnretained(event) }
-        if Self.isSecureInputEnabled() {
+        if KeyMappingEngine.isSecureInputEnabled() {
             if !secureInputObserved {
                 secureInputObserved = true
                 physicalFnDown = false
@@ -495,7 +495,7 @@ private final class WorkerSession {
 
     #if canImport(IOKit)
     private func handleHIDInput(value: IOHIDValue) {
-        guard !isStopRequested(), !Self.isSecureInputEnabled(), IOHIDValueGetIntegerValue(value) != 0 else { return }
+        guard !isStopRequested(), !KeyMappingEngine.isSecureInputEnabled(), IOHIDValueGetIntegerValue(value) != 0 else { return }
         let element = IOHIDValueGetElement(value)
         guard IOHIDElementGetUsagePage(element) == UInt32(kHIDPage_Consumer) else { return }
         let usage = IOHIDElementGetUsage(element)

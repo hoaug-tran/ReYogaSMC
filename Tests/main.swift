@@ -433,6 +433,13 @@ func testRGBReports() throws {
 }
 
 func testPowerInputAndRGBEffects() {
+    require(ManualFanInput.sliderRange(minimum: 1650, maximum: 5250, step: 100) == 1700...5200, "Fan slider endpoints must align to step")
+    require(ManualFanInput.sliderRange(minimum: 5201, maximum: 5250, step: 100) == nil, "Empty aligned fan range accepted")
+    require(ManualFanInput.sliderRange(minimum: 0, maximum: Int.max, step: Int.max) != nil, "Valid extreme fan bounds overflowed")
+    for invalid in [Double.nan, Double.infinity, -1, Double(Int.max)] {
+        require(ManualFanInput.rpm(invalid) == nil, "Invalid persisted fan draft accepted")
+    }
+    require(ManualFanInput.rpm(0) == 0, "BIOS Auto draft changed")
     require(PowerLimitInput.digits("a-65.5 W") == "655", "Numeric editor allowed non-digits")
     let wattRange = ["Min": 10, "Max": 70, "Step": 5]
     require(PowerLimitInput.isValid("65", range: wattRange), "Valid watt value rejected")

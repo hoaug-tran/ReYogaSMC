@@ -523,8 +523,8 @@ private struct ManualFanControls: View {
     }
     private func fan(_ name: String, value: Binding<Double>, minRPM: Int, maxRPM: Int, applied: Int, index: Int) -> some View {
         let step = manager.fanStepsRPM[index]
-        let alignedMin = step > 0 ? ((minRPM + step - 1) / step) * step : minRPM
-        let intValue = Int(value.wrappedValue)
+        let sliderRange = ManualFanInput.sliderRange(minimum: minRPM, maximum: maxRPM, step: step)
+        let intValue = ManualFanInput.rpm(value.wrappedValue) ?? -1
         let validRPM = intValue == 0 || (step > 0 && intValue >= minRPM && intValue <= maxRPM && intValue % step == 0)
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -544,8 +544,10 @@ private struct ManualFanControls: View {
                     .disabled(manager.isApplying || manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?.available != true || maxRPM <= 0 || !validRPM || intValue == applied)
             }
             if manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?.available == true {
-                if maxRPM > alignedMin, step > 0 {
-                    Slider(value: value, in: Double(alignedMin)...Double(maxRPM), step: Double(step)).disabled(manager.isApplying)
+                if let sliderRange = sliderRange {
+                    Slider(value: Binding(get: {
+                        min(sliderRange.upperBound, max(sliderRange.lowerBound, value.wrappedValue.isFinite ? value.wrappedValue : sliderRange.lowerBound))
+                    }, set: { value.wrappedValue = $0 }), in: sliderRange, step: Double(step)).disabled(manager.isApplying)
                 }
             } else {
                 Text(localizedMessage(manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?.reason ?? "Fan writes have not been validated for this firmware."))

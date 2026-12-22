@@ -626,7 +626,8 @@ extension HardwareManager {
             publish(\.powerProfile, mode)
             if initialized && !isApplying {
                 feedback(.powerProfile(mode))
-                if previous != 0 && controlsRestoreAttempted && restoringControls.isEmpty && (1...3).contains(mode) {
+                if previous != 0 && controlsRestoreAttempted && restoringControls.isEmpty &&
+                   ((1...3).contains(mode) || (supportsCustomThermalMode && mode == 0xFF)) {
                     saveHardwareSetting("SmartFanMode", target: mode, boolean: false)
                 }
             }
@@ -857,7 +858,7 @@ extension HardwareManager {
     }
     private func saveHardwareSetting(_ key: String, target: Int, boolean: Bool) {
         guard !preferenceIdentity.isEmpty,
-              !["BatteryIndex", "InhibitCharge", "ForceDischarge", "CPUPowerReset"].contains(key),
+              !["BatteryIndex", "InhibitCharge", "ForceDischarge"].contains(key),
               !key.hasPrefix("Charge") else { return }
         var saved = loadHardwareSettings()
         saved.record(key, value: SavedControlValue(value: target, boolean: boolean,

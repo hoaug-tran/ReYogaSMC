@@ -86,6 +86,90 @@ print("PASS native engine compile, Fn helper, and idle lifecycle")
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn('PASS native engine', run.stdout)
 
+    @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
+    def test_store_secure_input_delivery_boundary(self):
+        source = (ROOT / 'ReYogaSMCApp/Hardware/Input/FunctionKeyMappingStore.swift').read_text(encoding='utf-8')
+        source = source.replace('import Combine', '')
+        fixture = r'''import Foundation
+protocol ObservableObject {}
+@propertyWrapper struct Published<Value> {
+    var wrappedValue: Value
+    init(wrappedValue: Value) { self.wrappedValue = wrappedValue }
+}
+enum ReYogaConstants { static let isRendering = false }
+var engine: KeyMappingEngine!
+final class KeyMappingEngine {
+    var onOutput: ((KeyMappingOutput) -> Void)?
+    var onCapture: ((KeyMappingTrigger) -> Void)?
+    var onCaptureCancellation: (() -> Void)?
+    var onState: ((Bool, String) -> Void)?
+    init() { engine = self }
+    static func isSecureInputEnabled() -> Bool { false }
+    func start(configuration: KeyMappingConfiguration) { onState?(true, "Active") }
+    func stop() {}
+    func update(configuration: KeyMappingConfiguration) {}
+}
+let suite = "org.reyoga.secure-input-test." + UUID().uuidString
+let defaults = UserDefaults(suiteName: suite)!
+defer { defaults.removePersistentDomain(forName: suite) }
+var secure = false
+let store = FunctionKeyMappingStore(defaults: defaults, secureInputEnabled: { secure })
+let firmware = KeyMappingTrigger(kind: .firmware, code: 0x101D, provider: "ThinkVPC")
+let key = KeyMappingTrigger(kind: .key, code: 122)
+let output = KeyMappingOutput(kind: .system, value: "calculator")
+precondition(store.save(trigger: firmware, output: output))
+var performed = 0
+store.perform = { _ in performed += 1 }
+store.setEnabled(true)
+precondition(store.running)
+precondition(store.handleFirmware(firmware) && performed == 1)
+// Event was accepted by worker before Secure Input became active.
+let queuedOutput = engine.onOutput!
+let queuedCapture = engine.onCapture!
+store.beginRecording()
+precondition(store.recording)
+secure = true
+queuedCapture(key)
+precondition(!store.recording && store.captured.isEmpty, "Queued capture crossed Secure Input boundary")
+queuedOutput(output)
+precondition(performed == 1, "Queued output crossed Secure Input boundary")
+store.beginRecording()
+precondition(!store.recording, "Recording started during Secure Input")
+precondition(!store.handleFirmware(firmware) && performed == 1, "Firmware remap crossed Secure Input boundary")
+secure = false
+precondition(store.handleFirmware(firmware) && performed == 2, "Remap did not resume")
+store.beginRecording()
+precondition(store.recording)
+secure = true
+precondition(!store.handleFirmware(firmware), "Secure firmware event must pass through to original action")
+precondition(!store.recording && store.captured.isEmpty && performed == 2)
+secure = false
+store.beginRecording()
+queuedCapture(key)
+precondition(!store.recording && store.captured == [key])
+store.prepareForSleep()
+queuedOutput(output)
+precondition(performed == 2, "Queued output crossed sleep boundary")
+store.restoreAfterWake()
+queuedOutput(output)
+precondition(performed == 3)
+store.setEnabled(false)
+queuedOutput(output)
+precondition(performed == 3, "Queued output crossed disabled boundary")
+print("PASS Secure Input firmware, capture, queued output, resume, sleep and disable boundaries")
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            directory = pathlib.Path(directory)
+            entry = directory / 'main.swift'
+            entry.write_text(source + '\n' + fixture, encoding='utf-8')
+            executable = directory / 'secure-input-tests'
+            build = subprocess.run(['swiftc', '-swift-version', '5', str(MODEL_PATH), str(entry),
+                                    '-o', str(executable)], capture_output=True, text=True, timeout=60)
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn('PASS Secure Input', run.stdout)
+
     @unittest.skipUnless(shutil.which('swiftc') and sys.platform == 'darwin', 'macOS Swift compiler required')
     def test_store_persistence_profile_and_firmware_recovery(self):
         harness = r'''import Foundation
@@ -110,7 +194,8 @@ invalid.reset()
 precondition(invalid.settingsWarning.isEmpty && KeyMappingDocument.decode(from: defaults.data(forKey: "FunctionKeyMappings")!)?.rules.isEmpty == true)
 defaults.removeObject(forKey: "FunctionKeyMappings")
 defaults.removeObject(forKey: "FunctionKeyMappingEnabled")
-let store = FunctionKeyMappingStore(defaults: defaults)
+var secureInput = false
+let store = FunctionKeyMappingStore(defaults: defaults, secureInputEnabled: { secureInput })
 precondition(!store.enabled && store.rules.isEmpty)
 precondition(store.save(trigger: f1, output: calc))
 let id = store.rules[0].id
@@ -130,10 +215,15 @@ store.perform = { outputs.append($0) }
 precondition(!store.handleFirmware(firmware))
 store.setEnabled(true)
 precondition(store.handleFirmware(firmware) && outputs == [calc])
+secureInput = true
+precondition(!store.handleFirmware(firmware), "Firmware remapping intercepted Secure Input")
+precondition(outputs == [calc], "Secure Input dispatched a software action")
+secureInput = false
+precondition(store.handleFirmware(firmware) && outputs == [calc,calc], "Firmware remapping did not resume")
 store.prepareForSleep()
 precondition(!store.handleFirmware(firmware))
 store.restoreAfterWake()
-precondition(store.handleFirmware(firmware) && outputs == [calc,calc])
+precondition(store.handleFirmware(firmware) && outputs == [calc,calc,calc])
 store.setProfile(nil)
 precondition(store.profileRules.isEmpty && store.rules.count == 2)
 store.setEnabled(false)

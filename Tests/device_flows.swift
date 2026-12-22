@@ -208,7 +208,7 @@ let cases = (document["cases"] as! [[String: Any]]).map { entry -> [String: Any]
 defer { Fixture.defaults.removePersistentDomain(forName: Fixture.suite) }
 var flowRows: [[String: Any]] = []
 let booleans: Set<String> = ["FnlockMode", "ConservationMode", "RapidChargeMode", "YLogoStatus", "PortLighting"]
-let transient: Set<String> = ["ChargeStartThreshold", "ChargeStopThreshold", "BatteryIndex"]
+let transient: Set<String> = ["ChargeStartThreshold", "ChargeStopThreshold", "BatteryIndex", "CPUPowerReset"]
 let noRGB = HardwareFeatureStatus(available: false, reason: "No USB controller in replay", backend: "USB HID")
 for invalid: Any in [true, "1200", NSNull(), 1.5] {
     check(HardwareSnapshot.fanRPM(invalid) == -1, "Invalid RPM became a measurement")
@@ -386,6 +386,49 @@ check(Fixture.requests.isEmpty, "Invalid draft reached firmware transport")
 bounded.setPowerLimit("CPUBoostPower", watts: 25); bounded.drain()
 check(Fixture.requests.count == 1 && bounded.saved().values["CPUBoostPower"]?.value == 25 && bounded.cpuBoostWatts == 25,
       "Valid power draft did not complete")
+
+// Reset clears only confirmed CPU edits; firmware rejection preserves recovery information.
+var resetPower = power
+resetPower["CPUSustainedPower"] = 20
+resetPower["PowerLimitRanges"] = ["CPUBoostPower": ["Min": 10, "Max": 50, "Step": 5],
+                                 "CPUSustainedPower": ["Min": 10, "Max": 50, "Step": 5]]
+features["CPUSustainedPower"] = ["Available": true, "Backend": "WMI", "Reason": "Protocol-boundary fixture"]
+features["CPUPowerReset"] = ["Available": true, "Backend": "WMI", "Reason": "Protocol-boundary fixture"]
+resetPower["FeatureStatus"] = features
+resetPower["CPUPowerReset"] = 0
+Fixture.reset(resetPower)
+let resetLimits = HardwareManager(); resetLimits.receive(resetPower)
+resetLimits.setPowerLimit("CPUBoostPower", watts: 25); resetLimits.drain()
+resetLimits.setPowerLimit("CPUSustainedPower", watts: 30); resetLimits.drain()
+check(resetLimits.saved().values["CPUBoostPower"]?.value == 25 && resetLimits.saved().values["CPUSustainedPower"]?.value == 30,
+      "CPU edits were not saved")
+Fixture.reply = .failed
+resetLimits.request("CPUPowerReset", 0); resetLimits.drain()
+check(resetLimits.saved().values["CPUBoostPower"]?.value == 25 && resetLimits.saved().values["CPUSustainedPower"]?.value == 30,
+      "Rejected reset discarded saved CPU edits")
+Fixture.reply = .matched
+resetLimits.request("CPUPowerReset", 0); resetLimits.drain()
+check(resetLimits.saved().values["CPUBoostPower"] == nil && resetLimits.saved().values["CPUSustainedPower"] == nil,
+      "Confirmed reset retained saved CPU edits")
+check(resetLimits.saved().values["CPUPowerReset"] == nil, "Reset was persisted as a startup operation")
+
+// Firmware-driven Custom follows supported profile persistence; Extreme stays read-only.
+var customProfile = baseline
+customProfile["CustomThermalModeSupported"] = true
+customProfile["SmartFanMode"] = 1
+Fixture.reset(customProfile)
+let custom = HardwareManager(); custom.receive(customProfile); custom.drain()
+Fixture.snapshot["SmartFanMode"] = 0xFF
+custom.receive(Fixture.snapshot); custom.drain()
+check(custom.powerProfile == 0xFF && custom.saved().values["SmartFanMode"]?.value == 0xFF,
+      "Firmware-driven Custom profile was not persisted")
+Fixture.snapshot["SmartFanMode"] = 0xE0
+custom.receive(Fixture.snapshot); custom.drain()
+check(custom.powerProfile == 0xE0 && custom.saved().values["SmartFanMode"]?.value == 0xFF,
+      "Read-only Extreme replaced the saved writable profile")
+Fixture.snapshot["SmartFanMode"] = 1
+let customRestart = HardwareManager(); customRestart.receive(Fixture.snapshot); customRestart.restartRestore()
+check(customRestart.powerProfile == 0xFF, "Restart did not restore the supported Custom profile")
 
 // Saved explicit Off survives restart and equal-value restore emits no duplicate command.
 Fixture.reset(baseline)

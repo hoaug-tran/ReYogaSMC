@@ -22,7 +22,9 @@ final class MenuBarControls: NSObject {
         if readings.isEmpty { menu.addItem(NSMenuItem(title: localizedMessage("No valid sensor readings available."), action: nil, keyEquivalent: "")) }
         menu.addItem(.separator())
         if manager.hasPowerProfiles {
-            for (mode, symbol) in [(1, "leaf.fill"), (2, "speedometer"), (3, "flame.fill")] {
+            var modes = [(1, "leaf.fill"), (2, "speedometer"), (3, "flame.fill")]
+            if manager.supportsCustomThermalMode { modes.append((0xFF, "slider.horizontal.3")) }
+            for (mode, symbol) in modes {
                 let item = NSMenuItem(title: localizedMessage(controlValueLabel("SmartFanMode", target: mode)), action: #selector(selectProfile(_:)), keyEquivalent: "")
                 item.target = self; item.tag = mode
                 item.state = manager.powerProfilesReady && manager.powerProfile == mode ? .on : .off
