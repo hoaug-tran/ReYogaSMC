@@ -1,6 +1,6 @@
 # Hardware profiles
 
-Hardware profiles describe model-specific ACPI sensor layouts and USB RGB controllers. ThinkPad HKEY controls and generic IdeaPad/Yoga ACPI features (conservation mode, rapid charge, keyboard backlight, Fn Lock, Always-On USB) do not require a profile from this directory.
+Hardware profiles describe model-specific ACPI sensor layouts and USB RGB controllers. ThinkPad HKEY controls and generic IdeaPad/Yoga ACPI features (conservation mode, rapid charge, keyboard backlight including `KBLC`, Fn Lock, Touchpad Lock fallback, and Always-On USB) do not require a profile from this directory.
 
 A model match never grants write access. ACPI hardware profiles are read-only named-field telemetry and hardware identity definitions; raw EC MMIO fan writes and raw-offset AML bridges are retired. See [Compatibility](../Docs/compatibility.md) for runtime behavior and [CONTRIBUTING.md](../CONTRIBUTING.md#change-device-support) for hardware validation requirements.
 
@@ -48,7 +48,11 @@ Every profile requires `schema_version: 1`, a unique `id`, a display `name`, a `
 | `ec_path`                      | Absolute ACPI path to the Embedded Controller                                        |
 | `native_telemetry`  | Named ACPI sensor fields and scales                                           |
 | `rpm_scale`         | Fan reading multiplier (`1` or `100`)                                         |
-| `required_patterns` | Optional ACPI declarations required to export the read-only named-field SSDT  |
+| `required_patterns` | Optional ACPI declarations required to export the read-only named-field SSDT |
+| `hotkeys` | Optional reviewed keyboard hotkey mappings for the laptop profile |
+| `battery_mapping_version` | Optional battery state/command schema version for reviewed profiles |
+| `battery_conservation_mask`, `battery_rapidcharge_mask` | Optional `GBMD` bit masks verified for conservation and rapid charge states |
+| `battery_conservation_on`, `battery_conservation_off`, `battery_rapidcharge_on`, `battery_rapidcharge_off` | Optional `SBMC` command overrides for reviewed firmware |
 
 Native named-field sensors and bridges match using hardware identity (machine type, BIOS family, OEM table ID, and PCI/ACPI `_SUB` subsystem IDs) without requiring binary DSDT hashes. Machine types and PCI subsystem IDs must uniquely identify one model. Shared USB controller IDs do not identify a laptop. Conflicting or unknown identities keep model-specific access disabled.
 
@@ -69,7 +73,7 @@ After editing any ACPI profile JSON, regenerate `ReYogaSMC/ReYogaFirmwareProfile
 ```sh
 python3 Scripts/generate_firmware_profiles.py
 python3 Scripts/generate_firmware_profiles.py --check
-python3 -B -m unittest Tests.test_profile_schemas Tests.test_firmware_profiles Tests.test_firmware_identity
+python3 -B -m unittest Tests.test_profile_schemas Tests.test_firmware_profiles Tests.test_firmware_identity Tests.test_hardware_support
 ```
 
 Never edit `ReYogaSMC/ReYogaFirmwareProfiles.hpp` manually. The test suite rejects duplicate machine or PCI identities, conflicting model names, and unsupported sensor scales.

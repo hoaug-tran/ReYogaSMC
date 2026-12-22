@@ -89,6 +89,18 @@ class DeviceFlowTests(unittest.TestCase):
             print(result.stdout.strip())
 
 class DeviceFixtureTests(unittest.TestCase):
+    def test_lenovo_contracts_have_explicit_coverage(self):
+        from Scripts.check_device_flows import area_coverage
+
+        for state in ('passed', 'failed', 'skipped'):
+            with self.subTest(state=state):
+                outcome = {'test': 'test_lenovo_contracts.LenovoContractsTests.fixture',
+                           'module': 'test_lenovo_contracts', 'state': state, 'reason': None}
+                area = area_coverage([outcome]).get('lenovo_wmi_capabilities_and_recovery')
+                self.assertIsNotNone(area)
+                self.assertEqual(area['tests'], [outcome['test']])
+                self.assertEqual(area['state'], {'passed': 'passed_software_tests', 'failed': 'failed', 'skipped': 'partial'}[state])
+
     def test_fixture_provenance_and_expected_features_are_explicit(self):
         fixture = json.loads((ROOT / 'Tests/Fixtures/device_flows.json').read_text(encoding='utf-8'))
         self.assertEqual(fixture['schemaVersion'], 1)

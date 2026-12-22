@@ -44,6 +44,10 @@ enum tpacpi_hkey_event_t : UInt32 {
     TP_HKEY_EV_ANSWER_CALL = 0x1318,         /* Answer Call (Fn+F10, _Q79) */
     TP_HKEY_EV_HANGUP_CALL = 0x1319,         /* Hang Up Call (Fn+F11, _Q7A) */
     TP_HKEY_EV_DECLINE_CALL = TP_HKEY_EV_HANGUP_CALL,
+    TP_HKEY_EV_AMT_TOGGLE = 0x131A,          /* AMT toggle */
+    TP_HKEY_EV_CAMERA_SHUTTER = 0x131B,      /* Camera shutter toggle */
+    TP_HKEY_EV_PROFILE_TOGGLE_2024 = 0x131F, /* Platform profile toggle (2024+) */
+    TP_HKEY_EV_PROFILE_TOGGLE_2025 = 0x1401, /* Platform profile toggle (2025+) */
 
     /* Reasons for waking up from S3/S4 */
     TP_HKEY_EV_WKUP_S3_UNDOCK = 0x2304, /* undock requested, S3 */

@@ -39,8 +39,9 @@ class BootSafetyTests(unittest.TestCase):
         body = source('ReYogaSMC/Platform/IdeaVPC.cpp').split(
             'void IdeaVPC::updateFeatureStatus()', 1)[1].split('\nvoid ', 1)[0]
         self.assertEqual(body.count('getPowerLimit('), 1)  # loop executes at most twice
-        self.assertIn('powerAccess && wmig->getPowerLimit', body)
-        self.assertIn('powerSupported[0] && powerSupported[1]', body)
+        self.assertRegex(body, r'powerAccess\s*&&[^;]*wmig->getPowerLimit')
+        self.assertIn('(!powerLimitModified[0] || powerSupported[0])', body)
+        self.assertIn('(!powerLimitModified[1] || powerSupported[1])', body)
 
     def test_wmi_isolation_covers_alternative_personalities(self):
         for path in ('ReYogaSMC/ReYogaWMI.cpp', 'ReYogaSMC/Platform/DYVPC.cpp'):

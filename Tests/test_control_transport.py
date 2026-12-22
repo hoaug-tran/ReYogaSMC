@@ -71,6 +71,13 @@ run([pending, reply(1, pending: true)], success: true, polls: 1)
 run([pending, reply(0, command: 1)], success: false, polls: 1, reason: "Rejected by firmware")
 run([reply(0, property: nil)], success: true, polls: 0)
 run([reply(1)], success: false, polls: 0)
+var accepted = reply(0)
+var acceptance = accepted["LastControlResult"] as! [String: Any]
+acceptance["Code"] = "command_accepted"
+acceptance["Reason"] = "Firmware accepted the fan target; measured RPM is reported separately"
+accepted["LastControlResult"] = acceptance
+run([accepted], success: true, polls: 0, reason: "Firmware accepted the fan target; measured RPM is reported separately")
+
 run([pending, reply(0, id: "other")], success: false, polls: 1)
 run([pending, reply(0, property: "Other")], success: false, polls: 1)
 for invalid: Any in [true, -1, 0.5, 4_294_967_296, "0", NSNull()] {

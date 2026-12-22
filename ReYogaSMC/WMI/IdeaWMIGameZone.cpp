@@ -2,6 +2,7 @@
 // Original work: Copyright (c) 2020 Zhen.
 
 #include "IdeaWMI.hpp"
+#include "../ControlValidation.hpp"
 #include <pexpert/pexpert.h>
 
 OSDefineMetaClassAndStructors(IdeaWMIGameZone, ReYogaWMI);
@@ -63,14 +64,20 @@ bool IdeaWMIGameZone::setGameZoneData(UInt32 query, UInt32 value) {
 
 bool IdeaWMIGameZone::getFanSpeed(UInt32 fanId, UInt32 *result) {
     if (!hasFanMethod)
-        return false;
+        return getOtherModeFanSpeed(fanId, result);
     IOReturn ret;
     OSNumber *in = OSNumber::withNumber(static_cast<uint64_t>(fanId), 32);
     if (in == nullptr)
         return false;
     ret = YWMI->evaluateInteger(LENOVO_FAN_METHOD, 0, 7, result, in, true);
     OSSafeReleaseNULL(in);
-    return (ret == kIOReturnSuccess);
+    if (ret == kIOReturnSuccess && result && *result < ReYogaControl::kMaxValidFanRPM)
+        return true;
+    return getOtherModeFanSpeed(fanId, result);
+}
+
+bool IdeaWMIGameZone::getOtherModeFanSpeed(UInt32 fanId, UInt32 *result) {
+    return queryLenovoOtherModeFanRPM(YWMI, fanId, result, otherModeCache);
 }
 
 bool IdeaWMIGameZone::getSensorTemperature(UInt32 sensorId, UInt32 *result) {
@@ -87,21 +94,92 @@ bool IdeaWMIGameZone::getSensorTemperature(UInt32 sensorId, UInt32 *result) {
 
 bool IdeaWMIGameZone::getCPUTemperature(UInt32 *result) {
     bool ok = hasFanMethod && getSensorTemperature(3, result);
-    if (!ok)
+    if (!ok || !result || *result >= 125)
         ok = getGameZoneData(GAME_ZONE_WMI_GET_TMP_CPU, result);
-    return ok && *result < 125;
+    if (ok && result && *result < 125)
+        return true;
+    return queryLenovoOtherModeTemperature(YWMI, 0x05040000U, result, otherModeCache.cpuTempState);
 }
 
 bool IdeaWMIGameZone::getGPUTemperature(UInt32 *result) {
     bool ok = hasFanMethod && getSensorTemperature(4, result);
-    if (!ok)
+    if (!ok || !result || *result >= 125)
         ok = getGameZoneData(GAME_ZONE_WMI_GET_TMP_GPU, result);
     // A powered-off dGPU may return zero; the telemetry layer labels it.
-    return ok && *result < 125;
+    if (ok && result && *result < 125)
+        return true;
+    return queryLenovoOtherModeTemperature(YWMI, 0x05050000U, result, otherModeCache.gpuTempState);
+}
+
+bool IdeaWMIGameZone::getThermalMode(UInt32 *result) {
+    if (!result)
+        return false;
+    auto isValidThermalMode = [](UInt32 mode) {
+        return mode == 1U || mode == 2U || mode == 3U || mode == 0xE0U || mode == 0xFFU;
+    };
+    UInt32 mode = 0;
+    if (getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &mode) && isValidThermalMode(mode)) {
+        *result = mode;
+        return true;
+    }
+    if (getGameZoneData(GAME_ZONE_WMI_GET_THERMAL_MODE, &mode) && isValidThermalMode(mode)) {
+        *result = mode;
+        return true;
+    }
+    return false;
+}
+
+bool IdeaWMIGameZone::getFanRange(UInt32 fanId, LenovoFanRange *range) {
+    return queryLenovoOtherModeFanRange(YWMI, fanId, range, otherModeCache);
+}
+
+bool IdeaWMIGameZone::supportsFanTarget(UInt32 fanId) {
+    return supportsLenovoOtherModeFanTarget(YWMI, fanId, otherModeCache);
+}
+
+bool IdeaWMIGameZone::setFanTarget(UInt32 fanId, UInt32 targetRPM) {
+    return setLenovoOtherModeFanTarget(YWMI, fanId, targetRPM, otherModeCache);
+}
+
+UInt32 IdeaWMIGameZone::getFanTarget(UInt32 fanId) const {
+    return fanId < 2 ? otherModeCache.fanTargetRPM[fanId] : 0;
+}
+
+bool IdeaWMIGameZone::getOtherModePowerLimit(UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4],
+                                             bool *writable, bool *customModeOnly) {
+    if (featureId != 0x01U && featureId != 0x02U)
+        return false;
+    return queryLenovoOtherModePowerLimit(YWMI, featureId, activeThermalMode, range, writable, customModeOnly,
+                                          otherModeCache.powerCache[featureId - 1U]);
+}
+
+bool IdeaWMIGameZone::setOtherModePowerLimit(UInt8 featureId, UInt32 watts, UInt32 activeThermalMode) {
+    if (featureId != 0x01U && featureId != 0x02U)
+        return false;
+    return setLenovoOtherModePowerLimit(YWMI, featureId, watts, activeThermalMode,
+                                        otherModeCache.powerCache[featureId - 1U]);
 }
 
 bool IdeaWMIGameZone::supportsFanFullSpeed() {
-    return hasFanMethod || (YWMI && YWMI->hasMethod(GAME_ZONE_DATA_WMI_METHOD));
+    return hasFanMethod || (YWMI && YWMI->hasMethod(GAME_ZONE_DATA_WMI_METHOD)) ||
+           supportsOtherModeFanFullSpeed();
+}
+
+bool IdeaWMIGameZone::supportsOtherModeFanFullSpeed() {
+    return supportsLenovoOtherModeFanFullSpeed(YWMI, otherModeCache);
+}
+
+bool IdeaWMIGameZone::setOtherModeFanFullSpeed(bool enable) {
+    return setLenovoOtherModeFanFullSpeed(YWMI, enable, otherModeCache);
+}
+
+bool IdeaWMIGameZone::getOtherModeFanFullSpeed(bool *enabled) {
+    if (!enabled)
+        return false;
+    if (!getLenovoOtherModeFanFullSpeed(YWMI, enabled, otherModeCache))
+        return false;
+    setProperty("FanFullSpeedRaw", *enabled ? 1U : 0U, 32);
+    return true;
 }
 
 bool IdeaWMIGameZone::setFanFullSpeed(bool enable) {
@@ -115,12 +193,15 @@ bool IdeaWMIGameZone::setFanFullSpeed(bool enable) {
         ret = YWMI->evaluateMethod(LENOVO_FAN_METHOD, 0, 2, &result, in, true);
     }
     if (ret != kIOReturnSuccess && YWMI->hasMethod(GAME_ZONE_DATA_WMI_METHOD)) {
+        OSSafeReleaseNULL(result);
         // On Legion WMAA (GAME_ZONE_DATA_WMI_METHOD): Method 0x0D is SET full speed
         ret = YWMI->evaluateMethod(GAME_ZONE_DATA_WMI_METHOD, 0, GAME_ZONE_WMI_SET_FAN_COOLING, &result, in, true);
     }
     OSSafeReleaseNULL(result);
     OSSafeReleaseNULL(in);
-    return (ret == kIOReturnSuccess);
+    if (ret == kIOReturnSuccess)
+        return true;
+    return setLenovoOtherModeFanFullSpeed(YWMI, enable, otherModeCache);
 }
 
 bool IdeaWMIGameZone::getFanFullSpeed(bool *enabled) {
@@ -140,6 +221,10 @@ bool IdeaWMIGameZone::getFanFullSpeed(bool *enabled) {
     if (ret == kIOReturnSuccess) {
         setProperty("FanFullSpeedRaw", result, 32);
         *enabled = (result & 1) != 0;
+        return true;
+    }
+    if (getLenovoOtherModeFanFullSpeed(YWMI, enabled, otherModeCache)) {
+        setProperty("FanFullSpeedRaw", *enabled ? 1U : 0U, 32);
         return true;
     }
     return false;
@@ -162,7 +247,7 @@ bool IdeaWMIGameZone::supportsStateLighting(UInt8 component) {
             continue;
         }
         auto data = OSDynamicCast(OSData, result);
-        if (data && data->getLength() == 7) {
+        if (data && data->getLength() == 7 && data->getBytesNoCopy() != nullptr) {
             const auto bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
             if (bytes[0] == component) {
                 setProperty(component == 3 ? "LogoLightingCapability" : "PortLightingCapability", data);
@@ -180,14 +265,11 @@ bool IdeaWMIGameZone::supportsStateLighting(UInt8 component) {
     return false;
 }
 
-bool IdeaWMIGameZone::getYLogoStatus(bool *enabled) {
-    removeProperty("YLogoRawState");
-    removeProperty("YLogoRawBrightness");
-    if (!hasLightingMethod || !supportsStateLighting(3))
+bool IdeaWMIGameZone::getComponentLighting(UInt8 component, const char *rawStateKey, const char *rawBrightnessKey, const char *reasonKey, bool *enabled) {
+    removeProperty(rawStateKey);
+    removeProperty(rawBrightnessKey);
+    if (!hasLightingMethod || !supportsStateLighting(component) || !enabled)
         return false;
-    if (!enabled)
-        return false;
-    const UInt8 component = 3;
     OSData *in = OSData::withBytes(&component, sizeof(component));
     if (in == nullptr)
         return false;
@@ -196,11 +278,11 @@ bool IdeaWMIGameZone::getYLogoStatus(bool *enabled) {
     OSSafeReleaseNULL(in);
     if (ret == kIOReturnSuccess && result) {
         OSData *data = OSDynamicCast(OSData, result);
-        if (data && data->getLength() == 2) {
+        if (data && data->getLength() == 2 && data->getBytesNoCopy() != nullptr) {
             const UInt8 *bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
-            setProperty("YLogoRawState", bytes[0], 8);
-            setProperty("YLogoRawBrightness", bytes[1], 8);
-            // LCST uses 1=on. Older one-bit EC fields read back 0 for off; newer interfaces may return 2.
+            setProperty(rawStateKey, bytes[0], 8);
+            setProperty(rawBrightnessKey, bytes[1], 8);
+            // LCST uses 1=on; older EC fields return 0 for off and newer ones may return 2.
             if (bytes[0] > 2) {
                 result->release();
                 return false;
@@ -211,8 +293,12 @@ bool IdeaWMIGameZone::getYLogoStatus(bool *enabled) {
         }
         result->release();
     }
-    setProperty("LogoLightingReason", "WMI lighting state read failed or returned an invalid record");
+    setProperty(reasonKey, "WMI lighting state read failed or returned an invalid record");
     return false;
+}
+
+bool IdeaWMIGameZone::getYLogoStatus(bool *enabled) {
+    return getComponentLighting(3, "YLogoRawState", "YLogoRawBrightness", "LogoLightingReason", enabled);
 }
 
 bool IdeaWMIGameZone::setYLogoStatus(bool enable) {
@@ -220,38 +306,7 @@ bool IdeaWMIGameZone::setYLogoStatus(bool enable) {
 }
 
 bool IdeaWMIGameZone::getPortLightingStatus(bool *enabled) {
-    removeProperty("PortLightingRawState");
-    removeProperty("PortLightingRawBrightness");
-    if (!hasLightingMethod || !supportsStateLighting(5))
-        return false;
-    if (!enabled)
-        return false;
-    const UInt8 component = 5;
-    OSData *in = OSData::withBytes(&component, sizeof(component));
-    if (in == nullptr)
-        return false;
-    OSObject *result = nullptr;
-    IOReturn ret = YWMI->evaluateMethod(LENOVO_LIGHTING_METHOD, 0, 1, &result, in, true);
-    OSSafeReleaseNULL(in);
-    if (ret == kIOReturnSuccess && result) {
-        OSData *data = OSDynamicCast(OSData, result);
-        if (data && data->getLength() == 2) {
-            const UInt8 *bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
-            setProperty("PortLightingRawState", bytes[0], 8);
-            setProperty("PortLightingRawBrightness", bytes[1], 8);
-            // PortsBacklightState is byte 0, matching Lenovo Legion Toolkit.
-            if (bytes[0] > 2) {
-                result->release();
-                return false;
-            }
-            *enabled = bytes[0] == 1;
-            result->release();
-            return true;
-        }
-        result->release();
-    }
-    setProperty("PortLightingReason", "WMI lighting state read failed or returned an invalid record");
-    return false;
+    return getComponentLighting(5, "PortLightingRawState", "PortLightingRawBrightness", "PortLightingReason", enabled);
 }
 
 bool IdeaWMIGameZone::setPortLightingStatus(bool enable) {
@@ -278,7 +333,7 @@ bool IdeaWMIGameZone::setComponentLighting(UInt8 component, bool enable) {
     IOReturn ret = YWMI->evaluateMethod(LENOVO_LIGHTING_METHOD, 0, 1, &result, input, true);
     input->release();
     auto data = OSDynamicCast(OSData, result);
-    if (ret != kIOReturnSuccess || !data || data->getLength() != 2) {
+    if (ret != kIOReturnSuccess || !data || data->getLength() != 2 || data->getBytesNoCopy() == nullptr) {
         OSSafeReleaseNULL(result);
         return false;
     }
@@ -348,6 +403,14 @@ void IdeaWMIGameZone::processWMI() {
         } else {
             fanCount = 1;
         }
+    } else if (getOtherModeFanSpeed(0, &result)) {
+        setProperty("Fan1Speed", result, 32);
+        if (getOtherModeFanSpeed(1, &result)) {
+            setProperty("Fan2Speed", result, 32);
+            fanCount = 2;
+        } else {
+            fanCount = 1;
+        }
     }
 
     if (fanCount)
@@ -357,13 +420,29 @@ void IdeaWMIGameZone::processWMI() {
         AlwaysLog("WMI does not provide readable fan telemetry on this firmware");
     }
 
+    LenovoFanRange fanRange{};
+    if (getFanRange(0, &fanRange)) {
+        setProperty("Fan1MinRPM", fanRange.minRPM, 32);
+        setProperty("Fan1MaxRPM", fanRange.maxRPM, 32);
+    }
+    if (getFanRange(1, &fanRange)) {
+        setProperty("Fan2MinRPM", fanRange.minRPM, 32);
+        setProperty("Fan2MaxRPM", fanRange.maxRPM, 32);
+    }
+
     if (getGameZoneData(GAME_ZONE_WMI_CAP_KEYBOARD, &result))
         setProperty("Keyboard Feature", result, 32);
     else
         AlwaysLog("Failed to get keyboard feature");
 
-    if (getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &result))
+    if (getThermalMode(&result))
         setProperty("SmartFanMode", result, 32);
+
+    if (getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_STA, &result))
+        setProperty("SmartFanStatus", result, 32);
+
+    if (getGameZoneData(GAME_ZONE_WMI_GET_CHARGE_MODE, &result))
+        setProperty("ACAdapterChargeMode", result, 32);
 
     if (getGameZoneData(GAME_ZONE_WMI_GET_OVER_DRIVE, &result))
         setProperty("DisplayOverDrive", result, 32);
@@ -372,14 +451,12 @@ void IdeaWMIGameZone::processWMI() {
 void IdeaWMIGameZone::ACPIEvent(UInt32 argument) {
     if (argument == smartFanEvent) {
         UInt32 mode = 0;
-        if (getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &mode))
+        if (getThermalMode(&mode))
             setProperty("SmartFanMode", mode, 32);
         return;
     }
     if (argument == keyEvent) {
         UInt32 state = 0;
-        if (getGameZoneData(GAME_ZONE_WMI_GET_WIN_KEY, &state))
-            setProperty("WinKeyLock", state, 32);
         if (getGameZoneData(GAME_ZONE_WMI_GET_TOUCHPAD, &state))
             setProperty("TouchpadLock", state, 32);
         return;
@@ -407,7 +484,7 @@ bool IdeaWMIGameZone::getPowerLimit(UInt32 query, UInt32 range[4]) {
     IOReturn ret = YWMI->evaluateMethod(LENOVO_CPU_METHOD, 0, query, &result, input, true);
     input->release();
     auto data = OSDynamicCast(OSData, result);
-    bool valid = ret == kIOReturnSuccess && data && data->getLength() == 16;
+    bool valid = ret == kIOReturnSuccess && data && data->getLength() == 16 && data->getBytesNoCopy() != nullptr;
     if (valid) {
         const auto bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
         for (unsigned i = 0; i < 4; ++i)

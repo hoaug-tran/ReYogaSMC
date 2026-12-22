@@ -41,6 +41,7 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var hasDualFan: Bool = false
     @Published public private(set) var hasFanFullSpeed: Bool = false
     @Published public private(set) var hasPowerProfiles: Bool = false
+    @Published public private(set) var supportsCustomThermalMode: Bool = false
     @Published public private(set) var powerProfilesReady: Bool = false
     @Published public private(set) var powerProfileError = ""
     @Published public private(set) var thinkFanCurveSupported = false
@@ -51,6 +52,8 @@ public final class HardwareManager: ObservableObject {
     private var lastMonitoringReadTime: TimeInterval = 0
     @Published public private(set) var hasConservation: Bool = false
     @Published public private(set) var hasRapidCharge: Bool = false
+    @Published public private(set) var hasInhibitCharge: Bool = false
+    @Published public private(set) var hasForceDischarge: Bool = false
     @Published public private(set) var hasOverDrive: Bool = false
     @Published public private(set) var hasTouchpadLock: Bool = false
     @Published public private(set) var hasYLogo: Bool = false
@@ -58,6 +61,7 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var hasSpeakerMuteLED: Bool = false
     @Published public private(set) var syncSpeakerMuteLED: Bool = HardwareSnapshot.isThinkMuteLEDFixupEnabled()
     @Published public private(set) var hasAlwaysOnUSB: Bool = false
+    @Published public private(set) var alwaysOnUSBBatteryCap: Bool = true
 
     @Published public private(set) var fan1RPM: Int = -1
     @Published public private(set) var fan2RPM: Int = -1
@@ -67,6 +71,8 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var alwaysOnUSBState: Int = 0
     @Published public private(set) var isConservationOn: Bool = false
     @Published public private(set) var isRapidChargeOn: Bool = false
+    @Published public private(set) var isInhibitChargeOn: Bool = false
+    @Published public private(set) var isForceDischargeOn: Bool = false
     @Published public private(set) var isOverDriveOn: Bool = false
     @Published public private(set) var isTouchpadLocked: Bool = false
     @Published public private(set) var isYLogoOn: Bool = false
@@ -202,10 +208,10 @@ public final class HardwareManager: ObservableObject {
                 queuedControls.removeAll(); pendingFanChecks.removeAll()
                 lastSampleSequence = -1; lastSampleDate = .distantPast
                 powerProfile = 0; powerRanges = [:]; cpuPowerModified = false
-                isConservationOn = false; isRapidChargeOn = false; isOverDriveOn = false; isTouchpadLocked = false
+                isConservationOn = false; isRapidChargeOn = false; isInhibitChargeOn = false; isForceDischargeOn = false; isOverDriveOn = false; isTouchpadLocked = false
                 isFnLocked = false; keyboardBacklight = -1; keyboardBacklightTimeout = -1
                 chargeStartThreshold = -1; chargeStopThreshold = -1; batteryIndex = 1; batteryIndividualAddressing = false
-                manualFanMode = false; fan1TargetRPM = -1; fan2TargetRPM = -1; fan1MaxRPM = 0; fan2MaxRPM = 0; fanStepsRPM = [0, 0]
+                manualFanMode = false; fan1TargetRPM = -1; fan2TargetRPM = -1; fan1MinRPM = 0; fan2MinRPM = 0; fan1MaxRPM = 0; fan2MaxRPM = 0; fanStepsRPM = [0, 0]
                 cpuBoostWatts = 0; cpuSustainedWatts = 0; alwaysOnUSBState = 0
                 hotkeyProfileID = ""
                 fan1RPM = -1; fan2RPM = -1; cpuTemp = -1; gpuTemp = -1
@@ -220,8 +226,8 @@ public final class HardwareManager: ObservableObject {
                 featurePollingSupported = false; lastFirmwareRefresh = .distantPast; lastLegacyFanRefresh = .distantPast
                 thinkFanProtocolVersion = 0
                 fanLabels = ["Fan 1", "Fan 2"]
-                hasDualFan = false; hasPowerProfiles = false; powerProfilesReady = false; hasConservation = false; hasRapidCharge = false
-                hasOverDrive = false; hasTouchpadLock = false; hasYLogo = false; hasPortLighting = false; hasSpeakerMuteLED = false; hasAlwaysOnUSB = false; hasFanFullSpeed = false; isFanFullSpeedOn = false
+                hasDualFan = false; hasPowerProfiles = false; supportsCustomThermalMode = false; powerProfilesReady = false; hasConservation = false; hasRapidCharge = false; hasInhibitCharge = false; hasForceDischarge = false
+                hasOverDrive = false; hasTouchpadLock = false; hasYLogo = false; hasPortLighting = false; hasSpeakerMuteLED = false; hasAlwaysOnUSB = false; alwaysOnUSBBatteryCap = true; hasFanFullSpeed = false; isFanFullSpeedOn = false
                 preferenceIdentity = ""
                 modelName = detectedIdentity.name; modelSource = detectedIdentity.source; modelWarning = ""
                 telemetryStatus = "Driver unavailable"
@@ -318,6 +324,8 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var fan1TargetRPM = -1
     @Published public private(set) var fan2TargetRPM = -1
     @Published public private(set) var fanStepsRPM = [0, 0]
+    @Published public private(set) var fan1MinRPM = 0
+    @Published public private(set) var fan2MinRPM = 0
     @Published public private(set) var fan1MaxRPM = 0
     @Published public private(set) var fan2MaxRPM = 0
     private lazy var lighting = HardwareLightingManager(queue: hardwareQueue, feedback: { [weak self] in self?.feedback($0) })
@@ -535,7 +543,7 @@ extension HardwareManager {
     private func acceptHardwareIdentity(_ props: NSDictionary, matchState: String) {
         let firmwareIdentity = props["FirmwareIdentityConflict"] as? Bool == true ? detectedIdentity :
             LaptopIdentity.resolve(strings: [(props["FirmwareMachineType"] as? String) ?? ""], pciIDs: [],
-                                   lenovo: ["IdeaVPC", "ThinkVPC"].contains((props["IOClass"] as? String) ?? ""),
+                                   lenovo: ["IdeaVPC", "ThinkVPC", "ReYogaVPC"].contains((props["IOClass"] as? String) ?? ""),
                                    cpuBrand: cpuBrand)
         let displayIdentity = firmwareIdentity.name != "Lenovo Laptop" && firmwareIdentity.name != "Unknown Laptop" ? firmwareIdentity : detectedIdentity
         if let driverModelName = props["HardwareProfileName"] as? String, !driverModelName.isEmpty,
@@ -544,7 +552,7 @@ extension HardwareManager {
             publish(\.modelSource, matchState == "pci_matched" ? "PCI subsystem ID" : "Lenovo firmware identity")
             publish(\.modelWarning, "")
         } else {
-            let lenovo = ["IdeaVPC", "ThinkVPC"].contains((props["IOClass"] as? String) ?? "")
+            let lenovo = ["IdeaVPC", "ThinkVPC", "ReYogaVPC"].contains((props["IOClass"] as? String) ?? "")
             let isThinkPad = props["IOClass"] as? String == "ThinkVPC"
             let fallbackName = isThinkPad ? "ThinkPad" : "Lenovo Laptop"
             let name = (displayIdentity.name == "Unknown Laptop" || (displayIdentity.name == "Lenovo Laptop" && isThinkPad)) && lenovo ? fallbackName : displayIdentity.name
@@ -592,6 +600,8 @@ extension HardwareManager {
             publish(\.isConservationOn, boolean("ConservationMode"))
             publish(\.isRapidChargeOn, boolean("RapidChargeMode"))
         }
+        publish(\.isInhibitChargeOn, boolean("InhibitCharge"))
+        publish(\.isForceDischargeOn, boolean("ForceDischarge"))
         publish(\.isOverDriveOn, number("DisplayOverDrive") == 1)
         publish(\.isTouchpadLocked, number("TouchpadLock") == 1)
         if rgbMode == "Factory" { publish(\.isYLogoOn, boolean("YLogoStatus")) }
@@ -604,21 +614,27 @@ extension HardwareManager {
         publish(\.manualFanMode, number("FanControlMode") > 0)
         publish(\.fan1TargetRPM, HardwareSnapshot.fanRPM(props["Fan1TargetRPM"]))
         publish(\.fan2TargetRPM, HardwareSnapshot.fanRPM(props["Fan2TargetRPM"]))
+        publish(\.fan1MinRPM, max(number("Fan1MinRPM"), 0))
+        publish(\.fan2MinRPM, max(number("Fan2MinRPM"), 0))
         publish(\.fan1MaxRPM, max(number("Fan1MaxRPM"), 0))
         publish(\.fan2MaxRPM, max(number("Fan2MaxRPM"), 0))
         let mode = number("SmartFanMode")
-        if !(1...3).contains(mode) { publish(\.powerProfile, 0) }
-        if (1...3).contains(mode) && mode != powerProfile {
+        let validModes: Set<Int> = supportsCustomThermalMode ? [1, 2, 3, 0xE0, 0xFF] : [1, 2, 3, 0xE0]
+        if !validModes.contains(mode) { publish(\.powerProfile, 0) }
+        if validModes.contains(mode) && mode != powerProfile {
             let previous = powerProfile
             publish(\.powerProfile, mode)
             if initialized && !isApplying {
                 feedback(.powerProfile(mode))
-                if previous != 0 && controlsRestoreAttempted && restoringControls.isEmpty {
+                if previous != 0 && controlsRestoreAttempted && restoringControls.isEmpty &&
+                   ((1...3).contains(mode) || (supportsCustomThermalMode && mode == 0xFF)) {
                     saveHardwareSetting("SmartFanMode", target: mode, boolean: false)
                 }
             }
-            for fan in [fanHelper, fanHelper2] {
-                fan?.switchPowerProfile(mode, temperature: cpuTemp, supported: thinkFanCurveSupported)
+            if (1...3).contains(mode) {
+                for fan in [fanHelper, fanHelper2] {
+                    fan?.switchPowerProfile(mode, temperature: cpuTemp, supported: thinkFanCurveSupported)
+                }
             }
         }
     }
@@ -673,7 +689,11 @@ extension HardwareManager {
             let saved = loadHardwareSettings()
             let order = ["SmartFanMode", "FanFullSpeed", "ConservationMode", "RapidChargeMode", "AlwaysOnUSBState", "FnlockMode", "BacklightLevel", "BacklightTimeout", "DisplayOverDrive", "TouchpadLock", "YLogoStatus", "PortLighting"]
             restoringControls = order.compactMap { key in saved.values[key].map { (key, $0) } }
-            DispatchQueue.main.async { self.restoreNextControl() }
+            let generation = connectionGeneration
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, generation == self.connectionGeneration else { return }
+                self.restoreNextControl()
+            }
         } else if !deferredRestoreControls.isEmpty {
             let ready = deferredRestoreControls.filter { featureStatus[$0.key]?.available == true }
             if !ready.isEmpty {
@@ -682,7 +702,11 @@ extension HardwareManager {
                     restoringControls.removeAll { $0.0 == key }
                     restoringControls.append((key, saved))
                 }
-                DispatchQueue.main.async { self.restoreNextControl() }
+                let generation = connectionGeneration
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self, generation == self.connectionGeneration else { return }
+                    self.restoreNextControl()
+                }
             }
         }
     }
@@ -699,18 +723,18 @@ extension HardwareManager {
         publish(\.firmwareProfileID, (props["HardwareProfile"] as? String) ?? "")
         featurePollingSupported = props["FeaturePollingVersion"] as? Int == 1
         publish(\.thinkFanProtocolVersion, (props["ThinkFanProtocolVersion"] as? Int) ?? 0)
-        publish(\.thinkFanTelemetrySupported, ["ThinkVPC", "IdeaVPC"].contains(providerClass) && props["ThinkFanTelemetryVersion"] as? Int == 1 && props["ThinkFanTelemetry"] != nil)
+        publish(\.thinkFanTelemetrySupported, providerClass == "ThinkVPC" && props["ThinkFanTelemetryVersion"] as? Int == 1 && props["ThinkFanTelemetry"] != nil)
         let curveReason = ThinkFanCurvePolicy.unavailableReason(props)
         publish(\.thinkFanCurveSupported, curveReason == nil)
         publish(\.thinkFanCurveReason, curveReason ?? "")
         publish(\.thinkFanECNeedsHelpers, providerClass == "ThinkVPC" && props["ThinkFanProtocolVersion"] as? Int == 1 &&
             props["SafeMode"] as? Bool != true && props["EC Capability"] as? String != "RW")
         publish(\.isFnLocked, (props["FnlockMode"] as? Bool) ?? false)
-        publish(\.keyboardBacklight, (props["BacklightLevel"] as? Int) ?? -1)
+        publish(\.keyboardBacklight, HardwareSnapshot.integer(props["BacklightLevel"]) ?? -1)
         publish(\.keyboardBacklightTimeout, HardwareSnapshot.integer(props["BacklightTimeout"]) ?? -1)
-        publish(\.chargeStartThreshold, (props["ChargeStartThreshold"] as? Int) ?? -1)
-        publish(\.chargeStopThreshold, (props["ChargeStopThreshold"] as? Int) ?? -1)
-        publish(\.batteryIndex, (props["BatteryIndex"] as? Int) ?? 1)
+        publish(\.chargeStartThreshold, HardwareSnapshot.integer(props["ChargeStartThreshold"]) ?? -1)
+        publish(\.chargeStopThreshold, HardwareSnapshot.integer(props["ChargeStopThreshold"]) ?? -1)
+        publish(\.batteryIndex, HardwareSnapshot.integer(props["BatteryIndex"]) ?? 1)
         publish(\.batteryIndividualAddressing, (props["BatteryIndividualAddressing"] as? Bool) ?? false)
         publish(\.cpuPowerModified, (props["CPUPowerModified"] as? Bool) ?? false)
         if let profileID = props["HardwareProfile"] as? String,
@@ -733,12 +757,16 @@ extension HardwareManager {
         if let state = capabilities.rapidChargeState { publish(\.isRapidChargeOn, state) }
         if availability != featureStatus {
             featureStatus = availability
-            ReYogaDiagnostics.shared.record("capabilities", availability.mapValues { ["available": $0.available, "reason": $0.reason, "backend": $0.backend] })
+            ReYogaDiagnostics.shared.record("capabilities", availability.mapValues { ["available": $0.available, "state": $0.state.rawValue, "reason": $0.reason, "backend": $0.backend] })
         }
         func supported(_ key: String) -> Bool { availability[key]?.available == true }
         publish(\.hasConservation, supported("ConservationMode"))
         publish(\.hasRapidCharge, supported("RapidChargeMode"))
+        publish(\.hasInhibitCharge, supported("InhibitCharge"))
+        publish(\.hasForceDischarge, supported("ForceDischarge"))
         publish(\.hasAlwaysOnUSB, supported("AlwaysOnUSBState"))
+        publish(\.alwaysOnUSBBatteryCap, HardwareSnapshot.alwaysOnUSBBatteryCap(props))
+        publish(\.supportsCustomThermalMode, (props["CustomThermalModeSupported"] as? Bool) == true)
         publish(\.hasPowerProfiles, descriptors["SmartFanMode"]?["Available"] as? Bool == true)
         publish(\.powerProfilesReady, supported("SmartFanMode"))
         let profileResult = props["LastControlResult"] as? [String: Any]
@@ -749,7 +777,7 @@ extension HardwareManager {
         publish(\.hasTouchpadLock, supported("TouchpadLock"))
         publish(\.hasYLogo, supported("YLogoStatus"))
         publish(\.hasPortLighting, supported("PortLighting"))
-        publish(\.hasSpeakerMuteLED, HardwareSnapshot.thinkSpeakerMuteLEDSupported(providerClass: providerClass, properties: props))
+        publish(\.hasSpeakerMuteLED, HardwareSnapshot.speakerMuteLEDSupported(providerClass: providerClass, properties: props))
         publish(\.hasFanFullSpeed, supported("FanFullSpeed"))
         publish(\.hasRGBHardware, providerClass != "ThinkVPC" &&
             (lighting.matchedProfileID != nil || HardwareProfiles.hasRGBHardware(profileID: firmwareProfileID)))
@@ -829,14 +857,16 @@ extension HardwareManager {
         return SavedHardwareSettings(identity: preferenceIdentity)
     }
     private func saveHardwareSetting(_ key: String, target: Int, boolean: Bool) {
-        guard !preferenceIdentity.isEmpty, key != "BatteryIndex", !key.hasPrefix("Charge") else { return }
+        guard !preferenceIdentity.isEmpty,
+              !["BatteryIndex", "InhibitCharge", "ForceDischarge"].contains(key),
+              !key.hasPrefix("Charge") else { return }
         var saved = loadHardwareSettings()
         saved.record(key, value: SavedControlValue(value: target, boolean: boolean,
             powerProfile: key == "CPUBoostPower" || key == "CPUSustainedPower" || key.contains("TargetRPM") ? powerProfile : nil))
         if let data = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(data, forKey: SavedHardwareSettings.storageKey(preferenceIdentity)) }
     }
     private func restoreNextControl() {
-        guard !isShuttingDown, service != 0, driverState == .ready, !isApplying else { return }
+        guard !isShuttingDown, !monitoringSuspended, service != 0, driverState == .ready, !isApplying else { return }
         while !restoringControls.isEmpty {
             let (key, saved) = restoringControls.removeFirst()
             let profileMatches = saved.powerProfile == nil || saved.powerProfile == powerProfile
@@ -992,7 +1022,7 @@ extension HardwareManager {
         apply(key, percent, title: key == "ChargeStartThreshold" ? "Charge Start" : "Charge Stop")
     }
     public func setPowerProfile(_ mode: Int) {
-        guard (1...3).contains(mode) else { return }
+        guard (1...3).contains(mode) || (supportsCustomThermalMode && mode == 0xFF) else { return }
         apply("SmartFanMode", mode, title: "Power Profile")
     }
     public func setAlwaysOnUSBState(_ state: Int) {
@@ -1001,9 +1031,10 @@ extension HardwareManager {
     }
     public func setFanMinimum(_ fan: Int, rpm: Int) {
         guard fanLabels.indices.contains(fan), fanStepsRPM.indices.contains(fan), rpm >= 0 else { return }
+        let minimum = fan == 0 ? fan1MinRPM : fan2MinRPM
         let maximum = fan == 0 ? fan1MaxRPM : fan2MaxRPM
         let step = fanStepsRPM[fan]
-        guard maximum > 0, step > 0, rpm <= maximum, rpm % step == 0 else { return }
+        guard maximum > 0, step > 0, rpm == 0 || (rpm >= minimum && rpm <= maximum && rpm % step == 0) else { return }
         apply(fan == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM", rpm, title: fanLabels[fan])
     }
     public func resetPowerLimits() { apply("CPUPowerReset", 0, title: "CPU Power Limits") }
@@ -1017,6 +1048,8 @@ extension HardwareManager {
         apply("FanControlMode", 0, title: "Manual Fan Minimum") }
     public func toggleConservation() { apply("ConservationMode", isConservationOn ? 0 : 1, boolean: true, title: "Conservation") }
     public func toggleRapidCharge() { apply("RapidChargeMode", isRapidChargeOn ? 0 : 1, boolean: true, title: "Rapid Charge") }
+    public func toggleInhibitCharge() { apply("InhibitCharge", isInhibitChargeOn ? 0 : 1, boolean: true, title: "Inhibit Charge") }
+    public func toggleForceDischarge() { apply("ForceDischarge", isForceDischargeOn ? 0 : 1, boolean: true, title: "Force Discharge") }
     public func toggleFanFullSpeed() { apply("FanFullSpeed", isFanFullSpeedOn ? 0 : 1, boolean: true, title: "Full Speed") }
     public func toggleOverDrive() { apply("DisplayOverDrive", isOverDriveOn ? 0 : 1, title: "Display Overdrive") }
     public func toggleTouchpad() { apply("TouchpadLock", isTouchpadLocked ? 0 : 1, title: "Touchpad Lock") }

@@ -96,9 +96,16 @@ bool ThinkVPC::initVPC() {
     muteLEDSupport = (vpc->validateObject(setAudioMuteLED) == kIOReturnSuccess);
     setProperty("MuteLEDSupport", muteLEDSupport);
 
+    micMuteLEDSupport = (vpc->validateObject(setMicMuteLED) == kIOReturnSuccess);
+    if (micMuteLEDSupport && vpc->evaluateInteger(getMicMuteLED, &micMuteLEDcap) == kIOReturnSuccess &&
+        (micMuteLEDcap & TPACPI_AML_MIC_MUTE_HDMC) != 0)
+        micMuteLEDSupport = false;
+    setProperty("MicMuteLEDSupport", micMuteLEDSupport);
+
     yogaModeSupport = (vpc->validateObject(getMultiModeState) == kIOReturnSuccess);
 
-    setMicMuteLEDStatus(0);
+    if (micMuteLEDSupport)
+        setMicMuteLEDStatus(0);
     setProperty("ControlProtocolVersion", 1, 32);
     setProperty("ThinkFanProtocolVersion", 1, 32);
     setProperty("ThinkFanAuthorizationVersion", kRYSMCFanAuthorizationVersion, 32);
@@ -322,6 +329,13 @@ void ThinkVPC::updateVPC(UInt32 event) {
             data = Keyboardenabled;
             break;
 
+        case TP_HKEY_EV_AMT_TOGGLE:
+        case TP_HKEY_EV_PROFILE_TOGGLE_2024:
+        case TP_HKEY_EV_PROFILE_TOGGLE_2025:
+            updateDYTC();
+            updateControlStatus();
+            break;
+
         default:
             DebugLog("Hotkey(MHKP) key presses event: 0x%x", result);
             break;
@@ -386,6 +400,7 @@ void ThinkVPC::updateVPC(UInt32 event) {
         case TP_HKEY_EV_THM_CSM_COMPLETED:
             DebugLog("Thermal Control Command set completed (DYTC)");
             updateDYTC();
+            updateControlStatus();
             return;
 
         case TP_HKEY_EV_THM_TRANSFM_CHANGED:
@@ -500,7 +515,7 @@ IOReturn ThinkVPC::setPowerStateGated(unsigned long powerStateOrdinal, IOService
             if (muteLEDstate)
                 setMuteLEDStatus(false);
         }
-        if (automaticBacklightMode & BIT(4)) {
+        if ((automaticBacklightMode & BIT(4)) && micMuteLEDSupport) {
             micMuteLEDstateSaved = micMuteLEDstate;
             if (micMuteLEDstate)
                 setMicMuteLEDStatus(0);
@@ -523,7 +538,7 @@ IOReturn ThinkVPC::setPowerStateGated(unsigned long powerStateOrdinal, IOService
             setSSTStatus(1);
         if ((automaticBacklightMode & BIT(3)) && muteLEDstateSaved)
             setMuteLEDStatus(true);
-        if ((automaticBacklightMode & BIT(4)) && micMuteLEDstateSaved)
+        if ((automaticBacklightMode & BIT(4)) && micMuteLEDSupport && micMuteLEDstateSaved)
             setMicMuteLEDStatus(micMuteLEDstateSaved);
         restoreThermalOnWake();
     }

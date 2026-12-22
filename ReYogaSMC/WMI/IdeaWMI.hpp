@@ -10,6 +10,7 @@
 #ifndef IdeaWMI_hpp
 #define IdeaWMI_hpp
 
+#include <stdatomic.h>
 #include "ReYogaWMI.hpp"
 
 #define WBAT_BAT0_BatMaker 0
@@ -37,6 +38,12 @@
 #define LENOVO_GPU_METHOD "da7547f1-824d-405f-be79-d9903e29ced7"
 #define LENOVO_LIGHTING_DATA "4dd5bd84-15a9-47e2-ad65-cc61a5c62fd0"
 #define LENOVO_LIGHTING_METHOD "8c5b9127-ecd4-4657-980f-851019f99ca5"
+#define LENOVO_OTHER_MODE_METHOD "dc2a8805-3a8c-41ba-a6f7-092e0089cd3b"
+#define LENOVO_CAPDATA00_DATA "362a3afe-3d96-4665-8530-96dad5bb300e"
+#define LENOVO_CAPDATA01_DATA "7a8f5407-cb67-4d6e-b547-39b3be018154"
+#define LENOVO_FAN_TEST_DATA "b642801b-3d21-45de-90ae-6e86f164fb21"
+#define LENOVO_SUPER_HOTKEY_METHOD "ce6c0974-0407-4f50-88ba-4fc3b6559ad8"
+#define LENOVO_FN_KEYS_WMI_EVENT "8fc0de0c-b4e4-43fd-b0f3-8871711c1294"
 #define GAME_ZONE_SMART_FAN_EVENT "d320289e-8fea-41e0-86f9-611d83151b5f"
 #define GAME_ZONE_THERMAL_EVENT "d320289e-8fea-41e0-86f9-911d83151b5f"
 #define GAME_ZONE_CHARGE_EVENT "d320289e-8fea-41e0-86f9-711d83151b5f"
@@ -198,6 +205,43 @@ class IdeaWMIBattery : public ReYogaWMI {
     void processWMI() APPLE_KEXT_OVERRIDE;
 };
 
+struct LenovoCapData01 {
+    UInt32 id{0};
+    UInt32 supported{0};
+    UInt32 defaultValue{0};
+    UInt32 step{0};
+    UInt32 minValue{0};
+    UInt32 maxValue{0};
+};
+
+struct LenovoFanRange {
+    UInt32 minRPM{0};
+    UInt32 maxRPM{0};
+    bool valid{false};
+};
+
+struct LenovoOtherModePowerCache {
+    bool probed{false};
+    bool hasCapData{false};
+    bool cvModeFound{false};
+    UInt8 cdModeId{0};
+    UInt8 cvModeId{0};
+    LenovoCapData01 cap{};
+};
+
+struct LenovoOtherModeCache {
+    bool fansProbed{false};
+    bool fanRangesProbed{false};
+    UInt32 fanAttrs[2]{0, 0};
+    UInt32 fanTargetRPM[2]{0, 0};
+    UInt8 fanTargetSupport[2]{0, 0};
+    LenovoFanRange fanRanges[2]{};
+    UInt8 cpuTempState{0};
+    UInt8 gpuTempState{0};
+    UInt8 fullSpeedState{0};
+    LenovoOtherModePowerCache powerCache[2]{};
+};
+
 class IdeaWMIGameZone : public ReYogaWMI {
     typedef ReYogaWMI super;
     OSDeclareDefaultStructors(IdeaWMIGameZone)
@@ -220,30 +264,99 @@ public:
 
     bool getGameZoneData(UInt32 query, UInt32 *result);
     bool setGameZoneData(UInt32 query, UInt32 value);
+    bool getThermalMode(UInt32 *result);
+    bool getComponentLighting(UInt8 component, const char *rawStateKey, const char *rawBrightnessKey, const char *reasonKey, bool *enabled);
     bool getFanSpeed(UInt32 fanId, UInt32 *result);
+    bool getOtherModeFanSpeed(UInt32 fanId, UInt32 *result);
+    bool getFanRange(UInt32 fanId, LenovoFanRange *range);
+    bool supportsFanTarget(UInt32 fanId);
+    bool setFanTarget(UInt32 fanId, UInt32 targetRPM);
+    UInt32 getFanTarget(UInt32 fanId) const;
+    LenovoOtherModeCache otherModeCache{};
     bool getSensorTemperature(UInt32 sensorId, UInt32 *result);
     bool setComponentLighting(UInt8 component, bool enable);
     bool supportsStateLighting(UInt8 component);
     bool getPowerLimit(UInt32 query, UInt32 range[4]);
     bool setPowerLimit(UInt32 query, UInt32 watts);
+    bool getOtherModePowerLimit(UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4], bool *writable, bool *customModeOnly);
+    bool setOtherModePowerLimit(UInt8 featureId, UInt32 watts, UInt32 activeThermalMode);
     bool supportsFanFullSpeed();
+    bool supportsOtherModeFanFullSpeed();
     bool getCPUTemperature(UInt32 *result);
     bool getGPUTemperature(UInt32 *result);
     bool setFanFullSpeed(bool enable);
     bool getFanFullSpeed(bool *enabled);
+    bool setOtherModeFanFullSpeed(bool enable);
+    bool getOtherModeFanFullSpeed(bool *enabled);
     bool getYLogoStatus(bool *enabled);
     bool setYLogoStatus(bool enable);
     bool getPortLightingStatus(bool *enabled);
     bool setPortLightingStatus(bool enable);
 
-#ifndef ALTER
-    friend class IdeaSMC;
-#endif
     friend class IdeaVPC;
 
     void processWMI() APPLE_KEXT_OVERRIDE;
     void ACPIEvent(UInt32 argument) APPLE_KEXT_OVERRIDE;
     const char *registerEvent(OSString *guid, UInt32 id) APPLE_KEXT_OVERRIDE;
 };
+
+class IdeaWMIOtherMode : public ReYogaWMI {
+    typedef ReYogaWMI super;
+    OSDeclareDefaultStructors(IdeaWMIOtherMode)
+
+        static constexpr const char *feature = "Other Mode";
+    LenovoOtherModeCache cache{};
+
+public:
+    UInt32 fanCount{0};
+    bool getFanSpeed(UInt32 fanId, UInt32 *result);
+    bool getFanRange(UInt32 fanId, LenovoFanRange *range);
+    bool supportsFanTarget(UInt32 fanId);
+    bool setFanTarget(UInt32 fanId, UInt32 targetRPM);
+    UInt32 getFanTarget(UInt32 fanId) const;
+    bool getCPUTemperature(UInt32 *result);
+    bool getGPUTemperature(UInt32 *result);
+    bool supportsFanFullSpeed();
+    bool getFanFullSpeed(bool *enabled);
+    bool setFanFullSpeed(bool enable);
+    bool getOtherModePowerLimit(UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4], bool *writable, bool *customModeOnly);
+    bool setOtherModePowerLimit(UInt8 featureId, UInt32 watts, UInt32 activeThermalMode);
+    void processWMI() APPLE_KEXT_OVERRIDE;
+};
+
+class IdeaWMIHotkey : public ReYogaWMI {
+    typedef ReYogaWMI super;
+    OSDeclareDefaultStructors(IdeaWMIHotkey)
+
+        static constexpr const char *feature = "Super Hotkey";
+    UInt32 fnKeyEvent{0xd0};
+    _Atomic(bool) thermalRefreshPending;
+
+public:
+    bool muteLEDSupport{false};
+    bool micMuteLEDSupport{false};
+
+    bool init(OSDictionary *dictionary = nullptr) APPLE_KEXT_OVERRIDE;
+
+    bool consumeThermalRefresh();
+    bool setMuteLED(bool muted);
+    bool setMicMuteLED(bool muted);
+    void processWMI() APPLE_KEXT_OVERRIDE;
+    void ACPIEvent(UInt32 argument) APPLE_KEXT_OVERRIDE;
+    const char *registerEvent(OSString *guid, UInt32 id) APPLE_KEXT_OVERRIDE;
+};
+
+bool queryLenovoCapData01(WMI *wmi, UInt32 attrId, LenovoCapData01 *out);
+bool queryLenovoFanTestData(WMI *wmi, const UInt32 fanAttrIds[2], LenovoFanRange out[2]);
+bool queryLenovoOtherModeFanRPM(WMI *wmi, UInt32 fanId, UInt32 *result, LenovoOtherModeCache &cache);
+bool queryLenovoOtherModeFanRange(WMI *wmi, UInt32 fanId, LenovoFanRange *range, LenovoOtherModeCache &cache);
+bool supportsLenovoOtherModeFanTarget(WMI *wmi, UInt32 fanId, LenovoOtherModeCache &cache);
+bool setLenovoOtherModeFanTarget(WMI *wmi, UInt32 fanId, UInt32 targetRPM, LenovoOtherModeCache &cache);
+bool queryLenovoOtherModeTemperature(WMI *wmi, UInt32 attrId, UInt32 *result, UInt8 &state);
+bool supportsLenovoOtherModeFanFullSpeed(WMI *wmi, LenovoOtherModeCache &cache);
+bool getLenovoOtherModeFanFullSpeed(WMI *wmi, bool *enabled, LenovoOtherModeCache &cache);
+bool setLenovoOtherModeFanFullSpeed(WMI *wmi, bool enable, LenovoOtherModeCache &cache);
+bool queryLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4], bool *writable, bool *customModeOnly, LenovoOtherModePowerCache &cache);
+bool setLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 watts, UInt32 activeThermalMode, LenovoOtherModePowerCache &cache);
 
 #endif

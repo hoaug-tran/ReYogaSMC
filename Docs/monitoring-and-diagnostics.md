@@ -10,7 +10,7 @@ Opening Monitoring or waking from sleep captures an initial 0.2-second counter p
 - Memory: reads `HOST_VM_INFO64`, `hw.memsize`, and `vm.swapusage` to show used, physical, wired, compressed, cached files (purgeable plus external), and swap. Used memory is not memory pressure; macOS reclaims cached files as needed.
 - Storage: reports read/write throughput per `IOBlockStorageDriver` and refreshes browsable volume capacities every 10 seconds. Throughput is per block driver rather than per APFS volume, and shared APFS container capacities are not summed.
 - Network: reads `NET_RT_IFLIST2` and `SystemConfiguration`, showing physical interfaces (`Ethernet`, `IEEE80211`, `WWAN`, `FireWire`) by default and preferring macOS's primary IPv4/IPv6 interface. Enable **Show virtual interfaces** for VPN or tunnel links. Traffic across interfaces is never summed. Selection stays pinned by `index:type:bsdName` while `ifi_lastchange` tracks counter resets, so temporary link drops retain history and display missing counters as unavailable rather than zero.
-- Sensors: tracks CPU/GPU temperatures, fan RPM, published AppleSMC `T*` keys (5 s refresh), and read-only NVMe SMART drive temperatures (30 s refresh), filtering stale samples. Optional temperature sensors include a **Show on Overview** toggle. When power profile readback is active, charts mark Quiet, Balanced, and Performance switches and list the three most recent changes.
+- Sensors: tracks CPU/GPU temperatures, fan RPM, published AppleSMC `T*` keys (5 s refresh), and read-only NVMe SMART drive temperatures (30 s refresh), filtering stale samples. Optional temperature sensors include a **Show on Overview** toggle. When power profile readback is active, charts mark Quiet, Balanced, and Performance switches (plus Custom/Extreme when reported) and list the three most recent changes.
 
 The **Enable monitoring** switch is persistent. Turning it off stops history sampling and CSV recording, including automatic restarts after wake. Collected CSV samples remain available to save. Hardware telemetry used by cooling safeguards and the menu bar has its own lifecycle.
 
@@ -35,7 +35,7 @@ Clicking the menu bar icon displays the identified model, active sensor readings
 Click **Diagnostics -> Export diagnostics** to save `ReYoga-diagnostics.zip` locally.
 
 1. ReYogaSMC requests macOS administrator approval to run fixed read-only commands: `dmesg`, the last 30 minutes of `RYSMC` kernel logs, `kmutil showloaded`, `pmset -g therm`, and a 5-second `powermetrics --samplers cpu_power -i 1000 -n 5` snapshot. Your password is never read or stored.
-2. Unprivileged commands run next: `sysctl kern.bootargs`, OS/CPU/memory `sysctl`, `pmset -g custom` and `assertions`, `csrutil status`, and `ioreg` snapshots for `ThinkVPC`, `IdeaVPC`, `DYVPC`, `ReYogaHIDD`, and `ReYogaSMC`.
+2. Unprivileged commands run next: `sysctl kern.bootargs`, OS/CPU/memory `sysctl`, `pmset -g custom` and `assertions`, `csrutil status`, and `ioreg` snapshots for `ThinkVPC`, `IdeaVPC`, `ReYogaVPC`, `ReYogaWMI`, `DYVPC`, `ReYogaHIDD`, and `ReYogaSMC`.
 3. Commands already captured with privileges (`dmesg`, `kernel-reyoga`, `loaded-kexts`) are not repeated. Canceling administrator approval still completes the unprivileged pass.
 
 Every command runs with fixed arguments, timeouts (15 s unprivileged, 180 s privileged), and stream caps (4 MiB / 8 MiB), recorded in `collection-manifest.plist`.
@@ -45,10 +45,12 @@ Every command runs with fixed arguments, timeouts (15 s unprivileged, 180 s priv
 
 Enable **Show live log** in Diagnostics to inspect up to the last 100 app events (64 KiB cap), refreshed every second while open. Turn on **Detailed logging** in Settings to include extra telemetry samples.
 
+The **Capabilities** section displays each feature's state reported by the driver (`read_write`, `read_only`, `firmware_blocked`, `temporarily_unavailable`, `unsupported`, or `unknown`) along with its backend and reason. Legacy drivers that omit `State` default to `read_write` when available and `unsupported` otherwise. Stale snapshots downgrade writable controls to `temporarily_unavailable` until refreshed.
+
 ## Monitoring details
 
 Monitoring combines a 60-second history with current macOS-reported CPU topology, nominal frequency, cache sizes, process count, memory accounting, storage capacity/counters and interface addresses. Unsupported fields are omitted. Nominal frequency is not a live clock measurement. GPU utilization and system-memory counters appear only when the graphics driver publishes valid accelerator statistics; system memory is not dedicated VRAM.
 
 Pause, recording and export share the monitoring toolbar. Recording holds up to 300 samples locally; Export CSV writes the selected recording, including available GPU counters. Turning monitoring off retains the export buffer. No process list, SSID or network addresses are written to the metrics CSV.
 
-Keyboard interception uses macOS Accessibility. Optional HID/macro and USB RGB access uses Input Monitoring. Manage these under Settings - Permissions; these permissions do not enable or disable system monitoring.
+Keyboard interception uses macOS Accessibility. Optional HID/macro and USB RGB access uses Input Monitoring. Manage these under **Settings -> Permissions**; these permissions do not enable or disable system monitoring.

@@ -49,6 +49,7 @@ public enum AppTheme {
             switch mode {
             case 1: return Color(red: 0.06, green: 0.46, blue: 0.42)
             case 2: return Color(red: 0.24, green: 0.38, blue: 0.72)
+            case 0xFF: return Color(red: 0.48, green: 0.32, blue: 0.70)
             default: return Color(red: 0.79, green: 0.20, blue: 0.18)
             }
         }

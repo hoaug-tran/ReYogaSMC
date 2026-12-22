@@ -159,7 +159,7 @@ enum DiagnosticCollector {
             if collectedWithPrivileges && ["kernel-reyoga", "dmesg", "loaded-kexts"].contains(name) { continue }
             manifest.append(try run(executable, arguments, name: name, folder: folder))
         }
-        for provider in ["ThinkVPC", "IdeaVPC", "DYVPC", "ReYogaHIDD", "ReYogaSMC"] {
+        for provider in ["ThinkVPC", "IdeaVPC", "ReYogaVPC", "ReYogaWMI", "DYVPC", "ReYogaHIDD", "ReYogaSMC"] {
             progress("Collecting driver registry snapshots…")
             manifest.append(try run("/usr/sbin/ioreg", ["-a", "-r", "-c", provider],
                 name: "registry-" + provider, folder: folder))

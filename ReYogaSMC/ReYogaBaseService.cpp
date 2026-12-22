@@ -38,13 +38,7 @@ IOService *ReYogaBaseService::probe(IOService *provider, SInt32 *score) {
 bool ReYogaBaseService::start(IOService *provider) {
     if (!super::start(provider))
         return false;
-#ifndef ALTER
     setProperty("VersionInfo", kextVersion);
-#else
-    extern kmod_info_t kmod_info;
-    setProperty("VersionInfo", kmod_info.version);
-    setProperty("Variant", "Alter");
-#endif
     setProperty("ForkName", "ReYogaSMC");
     setProperty("DiagnosticSchemaVersion", 1, 32);
     workLoop = IOWorkLoop::workLoop();

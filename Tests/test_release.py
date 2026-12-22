@@ -100,6 +100,14 @@ class ReleaseTests(unittest.TestCase):
             emitted = json.loads((root / 'BUILD_PROVENANCE.json').read_text())
             self.assertEqual(len(emitted['artifacts']), 4)
             self.assertEqual(emitted['sources']['Debug'], provenance)
+            (root / 'Release/source-manifest.json').write_text(json.dumps({**provenance, 'revision': 'different-revision'}))
+            with self.assertRaisesRegex(ValueError, 'different source snapshots'):
+                release.verify_assets(root, '2.0.0', require_provenance=True)
+            (root / 'Release/source-manifest.json').write_text(json.dumps(provenance))
+            release.verify_assets(root, '2.0.0', require_provenance=True, expected_source=provenance)
+            for changed in ({'revision': 'current-revision'}, {'files': {'driver.cpp': 'current-hash'}}):
+                with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, 'checked-out source'):
+                    release.verify_assets(root, '2.0.0', require_provenance=True, expected_source={**provenance, **changed})
             (root / 'Release/source-manifest.json').write_text(json.dumps({**provenance, 'files': {'driver.cpp': 'different'}}))
             with self.assertRaisesRegex(ValueError, 'different source snapshots'):
                 release.verify_assets(root, '2.0.0', require_provenance=True)

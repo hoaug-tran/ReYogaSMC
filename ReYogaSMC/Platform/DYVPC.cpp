@@ -84,18 +84,32 @@ bool DYVPC::initVPC() {
 }
 
 bool DYVPC::exitVPC() {
-    if (inputCap)
+    if (inputCap && YWMI)
         YWMI->enableEvent(INPUT_WMI_EVENT, false);
 
-    if (YWMI)
+    if (YWMI) {
         delete YWMI;
+        YWMI = nullptr;
+    }
 
     OSSafeReleaseNULL(readCommandDateSize);
     OSSafeReleaseNULL(writeCommandDateSize);
     return super::exitVPC();
 }
 
+void DYVPC::free() {
+    if (YWMI) {
+        delete YWMI;
+        YWMI = nullptr;
+    }
+    OSSafeReleaseNULL(readCommandDateSize);
+    OSSafeReleaseNULL(writeCommandDateSize);
+    super::free();
+}
+
 void DYVPC::updateVPC(UInt32 event) {
+    if (!YWMI)
+        return;
     UInt32 id;
     UInt32 data;
 
@@ -106,7 +120,7 @@ void DYVPC::updateVPC(UInt32 event) {
     }
 
     OSData *buf = OSDynamicCast(OSData, result);
-    if (!buf) {
+    if (!buf || !buf->getBytesNoCopy()) {
         DebugLog("Unknown response type");
         OSSafeReleaseNULL(result);
         return;
@@ -139,10 +153,17 @@ void DYVPC::updateVPC(UInt32 event) {
 IOReturn DYVPC::message(UInt32 type, IOService *provider, void *argument) {
     if (type != kIOACPIMessageDeviceNotification || !argument)
         return super::message(type, provider, argument);
-
-    updateVPC(*(reinterpret_cast<UInt32 *>(argument)));
-
-    return kIOReturnSuccess;
+    if (!commandGate || isInactive())
+        return kIOReturnNotAttached;
+    UInt32 event = *(reinterpret_cast<UInt32 *>(argument));
+    return commandGate->runAction([](OSObject *owner, void *evt, void *, void *, void *) -> IOReturn {
+        auto *self = static_cast<DYVPC *>(owner);
+        if (self->stopping || self->isInactive() || !self->isFirmwareAwake() || !self->YWMI)
+            return kIOReturnNotReady;
+        self->updateVPC(*static_cast<UInt32 *>(evt));
+        return kIOReturnSuccess;
+    },
+                                  &event);
 }
 
 bool DYVPC::WMIQuery(UInt32 query, void *buffer, enum hp_wmi_command command, UInt32 insize, UInt32 outsize) {
@@ -154,7 +175,7 @@ bool DYVPC::WMIQuery(UInt32 query, void *buffer, enum hp_wmi_command command, UI
         .data = {0},
     };
 
-    if (insize > sizeof(args.data) || (!buffer && (insize || outsize)) || query == 0)
+    if (!YWMI || insize > sizeof(args.data) || (!buffer && (insize || outsize)) || query == 0)
         return false;
 
     UInt32 mid;
@@ -199,7 +220,7 @@ bool DYVPC::WMIQuery(UInt32 query, void *buffer, enum hp_wmi_command command, UI
     setProperty("WMIQuery", result);
 #endif
     OSData *output = OSDynamicCast(OSData, result);
-    if (output == nullptr || output->getLength() < sizeof(bios_return) ||
+    if (output == nullptr || output->getBytesNoCopy() == nullptr || output->getLength() < sizeof(bios_return) ||
         output->getLength() - sizeof(bios_return) < outsize) {
         AlwaysLog("BIOS query 0x%x: unexpected output type", query);
         OSSafeReleaseNULL(result);
@@ -207,34 +228,37 @@ bool DYVPC::WMIQuery(UInt32 query, void *buffer, enum hp_wmi_command command, UI
     }
 
     const struct bios_return *biosRet = reinterpret_cast<const struct bios_return *>(output->getBytesNoCopy());
+    bool ok = false;
     switch (biosRet->return_code) {
     case 0:
-        ret = true;
+        ok = true;
         break;
 
     case HPWMI_RET_UNKNOWN_COMMAND:
         DebugLog("BIOS query 0x%x: unknown COMMAND", query);
-        ret = false;
         break;
 
     case HPWMI_RET_UNKNOWN_CMDTYPE:
         DebugLog("BIOS query 0x%x: unknown CMDTYPE", query);
-        ret = false;
         break;
 
     default:
         AlwaysLog("BIOS query 0x%x: return code error - %d", query, biosRet->return_code);
-        ret = false;
         break;
     }
 
-    if (ret && outsize != 0) {
+    if (ok && outsize != 0) {
+        const void *payload = output->getBytesNoCopy(sizeof(*biosRet), outsize);
+        if (!payload) {
+            output->release();
+            return false;
+        }
         memset(buffer, 0, outsize);
-        memcpy(buffer, output->getBytesNoCopy(sizeof(*biosRet), outsize), outsize);
+        memcpy(buffer, payload, outsize);
     }
 
     output->release();
-    return ret;
+    return ok;
 }
 
 void DYVPC::setPropertiesGated(OSObject *props) {

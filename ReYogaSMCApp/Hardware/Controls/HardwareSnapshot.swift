@@ -32,8 +32,9 @@ struct HardwareSnapshot {
 
     static func providerPriority(_ name: String) -> Int {
         switch name {
-        case "ThinkVPC": return 3
-        case "IdeaVPC": return 2
+        case "ThinkVPC": return 4
+        case "IdeaVPC": return 3
+        case "ReYogaVPC": return 2
         case "DYVPC": return 1
         default: return 0
         }
@@ -72,6 +73,21 @@ struct HardwareSnapshot {
 
     static func thinkSpeakerMuteLEDSupported(providerClass: String, properties: NSDictionary) -> Bool {
         providerClass == "ThinkVPC" && ((properties["MuteLEDSupport"] as? Bool) ?? true)
+    }
+
+    static func speakerMuteLEDSupported(providerClass: String, properties: NSDictionary) -> Bool {
+        if providerClass == "ThinkVPC" {
+            return thinkSpeakerMuteLEDSupported(providerClass: providerClass, properties: properties)
+        }
+        return providerClass == "IdeaVPC" && (properties["MuteLEDSupport"] as? Bool == true)
+    }
+
+    static func micMuteLEDSupported(providerClass: String, properties: NSDictionary) -> Bool {
+        ["ThinkVPC", "IdeaVPC"].contains(providerClass) && (properties["MicMuteLEDSupport"] as? Bool == true)
+    }
+
+    static func alwaysOnUSBBatteryCap(_ properties: NSDictionary) -> Bool {
+        (properties["AlwaysOnUSBBatteryCap"] as? Bool) ?? true
     }
 
     static func isThinkMuteLEDFixupEnabled(_ defaults: UserDefaults = ReYogaConstants.userDefaults) -> Bool {

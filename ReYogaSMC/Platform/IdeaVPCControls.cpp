@@ -58,7 +58,7 @@ void IdeaVPC::setPropertiesGated(OSObject *props) {
                 else if (bval != nullptr)
                     setAlwaysOnUSBState(bval->getValue() ? 1 : 0);
                 else
-                    toggleAlwaysOnUSB();
+                    AlwaysLog(valueInvalid, alwaysOnUSBPrompt);
             } else if (key->isEqualTo(ECLockPrompt)) {
                 auto value = ReYogaProperty::get<OSBoolean>(dict, ECLockPrompt);
                 if (value == nullptr) {
@@ -95,6 +95,22 @@ void IdeaVPC::setPropertiesGated(OSObject *props) {
                     continue;
                 }
                 conservationModeLock = value->getValue();
+            } else if (key->isEqualTo(muteLEDPrompt)) {
+                auto value = ReYogaProperty::get<OSBoolean>(dict, muteLEDPrompt);
+                if (value == nullptr) {
+                    AlwaysLog(valueInvalid, muteLEDPrompt);
+                    continue;
+                }
+                setMuteLED(value->getValue());
+            } else if (key->isEqualTo(micMuteLEDPrompt)) {
+                auto value = ReYogaProperty::get<OSNumber>(dict, micMuteLEDPrompt);
+                auto bval = OSDynamicCast(OSBoolean, dict->getObject(micMuteLEDPrompt));
+                if (value != nullptr)
+                    setMicMuteLED(value->unsigned32BitValue() != 0);
+                else if (bval != nullptr)
+                    setMicMuteLED(bval->getValue());
+                else
+                    AlwaysLog(valueInvalid, micMuteLEDPrompt);
             } else if (key->isEqualTo(updatePrompt)) {
                 updateAll();
             } else if (key->isEqualTo(resetPrompt)) {
@@ -118,13 +134,13 @@ bool IdeaVPC::toggleAlwaysOnUSB() {
 }
 
 bool IdeaVPC::setAlwaysOnUSBState(UInt32 state) {
-    if (!alwaysOnUSBCap || state > 2)
+    if (!alwaysOnUSBCap || state > 2 || (state == 2 && !alwaysOnUSBBatCap))
         return false;
 
     UInt32 result = 0;
     IOReturn ret = evaluateIntegerParam(setKeyboardMode, &result,
                                         state == 0 ? HACMD_AOUSB_OFF : HACMD_AOUSB_ON);
-    if (ret == kIOReturnSuccess)
+    if (ret == kIOReturnSuccess && alwaysOnUSBBatCap)
         ret = evaluateIntegerParam(setKeyboardMode, &result,
                                    state == 2 ? HACMD_AOUSBBAT_ON : HACMD_AOUSBBAT_OFF);
     updateKeyboard(false);
@@ -135,43 +151,59 @@ bool IdeaVPC::setAlwaysOnUSBState(UInt32 state) {
     return alwaysOnUSBState == state;
 }
 
-bool IdeaVPC::setYLogo(bool enable) {
+bool IdeaVPC::setMuteLED(bool muted) {
+    if (!muteLEDSupport || !wmih)
+        return false;
+    if (!wmih->setMuteLED(muted))
+        return false;
+    muteLEDState = muted;
+    setProperty(muteLEDPrompt, muted);
+    return true;
+}
+
+bool IdeaVPC::setMicMuteLED(bool muted) {
+    if (!micMuteLEDSupport || !wmih)
+        return false;
+    if (!wmih->setMicMuteLED(muted))
+        return false;
+    micMuteLEDState = muted;
+    setProperty(micMuteLEDPrompt, muted ? 2 : 0, 32);
+    return true;
+}
+
+bool IdeaVPC::setLightingControl(bool enable, bool (IdeaWMIGameZone::*setter)(bool), bool (IdeaWMIGameZone::*getter)(bool *), bool &mode, const char *property) {
     if (!wmig)
         return false;
-    bool ok = wmig->setYLogoStatus(enable);
+    bool ok = (wmig->*setter)(enable);
     bool actual = false;
-    if (ok && wmig->getYLogoStatus(&actual)) {
-        yLogoMode = actual;
-        setProperty(yLogoPrompt, actual);
+    if (ok && (wmig->*getter)(&actual)) {
+        mode = actual;
+        setProperty(property, actual);
     } else {
-        removeProperty(yLogoPrompt);
+        removeProperty(property);
     }
     return ok;
+}
+
+bool IdeaVPC::setYLogo(bool enable) {
+    return setLightingControl(enable, &IdeaWMIGameZone::setYLogoStatus, &IdeaWMIGameZone::getYLogoStatus, yLogoMode, yLogoPrompt);
 }
 
 bool IdeaVPC::setPortLighting(bool enable) {
-    if (!wmig)
-        return false;
-    bool ok = wmig->setPortLightingStatus(enable);
-    bool actual = false;
-    if (ok && wmig->getPortLightingStatus(&actual)) {
-        portLightingMode = actual;
-        setProperty(portLightingPrompt, actual);
-    } else {
-        removeProperty(portLightingPrompt);
-    }
-    return ok;
+    return setLightingControl(enable, &IdeaWMIGameZone::setPortLightingStatus, &IdeaWMIGameZone::getPortLightingStatus, portLightingMode, portLightingPrompt);
 }
 
-bool IdeaVPC::toggleConservation() {
-    if (!conservationMode && rapidChargeMode && !toggleRapidCharge())
+bool IdeaVPC::toggleBatteryMode(bool &current, bool &other, bool (IdeaVPC::*disableOther)(),
+                                UInt32 defaultOn, UInt32 defaultOff, const char *acpiOn, const char *acpiOff,
+                                const char *prompt, bool emitBatteryNotification) {
+    if (!current && other && !(this->*disableOther)())
         return false;
     UInt32 firmwareResult = 0;
-    UInt32 command = conservationMode ? BMCMD0_CONSERVATION_OFF : BMCMD0_CONSERVATION_ON;
+    UInt32 command = current ? defaultOff : defaultOn;
     auto schema = OSDynamicCast(OSNumber, getProperty("BatteryStateSchemaVersion"));
     if (schema && schema->unsigned32BitValue() >= 2) {
         if (schema->unsigned32BitValue() < 4 || !ec ||
-            ec->evaluateInteger(conservationMode ? "RYCF" : "RYCO", &command) != kIOReturnSuccess)
+            ec->evaluateInteger(current ? acpiOff : acpiOn, &command) != kIOReturnSuccess)
             return false;
     }
     setProperty("BatteryCommand", command, 32);
@@ -179,52 +211,51 @@ bool IdeaVPC::toggleConservation() {
     setProperty("BatteryCommandResult", firmwareResult, 32);
     if (ret != kIOReturnSuccess || firmwareResult != 0) {
         AlwaysLog("SBMC firmware status=0x%x", firmwareResult);
-        AlwaysLog(toggleError, conservationPrompt, ret);
+        AlwaysLog(toggleError, prompt, ret);
         return false;
     }
 
-    conservationMode = !conservationMode;
-    DebugLog(toggleSuccess, conservationPrompt, (conservationMode ? BMCMD0_CONSERVATION_ON : BMCMD0_CONSERVATION_OFF), (conservationMode ? "on" : "off"));
-    setProperty(conservationPrompt, conservationMode);
+    current = !current;
+    DebugLog(toggleSuccess, prompt, (current ? defaultOn : defaultOff), (current ? "on" : "off"));
+    setProperty(prompt, current);
 
     updateBattery(false);
-    notifyBattery();
+    if (emitBatteryNotification)
+        notifyBattery();
     return true;
+}
+
+bool IdeaVPC::toggleConservation() {
+    return toggleBatteryMode(conservationMode, rapidChargeMode, &IdeaVPC::toggleRapidCharge,
+                             BMCMD0_CONSERVATION_ON, BMCMD0_CONSERVATION_OFF, "RYCO", "RYCF",
+                             conservationPrompt, true);
 }
 
 bool IdeaVPC::toggleRapidCharge() {
     if (!rapidChargeCap)
         return false;
-
-    if (!rapidChargeMode && conservationMode && !toggleConservation())
-        return false;
-    UInt32 firmwareResult = 0;
-    UInt32 command = rapidChargeMode ? BMCMD0_RAPIDCHARGE_OFF : BMCMD0_RAPIDCHARGE_ON;
-    auto schema = OSDynamicCast(OSNumber, getProperty("BatteryStateSchemaVersion"));
-    if (schema && schema->unsigned32BitValue() >= 2) {
-        if (schema->unsigned32BitValue() < 4 || !ec ||
-            ec->evaluateInteger(rapidChargeMode ? "RYRF" : "RYRO", &command) != kIOReturnSuccess)
-            return false;
-    }
-    setProperty("BatteryCommand", command, 32);
-    IOReturn ret = evaluateIntegerParam(setBatteryMode, &firmwareResult, command);
-    setProperty("BatteryCommandResult", firmwareResult, 32);
-    if (ret != kIOReturnSuccess || firmwareResult != 0) {
-        AlwaysLog("SBMC firmware status=0x%x", firmwareResult);
-        AlwaysLog(toggleError, rapidChargePrompt, ret);
-        return false;
-    }
-
-    rapidChargeMode = !rapidChargeMode;
-    DebugLog(toggleSuccess, rapidChargePrompt, (rapidChargeMode ? BMCMD0_RAPIDCHARGE_ON : BMCMD0_RAPIDCHARGE_OFF), (rapidChargeMode ? "on" : "off"));
-    setProperty(rapidChargePrompt, rapidChargeMode);
-    updateBattery(false);
-    return true;
+    return toggleBatteryMode(rapidChargeMode, conservationMode, &IdeaVPC::toggleConservation,
+                             BMCMD0_RAPIDCHARGE_ON, BMCMD0_RAPIDCHARGE_OFF, "RYRO", "RYRF",
+                             rapidChargePrompt, false);
 }
 
 bool IdeaVPC::setBacklight(UInt32 level) {
     if (!backlightCap)
         return true;
+
+    if (kbdBacklightType != 0) {
+        if (level > 2)
+            return false;
+        const UInt32 cmd = (level << 16) | (UInt32(kbdBacklightType) << 4) | KBD_BL_COMMAND_SET;
+        IOReturn ret = evaluateIntegerParam(kbdBacklightControl, nullptr, cmd);
+        if (ret != kIOReturnSuccess) {
+            AlwaysLog(toggleError, backlightPrompt, ret);
+            return false;
+        }
+        backlightLevel = level;
+        setProperty(backlightPrompt, backlightLevel, 32);
+        return true;
+    }
 
     IOReturn ret = evaluateIntegerParam(setKeyboardMode, nullptr, level ? HACMD_BACKLIGHT_ON : HACMD_BACKLIGHT_OFF);
     if (ret != kIOReturnSuccess) {
@@ -258,6 +289,18 @@ bool IdeaVPC::setFnLock(bool enable) {
     return true;
 }
 
+bool IdeaVPC::applyFanFullSpeed(bool enable) {
+    UInt32 coolingCapability = 0;
+    const bool gzBlocked = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_FAN_COOLING, &coolingCapability) && coolingCapability == 0;
+    if (!gzBlocked && wmig && wmig->supportsFanFullSpeed())
+        return wmig->setFanFullSpeed(enable);
+    if (wmig && wmig->supportsOtherModeFanFullSpeed())
+        return wmig->setOtherModeFanFullSpeed(enable);
+    if (wmio && wmio->supportsFanFullSpeed())
+        return wmio->setFanFullSpeed(enable);
+    return false;
+}
+
 IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
     auto flags = OSDynamicCast(OSDictionary, getProperty("FeatureStatus"));
     auto feature = flags ? OSDynamicCast(OSDictionary, flags->getObject(key)) : nullptr;
@@ -276,56 +319,145 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         return restorePowerLimits() ? kIOReturnSuccess : kIOReturnIOError;
     }
     if (!strcmp(key, "CPUBoostPower") || !strcmp(key, "CPUSustainedPower")) {
-        if (number == nullptr || !wmig)
+        if (number == nullptr || (!wmig && !wmio))
             return kIOReturnBadArgument;
+        unsigned index = !strcmp(key, "CPUSustainedPower") ? 1 : 0;
+        if (nativePowerLimitMask[index] || (powerLimitsSaved && powerLimitsUseNative)) {
+            UInt32 activeThermalMode = 0;
+            if (wmig && !(powerLimitsSaved && powerLimitsGlobal) && !wmig->getThermalMode(&activeThermalMode))
+                return kIOReturnIOError;
+            if (powerLimitsSaved && (!powerLimitsUseNative || activeThermalMode != powerLimitsProfile))
+                return kIOReturnNotReady;
+            const UInt8 featureId = index == 0 ? 0x01U : 0x02U;
+            UInt32 range[4] = {};
+            bool writable = false, customModeOnly = false;
+            const bool saved = powerLimitModified[index];
+            const bool useWMIG = (!saved || !powerLimitUsesWMIO[index]) && wmig &&
+                                 wmig->getOtherModePowerLimit(featureId, activeThermalMode, range, &writable, &customModeOnly);
+            const bool useWMIO = (!saved || powerLimitUsesWMIO[index]) && !useWMIG && wmio &&
+                                 wmio->getOtherModePowerLimit(featureId, activeThermalMode, range, &writable, &customModeOnly);
+            if ((!useWMIG && !useWMIO) || !writable)
+                return kIOReturnUnsupported;
+            if (!range[1] || range[2] > range[3] || target < range[2] || target > range[3] || (target - range[2]) % range[1])
+                return kIOReturnBadArgument;
+            if (!saved) {
+                if (range[0] < range[2] || range[0] > range[3] || (range[0] - range[2]) % range[1])
+                    return kIOReturnNotReady;
+                // Save before the call: firmware may apply a write even when readback fails.
+                originalPowerLimits[index] = range[0];
+                powerLimitUsesWMIO[index] = useWMIO;
+                powerLimitModified[index] = true;
+                if (!powerLimitsSaved) {
+                    powerLimitsProfile = activeThermalMode;
+                    powerLimitsUseNative = true;
+                    powerLimitsGlobal = !wmig;
+                    powerLimitsSaved = true;
+                }
+            }
+            const bool ok = useWMIG ? wmig->setOtherModePowerLimit(featureId, target, activeThermalMode)
+                                    : wmio->setOtherModePowerLimit(featureId, target, activeThermalMode);
+            return ok ? kIOReturnSuccess : kIOReturnIOError;
+        }
+        if (!wmig)
+            return kIOReturnBadArgument;
+        if (powerLimitsSaved && powerLimitsUseNative)
+            return kIOReturnNotReady;
         UInt32 currentProfile = 0;
         if (!wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &currentProfile))
             return kIOReturnIOError;
-        if (powerLimitsSaved && currentProfile != powerLimitsProfile)
+        if (powerLimitsSaved && (powerLimitsUseNative || currentProfile != powerLimitsProfile))
             return kIOReturnNotReady;
-        unsigned index = !strcmp(key, "CPUSustainedPower") ? 1 : 0;
         UInt32 range[4] = {};
         if (!wmig->getPowerLimit(index == 0 ? 3 : 5, range))
             return kIOReturnIOError;
         if (!range[1] || range[2] > range[3] || target < range[2] || target > range[3] || (target - range[2]) % range[1])
             return kIOReturnBadArgument;
-        if (!powerLimitsSaved) {
-            UInt32 other[4] = {};
-            if (!wmig->getPowerLimit(index == 0 ? 5 : 3, other))
-                return kIOReturnIOError;
-            if (!wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &powerLimitsProfile))
-                return kIOReturnIOError;
+        if (!powerLimitModified[index]) {
+            if (range[0] < range[2] || range[0] > range[3] || (range[0] - range[2]) % range[1])
+                return kIOReturnNotReady;
             originalPowerLimits[index] = range[0];
-            originalPowerLimits[1 - index] = other[0];
+            powerLimitModified[index] = true;
+            powerLimitsProfile = currentProfile;
+            powerLimitsUseNative = false;
+            powerLimitsGlobal = false;
             powerLimitsSaved = true;
         }
         return wmig->setPowerLimit(index == 0 ? 4 : 6, target) ? kIOReturnSuccess : kIOReturnIOError;
     }
-    if (!strcmp(key, "Fan1TargetRPM") || !strcmp(key, "Fan2TargetRPM") ||
-        !strcmp(key, "FanControlMode") || !strcmp(key, "CustomFanCurve")) {
+    if (!strcmp(key, "CustomFanCurve"))
         return kIOReturnUnsupported;
+    if (!strcmp(key, "FanControlMode")) {
+        if (number == nullptr || target != 0)
+            return number == nullptr ? kIOReturnBadArgument : kIOReturnUnsupported;
+        const bool anySupported = (wmig && (wmig->supportsFanTarget(0) || wmig->supportsFanTarget(1))) ||
+                                  (wmio && (wmio->supportsFanTarget(0) || wmio->supportsFanTarget(1)));
+        if (!anySupported)
+            return kIOReturnUnsupported;
+        for (UInt32 fan = 0; fan < 2; ++fan) {
+            if (!(wmiFanRestoreMask & (1U << fan)) &&
+                ((wmig && wmig->supportsFanTarget(fan)) || (wmio && wmio->supportsFanTarget(fan)))) {
+                wmiFanUsesWMIO[fan] = !(wmig && wmig->supportsFanTarget(fan));
+                wmiFanRestoreMask |= static_cast<UInt8>(1U << fan);
+            }
+        }
+        wmiFanManualModified = true;
+        restorePlatformFans();
+        return !wmiFanManualModified ? kIOReturnSuccess : kIOReturnIOError;
+    }
+    if (!strcmp(key, "Fan1TargetRPM") || !strcmp(key, "Fan2TargetRPM")) {
+        if (number == nullptr)
+            return kIOReturnBadArgument;
+        const UInt32 fan = !strcmp(key, "Fan1TargetRPM") ? 0 : 1;
+        const bool pending = (wmiFanRestoreMask & (1U << fan)) != 0;
+        const bool useWMIG = (!pending || !wmiFanUsesWMIO[fan]) && wmig && wmig->supportsFanTarget(fan);
+        const bool useWMIO = (!pending || wmiFanUsesWMIO[fan]) && !useWMIG && wmio && wmio->supportsFanTarget(fan);
+        if (!useWMIG && !useWMIO)
+            return kIOReturnUnsupported;
+        LenovoFanRange range{};
+        const bool hasRange = useWMIG ? wmig->getFanRange(fan, &range) : wmio->getFanRange(fan, &range);
+        if (!hasRange || (target != 0 && (target < range.minRPM || target > range.maxRPM || (target % 100U) != 0)))
+            return kIOReturnBadArgument;
+        wmiFanUsesWMIO[fan] = useWMIO;
+        wmiFanRestoreMask |= static_cast<UInt8>(1U << fan);
+        wmiFanManualModified = true;
+        const bool ok = useWMIG ? wmig->setFanTarget(fan, target) : wmio->setFanTarget(fan, target);
+        if (!ok)
+            return kIOReturnIOError;
+        setProperty(key, target, 32);
+        if (target == 0)
+            wmiFanRestoreMask &= static_cast<UInt8>(~(1U << fan));
+        wmiFanManualModified = wmiFanRestoreMask != 0;
+        setProperty("FanControlMode", static_cast<UInt32>(wmiFanManualModified ? 1 : 0), 32);
+        return kIOReturnSuccess;
     }
     if (!strcmp(key, smartFanPrompt)) {
-        if (number == nullptr || target < 1 || target > 3)
+        const bool allowedCustom = gzCustomThermalCap && target == 0xFFU;
+        if (number == nullptr || (!allowedCustom && (target < 1 || target > 3)))
             return kIOReturnBadArgument;
+        if (!gzSmartFanCap && supportsThermalProfiles())
+            return setThermalProfile(target) ? kIOReturnSuccess : kIOReturnIOError;
+        auto currentFullFan = getProperty(fullFanPrompt);
+        const bool keepFullFan = currentFullFan == kOSBooleanTrue;
         UInt32 currentProfile = 0;
-        if (powerLimitsSaved && wmig && wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &currentProfile) && currentProfile != powerLimitsProfile) {
+        if (powerLimitsSaved && !powerLimitsGlobal && wmig &&
+            (powerLimitsUseNative ? wmig->getThermalMode(&currentProfile) : wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &currentProfile)) &&
+            currentProfile != powerLimitsProfile) {
             if (target != powerLimitsProfile)
                 return kIOReturnNotReady;
             if (!wmig->setGameZoneData(GAME_ZONE_WMI_SET_SMARTFAN_MODE, target))
                 return kIOReturnIOError;
             setProperty(smartFanPrompt, target, 32);
-            return restorePowerLimits() ? kIOReturnSuccess : kIOReturnIOError;
+            const bool limitsRestored = restorePowerLimits();
+            const bool fullFanRestored = !keepFullFan || applyFanFullSpeed(true);
+            return limitsRestored && fullFanRestored ? kIOReturnSuccess : kIOReturnIOError;
         }
         if (!restorePowerLimits())
             return kIOReturnIOError;
-        auto currentFullFan = getProperty(fullFanPrompt);
-        const bool keepFullFan = currentFullFan && currentFullFan == kOSBooleanTrue;
         if (!wmig || !wmig->setGameZoneData(GAME_ZONE_WMI_SET_SMARTFAN_MODE, target))
             return kIOReturnIOError;
-        if (keepFullFan && wmig)
-            wmig->setFanFullSpeed(true);
         setProperty(smartFanPrompt, target, 32);
+        if (keepFullFan && !applyFanFullSpeed(true))
+            return kIOReturnIOError;
         return kIOReturnSuccess;
     }
     if (!strcmp(key, alwaysOnUSBStatePrompt)) {
@@ -364,35 +496,49 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
             return kIOReturnBadArgument;
         removeProperty("FanFullSpeedECResult");
         UInt32 coolingCapability = 0;
-        if (wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_FAN_COOLING, &coolingCapability) && coolingCapability == 0)
+        const bool gzBlocked = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_FAN_COOLING, &coolingCapability) && coolingCapability == 0;
+        const bool useWMIG = !gzBlocked && wmig && wmig->supportsFanFullSpeed();
+        const bool useWMIGOtherMode = !useWMIG && wmig && wmig->supportsOtherModeFanFullSpeed();
+        const bool useWMIO = !useWMIG && !useWMIGOtherMode && wmio && wmio->supportsFanFullSpeed();
+        if (!useWMIG && !useWMIGOtherMode && !useWMIO)
             return kIOReturnUnsupported;
-        setProperty("FanFullSpeedCommandBackend", "WMI / firmware discards EC return status");
-        bool res = wmig && wmig->setFanFullSpeed(target != 0);
+        setProperty("FanFullSpeedCommandBackend", useWMIG ? "WMI / firmware discards EC return status" : "WMI Other Mode");
+        bool res = useWMIG            ? wmig->setFanFullSpeed(target != 0)
+                   : useWMIGOtherMode ? wmig->setOtherModeFanFullSpeed(target != 0)
+                                      : wmio->setFanFullSpeed(target != 0);
         if (res) {
             setProperty(fullFanPrompt, target != 0);
             bool state = !target;
-            if (wmig->getFanFullSpeed(&state) && state == (target != 0)) {
-                setProperty("FanFullSpeedReadbackLatched", true);
-            } else {
-                setProperty("FanFullSpeedReadbackLatched", false);
-            }
+            const bool readOk = useWMIG            ? wmig->getFanFullSpeed(&state)
+                                : useWMIGOtherMode ? wmig->getOtherModeFanFullSpeed(&state)
+                                                   : wmio->getFanFullSpeed(&state);
+            setProperty("FanFullSpeedReadbackLatched", readOk && state == (target != 0));
         }
         return res ? kIOReturnSuccess : kIOReturnIOError;
     }
     if (!strcmp(key, overDrivePrompt)) {
         if (number == nullptr || target > 1)
             return kIOReturnBadArgument;
+        if (!wmig)
+            return kIOReturnUnsupported;
         return wmig->setGameZoneData(GAME_ZONE_WMI_SET_OVER_DRIVE, target) ? kIOReturnSuccess : kIOReturnIOError;
-    }
-    if (!strcmp(key, winKeyPrompt)) {
-        if (number == nullptr || target > 1)
-            return kIOReturnBadArgument;
-        return wmig->setGameZoneData(GAME_ZONE_WMI_SET_WIN_KEY, target) ? kIOReturnSuccess : kIOReturnIOError;
     }
     if (!strcmp(key, touchpadLockPrompt)) {
         if (number == nullptr || target > 1)
             return kIOReturnBadArgument;
-        return wmig->setGameZoneData(GAME_ZONE_WMI_SET_TOUCHPAD, target) ? kIOReturnSuccess : kIOReturnIOError;
+        if (gzTouchpadCap && wmig)
+            return wmig->setGameZoneData(GAME_ZONE_WMI_SET_TOUCHPAD, target) ? kIOReturnSuccess : kIOReturnIOError;
+        if (!touchpadCap)
+            return kIOReturnUnsupported;
+        UInt32 retries = 0, actual = 0;
+        // VPC polarity: 1 = touchpad enabled, 0 = locked (inverted vs TouchpadLock).
+        if (!write_ec_data(VPCCMD_W_TOUCHPAD, target == 0 ? 1 : 0, &retries) ||
+            !read_ec_data(VPCCMD_R_TOUCHPAD, &actual, &retries))
+            return kIOReturnIOError;
+        TouchPadEnabledHW = (actual != 0);
+        touchpadStateKnown = true;
+        setProperty(touchpadLockPrompt, static_cast<UInt32>(TouchPadEnabledHW ? 0 : 1), 32);
+        return (TouchPadEnabledHW ? 0U : 1U) == target ? kIOReturnSuccess : kIOReturnIOError;
     }
     if (!strcmp(key, yLogoPrompt)) {
         if (boolean == nullptr || target > 1)
@@ -422,23 +568,33 @@ void IdeaVPC::controlRequest(OSDictionary *request) {
     updateFeatureStatus();
     IOReturn ret = setControl(key->getCStringNoCopy(), value);
     const IOReturn commandStatus = ret;
-    if (ret == kIOReturnSuccess || powerLimitsSaved)
+    if (ret == kIOReturnSuccess || ret == kIOReturnIOError || powerLimitsSaved || wmiFanManualModified)
         updateAll();
     OSObject *actual = getProperty(key->getCStringNoCopy());
     auto result = ReYogaControl::makeControlResult(envelope, actual, commandStatus, ret);
     if (!result)
         return;
     const bool readbackPending = commandStatus == kIOReturnSuccess && ret == kIOReturnIOError;
+    const bool notReady = ret == kIOReturnNotReady;
     ReYogaProperty::setString(result, "Reason", ret == kIOReturnSuccess ? "Firmware readback matched" : ret == kIOReturnUnsupported ? "Feature unavailable; inspect FeatureStatus"
                                                                                                     : ret == kIOReturnBadArgument   ? "Invalid type or value"
+                                                                                                    : notReady                      ? "Control is temporarily unavailable; inspect FeatureStatus and pending CPU power profile"
                                                                                                     : readbackPending               ? "Firmware accepted the request but readback differs or is missing; export diagnostics with the requested and actual values"
                                                                                                                                     : "Firmware command failed");
     ReYogaProperty::setString(result, "Code", ret == kIOReturnSuccess ? "confirmed" : ret == kIOReturnUnsupported ? "unsupported"
                                                                                   : ret == kIOReturnBadArgument   ? "invalid_request"
+                                                                                  : notReady                      ? "not_ready"
                                                                                   : readbackPending               ? "readback_mismatch"
                                                                                                                   : "firmware_call_failed");
-    ReYogaProperty::setString(result, "Stage", ret == kIOReturnSuccess || readbackPending ? "readback" : ret == kIOReturnUnsupported || ret == kIOReturnBadArgument ? "validation"
-                                                                                                                                                                    : "firmware");
+    ReYogaProperty::setString(result, "Stage", ret == kIOReturnSuccess || readbackPending ? "readback" : ret == kIOReturnUnsupported || ret == kIOReturnBadArgument || notReady ? "validation"
+                                                                                                                                                                                : "firmware");
+    const bool fanTarget = !strcmp(key->getCStringNoCopy(), "Fan1TargetRPM") || !strcmp(key->getCStringNoCopy(), "Fan2TargetRPM");
+    if (fanTarget && ret == kIOReturnSuccess) {
+        ReYogaProperty::setString(result, "Code", "command_accepted");
+        ReYogaProperty::setString(result, "Stage", "firmware");
+        ReYogaProperty::setString(result, "Reason", "Firmware accepted the fan target; measured RPM is reported separately");
+        ReYogaProperty::setBoolean(result, "FirmwareReadbackConfirmed", false);
+    }
     if (!strcmp(key->getCStringNoCopy(), fullFanPrompt)) {
         if (auto backend = getProperty("FanFullSpeedCommandBackend"))
             result->setObject("Backend", backend);
@@ -502,26 +658,49 @@ void IdeaVPC::controlRequest(OSDictionary *request) {
 bool IdeaVPC::restorePowerLimits() {
     if (!powerLimitsSaved)
         return true;
-    if (!wmig)
-        return false;
     UInt32 profile = 0;
-    if (!wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &profile))
+    if (powerLimitsUseNative) {
+        if ((!wmig && !wmio) || (wmig && !powerLimitsGlobal && !wmig->getThermalMode(&profile)))
+            return false;
+    } else if (!wmig || !wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &profile))
         return false;
     if (profile != powerLimitsProfile) {
         setProperty("CPUPowerRestoreReason", "Return to the modified power profile before restoring its saved limits");
         return false;
     }
-    bool boost = wmig->setPowerLimit(4, originalPowerLimits[0]);
-    bool sustained = wmig->setPowerLimit(6, originalPowerLimits[1]);
-    UInt32 actualBoost[4] = {}, actualSustained[4] = {};
-    bool confirmed = boost && sustained && wmig->getPowerLimit(3, actualBoost) && wmig->getPowerLimit(5, actualSustained) &&
-                     actualBoost[0] == originalPowerLimits[0] && actualSustained[0] == originalPowerLimits[1];
-    if (confirmed) {
-        powerLimitsSaved = false;
+    for (unsigned i = 0; i < 2; ++i) {
+        if (!powerLimitModified[i])
+            continue;
+        bool confirmed = false;
+        if (powerLimitsUseNative) {
+            const UInt8 featureId = i == 0 ? 0x01U : 0x02U;
+            UInt32 range[4] = {};
+            bool writable = false, customOnly = false;
+            // Never redirect recovery to a different WMI provider after a query failure.
+            if (powerLimitUsesWMIO[i]) {
+                confirmed = wmio && wmio->getOtherModePowerLimit(featureId, profile, range, &writable, &customOnly) && writable &&
+                            wmio->setOtherModePowerLimit(featureId, originalPowerLimits[i], profile);
+            } else {
+                confirmed = wmig && wmig->getOtherModePowerLimit(featureId, profile, range, &writable, &customOnly) && writable &&
+                            wmig->setOtherModePowerLimit(featureId, originalPowerLimits[i], profile);
+            }
+        } else {
+            UInt32 actual[4] = {};
+            confirmed = wmig->setPowerLimit(i == 0 ? 4 : 6, originalPowerLimits[i]) &&
+                        wmig->getPowerLimit(i == 0 ? 3 : 5, actual) && actual[0] == originalPowerLimits[i];
+        }
+        if (confirmed)
+            powerLimitModified[i] = false;
+        else
+            AlwaysLog("CPU power-limit restoration failed attribute=%u native=%d", i, powerLimitsUseNative);
+    }
+    powerLimitsSaved = powerLimitModified[0] || powerLimitModified[1];
+    if (!powerLimitsSaved) {
+        powerLimitsUseNative = false;
+        powerLimitsGlobal = false;
         removeProperty("CPUPowerRestoreReason");
-    } else
-        AlwaysLog("CPU power-limit restoration failed boost=%d sustained=%d confirmed=%d", boost, sustained, confirmed);
-    return confirmed;
+    }
+    return !powerLimitsSaved;
 }
 
 void IdeaVPC::restoreUserControls() {
@@ -529,6 +708,7 @@ void IdeaVPC::restoreUserControls() {
         return;
     commandGate->runAction([](OSObject *owner, void *, void *, void *, void *) -> IOReturn {
         auto self = static_cast<IdeaVPC *>(owner);
+        self->restorePlatformFans();
         self->restorePowerLimits();
         return kIOReturnSuccess;
     });

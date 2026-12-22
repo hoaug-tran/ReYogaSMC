@@ -249,6 +249,9 @@ func testHardwareSnapshot() {
     require(HardwareSnapshot.temperature(45) == 45 && HardwareSnapshot.temperature(0) == -1 && HardwareSnapshot.temperature(125) == -1, "Invalid temperatures were displayed as readings")
     require(HardwareSnapshot.temperature(55.5) == 55.5, "Fractional firmware temperatures were rounded")
     require(HardwareSnapshot.temperature(true) == -1 && HardwareSnapshot.temperature(Double.nan) == -1 && HardwareSnapshot.temperature(Double.infinity) == -1, "Invalid numeric temperature accepted")
+    require(HardwareSnapshot.providerPriority("ThinkVPC") > HardwareSnapshot.providerPriority("IdeaVPC"), "ThinkVPC must outrank IdeaVPC")
+    require(HardwareSnapshot.providerPriority("IdeaVPC") > HardwareSnapshot.providerPriority("ReYogaVPC"), "IdeaVPC must outrank standalone ReYogaVPC")
+    require(HardwareSnapshot.providerPriority("ReYogaVPC") > HardwareSnapshot.providerPriority("DYVPC"), "Standalone ReYogaVPC must outrank DYVPC")
     require(HardwareSnapshot.providerPriority("ThinkVPC") > HardwareSnapshot.providerPriority("ReYogaHIDD"), "Generic HID must not hide ThinkPad controls")
     require(!HardwareSnapshot.stale(["SensorSampleTimeMS": 99000, "TelemetryIntervalMS": 500], observedAge: 5, uptime: 100), "Fresh device timestamp was rejected")
     require(HardwareSnapshot.stale(["SensorSampleTimeMS": 90000, "TelemetryIntervalMS": 500], observedAge: 0, uptime: 100), "Cached sample was incorrectly marked live on first connection")
@@ -267,6 +270,84 @@ func testHardwareSnapshot() {
     require(HardwareSnapshot.thinkSpeakerMuteLEDSupported(providerClass: "ThinkVPC", properties: [:]), "Legacy ThinkVPC speaker mute LED fallback rejected")
     require(!HardwareSnapshot.thinkSpeakerMuteLEDSupported(providerClass: "ThinkVPC", properties: ["MuteLEDSupport": false]), "Unsupported ThinkVPC speaker mute LED accepted")
     require(!HardwareSnapshot.thinkSpeakerMuteLEDSupported(providerClass: "IdeaVPC", properties: ["MuteLEDSupport": true]), "Non-ThinkVPC provider inherited speaker mute LED support")
+    require(HardwareSnapshot.speakerMuteLEDSupported(providerClass: "ThinkVPC", properties: [:]), "ThinkVPC speaker mute LED support rejected")
+    require(HardwareSnapshot.speakerMuteLEDSupported(providerClass: "IdeaVPC", properties: ["MuteLEDSupport": true]), "IdeaVPC WMIU speaker mute LED support rejected")
+    require(!HardwareSnapshot.speakerMuteLEDSupported(providerClass: "IdeaVPC", properties: [:]), "IdeaVPC speaker mute LED defaulted to true without MuteLEDSupport")
+    require(HardwareSnapshot.micMuteLEDSupported(providerClass: "ThinkVPC", properties: ["MicMuteLEDSupport": true]), "ThinkVPC mic mute LED support rejected")
+    require(HardwareSnapshot.micMuteLEDSupported(providerClass: "IdeaVPC", properties: ["MicMuteLEDSupport": true]), "IdeaVPC mic mute LED support rejected")
+    require(!HardwareSnapshot.micMuteLEDSupported(providerClass: "IdeaVPC", properties: [:]), "IdeaVPC mic mute LED defaulted to true without MicMuteLEDSupport")
+    let usbNoBatCaps = HardwareCapabilities([
+        "IOClass": "IdeaVPC",
+        "ControlProtocolVersion": 1,
+        "AlwaysOnUSBState": 2,
+        "AlwaysOnUSBBatteryCap": false,
+        "FeatureStatus": ["AlwaysOnUSBState": ["Available": true, "Reason": "", "Backend": "ACPI"]],
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
+    require(usbNoBatCaps.features["AlwaysOnUSBState"]?.available == false, "AlwaysOnUSBState=2 accepted without AlwaysOnUSBBatteryCap")
+    let usbAcOnlyCaps = HardwareCapabilities([
+        "IOClass": "IdeaVPC",
+        "ControlProtocolVersion": 1,
+        "AlwaysOnUSBState": 1,
+        "AlwaysOnUSBBatteryCap": false,
+        "FeatureStatus": ["AlwaysOnUSBState": ["Available": true, "Reason": "", "Backend": "ACPI"]],
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
+    require(usbAcOnlyCaps.features["AlwaysOnUSBState"]?.available == true, "AlwaysOnUSBState=1 rejected without AlwaysOnUSBBatteryCap")
+    let usbLegacyCaps = HardwareCapabilities([
+        "IOClass": "IdeaVPC",
+        "ControlProtocolVersion": 1,
+        "AlwaysOnUSBState": 2,
+        "FeatureStatus": ["AlwaysOnUSBState": ["Available": true, "Reason": "", "Backend": "ACPI"]],
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
+    require(usbLegacyCaps.features["AlwaysOnUSBState"]?.available == true, "Legacy AlwaysOnUSBState=2 rejected when AlwaysOnUSBBatteryCap absent")
+    let stateCaps = HardwareCapabilities([
+        "IOClass": "ThinkVPC",
+        "ControlProtocolVersion": 1,
+        "FeatureStatus": [
+            "SmartFanMode": ["Available": false, "State": "firmware_blocked", "Reason": "DPTF inactive", "Backend": "ACPI DYTC"],
+            "CPUBoostPower": ["Available": false, "State": "read_only", "Reason": "Read-only", "Backend": "WMI CapData01"],
+            "BacklightTimeout": ["Available": false, "State": "temporarily_unavailable", "Reason": "Waiting for wake", "Backend": "ACPI"],
+            "FnlockMode": ["Available": true, "Reason": "", "Backend": "ThinkPad ACPI"],
+        ],
+        "FnlockMode": true,
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
+    require(stateCaps.features["SmartFanMode"]?.state == .firmwareBlocked, "firmware_blocked state did not decode")
+    require(stateCaps.features["CPUBoostPower"]?.state == .readOnly, "read_only state did not decode")
+    require(stateCaps.features["BacklightTimeout"]?.state == .temporarilyUnavailable, "temporarily_unavailable state did not decode")
+    require(stateCaps.features["FnlockMode"]?.state == .readWrite, "Legacy Available=true did not default to read_write")
+    let staleCaps = HardwareCapabilities([
+        "IOClass": "ThinkVPC",
+        "ControlProtocolVersion": 1,
+        "FeatureStatus": ["FnlockMode": ["Available": true, "State": "read_write", "Reason": "", "Backend": "ThinkPad ACPI"]],
+        "FnlockMode": true,
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: true, profiles: [])
+    require(staleCaps.features["FnlockMode"]?.available == false && staleCaps.features["FnlockMode"]?.state == .temporarilyUnavailable, "Stale snapshot did not downgrade to temporarily_unavailable")
+    let customCaps = HardwareCapabilities([
+        "IOClass": "IdeaVPC",
+        "ControlProtocolVersion": 1,
+        "CustomThermalModeSupported": true,
+        "SmartFanMode": 0xFF,
+        "FeatureStatus": ["SmartFanMode": ["Available": true, "State": "read_write", "Reason": "", "Backend": "WMI Game Zone"]],
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
+    require(customCaps.features["SmartFanMode"]?.available == true, "Custom thermal mode 0xFF rejected when supported")
+    let noCustomCaps = HardwareCapabilities([
+        "IOClass": "IdeaVPC",
+        "ControlProtocolVersion": 1,
+        "CustomThermalModeSupported": false,
+        "SmartFanMode": 0xFF,
+        "FeatureStatus": ["SmartFanMode": ["Available": true, "State": "read_write", "Reason": "", "Backend": "WMI Game Zone"]],
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
+    require(noCustomCaps.features["SmartFanMode"]?.available == false, "Custom thermal mode 0xFF accepted without capability")
+    let thinkBatCaps = HardwareCapabilities([
+        "IOClass": "ThinkVPC",
+        "ControlProtocolVersion": 1,
+        "InhibitCharge": true,
+        "ForceDischarge": false,
+        "FeatureStatus": [
+            "InhibitCharge": ["Available": true, "State": "read_write", "Reason": "", "Backend": "ThinkPad ACPI"],
+            "ForceDischarge": ["Available": true, "State": "read_write", "Reason": "", "Backend": "ThinkPad ACPI"],
+        ],
+    ], rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: "Unavailable"), rgbMode: "Factory", sampleIsStale: false, profiles: [])
+    require(thinkBatCaps.features["InhibitCharge"]?.available == true && thinkBatCaps.features["ForceDischarge"]?.available == true, "ThinkPad InhibitCharge/ForceDischarge rejected")
     let suite = "ReYogaSMC.Test.MuteLEDFixup.\(ProcessInfo.processInfo.processIdentifier)"
     let defaults = UserDefaults(suiteName: suite)!
     defaults.removePersistentDomain(forName: suite)
@@ -352,6 +433,13 @@ func testRGBReports() throws {
 }
 
 func testPowerInputAndRGBEffects() {
+    require(ManualFanInput.sliderRange(minimum: 1650, maximum: 5250, step: 100) == 1700...5200, "Fan slider endpoints must align to step")
+    require(ManualFanInput.sliderRange(minimum: 5201, maximum: 5250, step: 100) == nil, "Empty aligned fan range accepted")
+    require(ManualFanInput.sliderRange(minimum: 0, maximum: Int.max, step: Int.max) != nil, "Valid extreme fan bounds overflowed")
+    for invalid in [Double.nan, Double.infinity, -1, Double(Int.max)] {
+        require(ManualFanInput.rpm(invalid) == nil, "Invalid persisted fan draft accepted")
+    }
+    require(ManualFanInput.rpm(0) == 0, "BIOS Auto draft changed")
     require(PowerLimitInput.digits("a-65.5 W") == "655", "Numeric editor allowed non-digits")
     let wattRange = ["Min": 10, "Max": 70, "Step": 5]
     require(PowerLimitInput.isValid("65", range: wattRange), "Valid watt value rejected")
@@ -868,6 +956,20 @@ func testCapabilityBoundaries() {
     props["CPUBoostPower"] = 30
     props["PowerLimitRanges"] = ["CPUBoostPower": ["Min": 10, "Max": 50, "Step": 0]]
     require(capabilities().features["CPUBoostPower"]?.available == false, "Zero power step accepted")
+    props["ManualFanProtocolVersion"] = 1
+    props["Fan1MinRPM"] = 4950
+    props["Fan1MaxRPM"] = 5000
+    props["Fan1TargetRPM"] = 0
+    require(capabilities().features["Fan1TargetRPM"]?.available == false, "Fan range with no stepped target below max accepted")
+    props["Fan1MinRPM"] = 1600
+    props["Fan1TargetRPM"] = 500
+    require(capabilities().features["Fan1TargetRPM"]?.available == false, "Nonzero current fan target below min accepted")
+    props["Fan1TargetRPM"] = 0
+    require(capabilities().features["Fan1TargetRPM"]?.available == true, "Zero (Auto) fan target below min rejected")
+    props["FeatureStatus"] = ["SmartFanMode": ["Available": true, "Backend": "WMI Game Zone"]]
+    props["SmartFanMode"] = 0xE0
+    require(capabilities().features["SmartFanMode"]?.available == true, "Extreme thermal mode 0xE0 rejected")
+    require(controlValueLabel("SmartFanMode", target: 0xE0) == "Extreme", "Extreme thermal mode label mismatch")
     let stale = capabilities(stale: true, rgb: availableRGB)
     require(stale.features["CPUBoostPower"]?.available == false, "Stale firmware controls enabled")
     require(stale.features["YLogoStatus"]?.available == true, "Independent USB lighting lost to stale firmware")

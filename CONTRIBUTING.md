@@ -1,5 +1,61 @@
 # Contributing
 
+## Start from the current develop branch
+
+All contributors, including maintainers, must base new work on the upstream `develop` branch and open pull requests against `develop`. Fork this repository first when contributing from another account. Do not start from `main`, a release tag, an old local branch, or another contributor's unfinished feature branch unless the pull request explicitly documents that dependency.
+
+Configure the remotes in your fork once. `origin` is your writable fork; `upstream` is this repository. Replace `YOUR_ACCOUNT` before running these commands:
+
+```sh
+git clone https://github.com/YOUR_ACCOUNT/ReYogaSMC.git
+cd ReYogaSMC
+git remote add upstream https://github.com/hoaug-tran/ReYogaSMC.git
+git remote -v
+```
+
+Before **every work session**, inspect and preserve existing work, fetch both remotes, and pull upstream `develop` into your local `develop` with fast-forward only. A fetch alone does not update the checked-out branch. Commit your own work on its feature branch, or explicitly stash it including untracked files before switching; never stash, reset, clean, or overwrite another person's changes.
+
+```sh
+git status --short --branch
+git fetch upstream --prune --tags
+git fetch origin --prune
+git switch develop
+git pull --ff-only upstream develop
+```
+
+If local `develop` does not exist, create it with `git switch --track -c develop upstream/develop` before the pull. Maintainers working directly in this repository may use `origin` in place of `upstream` when `git remote -v` confirms that it points here. If the fast-forward pull fails, stop and inspect the divergence; do not force-reset the branch.
+
+For a new task, create a focused branch from the updated local `develop`:
+
+```sh
+git switch -c feature/short-task-name
+```
+
+For an existing task, return to its feature branch after updating local `develop`, then integrate `upstream/develop`. Prefer `git merge upstream/develop` on a shared branch. Rebase only your own unshared branch, or coordinate a published history rewrite with everyone using it. Resolve conflicts by checking both intended behaviors and rerun the affected checks. Never run `git pull upstream develop` blindly while on a feature branch or use `git pull --rebase` to rewrite a shared branch without agreement.
+
+Fetch and update local `develop` again before requesting final review. If upstream changes after validation, integrate the new base and rerun checks affected by that change. Record the exact base and tested head revisions in the pull request. Validation applies to those revisions, not to future commits.
+
+## Coordinate work across developers
+
+- Give each task a clear scope, owner, acceptance criteria, and expected branch. Agree on ownership before two developers edit the same code or protocol. Use separate clones or Git worktrees for concurrent tasks; do not switch branches or run competing index/staging operations in a shared worktree.
+- Keep one responsibility per pull request. Split independent changes into separate commits. For dependent pull requests, state the dependency, target branch, merge order, and required revalidation after the earlier change lands.
+- Discuss changes to app/driver ABI, persisted settings, capability state, firmware commands, timing, ownership, queues, locks, sleep/wake behavior, or recovery before implementing them. Update declarations, implementations, callers, tests, fixtures, localizations, Xcode target membership, and build scripts together. Preserve compatibility with supported older app/driver combinations, or version and document the incompatible contract.
+- Read the implementation and affected callers before editing. For every control, trace discovery, availability, input validation, firmware call, status decoding, readback, persistence, restoration, failure, disconnect, sleep/wake, and teardown. Independently advertised attributes must remain independently usable and recoverable. A failed response may follow an applied firmware write; retain recovery state until restoration is confirmed according to the interface's actual guarantees.
+- Fix each confirmed nontrivial defect with a regression test that executes production behavior and fails before the fix. Cover missing/read-only peers, boundary values, partial success, retries, stale asynchronous completions, and lifecycle transitions when relevant. Do not replace the failing path with an unconditional-success mock or weaken assertions to make the suite pass.
+- Separate formatting/moves from behavior changes. Do not include unrelated cleanup, generated agent reports, credentials, private firmware dumps, or local environment files. Generate derived profiles through their generator. Keep published changelog sections immutable; add fixes under the pending version.
+- Request an independent review for kernel, firmware, authorization, lifecycle, recovery, or release changes. Give reviewers the exact diff and validation evidence. Reproduce or disprove findings against current source, document the conclusion, and re-review any resulting behavioral changes. Resolve critical correctness or safety findings before merge.
+- Never change another developer's commits or force-push their branch without coordination. When an authorized rewrite is necessary, preserve a local recovery ref and use `--force-with-lease` with the expected remote commit; a lease rejection requires fetching and reviewing the intervening changes. Do not bypass it with `--force`.
+
+## Commit and pull-request handoff
+
+Use Conventional Commits: `type(optional-scope): imperative description`. Use one type per commit, for example `feat(app): expose Custom thermal mode`, `fix(driver): restore only modified power limits`, `test: cover partial recovery`, or `docs: define contributor workflow`. Combined prefixes such as `test,docs:` are invalid. Group related test and documentation changes with their behavioral fix when that makes the commit independently reviewable. Use separate commits for independent changes; never invent a passing test result in a commit message.
+
+Before staging, inspect `git status`, `git diff`, and the untracked-file list. Stage only intended paths. Inspect `git diff --cached` and run `git diff --cached --check` before committing. Fetch immediately before pushing so a changed remote branch is visible; ordinary pushes must fast-forward. Push to your fork and open a draft pull request against `hoaug-tran/ReYogaSMC:develop`, then mark it ready after checks and review are complete.
+
+The pull request must state the problem, final behavior, compatibility impact, and exact verification performed. Include commands, exit codes, passed/failed/skipped counts, relevant compiler diagnostics, tested source revision, and outstanding target tests. Keep raw logs outside the source tree or in CI artifacts. Identify which evidence is source review, host replay, native Debug/Release build, UI rendering, runtime logs, and physical hardware testing. Build success and fixture screenshots do not prove firmware behavior, real sleep/wake recovery, OS permission flows, or every button's behavior.
+
+Do not merge with unresolved critical memory-safety, privilege, unsafe hardware, or teardown defects. Missing native or target-hardware evidence must be explicit; never label untested behavior verified or production-ready. A review cannot guarantee zero future defects. Release acceptance requires defined test cases and evidence on the target hardware, plus a documented rollback path. Publishing a tag, release, package, or EFI/kext installation is a separate authorized action from committing and pushing a fix.
+
 ## Report a device problem
 
 Collect a diagnostic archive with **Diagnostics -> Export diagnostics** in the app, or run the [hardware report tool](Docs/hardware-tool.md). Review exported files before attaching them to a public issue. Include the exact model, BIOS version, macOS version, app and kext versions, requested action, and observed result. Note any differences between AC and battery power or before and after sleep.
@@ -27,6 +83,7 @@ Name files after their primary type or responsibility. Preserve stable identifie
 | `ReYogaSMCApp/Hardware/`                                          | Device state, capability checks, sensors, lighting, input, ACPI, and hardware transactions |
 | `ReYogaSMCApp/Views/`                                             | SwiftUI pages, reusable components, dialogs, formatting, and status HUD                    |
 | `ReYogaSMCApp/Events/`, `Preferences/`, `Diagnostics/`, `System/` | Event mappings, preferences, release/update services, report collection, and macOS actions |
+| `ReYogaSMCApp/Shared/` | Shared types, error definitions, configuration constants, and localization helpers |
 | `ReYogaSMCFanHelper/`                                             | Root fan-authorization broker and XPC client (no firmware commands)                        |
 | `ReYogaSMCHelper/`                                                | Legacy login item helper for macOS 11 and 12                                               |
 | `ReYogaSMCUpdateInstaller/`                                       | One-shot privileged installer and recovery executable for signed updates                   |

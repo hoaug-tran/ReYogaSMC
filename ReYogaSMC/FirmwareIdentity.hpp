@@ -41,6 +41,13 @@ struct Identity {
             pciSubsystems[pciCount++] = value;
     }
 
+    void addEncodedLenovoSubsystem(uint32_t value) {
+        if ((value & 0xffff) == 0x17aa)
+            addPCI(0x17aa, (value >> 16) & 0xffff);
+        else if (((value >> 16) & 0xffff) == 0x17aa)
+            addPCI(0x17aa, value & 0xffff);
+    }
+
     void addSubsystem(const char *text, size_t length) {
         if (!text)
             return;
@@ -128,8 +135,22 @@ struct Identity {
             return;
         if (!isBIOS && !(code[0] >= '0' && code[0] <= '9' && code[1] >= '0' && code[1] <= '9'))
             return;
-        if (isBIOS && (length < 5 || value[4] < '0' || value[4] > '9'))
-            return;
+        if (isBIOS) {
+            const size_t dotLimit = length < 8 ? length : 8;
+            for (size_t i = 0; i < dotLimit; ++i)
+                if (value[i] == '.')
+                    return;
+            const bool ideaBios = length >= 5 && value[4] >= '0' && value[4] <= '9';
+            bool hasDigitPrefix = false;
+            for (unsigned i = 0; i < 4; ++i)
+                if (code[i] >= '0' && code[i] <= '9')
+                    hasDigitPrefix = true;
+            const bool thinkBios = length >= 7 && hasDigitPrefix &&
+                                   upper(value[4]) >= 'A' && upper(value[4]) <= 'Z' &&
+                                   ((value[5] >= '0' && value[5] <= '9') || (value[6] >= '0' && value[6] <= '9'));
+            if (!ideaBios && !thinkBios)
+                return;
+        }
         char *destination = isBIOS ? bios : machine;
         if (destination[0] && strcmp(destination, code))
             conflict = true;

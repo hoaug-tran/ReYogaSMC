@@ -290,14 +290,22 @@ void ReYogaWMI::ACPIEvent(UInt32 argument) {
 
 IOReturn ReYogaWMI::message(UInt32 type, IOService *provider, void *argument) {
     if (type == kIOACPIMessageDeviceNotification) {
+        if (!commandGate || isInactive())
+            return kIOReturnNotAttached;
         if (!argument) {
             AlwaysLog("ACPI notification from %s has no argument",
                       provider ? provider->getName() : "unknown");
             return kIOReturnSuccess;
         }
-
-        ACPIEvent(*static_cast<const UInt32 *>(argument));
-        return kIOReturnSuccess;
+        UInt32 event = *static_cast<const UInt32 *>(argument);
+        return commandGate->runAction([](OSObject *owner, void *evt, void *, void *, void *) -> IOReturn {
+            auto *self = static_cast<ReYogaWMI *>(owner);
+            if (self->stopping || self->isInactive() || !self->YWMI)
+                return kIOReturnNotAttached;
+            self->ACPIEvent(*static_cast<const UInt32 *>(evt));
+            return kIOReturnSuccess;
+        },
+                                      &event);
     }
 
     DebugLog("Forwarding IOService message type=0x%X, provider=%s, argument=%p",

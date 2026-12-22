@@ -262,7 +262,8 @@
         "LastDYTCCommand": {
           "Capabilities": 30995,
           "CommandRaw": 2,
-          "FirmwareError": 1,
+          "FirmwareStatus": 1,
+          "FirmwareSuccess": true,
           "ResultRaw": 1074003457,
           "ResultValid": true,
           "Revision": 5,
@@ -501,6 +502,159 @@
         "SmartFanMode"
       ],
       "expectedCurve": false
+    },
+    {
+      "id": "ideapad-vpc-controls",
+      "model": "IdeaPad VPC2004",
+      "provenance": {
+        "kind": "synthetic-ui-fixture",
+        "description": "IdeaVPC AC-only Always-On USB, ACPI VPC TouchpadLock fallback, and Super Hotkey MuteLEDSupport"
+      },
+      "snapshot": {
+        "IOClass": "IdeaVPC",
+        "ControlProtocolVersion": 1,
+        "AlwaysOnUSBState": 1,
+        "AlwaysOnUSBBatteryCap": false,
+        "TouchpadLock": 0,
+        "MuteLEDSupport": true,
+        "MicMuteLEDSupport": true,
+        "BacklightLevel": 2,
+        "FeatureStatus": {
+          "AlwaysOnUSBState": {
+            "Available": true,
+            "Backend": "ACPI",
+            "Reason": ""
+          },
+          "TouchpadLock": {
+            "Available": true,
+            "Backend": "ACPI VPC",
+            "Reason": ""
+          },
+          "BacklightLevel": {
+            "Available": true,
+            "Backend": "ACPI",
+            "Reason": ""
+          }
+        }
+      },
+      "expectedAvailable": [
+        "AlwaysOnUSBState",
+        "BacklightLevel",
+        "TouchpadLock"
+      ],
+      "expectedCurve": false
+    },
+    {
+      "id": "thinkpad-t14-gen1",
+      "model": "ThinkPad T14 Gen 1 (Intel)",
+      "provenance": {
+        "kind": "public-issue-diagnostic",
+        "comment": "https://github.com/Baio1977/Lenovo-Thinkpad-T14",
+        "reportSHA256": "ec0dcad83a37b9efabb0adb87ca443d2e58171166ab62d01785c4fe724e5bdb2",
+        "attachment": "36669134"
+      },
+      "snapshot": {
+        "ACPIECPath": "IOACPIPlane:/_SB/PCI0@0/LPCB@1f0000/EC",
+        "ACPIHKEYPath": "IOACPIPlane:/_SB/PCI0@0/LPCB@1f0000/EC/HKEY",
+        "BAT_PRIMARY": {
+          "BCSG": 768,
+          "BCTG": 768,
+          "BDSG": 1792,
+          "BICG": 112,
+          "PSSG": 112
+        },
+        "BacklightLevel": "unsupported",
+        "BatteryIndex": 1,
+        "BatteryIndividualAddressing": false,
+        "ChargeStartThreshold": 0,
+        "ChargeStopThreshold": 100,
+        "ControlProtocolVersion": 1,
+        "DYTC": {
+          "FuncMode": "Standard",
+          "Function Status": {
+            "CQL": false,
+            "CSC": false,
+            "MMC": false,
+            "MSC": false,
+            "PSC": false,
+            "STD": true,
+            "STP": false
+          },
+          "PerfMode": "Balance",
+          "ReadbackSource": "DYTC GET",
+          "Revision": 6,
+          "SubRevision": 0,
+          "lapmode": false,
+          "stpmode": false
+        },
+        "EC Capability": "RW",
+        "Fan1RPM": 0,
+        "FeatureStatus": {
+          "BacklightLevel": {
+            "Available": false,
+            "Backend": "ThinkPad ACPI",
+            "Reason": "Keyboard backlight not advertised"
+          },
+          "BatteryIndex": {
+            "Available": false,
+            "Backend": "ThinkPad ACPI",
+            "Reason": "Single battery platform"
+          },
+          "CPUBoostPower": {
+            "Available": false,
+            "Backend": "ThinkPad ACPI",
+            "Reason": "Direct CPU power-limit control is not implemented or validated for this ThinkPad. Firmware-managed performance profiles may be available through DYTC."
+          },
+          "CPUPowerReset": {
+            "Available": false,
+            "Backend": "ThinkPad ACPI",
+            "Reason": "Direct CPU power-limit control is not implemented or validated for this ThinkPad. Firmware-managed performance profiles may be available through DYTC."
+          },
+          "CPUSustainedPower": {
+            "Available": false,
+            "Backend": "ThinkPad ACPI",
+            "Reason": "Direct CPU power-limit control is not implemented or validated for this ThinkPad. Firmware-managed performance profiles may be available through DYTC."
+          },
+          "ChargeStartThreshold": {
+            "Available": true,
+            "Backend": "ThinkPad ACPI",
+            "Reason": ""
+          },
+          "ChargeStopThreshold": {
+            "Available": true,
+            "Backend": "ThinkPad ACPI",
+            "Reason": ""
+          },
+          "FnlockMode": {
+            "Available": true,
+            "Backend": "ThinkPad ACPI",
+            "Reason": ""
+          },
+          "SmartFanMode": {
+            "Available": true,
+            "Backend": "ThinkPad ACPI",
+            "Reason": ""
+          }
+        },
+        "FnlockMode": false,
+        "IOClass": "ThinkVPC",
+        "LEDSupport": true,
+        "MicMuteLED": 257,
+        "MuteLEDSupport": true,
+        "SmartFanMode": 2,
+        "ThinkFanAccessFailed": false,
+        "ThinkFanCurveVersion": 1,
+        "ThinkFanProtocolVersion": 1,
+        "ThinkFanTelemetryVersion": 1,
+        "ThinkPadACPIAnalysisVersion": 1
+      },
+      "expectedAvailable": [
+        "ChargeStartThreshold",
+        "ChargeStopThreshold",
+        "FnlockMode",
+        "SmartFanMode"
+      ],
+      "expectedCurve": true
     }
   ]
 }

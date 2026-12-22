@@ -19,7 +19,9 @@ final class DriverConnection: NSObject {
     private var authorizationGeneration: UInt64 = 0
     private var thinkWakeObserver: NSObjectProtocol?
     private let outputMuteObserver = CoreAudioMuteObserver()
+    private let inputMuteObserver = CoreAudioMuteObserver(input: true)
     private var supportsMuteLED = false
+    private var supportsMicMuteLED = false
     private var fanHelper: ThinkFanHelper?
     private var fanHelper2: ThinkFanHelper?
     private var subscriptions = Set<AnyCancellable>()
@@ -87,7 +89,7 @@ final class DriverConnection: NSObject {
             for service in candidates {
                 found = true
                 guard let props = getProperties(service), let provider = props["IOClass"] as? String,
-                      ["IdeaVPC", "ThinkVPC", "DYVPC", "ReYogaHIDD"].contains(provider) else {
+                      ["IdeaVPC", "ThinkVPC", "ReYogaVPC", "DYVPC", "ReYogaHIDD"].contains(provider) else {
                     if error.hasPrefix("ReYogaSMC.kext is required") {
                         error = "The kext is loaded, but no supported Lenovo firmware control interface is available. Independent SMC sensors and USB RGB remain available."
                     }
@@ -98,7 +100,7 @@ final class DriverConnection: NSObject {
                     continue
                 }
                 let protocolVersion = (props["ControlProtocolVersion"] as? Int) ?? 0
-                if ["IdeaVPC", "ThinkVPC"].contains(provider) && protocolVersion != 1 {
+                if ["IdeaVPC", "ThinkVPC", "ReYogaVPC"].contains(provider) && protocolVersion != 1 {
                     error = "The loaded driver does not provide a compatible control protocol. Boot the matching ReYogaSMC driver and retry."
                     continue
                 }
@@ -115,7 +117,8 @@ final class DriverConnection: NSObject {
                 }
                 IOObjectRetain(service)
                 context.service = service; context.connect = connection; self.provider = provider
-                supportsMuteLED = HardwareSnapshot.thinkSpeakerMuteLEDSupported(providerClass: provider, properties: props)
+                supportsMuteLED = HardwareSnapshot.speakerMuteLEDSupported(providerClass: provider, properties: props)
+                supportsMicMuteLED = HardwareSnapshot.micMuteLEDSupported(providerClass: provider, properties: props)
                 manager.setDriverState(.ready, message: "Hardware driver ready")
                 watchDriverTermination(service)
                 loadConfig()
@@ -172,8 +175,11 @@ final class DriverConnection: NSObject {
         if let observer = thinkWakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         thinkWakeObserver = nil
         supportsMuteLED = false
+        supportsMicMuteLED = false
         outputMuteObserver.stop()
+        inputMuteObserver.stop()
         resetMuteLEDStatusCache()
+        resetMicMuteLEDStatusCache()
         if context.connect != 0 {
             _ = IOConnectCallScalarMethod(context.connect, UInt32(kRYSMCUCClose), nil, 0, nil, nil)
             IOServiceClose(context.connect); context.connect = 0
@@ -189,15 +195,10 @@ final class DriverConnection: NSObject {
             context.events = ideaEvents
             isOpen = registerNotification(context)
             prepareControls()
-            if !defaults.bool(forKey: "DisableFan") {
-                if (ECCap == "RW" || ECCap == nil || provider == "IdeaVPC"), getNumber("ThinkFanProtocolVersion", context.service) == 1 {
-                    if isOpen {
-                        thinkFanAutoInitAttempted = true
-                        initializeThinkFans()
-                    }
-                }
-            }
             ensureThinkWakeObserver()
+            syncThinkMuteLEDObserver()
+            if canSyncMicMuteLED { micMuteLEDHelper(context.service) }
+            if canSyncThinkMuteLED { muteLEDHelper(context.service) }
         case "ThinkVPC":
             context.events = thinkEvents
             isOpen = registerNotification(context)
@@ -213,8 +214,11 @@ final class DriverConnection: NSObject {
                 }
             }
 
-            thinkWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.thinkWakeup() }
+            ensureThinkWakeObserver()
             syncThinkMuteLEDObserver()
+        case "ReYogaVPC":
+            isOpen = registerNotification(context)
+            prepareControls()
         case "ReYogaHIDD":
             context.events = HIDDEvents
             isOpen = registerNotification(context)
@@ -231,7 +235,7 @@ final class DriverConnection: NSObject {
         }
         manager.installFanHelpers(fanHelper, secondary: fanHelper2)
         manager.setFirmwareEventsUnavailable(!isOpen && provider != "DYVPC")
-        if isOpen && provider != "ReYogaHIDD" { loadEvents(&context.events) }
+        if isOpen && !["ReYogaHIDD", "ReYogaVPC"].contains(provider) { loadEvents(&context.events) }
         else if !isOpen && provider != "DYVPC" {
             ReYogaDiagnostics.shared.record("firmware_notifications_unavailable", ["provider": provider, "reason": "Notification registration failed"])
         }
@@ -248,7 +252,7 @@ final class DriverConnection: NSObject {
 
     private func ensureThinkWakeObserver() {
         guard thinkWakeObserver == nil else { return }
-        if provider == "ThinkVPC" || (provider == "IdeaVPC" && getNumber("ThinkFanProtocolVersion", context.service) == 1) {
+        if provider == "ThinkVPC" || supportsMuteLED || supportsMicMuteLED {
             thinkWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.thinkWakeup() }
         }
@@ -267,9 +271,9 @@ final class DriverConnection: NSObject {
     private func initializeThinkFans() {
         guard !manager.isShuttingDown, !manager.thinkFanAuthorizationBusy, fanHelper == nil,
               context.connect != 0, context.service != 0,
-              ["ThinkVPC", "IdeaVPC"].contains(provider),
+              provider == "ThinkVPC",
               !defaults.bool(forKey: "DisableFan"),
-              (getString("EC Capability", context.service) == "RW" || provider == "IdeaVPC"),
+              getString("EC Capability", context.service) == "RW",
               getNumber("ThinkFanProtocolVersion", context.service) == 1 else { return }
         let generation = connectionGeneration
         let authorization = authorizationGeneration
@@ -284,7 +288,7 @@ final class DriverConnection: NSObject {
                 self.manager.setThinkFanAuthorization(busy: false)
                 ReYogaDiagnostics.shared.record("think_fan_authorization", ["authorized": true])
                 self.fanHelper = self.makeThinkFan(main: true)
-                if getBoolean("Dual fan", self.context.service), self.defaults.bool(forKey: "SecondThinkFan") || self.provider == "IdeaVPC" {
+                if getBoolean("Dual fan", self.context.service), self.defaults.bool(forKey: "SecondThinkFan") {
                     self.fanHelper2 = self.makeThinkFan(main: false)
                 }
                 self.manager.installFanHelpers(self.fanHelper, secondary: self.fanHelper2)
@@ -363,7 +367,7 @@ final class DriverConnection: NSObject {
         guard context.service != 0 else { return }
         if !context.events.isEmpty,
            Bundle.main.bundlePath.hasPrefix("/Applications"),
-           provider != "ReYogaHIDD" {
+           !["ReYogaHIDD", "ReYogaVPC"].contains(provider) {
             saveEvents(context.events)
         }
 
@@ -386,12 +390,19 @@ final class DriverConnection: NSObject {
     }
 
     private var canSyncThinkMuteLED: Bool {
-        provider == "ThinkVPC" && supportsMuteLED && context.service != 0 &&
+        supportsMuteLED && context.service != 0 &&
             HardwareSnapshot.isThinkMuteLEDFixupEnabled(defaults)
     }
 
+    private var canSyncMicMuteLED: Bool {
+        supportsMicMuteLED && context.service != 0
+    }
+
     @objc private func thinkWakeup() {
-        micMuteLEDHelper(context.service)
+        if canSyncMicMuteLED {
+            inputMuteObserver.refreshDevice()
+            micMuteLEDHelper(context.service)
+        }
         if canSyncThinkMuteLED {
             outputMuteObserver.refreshDevice()
             muteLEDHelper(context.service)
@@ -414,7 +425,7 @@ final class DriverConnection: NSObject {
     }
 
     func refreshThinkMuteLEDFixup() {
-        guard provider == "ThinkVPC", supportsMuteLED, context.service != 0 else { return }
+        guard supportsMuteLED, context.service != 0 else { return }
         syncThinkMuteLEDObserver()
         if canSyncThinkMuteLED {
             muteLEDHelper(context.service)
@@ -424,13 +435,21 @@ final class DriverConnection: NSObject {
     }
 
     private func syncThinkMuteLEDObserver() {
-        guard canSyncThinkMuteLED else {
+        if canSyncThinkMuteLED {
+            outputMuteObserver.start { [weak self] in
+                guard let self = self, self.canSyncThinkMuteLED else { return }
+                muteLEDHelper(self.context.service, false)
+            }
+        } else {
             outputMuteObserver.stop()
-            return
         }
-        outputMuteObserver.start { [weak self] in
-            guard let self = self, self.canSyncThinkMuteLED else { return }
-            muteLEDHelper(self.context.service, false)
+        if canSyncMicMuteLED {
+            inputMuteObserver.start { [weak self] in
+                guard let self = self, self.canSyncMicMuteLED else { return }
+                micMuteLEDHelper(self.context.service, false)
+            }
+        } else {
+            inputMuteObserver.stop()
         }
     }
 

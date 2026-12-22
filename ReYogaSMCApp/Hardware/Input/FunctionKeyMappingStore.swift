@@ -12,20 +12,22 @@ final class FunctionKeyMappingStore: ObservableObject {
     var perform: ((KeyMappingOutput) -> Void)?
     private let defaults: UserDefaults
     private let engine = KeyMappingEngine()
+    private let secureInputEnabled: () -> Bool
     @Published private(set) var profileRules: [KeyMappingRule] = []
     private var suspended = false
     private var captureToken: UInt64 = 0
     private var captureLimit = 1
     private var firmwareState = KeyMappingState()
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, secureInputEnabled: @escaping () -> Bool = KeyMappingEngine.isSecureInputEnabled) {
         self.defaults = defaults
+        self.secureInputEnabled = secureInputEnabled
         enabled = defaults.bool(forKey: "FunctionKeyMappingEnabled")
         if let data = defaults.data(forKey: "FunctionKeyMappings") {
             if let document = KeyMappingDocument.decode(from: data) { rules = document.rules }
             else { settingsWarning = "Saved mappings are invalid; original data was preserved." }
         }
-        engine.onOutput = { [weak self] in self?.perform?($0) }
+        engine.onOutput = { [weak self] in self?.performOutput($0) }
         engine.onCapture = { [weak self] trigger in self?.receiveCapture(trigger) }
         engine.onCaptureCancellation = { [weak self] in self?.cancelRecording() }
         engine.onState = { [weak self] running, message in
@@ -118,7 +120,7 @@ final class FunctionKeyMappingStore: ObservableObject {
     }
 
     func beginRecording(limit: Int = 1) {
-        guard enabled, running else { return }
+        guard enabled, running, !secureInputEnabled() else { return }
         captureToken &+= 1
         captureLimit = min(max(limit, 1), KeyMappingOutput.maximumSequenceLength)
         captured = []
@@ -132,6 +134,7 @@ final class FunctionKeyMappingStore: ObservableObject {
     }
 
     private func receiveCapture(_ trigger: KeyMappingTrigger) {
+        guard !secureInputEnabled() else { cancelRecording(); return }
         guard recording, captured.count < captureLimit else { return }
         captured.append(trigger)
         if captured.count == captureLimit { cancelRecording() }
@@ -140,11 +143,17 @@ final class FunctionKeyMappingStore: ObservableObject {
     // Firmware callbacks already run on main; only reviewed software events reach this entry.
     func handleFirmware(_ trigger: KeyMappingTrigger) -> Bool {
         guard enabled, !suspended else { return false }
+        guard !secureInputEnabled() else { cancelRecording(); return false }
         let decision = firmwareState.process(trigger: trigger, down: true)
         _ = firmwareState.process(trigger: trigger, down: false)
         if let captured = decision.captured { receiveCapture(captured) }
-        if let output = decision.output { perform?(output) }
+        if let output = decision.output { performOutput(output) }
         return decision.consume
+    }
+
+    private func performOutput(_ output: KeyMappingOutput) {
+        guard enabled, !suspended, !secureInputEnabled() else { return }
+        perform?(output)
     }
 
     func prepareForSleep() { suspended = true; stop() }

@@ -221,7 +221,7 @@ def package_manifest(version, prerelease=''):
             for mode in ('Debug', 'Release') for product, members in executables.items()}
 
 
-def verify_assets(folder, version=None, prerelease='', require_provenance=False):
+def verify_assets(folder, version=None, prerelease='', require_provenance=False, expected_source=None):
     folder = pathlib.Path(folder)
     version = version or os.environ.get('BUILD_VERSION') or project_version((ROOT / PROJECT).read_text(encoding='utf-8'))
     prerelease = validate_prerelease(prerelease)
@@ -260,8 +260,10 @@ def verify_assets(folder, version=None, prerelease='', require_provenance=False)
     if require_provenance:
         sources = {mode: json.loads((folder / mode / 'source-manifest.json').read_text(encoding='utf-8'))
                    for mode in ('Debug', 'Release')}
-        if sources['Debug']['files'] != sources['Release']['files']:
+        if sources['Debug'] != sources['Release']:
             raise ValueError('Debug and Release were built from different source snapshots')
+        if expected_source is not None and sources['Debug'] != expected_source:
+            raise ValueError('Packages were built from different checked-out source; rebuild before publishing')
         provenance = {'sources': sources, 'artifacts': {line.split('  ', 1)[1]: line.split('  ', 1)[0] for line in lines}}
         (folder / 'BUILD_PROVENANCE.json').write_text(json.dumps(provenance, indent=2) + '\n', encoding='utf-8')
 
@@ -303,7 +305,8 @@ def main():
         print(json.dumps({key: result[key] for key in ('version', 'prerelease', 'tag', 'publish', 'revision')}))
     elif args.command == 'verify-assets':
         prerelease = args.prerelease if args.prerelease is not None else os.environ.get('BUILD_PRERELEASE', '')
-        verify_assets(ROOT / args.assets, args.version, prerelease=prerelease, require_provenance=True)
+        verify_assets(ROOT / args.assets, args.version, prerelease=prerelease, require_provenance=True,
+                      expected_source=source_snapshot())
     else:
         require_clean_source()
         result = json.loads((ROOT / args.plan).read_text(encoding='utf-8'))

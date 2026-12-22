@@ -31,12 +31,10 @@ void IdeaVPC::updateAll() {
         AlwaysLog("Firmware end: VPC event handshake");
     if (wmig) {
         UInt32 val = 0;
-        if (wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &val))
+        if (wmig->getThermalMode(&val))
             setProperty(smartFanPrompt, val, 32);
         if (wmig->getGameZoneData(GAME_ZONE_WMI_GET_OVER_DRIVE, &val))
             setProperty(overDrivePrompt, val, 32);
-        if (wmig->getGameZoneData(GAME_ZONE_WMI_GET_WIN_KEY, &val))
-            setProperty(winKeyPrompt, val, 32);
         if (wmig->getGameZoneData(GAME_ZONE_WMI_GET_TOUCHPAD, &val))
             setProperty(touchpadLockPrompt, val, 32);
         if (wmig->hasLightingMethod) {
@@ -51,15 +49,13 @@ void IdeaVPC::updateAll() {
             }
         }
     }
+    super::updateAll();
     updateTelemetry();
     if (trace)
         AlwaysLog("Firmware begin: feature status");
     updateFeatureStatus();
     if (trace)
-        AlwaysLog("Firmware end: feature status; begin: base VPC refresh");
-    super::updateAll();
-    if (trace)
-        AlwaysLog("Firmware end: base VPC refresh");
+        AlwaysLog("Firmware end: feature status");
 }
 
 bool IdeaVPC::start(IOService *provider) {
@@ -171,6 +167,25 @@ bool IdeaVPC::initVPC() {
     capabilities->release();
 
     AlwaysLog("Boot stage: _CFG read; reading keyboard capabilities");
+    touchpadCap = configAvailable && ((config >> CFG_TOUCHPAD_BIT) & 0x1) &&
+                  vpc->validateObject(readVPCStatus) == kIOReturnSuccess &&
+                  vpc->validateObject(writeVPCStatus) == kIOReturnSuccess;
+    if (touchpadCap) {
+        UInt32 tpState = 0, retries = 0;
+        if (read_ec_data(VPCCMD_R_TOUCHPAD, &tpState, &retries)) {
+            TouchPadEnabledHW = (tpState != 0);
+            touchpadStateKnown = true;
+            setProperty(touchpadLockPrompt, static_cast<UInt32>(TouchPadEnabledHW ? 0 : 1), 32);
+        }
+    }
+    cameraCap = configAvailable && ((config >> CFG_CAMERA_BIT) & 0x1) &&
+                vpc->validateObject(readVPCStatus) == kIOReturnSuccess &&
+                vpc->validateObject(writeVPCStatus) == kIOReturnSuccess;
+    if (cameraCap) {
+        UInt32 camState = 0, retries = 0;
+        if (read_ec_data(VPCCMD_R_CAMERA, &camState, &retries))
+            setProperty("CameraEnabled", camState != 0);
+    }
     updateKeyboardCapability();
     AlwaysLog("Boot stage: keyboard capabilities read; reading battery capabilities");
     updateBatteryCapability();
@@ -202,6 +217,8 @@ bool IdeaVPC::initVPC() {
 }
 
 void IdeaVPC::brightnessAction(OSObject *owner, IOTimerEventSource *timer) {
+    if (stopping || !telemetryAwake || !brightnessPoller)
+        return;
     updateVPC();
     if (brightnessPoller->setTimeoutMS(BR_POLLING_INTERVAL) != kIOReturnSuccess)
         AlwaysLog("Failed to set poller");
@@ -211,7 +228,12 @@ void IdeaVPC::brightnessAction(OSObject *owner, IOTimerEventSource *timer) {
 
 bool IdeaVPC::exitVPC() {
     telemetryAwake = false;
+    restorePlatformFans();
     restorePowerLimits();
+    wmig = nullptr;
+    wmio = nullptr;
+    wmih = nullptr;
+    removeProperty("Game Zone");
     if (telemetryPoller) {
         telemetryPoller->cancelTimeout();
         telemetryPoller->disable();
@@ -219,6 +241,7 @@ bool IdeaVPC::exitVPC() {
         OSSafeReleaseNULL(telemetryPoller);
     }
     if (brightnessPoller) {
+        brightnessPoller->cancelTimeout();
         brightnessPoller->disable();
         workLoop->removeEventSource(brightnessPoller);
     }
@@ -229,11 +252,45 @@ bool IdeaVPC::exitVPC() {
 IOReturn IdeaVPC::message(UInt32 type, IOService *provider, void *argument) {
     if (safeMode)
         return super::message(type, provider, argument);
+    switch (type) {
+    case kSMC_YogaEvent:
+    case kSMC_FnlockEvent:
+    case kSMC_getConservation:
+    case kSMC_setConservation:
+        break;
+    case kIOACPIMessageDeviceNotification:
+        if (argument && *(reinterpret_cast<UInt32 *>(argument)) == kIOACPIMessageReserved)
+            break;
+        return super::message(type, provider, argument);
+    default:
+        return super::message(type, provider, argument);
+    }
+    if (!commandGate || isInactive())
+        return kIOReturnNotReady;
+    return commandGate->runAction([](OSObject *owner, void *msgType, void *prov, void *arg, void *) -> IOReturn {
+        auto self = static_cast<IdeaVPC *>(owner);
+        if (self->stopping || self->isInactive() || !self->isFirmwareAwake())
+            return kIOReturnNotReady;
+        return self->messageGated(*static_cast<UInt32 *>(msgType), static_cast<IOService *>(prov), arg);
+    },
+                                  &type, provider, argument);
+}
 
+IOReturn IdeaVPC::messageGated(UInt32 type, IOService *provider, void *argument) {
     switch (type) {
     case kSMC_YogaEvent: {
+        if (!argument)
+            return kIOReturnBadArgument;
         UInt32 mode = *(reinterpret_cast<UInt32 *>(argument));
         DebugLog("message: %s Yoga mode 0x%x", provider->getName(), mode);
+        if (yogaModeWMI) {
+            const char *posture = mode == 1 ? "Laptop" : mode == 2 ? "Tablet"
+                                                     : mode == 3   ? "Stand"
+                                                     : mode == 4   ? "Tent"
+                                                                   : nullptr;
+            if (posture)
+                setProperty("YogaMode", posture);
+        }
         notifyClient(0x10, mode); // Since vpc_bit is less than 16
         if (backlightCap && automaticBacklightMode & BIT(1)) {
             updateKeyboard();
@@ -276,13 +333,11 @@ IOReturn IdeaVPC::message(UInt32 type, IOService *provider, void *argument) {
         break;
 
     case kIOACPIMessageDeviceNotification:
-        if (argument && *(reinterpret_cast<UInt32 *>(argument)) == kIOACPIMessageReserved) {
-            updateVPC();
-            break;
-        }
+        updateVPC();
+        break;
 
     default:
-        return super::message(type, provider, argument);
+        return kIOReturnUnsupported;
     }
 
     return kIOReturnSuccess;
@@ -358,10 +413,11 @@ void IdeaVPC::updateVPC(UInt32 event) {
                 break;
 
             case 2:
-                if (!read_ec_data(VPCCMD_R_BL_POWER, &result, &retries))
+                if (!read_ec_data(VPCCMD_R_BL_POWER, &result, &retries)) {
                     AlwaysLog("Failed to read VPCCMD_R_BL_POWER %d", retries);
-                else
-                    DebugLog("Open lid? 0x%x %s", result, result ? "on" : "off");
+                    break;
+                }
+                DebugLog("Open lid? 0x%x %s", result, result ? "on" : "off");
                 data = result;
                 // functional, TODO: turn off screen on demand
                 break;
@@ -398,15 +454,19 @@ void IdeaVPC::updateVPC(UInt32 event) {
                 break;
 
             case 5:
-                if (!read_ec_data(VPCCMD_R_TOUCHPAD, &result, &retries))
+                if (!read_ec_data(VPCCMD_R_TOUCHPAD, &result, &retries)) {
                     AlwaysLog("Failed to read VPCCMD_R_TOUCHPAD %d", retries);
-                else
-                    DebugLog("Fn+F6 touchpad 0x%x %s", result, result ? "on" : "off");
+                    break;
+                }
+                DebugLog("Fn+F6 touchpad 0x%x %s", result, result ? "on" : "off");
                 if (TouchPadEnabledHW == (result != 0)) {
                     DebugLog("Skip duplicate touchpad report");
                     continue;
                 }
                 TouchPadEnabledHW = (result != 0);
+                touchpadStateKnown = true;
+                if (touchpadCap && !gzTouchpadCap)
+                    setProperty(touchpadLockPrompt, static_cast<UInt32>(TouchPadEnabledHW ? 0 : 1), 32);
                 data = result;
                 time = 1;
                 break;
@@ -417,6 +477,10 @@ void IdeaVPC::updateVPC(UInt32 event) {
                 break;
 
             case 7:
+                if (cameraCap && read_ec_data(VPCCMD_R_CAMERA, &result, &retries)) {
+                    setProperty("CameraEnabled", result != 0);
+                    data = result;
+                }
                 DebugLog("Fn+F8 camera");
                 time = 1;
                 break;
@@ -566,20 +630,84 @@ IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
         return kIOReturnInvalid;
     if (state == 0) {
         telemetryAwake = false;
+        restorePlatformFans();
         restorePowerLimits();
         if (telemetryPoller)
             telemetryPoller->cancelTimeout();
+        if (brightnessPoller)
+            brightnessPoller->cancelTimeout();
+        if ((automaticBacklightMode & BIT(3)) && muteLEDSupport) {
+            muteLEDStateSaved = muteLEDState;
+            if (muteLEDState)
+                setMuteLED(false);
+        }
+        if ((automaticBacklightMode & BIT(4)) && micMuteLEDSupport) {
+            micMuteLEDStateSaved = micMuteLEDState;
+            if (micMuteLEDState)
+                setMicMuteLED(false);
+        }
     }
-    IOReturn ret = super::setPowerState(state, device);
+    IOReturn ret = setBacklightPowerState(state, device);
     if (state != 0) {
         telemetryAwake = true;
         auto currentFullFan = getProperty(fullFanPrompt);
-        if (currentFullFan == kOSBooleanTrue && wmig)
-            wmig->setFanFullSpeed(true);
+        if (currentFullFan == kOSBooleanTrue)
+            applyFanFullSpeed(true);
+        if (!gzSmartFanCap && supportsThermalProfiles())
+            restoreThermalOnWake();
+        if (touchpadCap && !gzTouchpadCap) {
+            UInt32 tpState = 0, retries = 0;
+            if (read_ec_data(VPCCMD_R_TOUCHPAD, &tpState, &retries)) {
+                TouchPadEnabledHW = (tpState != 0);
+                touchpadStateKnown = true;
+                setProperty(touchpadLockPrompt, static_cast<UInt32>(TouchPadEnabledHW ? 0 : 1), 32);
+            }
+        }
+        if ((automaticBacklightMode & BIT(3)) && muteLEDSupport && muteLEDStateSaved)
+            setMuteLED(true);
+        if ((automaticBacklightMode & BIT(4)) && micMuteLEDSupport && micMuteLEDStateSaved)
+            setMicMuteLED(true);
         updateFeatureStatus();
         updateTelemetry();
         if (telemetryPoller)
             telemetryPoller->setTimeoutMS(telemetryIntervalMS);
+        if (brightnessPoller)
+            brightnessPoller->setTimeoutMS(BR_POLLING_INTERVAL);
     }
     return ret;
+}
+
+bool IdeaVPC::readSMCSensorGated(UInt8 code, UInt32 &value) {
+    // Keep legacy Game Zone discovery and SMC fallback reads on the VPC owner gate.
+    if (!wmig)
+        return false;
+    // 0xE0/0xE1 and 0xF0/0xF1 are IdeaSMC::SensorCode, not firmware command IDs.
+    switch (code) {
+    case 0xF0:
+    case 0xF1:
+        return wmig->getFanSpeed(code - 0xF0U, &value);
+    case 0xE0:
+        return wmig->getCPUTemperature(&value);
+    case 0xE1:
+        return wmig->getGPUTemperature(&value);
+    case GAME_ZONE_WMI_GET_FAN_ONE:
+    case GAME_ZONE_WMI_GET_FAN_TWO:
+        return wmig->getGameZoneData(code, &value) ||
+               wmig->getOtherModeFanSpeed(code == GAME_ZONE_WMI_GET_FAN_ONE ? 0 : 1, &value);
+    case GAME_ZONE_WMI_GET_TMP_CPU:
+        return wmig->getGameZoneData(code, &value) || wmig->getCPUTemperature(&value);
+    case GAME_ZONE_WMI_GET_TMP_GPU:
+        return wmig->getGameZoneData(code, &value) || wmig->getGPUTemperature(&value);
+    case GAME_ZONE_WMI_GET_FAN_NUM:
+        if (wmig->fanCount) {
+            value = wmig->fanCount;
+            return true;
+        }
+        return wmig->getGameZoneData(code, &value);
+    case GAME_ZONE_WMI_GET_FAN_MAX:
+    case GAME_ZONE_WMI_GET_TMP_IR:
+        return wmig->getGameZoneData(code, &value);
+    default:
+        return false;
+    }
 }

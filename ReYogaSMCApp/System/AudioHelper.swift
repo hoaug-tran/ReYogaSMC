@@ -110,11 +110,11 @@ private func defaultAudioDevice(for prop: AudioObjectPropertyAddress) -> AudioDe
     return device
 }
 
-private func outputMuteAddress(for device: AudioDeviceID) -> AudioObjectPropertyAddress? {
+private func muteAddress(for device: AudioDeviceID, scope: AudioObjectPropertyScope) -> AudioObjectPropertyAddress? {
     for element in [kAudioObjectPropertyElementMain, AudioObjectPropertyElement(1)] {
         var addr = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyMute,
-            mScope: kAudioDevicePropertyScopeOutput,
+            mScope: scope,
             mElement: element
         )
         if AudioObjectHasProperty(device, &addr) {
@@ -126,7 +126,7 @@ private func outputMuteAddress(for device: AudioDeviceID) -> AudioObjectProperty
 
 private func currentOutputMute() -> Bool? {
     if let outputDevice = defaultAudioDevice(for: defaultOutputDeviceProp),
-       let addr = outputMuteAddress(for: outputDevice),
+       let addr = muteAddress(for: outputDevice, scope: kAudioDevicePropertyScopeOutput),
        let value = try? AudioProperty<UInt32>(device: outputDevice, prop: addr).get().get() {
         return value != 0
     }
@@ -135,7 +135,8 @@ private func currentOutputMute() -> Bool? {
 
 private func currentInputMute() -> Bool? {
     if let inputDevice = defaultAudioDevice(for: defaultInputDeviceProp),
-       let value = try? AudioProperty<UInt32>(device: inputDevice, prop: muteInputVolumeProp).get().get() {
+       let addr = muteAddress(for: inputDevice, scope: kAudioDevicePropertyScopeInput),
+       let value = try? AudioProperty<UInt32>(device: inputDevice, prop: addr).get().get() {
         return value != 0
     }
     return scriptHelper(getMicVolumeAS, "MicMute").map { $0.int32Value == 0 }
@@ -143,6 +144,7 @@ private func currentInputMute() -> Bool? {
 
 final class CoreAudioMuteObserver {
     private let queue = DispatchQueue.main
+    private let isInput: Bool
     private var isStarted = false
     private var systemListenerBlock: AudioObjectPropertyListenerBlock?
     private var deviceListenerBlock: AudioObjectPropertyListenerBlock?
@@ -150,12 +152,16 @@ final class CoreAudioMuteObserver {
     private var observedAddress: AudioObjectPropertyAddress?
     private var onChange: (() -> Void)?
 
+    init(input: Bool = false) {
+        self.isInput = input
+    }
+
     func start(onChange: @escaping () -> Void) {
         stop()
         isStarted = true
         self.onChange = onChange
 
-        var addr = defaultOutputDeviceProp
+        var addr = isInput ? defaultInputDeviceProp : defaultOutputDeviceProp
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             guard let self = self, self.isStarted else { return }
             self.refreshDevice()
@@ -165,7 +171,7 @@ final class CoreAudioMuteObserver {
         if status == noErr {
             systemListenerBlock = block
         } else {
-            os_log("Failed to observe default output audio device (0x%08x)", type: .error, status)
+            os_log("Failed to observe default audio device (0x%08x)", type: .error, status)
         }
         refreshDevice()
     }
@@ -173,8 +179,9 @@ final class CoreAudioMuteObserver {
     func refreshDevice() {
         guard isStarted else { return }
         detachDeviceListener()
-        guard let device = defaultAudioDevice(for: defaultOutputDeviceProp),
-              var addr = outputMuteAddress(for: device) else { return }
+        let deviceProp = isInput ? defaultInputDeviceProp : defaultOutputDeviceProp
+        guard let device = defaultAudioDevice(for: deviceProp),
+              var addr = muteAddress(for: device, scope: isInput ? kAudioDevicePropertyScopeInput : kAudioDevicePropertyScopeOutput) else { return }
 
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             guard let self = self, self.isStarted else { return }
@@ -186,7 +193,7 @@ final class CoreAudioMuteObserver {
             observedAddress = addr
             deviceListenerBlock = block
         } else {
-            os_log("Failed to observe output mute property (0x%08x)", type: .error, status)
+            os_log("Failed to observe mute property (0x%08x)", type: .error, status)
         }
     }
 
@@ -195,7 +202,7 @@ final class CoreAudioMuteObserver {
         onChange = nil
         detachDeviceListener()
         if let block = systemListenerBlock {
-            var addr = defaultOutputDeviceProp
+            var addr = isInput ? defaultInputDeviceProp : defaultOutputDeviceProp
             _ = AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &addr, queue, block)
             systemListenerBlock = nil
         }
@@ -217,7 +224,15 @@ final class CoreAudioMuteObserver {
     }
 
     deinit {
-        stop()
+        if let block = deviceListenerBlock,
+           observedDevice != AudioDeviceID(kAudioObjectUnknown),
+           var addr = observedAddress {
+            _ = AudioObjectRemovePropertyListenerBlock(observedDevice, &addr, queue, block)
+        }
+        if let block = systemListenerBlock {
+            var addr = isInput ? defaultInputDeviceProp : defaultOutputDeviceProp
+            _ = AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &addr, queue, block)
+        }
     }
 }
 
@@ -235,7 +250,8 @@ class AudioHelper {
         }
         self.inputDevice = inputDevice
         self.inputVolume = AudioProperty<Float>(device: inputDevice, prop: primaryInputVolumeProp)
-        self.inputMute = AudioProperty<UInt32>(device: inputDevice, prop: muteInputVolumeProp)
+        let muteProp = muteAddress(for: inputDevice, scope: kAudioDevicePropertyScopeInput) ?? muteInputVolumeProp
+        self.inputMute = AudioProperty<UInt32>(device: inputDevice, prop: muteProp)
     }
 
     func micMuteHelper(_ service: io_service_t, _ name: String) {
@@ -250,14 +266,14 @@ class AudioHelper {
                       try inputMute.get().get() == 0 else {
                     throw AudioPropertyError.noProperty
                 }
-                if getProperties(service)?["MicMuteLED"] != nil { _ = sendNumber("MicMuteLED", 0, service) }
+                _ = writeMicMuteLED(false, service, onlyIfSupported: true)
                 showOSDRes(name, "Unmute", .kMic)
             } else {
                 guard try inputMute.set(1).get() == 1,
                       try inputMute.get().get() == 1 else {
                     throw AudioPropertyError.noProperty
                 }
-                if getProperties(service)?["MicMuteLED"] != nil { _ = sendNumber("MicMuteLED", 2, service) }
+                _ = writeMicMuteLED(true, service, onlyIfSupported: true)
                 showOSDRes(name, "Mute", .kMicOff)
             }
         } catch {
@@ -267,12 +283,30 @@ class AudioHelper {
     }
 }
 
-func micMuteLEDHelper(_ service: io_service_t) {
+private var lastMicMuteLEDStatus: Bool?
+
+func resetMicMuteLEDStatusCache() {
+    lastMicMuteLEDStatus = nil
+}
+
+private func writeMicMuteLED(_ muted: Bool, _ service: io_service_t, onlyIfSupported: Bool = false) -> Bool {
+    guard service != 0 else { return false }
+    if onlyIfSupported {
+        let props = getProperties(service)
+        guard props?["MicMuteLEDSupport"] as? Bool == true || props?["MicMuteLED"] != nil else { return false }
+    }
+    guard sendNumber("MicMuteLED", muted ? 2 : 0, service) else { return false }
+    lastMicMuteLEDStatus = muted
+    return true
+}
+
+func micMuteLEDHelper(_ service: io_service_t, _ wake: Bool = true) {
     guard service != 0, let mute = currentInputMute() else {
         os_log("Failed to update Mic Mute LED", type: .error)
         return
     }
-    guard sendNumber("MicMuteLED", mute ? 2 : 0, service) else {
+    if !wake, let last = lastMicMuteLEDStatus, mute == last { return }
+    guard writeMicMuteLED(mute, service) else {
         os_log("Failed to update Mic Mute LED", type: .error)
         return
     }
@@ -312,12 +346,12 @@ func micMuteHelper(_ service: io_service_t, _ name: String) {
     if current.int32Value != 0 {
         if scriptHelper(String(format: setMicVolumeAS, 0), "MicMute") != nil {
             muteVolume = current.int32Value
-            _ = sendNumber("MicMuteLED", 2, service)
+            _ = writeMicMuteLED(true, service, onlyIfSupported: true)
             showOSDRes(name, "Mute", .kMicOff)
         }
     } else {
         if scriptHelper(String(format: setMicVolumeAS, muteVolume), "MicMute") != nil {
-            _ = sendNumber("MicMuteLED", 0, service)
+            _ = writeMicMuteLED(false, service, onlyIfSupported: true)
             showOSDRes(name, "Unmute", .kMic)
         }
     }

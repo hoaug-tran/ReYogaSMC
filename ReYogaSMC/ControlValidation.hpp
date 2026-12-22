@@ -2,10 +2,36 @@
 #ifndef ReYogaControlValidation_hpp
 #define ReYogaControlValidation_hpp
 namespace ReYogaControl {
+enum class CapabilityState {
+    unknown,
+    unsupported,
+    readOnly,
+    readWrite,
+    firmwareBlocked,
+    temporarilyUnavailable
+};
+constexpr const char *capabilityStateName(CapabilityState state) {
+    switch (state) {
+    case CapabilityState::unsupported:
+        return "unsupported";
+    case CapabilityState::readOnly:
+        return "read_only";
+    case CapabilityState::readWrite:
+        return "read_write";
+    case CapabilityState::firmwareBlocked:
+        return "firmware_blocked";
+    case CapabilityState::temporarilyUnavailable:
+        return "temporarily_unavailable";
+    case CapabilityState::unknown:
+    default:
+        return "unknown";
+    }
+}
 constexpr bool validControlEnvelopeLengths(unsigned propertyLength, unsigned requestIDLength) {
     return propertyLength <= 64 && requestIDLength <= 64;
 }
 constexpr unsigned kThinkFanQueryRPM = 0x100;
+constexpr unsigned kMaxValidFanRPM = 20000;
 constexpr unsigned kThinkFanControlOffset = 0x2f;
 constexpr unsigned kThinkFanRPMOffset = 0x84;
 constexpr unsigned kThinkFanSelectorOffset = 0x31;

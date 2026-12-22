@@ -177,6 +177,7 @@ OSDeclareDefaultStructors(ThinkVPC)
 
     bool LEDSupport{false};
     bool muteLEDSupport{false};
+    bool micMuteLEDSupport{false};
 
     UInt32 batnum{BAT_PRIMARY};
 

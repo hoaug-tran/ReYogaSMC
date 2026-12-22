@@ -13,6 +13,8 @@
 #include "../WMI/IdeaWMI.hpp"
 #include "ReYogaSMC.hpp"
 
+class ReYogaVPC;
+
 class IdeaSMC : public ReYogaSMC {
     typedef ReYogaSMC super;
 OSDeclareDefaultStructors(IdeaSMC)
@@ -21,8 +23,8 @@ OSDeclareDefaultStructors(IdeaSMC)
     /**
      *  WMI device, in place of provider and direct ACPI evaluations
      */
-    IdeaWMIGameZone *wmig { nullptr };
-    IOService *sensorProvider{nullptr};
+    ReYogaVPC *sensorProvider { nullptr }; // Borrowed IOService provider; outlives stop().
+    bool readWMISensor(UInt8 code, UInt32 &value);
 
     /**
      *  Corresponding sensor index
@@ -38,6 +40,10 @@ OSDeclareDefaultStructors(IdeaSMC)
     void updateECVendor() APPLE_KEXT_OVERRIDE;
 
     void getWMISensor(IOService *provider) APPLE_KEXT_OVERRIDE;
+
+public:
+    void stop(IOService *provider) APPLE_KEXT_OVERRIDE;
+    void free() APPLE_KEXT_OVERRIDE;
 };
 
 #endif /* IdeaSMC_hpp */

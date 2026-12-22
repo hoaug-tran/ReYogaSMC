@@ -136,7 +136,7 @@ bool DYSMC::addTemperatureKey(OSString *name) {
 }
 
 void DYSMC::addVSMCKey() {
-    if (!wmis) {
+    if (!wmis || wmis->isInactive() || wmis->isStopping()) {
         super::addVSMCKey();
         return;
     }
@@ -235,6 +235,8 @@ void DYSMC::addVSMCKey() {
 }
 
 void DYSMC::updateECVendor() {
+    if (!wmis || wmis->isInactive() || wmis->isStopping())
+        return;
     OSObject *result = nullptr;
 
     for (UInt8 index = 0; index < ECSensorBase; ++index) {
@@ -259,5 +261,23 @@ void DYSMC::updateECVendor() {
 }
 
 void DYSMC::getWMISensor(IOService *provider) {
-    wmis = OSDynamicCast(DYWMI, provider->getProperty("DYSensor"));
+    OSObject *prop = provider ? provider->copyProperty("DYSensor") : nullptr;
+    auto *next = OSDynamicCast(DYWMI, prop);
+    if (next != wmis) {
+        OSSafeReleaseNULL(wmis);
+        wmis = next;
+        if (wmis)
+            wmis->retain();
+    }
+    OSSafeReleaseNULL(prop);
+}
+
+void DYSMC::stop(IOService *provider) {
+    super::stop(provider);
+    OSSafeReleaseNULL(wmis);
+}
+
+void DYSMC::free() {
+    OSSafeReleaseNULL(wmis);
+    super::free();
 }

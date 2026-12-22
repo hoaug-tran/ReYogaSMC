@@ -9,9 +9,7 @@
 #ifndef ReYogaBaseService_hpp
 #define ReYogaBaseService_hpp
 
-#ifndef ALTER
 #include <Headers/kern_version.hpp>
-#endif
 #include <IOKit/IOCommandGate.h>
 #include <IOKit/IOService.h>
 #include <IOKit/IOTimerEventSource.h>
@@ -41,6 +39,11 @@ protected:
     IOWorkLoop *workLoop{nullptr};
     IOCommandGate *commandGate{nullptr};
     bool stopping{false}; // Read and written only under commandGate after start.
+
+public:
+    bool isStopping() const { return stopping; }
+
+protected:
 
     /**
      *  UserClient

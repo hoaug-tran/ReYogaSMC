@@ -201,7 +201,7 @@ bool WMI::parseWDGEntry(struct WMI_DATA *block) {
 
     if (block->flags & ACPI_WMI_EVENT) {
         complete = ReYogaProperty::setNumber(dict, kWMINotifyId, block->notify_id, 8) && complete;
-        snprintf(notify_id_string, 3, "%2x", block->notify_id);
+        snprintf(notify_id_string, 3, "%02x", block->notify_id);
     } else {
         snprintf(object_id_string, 3, "%c%c", block->object_id[0], block->object_id[1]);
         complete = ReYogaProperty::setString(dict, kWMIObjectId, object_id_string) && complete;
@@ -284,6 +284,8 @@ bool WMI::executeMethod(const char *guid, OSObject **result, OSObject *params[],
         if (mDevice->validateObject(methodName) == kIOReturnNotFound)
             return true;
     } else {
+        if (!objectId)
+            return false;
         if (!mute)
             DebugLog("Type 0x%x not implemented, trying buffer type", flags->unsigned8BitValue());
         snprintf(methodName, 5, ACPIBufferName, objectId->getCStringNoCopy());

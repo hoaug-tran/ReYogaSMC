@@ -7,6 +7,12 @@ void ReYogaVPC::setPropertiesGated(OSObject *props) {
     auto dict = OSDynamicCast(OSDictionary, props);
     if (!dict)
         return;
+    if (isStandaloneVPC()) {
+        if (auto request = OSDynamicCast(OSDictionary, dict->getObject("ControlRequest"))) {
+            handleStandaloneControlRequest(request);
+            return;
+        }
+    }
     // Preserve the existing exclusive export dispatch for mixed dictionaries.
     const char *exports[] = {"ExportACPITables", "ExportDSDT"};
     for (const char *key : exports) {
@@ -260,11 +266,18 @@ IOReturn ReYogaVPC::setProperties(OSObject *props) {
     auto properties = OSDynamicCast(OSDictionary, props);
     if (!properties)
         return kIOReturnBadArgument;
-    // Legacy diagnostics have no authenticated app session or bounded control request.
-    bool administratorRequired = properties->getObject(fanSpeedPrompt) ||
+    // Legacy diagnostics and raw mutations have no authenticated app session or bounded control request.
+    bool administratorRequired = properties->getObject(fanSpeedPrompt) || properties->getObject(fanControlPrompt) ||
                                  properties->getObject("ReadECOffset") || properties->getObject("ReadECName") ||
+                                 properties->getObject(ECLockPrompt) || properties->getObject(readECPrompt) || properties->getObject(writeECPrompt) ||
+                                 properties->getObject("BIOSQuery") || properties->getObject("SCPF") || properties->getObject(localePrompt) ||
                                  properties->getObject("ClearSTP") || properties->getObject("ClearCQL") ||
                                  properties->getObject("RestoreThermalOnWake") || properties->getObject(DYTCPSCPrompt) ||
+                                 properties->getObject(batteryPrompt) || properties->getObject("setCMstart") || properties->getObject("setCMstop") ||
+                                 properties->getObject("setCMInhibitCharge") || properties->getObject("setCMForceDischarge") ||
+                                 properties->getObject("setCMPeakShiftState") || properties->getObject("GHSL") ||
+                                 properties->getObject(mutePrompt) || properties->getObject(muteSupportPrompt) ||
+                                 properties->getObject(beepPrompt) || properties->getObject(SSTPrompt) || properties->getObject(LEDPrompt) ||
                                  OSDynamicCast(OSNumber, properties->getObject(DYTCPrompt));
     if (administratorRequired &&
         IOUserClient::clientHasPrivilege(current_task(), kIOClientPrivilegeAdministrator) != kIOReturnSuccess)
@@ -326,28 +339,30 @@ bool ReYogaVPC::dumpECOffset(UInt32 value) {
         if (offset + size > 0x100) {
             AlwaysLog("read %d bytes @ 0x%02x exceeded", size, offset);
         } else {
-            OSData *result;
-            if (method_recb(offset, size, &result) == kIOReturnSuccess) {
+            OSData *result = nullptr;
+            if (method_recb(offset, size, &result) == kIOReturnSuccess && result != nullptr) {
                 const UInt8 *data = reinterpret_cast<const UInt8 *>(result->getBytesNoCopy());
-                int len = 0x10;
-                char buf[0x10 * 3 + 1]{};
-                if (size > 8) {
-                    AlwaysLog("%d bytes @ 0x%02x", size, offset);
-                    for (int i = 0; i < size; i += len) {
-                        memset(buf, 0, len * 3);
-                        for (int j = 0; j < (len < size - i ? len : size - i); j++)
-                            snprintf(buf + 3 * j, 4, "%02x ", data[i + j]);
-                        buf[len * 3 - 1] = '\0';
-                        AlwaysLog("0x%02x: %s", offset + i, buf);
+                if (data != nullptr) {
+                    int len = 0x10;
+                    char buf[0x10 * 3 + 1]{};
+                    if (size > 8) {
+                        AlwaysLog("%d bytes @ 0x%02x", size, offset);
+                        for (int i = 0; i < size; i += len) {
+                            memset(buf, 0, len * 3);
+                            for (int j = 0; j < (len < size - i ? len : size - i); j++)
+                                snprintf(buf + 3 * j, 4, "%02x ", data[i + j]);
+                            buf[len * 3 - 1] = '\0';
+                            AlwaysLog("0x%02x: %s", offset + i, buf);
+                        }
+                    } else {
+                        for (int j = 0; j < size; j++)
+                            snprintf(buf + 3 * j, 4, "%02x ", data[j]);
+                        buf[size * 3 - 1] = '\0';
+                        AlwaysLog("%d bytes @ 0x%02x: %s", size, offset, buf);
                     }
-                } else {
-                    for (int j = 0; j < size; j++)
-                        snprintf(buf + 3 * j, 4, "%02x ", data[j]);
-                    buf[size * 3 - 1] = '\0';
-                    AlwaysLog("%d bytes @ 0x%02x: %s", size, offset, buf);
+                    ret = true;
                 }
                 result->release();
-                ret = true;
             }
         }
     } else {

@@ -8,7 +8,9 @@
 //
 
 #include "IdeaSMC.hpp"
+#include "ControlValidation.hpp"
 #include "SensorDescriptors.hpp"
+#include "ReYogaVPC.hpp"
 OSDefineMetaClassAndStructors(IdeaSMC, ReYogaSMC);
 
 void IdeaSMC::addVSMCKey() {
@@ -24,8 +26,14 @@ void IdeaSMC::addVSMCKey() {
         OSSafeReleaseNULL(stateProperty);
     }
 
+    const bool hasGameZone = sensorProvider && sensorProvider->getProperty("Game Zone");
+    const bool hasFanMethod = sensorProvider && sensorProvider->getProperty("LenovoFanMethod") == kOSBooleanTrue;
     char bootArgument[16];
-    if ((!wmig && (!sensorProvider || !sensorProvider->getProperty("HardwareProfile"))) ||
+    const bool hasProviderSensors = sensorProvider && (sensorProvider->getProperty("HardwareProfile") ||
+                                                       sensorProvider->getProperty("Fan number") ||
+                                                       sensorProvider->getProperty("CPUTemp") ||
+                                                       sensorProvider->getProperty("GPUTemp"));
+    if ((!hasGameZone && !hasProviderSensors) ||
         PE_parse_boot_argn("-reynosmc", bootArgument, sizeof(bootArgument)) ||
         PE_parse_boot_argn("-reynosensors", bootArgument, sizeof(bootArgument))) {
         super::addVSMCKey();
@@ -39,18 +47,41 @@ void IdeaSMC::addVSMCKey() {
             fanCount = num->unsigned32BitValue();
         OSSafeReleaseNULL(count);
     }
-    if (fanCount == 0 && wmig)
-        fanCount = wmig->fanCount;
+    if (fanCount == 0 && hasGameZone)
+        readWMISensor(GAME_ZONE_WMI_GET_FAN_NUM, fanCount);
     if (fanCount > 2)
         fanCount = 2;
 
-    UInt32 value;
-    if (wmig && wmig->hasFanMethod) {
+    UInt32 value = 0;
+    auto addFanBounds = [&](UInt32 fan, bool skipMax) {
+        if (sensorProvider) {
+            const char *minKey = fan == 0 ? "Fan1MinRPM" : "Fan2MinRPM";
+            const char *maxKey = fan == 0 ? "Fan1MaxRPM" : "Fan2MaxRPM";
+            auto minProp = sensorProvider->copyProperty(minKey);
+            if (auto num = OSDynamicCast(OSNumber, minProp)) {
+                const UInt32 minRPM = num->unsigned32BitValue();
+                if (minRPM > 0 && minRPM < ReYogaControl::kMaxValidFanRPM)
+                    VirtualSMCAPI::addKey(KeyF0Mn(fan), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(minRPM, SmcKeyTypeFpe2, nullptr, SMC_KEY_ATTRIBUTE_READ));
+            }
+            OSSafeReleaseNULL(minProp);
+            if (!skipMax) {
+                auto maxProp = sensorProvider->copyProperty(maxKey);
+                if (auto num = OSDynamicCast(OSNumber, maxProp)) {
+                    const UInt32 maxRPM = num->unsigned32BitValue();
+                    if (maxRPM > 0 && maxRPM < ReYogaControl::kMaxValidFanRPM)
+                        VirtualSMCAPI::addKey(KeyF0Mx(fan), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(maxRPM, SmcKeyTypeFpe2, nullptr, SMC_KEY_ATTRIBUTE_READ));
+                }
+                OSSafeReleaseNULL(maxProp);
+            }
+        }
+    };
+    if (hasGameZone && hasFanMethod) {
         UInt8 exportedFans = 0;
         for (UInt32 fan = 0; fan < fanCount && sensorCount < MAX_SENSOR - 2; ++fan) {
             if (!VirtualSMCAPI::addKey(KeyF0Ac(fan), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(0, SmcKeyTypeFpe2, new atomicFpKey(&currentSensor[sensorCount]))))
                 break;
             sensorIndex[sensorCount++] = FanMethodBase + fan;
+            addFanBounds(fan, false);
             ++exportedFans;
         }
         if (exportedFans)
@@ -63,9 +94,6 @@ void IdeaSMC::addVSMCKey() {
         sensorIndex[sensorCount++] = GPUTemperatureMethod;
     } else {
         UInt8 exportedFans = 0;
-        if (fanCount == 0 && wmig && wmig->getGameZoneData(GAME_ZONE_WMI_GET_FAN_NUM, &value) && value) {
-            fanCount = value > 2 ? 2 : value;
-        }
         for (UInt32 fan = 0; fan < fanCount && sensorCount < MAX_SENSOR - 2; ++fan) {
             if (!VirtualSMCAPI::addKey(KeyF0Ac(fan), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(0, SmcKeyTypeFpe2, new atomicFpKey(&currentSensor[sensorCount]))))
                 break;
@@ -75,26 +103,31 @@ void IdeaSMC::addVSMCKey() {
         if (exportedFans) {
             VirtualSMCAPI::addKey(KeyFNum, vsmcPlugin.data, VirtualSMCAPI::valueWithUint8(exportedFans, nullptr, SMC_KEY_ATTRIBUTE_CONST | SMC_KEY_ATTRIBUTE_READ));
 
-            if (wmig && wmig->getGameZoneData(GAME_ZONE_WMI_GET_FAN_MAX, &value)) {
+            const bool hasLegacyFanMax = hasGameZone && readWMISensor(GAME_ZONE_WMI_GET_FAN_MAX, value);
+            if (hasLegacyFanMax) {
                 VirtualSMCAPI::addKey(KeyF0Mx(0), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(value, SmcKeyTypeFpe2, nullptr, SMC_KEY_ATTRIBUTE_WRITE | SMC_KEY_ATTRIBUTE_READ));
                 if (exportedFans >= 2)
                     VirtualSMCAPI::addKey(KeyF0Mx(1), vsmcPlugin.data, VirtualSMCAPI::valueWithFp(value, SmcKeyTypeFpe2, nullptr, SMC_KEY_ATTRIBUTE_WRITE | SMC_KEY_ATTRIBUTE_READ));
             }
+            for (UInt32 fan = 0; fan < exportedFans; ++fan)
+                addFanBounds(fan, hasLegacyFanMax);
         }
 
-        if (sensorCount < MAX_SENSOR && wmig && wmig->getGameZoneData(GAME_ZONE_WMI_GET_TMP_IR, &value) && value) {
+        if (sensorCount < MAX_SENSOR && hasGameZone && readWMISensor(GAME_ZONE_WMI_GET_TMP_IR, value) && value) {
             VirtualSMCAPI::addKey(KeyTPCD, vsmcPlugin.data, VirtualSMCAPI::valueWithSp(0, SmcKeyTypeSp78, new atomicSpKey(&currentSensor[sensorCount])));
             sensorIndex[sensorCount++] = GAME_ZONE_WMI_GET_TMP_IR;
         }
 
-        const bool hasCpuSensor = (wmig && wmig->getGameZoneData(GAME_ZONE_WMI_GET_TMP_CPU, &value) && value) ||
+        const bool hasCpuSensor = (hasGameZone && ((readWMISensor(GAME_ZONE_WMI_GET_TMP_CPU, value) && value) ||
+                                                   (readWMISensor(CPUTemperatureMethod, value) && value))) ||
                                   (sensorProvider && (sensorProvider->getProperty("CPUTemp") != nullptr || sensorProvider->getProperty("HardwareProfile") != nullptr));
         if (hasCpuSensor && sensorCount < MAX_SENSOR) {
             VirtualSMCAPI::addKey(KeyTCXC, vsmcPlugin.data, VirtualSMCAPI::valueWithSp(0, SmcKeyTypeSp78, new atomicSpKey(&currentSensor[sensorCount])));
             sensorIndex[sensorCount++] = GAME_ZONE_WMI_GET_TMP_CPU;
         }
 
-        const bool hasGpuSensor = (wmig && wmig->getGameZoneData(GAME_ZONE_WMI_GET_TMP_GPU, &value) && value) ||
+        const bool hasGpuSensor = (hasGameZone && ((readWMISensor(GAME_ZONE_WMI_GET_TMP_GPU, value) && value) ||
+                                                   (readWMISensor(GPUTemperatureMethod, value) && value))) ||
                                   (sensorProvider && (sensorProvider->getProperty("GPUTemp") != nullptr || sensorProvider->getProperty("HardwareProfile") != nullptr));
         if (hasGpuSensor && sensorCount < MAX_SENSOR) {
             VirtualSMCAPI::addKey(KeyTCGC, vsmcPlugin.data, VirtualSMCAPI::valueWithSp(0, SmcKeyTypeSp78, new atomicSpKey(&currentSensor[sensorCount])));
@@ -106,7 +139,7 @@ void IdeaSMC::addVSMCKey() {
 }
 
 void IdeaSMC::updateECVendor() {
-    UInt32 value;
+    UInt32 value = 0;
     for (UInt8 index = 0; index < ECSensorBase; ++index) {
         UInt8 code = sensorIndex[index];
         atomic_store_explicit(&currentSensor[index], UINT32_MAX, memory_order_release);
@@ -124,23 +157,26 @@ void IdeaSMC::updateECVendor() {
                 continue;
             }
         }
-        if (code >= FanMethodBase) {
-            if (wmig && wmig->getFanSpeed(code - FanMethodBase, &value))
-                atomic_store_explicit(&currentSensor[index], value, memory_order_release);
-        } else if (code == CPUTemperatureMethod) {
-            if (wmig && wmig->getCPUTemperature(&value))
-                atomic_store_explicit(&currentSensor[index], value, memory_order_release);
-        } else if (code == GPUTemperatureMethod) {
-            if (wmig && wmig->getGPUTemperature(&value))
-                atomic_store_explicit(&currentSensor[index], value, memory_order_release);
-        } else {
-            if (wmig && wmig->getGameZoneData(code, &value))
-                atomic_store_explicit(&currentSensor[index], value, memory_order_release);
-        }
+        if (readWMISensor(code, value))
+            atomic_store_explicit(&currentSensor[index], value, memory_order_release);
     }
 }
 
-void IdeaSMC::getWMISensor(IOService *provder) {
-    sensorProvider = provder;
-    wmig = OSDynamicCast(IdeaWMIGameZone, provder->getProperty("Game Zone"));
+bool IdeaSMC::readWMISensor(UInt8 code, UInt32 &value) {
+    value = 0;
+    return sensorProvider && sensorProvider->readSMCSensor(code, value);
+}
+
+void IdeaSMC::getWMISensor(IOService *provider) {
+    sensorProvider = OSDynamicCast(ReYogaVPC, provider);
+}
+
+void IdeaSMC::stop(IOService *provider) {
+    super::stop(provider);
+    sensorProvider = nullptr;
+}
+
+void IdeaSMC::free() {
+    sensorProvider = nullptr;
+    super::free();
 }

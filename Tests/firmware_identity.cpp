@@ -319,7 +319,10 @@ int main() {
     assert(realMatch.state == MatchState::matched);
 
     auto row = ReYogaNativeProfiles[0];
-    auto ident = identity(row.machineType, row.biosFamily);
+    char rowBios[16]{};
+    snprintf(rowBios, sizeof(rowBios), "%s99WW", row.biosFamily);
+    auto ident = identity(row.machineType, rowBios);
+    assert(!strcmp(ident.bios, row.biosFamily));
     ReYogaNativeProfile duplicates[] = {row, row};
     assert(select(duplicates, 2, ident, row.oemTableID).profile);
     duplicates[1].id = "conflicting-profile";
@@ -426,6 +429,16 @@ int main() {
         }
         Identity fuzzed;
         readSMBIOS(bytes, iteration % sizeof(bytes), fuzzed);
+    }
+    // ThinkPad BIOS IDs (e.g. N1ZET96W, N23ET88W, R1UET38W, G2ETB7WW) and negative cases.
+    for (const char *biosID : {"N1ZET96W", "N23ET88W", "R1UET38W", "G2ETB7WW", "N1ZET96W (1.51 )"}) {
+        auto tp = identity("20KK", biosID);
+        assert(tp.bios[0] != '\0');
+        assert(!strncmp(tp.bios, biosID, 4));
+    }
+    for (const char *badBios : {"1916.0.0.0.0", "MBP161.88Z", "429.80.1", "APPLE99WW", "BIOSABCD"}) {
+        auto bad = identity("20KK", badBios);
+        assert(bad.bios[0] == '\0');
     }
     puts("PASS firmware identities, sensor bounds, SMBIOS parser, fan topology and transaction recovery");
 }

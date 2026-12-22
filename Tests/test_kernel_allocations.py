@@ -152,8 +152,19 @@ enum { SmcSuccess, SmcNotReadable };
 #define DebugLog(...) ((void)0)
 constexpr bool kOSBooleanTrue = true;
 constexpr auto fanSpeedPrompt = "FanSpeed";
+constexpr auto fanControlPrompt = "FanControl";
 constexpr auto DYTCPrompt = "DYTC";
 constexpr auto DYTCPSCPrompt = "DYTCPSC";
+constexpr auto ECLockPrompt = "ECLock";
+constexpr auto readECPrompt = "ReadEC";
+constexpr auto writeECPrompt = "WriteEC";
+constexpr auto localePrompt = "KeyboardLocale";
+constexpr auto batteryPrompt = "Battery";
+constexpr auto mutePrompt = "Mute";
+constexpr auto muteSupportPrompt = "MuteSupport";
+constexpr auto beepPrompt = "Beep";
+constexpr auto SSTPrompt = "SST";
+constexpr auto LEDPrompt = "LED";
 struct OSObject { virtual ~OSObject() = default; };
 struct OSNumber : OSObject {};
 struct IOService : OSObject {};
@@ -240,6 +251,7 @@ void setNumber(OSDictionary *dict, const char *key, UInt64 value, int) { dict->v
 struct ThinkVPC {
     bool failed = false;
     OSDictionary props, sample;
+    static UInt64 uptimeMilliseconds() { return 1000; }
     bool getProperty(const char *) { return true; }
     void setProperty(const char *key, UInt32 rpm, int) { props.values[key] = rpm; }
     void setProperty(const char *, OSDictionary *d) { sample.values = d->values; }
