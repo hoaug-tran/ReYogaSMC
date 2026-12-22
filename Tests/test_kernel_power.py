@@ -41,7 +41,10 @@ struct OSDictionary:OSObject {
 constexpr int kIOClientPrivilegeAdministrator=1;
 bool administrator=false;
 void *current_task(){return nullptr;}
-const char *fanSpeedPrompt="FanSpeed", *DYTCPrompt="DYTC", *DYTCPSCPrompt="DYTCPSC";
+const char *fanSpeedPrompt="FanSpeed", *fanControlPrompt="FanControl", *DYTCPrompt="DYTC", *DYTCPSCPrompt="DYTCPSC",
+    *ECLockPrompt="ECLock", *readECPrompt="ReadEC", *writeECPrompt="WriteEC", *localePrompt="KeyboardLocale",
+    *batteryPrompt="Battery", *mutePrompt="Mute", *muteSupportPrompt="MuteSupport", *beepPrompt="Beep",
+    *SSTPrompt="SST", *LEDPrompt="LED";
 struct Gate {
     OSObject *owner=nullptr;
     template<class Action> int runAction(Action action,void *value){return action(owner,value,nullptr,nullptr,nullptr);}
@@ -101,7 +104,7 @@ int main(){
     assert(client.dispatchGated(nullptr,&request,nullptr,nullptr,nullptr)==kIOReturnNotAttached);
     provider.stopping=false;
     OSDictionary properties;OSObject enabled;OSNumber raw;
-    for(const char *key:{"FanSpeed","ReadECOffset","ReadECName","ClearSTP","ClearCQL","RestoreThermalOnWake","DYTCPSC","DYTC"}){
+    for(const char *key:{"FanSpeed","FanControl","ReadECOffset","ReadECName","ECLock","ReadEC","WriteEC","BIOSQuery","SCPF","KeyboardLocale","ClearSTP","ClearCQL","RestoreThermalOnWake","DYTCPSC","Battery","setCMstart","setCMstop","setCMInhibitCharge","setCMForceDischarge","setCMPeakShiftState","GHSL","Mute","MuteSupport","Beep","SST","LED","DYTC"}){
         properties.entries.clear();properties.entries[key]=std::string(key)=="DYTC"?static_cast<OSObject*>(&raw):&enabled;
         administrator=false;const int calls=provider.propertyCalls;
         assert(provider.setProperties(&properties)==kIOReturnNotPermitted && provider.propertyCalls==calls);

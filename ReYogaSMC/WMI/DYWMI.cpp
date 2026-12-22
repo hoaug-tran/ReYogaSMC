@@ -7,6 +7,7 @@
 //
 
 #include "DYWMI.hpp"
+#include <IOKit/IOUserClient.h>
 
 extern "C" {
 #include <UserNotification/KUNCUserNotifications.h>
@@ -42,12 +43,17 @@ ReYogaWMI *ReYogaWMI::withDYWMI(WMI *provider) {
 }
 
 IOReturn DYWMI::setProperties(OSObject *props) {
-    if (!commandGate)
+    if (!commandGate || isInactive())
         return kIOReturnNotReady;
     if (!OSDynamicCast(OSDictionary, props))
         return kIOReturnBadArgument;
+    if (IOUserClient::clientHasPrivilege(current_task(), kIOClientPrivilegeAdministrator) != kIOReturnSuccess)
+        return kIOReturnNotPermitted;
     return commandGate->runAction([](OSObject *owner, void *properties, void *, void *, void *) -> IOReturn {
-        static_cast<DYWMI *>(owner)->setPropertiesGated(static_cast<OSObject *>(properties));
+        auto *self = static_cast<DYWMI *>(owner);
+        if (self->stopping || self->isInactive() || !self->YWMI)
+            return kIOReturnNotAttached;
+        self->setPropertiesGated(static_cast<OSObject *>(properties));
         return kIOReturnSuccess;
     },
                                   props);
@@ -68,7 +74,7 @@ void DYWMI::setPropertiesGated(OSObject *props) {
                     continue;
                 }
 
-                if (sensorRange <= value->unsigned8BitValue()) {
+                if (value->unsigned64BitValue() >= sensorRange) {
                     AlwaysLog(valueMatched, updateSensorPrompt, sensorRange);
                     continue;
                 }

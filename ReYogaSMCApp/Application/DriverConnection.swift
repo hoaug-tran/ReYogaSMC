@@ -195,14 +195,6 @@ final class DriverConnection: NSObject {
             context.events = ideaEvents
             isOpen = registerNotification(context)
             prepareControls()
-            if !defaults.bool(forKey: "DisableFan") {
-                if (ECCap == "RW" || ECCap == nil || provider == "IdeaVPC"), getNumber("ThinkFanProtocolVersion", context.service) == 1 {
-                    if isOpen {
-                        thinkFanAutoInitAttempted = true
-                        initializeThinkFans()
-                    }
-                }
-            }
             ensureThinkWakeObserver()
             syncThinkMuteLEDObserver()
             if canSyncMicMuteLED { micMuteLEDHelper(context.service) }
@@ -260,8 +252,7 @@ final class DriverConnection: NSObject {
 
     private func ensureThinkWakeObserver() {
         guard thinkWakeObserver == nil else { return }
-        if provider == "ThinkVPC" || supportsMuteLED || supportsMicMuteLED ||
-            (provider == "IdeaVPC" && getNumber("ThinkFanProtocolVersion", context.service) == 1) {
+        if provider == "ThinkVPC" || supportsMuteLED || supportsMicMuteLED {
             thinkWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.thinkWakeup() }
         }
@@ -280,9 +271,9 @@ final class DriverConnection: NSObject {
     private func initializeThinkFans() {
         guard !manager.isShuttingDown, !manager.thinkFanAuthorizationBusy, fanHelper == nil,
               context.connect != 0, context.service != 0,
-              ["ThinkVPC", "IdeaVPC"].contains(provider),
+              provider == "ThinkVPC",
               !defaults.bool(forKey: "DisableFan"),
-              (getString("EC Capability", context.service) == "RW" || provider == "IdeaVPC"),
+              getString("EC Capability", context.service) == "RW",
               getNumber("ThinkFanProtocolVersion", context.service) == 1 else { return }
         let generation = connectionGeneration
         let authorization = authorizationGeneration
@@ -297,7 +288,7 @@ final class DriverConnection: NSObject {
                 self.manager.setThinkFanAuthorization(busy: false)
                 ReYogaDiagnostics.shared.record("think_fan_authorization", ["authorized": true])
                 self.fanHelper = self.makeThinkFan(main: true)
-                if getBoolean("Dual fan", self.context.service), self.defaults.bool(forKey: "SecondThinkFan") || self.provider == "IdeaVPC" {
+                if getBoolean("Dual fan", self.context.service), self.defaults.bool(forKey: "SecondThinkFan") {
                     self.fanHelper2 = self.makeThinkFan(main: false)
                 }
                 self.manager.installFanHelpers(self.fanHelper, secondary: self.fanHelper2)

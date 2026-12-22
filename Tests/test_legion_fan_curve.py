@@ -99,6 +99,7 @@ class LegionFanRetirementCompiledTests(unittest.TestCase):
             function(production, 'IOReturn IdeaVPC::readPlatformFanRPM('),
             function(production, 'bool IdeaVPC::evaluateProfileField('),
             function(production, 'void IdeaVPC::restorePlatformFans('),
+            function(production, 'bool IdeaVPC::applyFanFullSpeed('),
             function(production, 'IOReturn IdeaVPC::setControl('),
         ])
 
@@ -318,6 +319,7 @@ public:
     bool gzCustomThermalCap{false};
     bool gzTouchpadCap{false};
     bool nativePowerLimitActive{false};
+    bool nativePowerLimitMask[2]{false, false};
     bool wmiFanManualModified{false};
     bool dytcSupported{false};
     UInt32 lastThermalProfile{0};
@@ -370,6 +372,7 @@ public:
     IOReturn accessPlatformFanCurve(UInt32 fan, UInt32 request, UInt8 output[3]);
     IOReturn readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control);
     void restorePlatformFans();
+    bool applyFanFullSpeed(bool enable);
     IOReturn setControl(const char *key, OSObject *value);
 };
 

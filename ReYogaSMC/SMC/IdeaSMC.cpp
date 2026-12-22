@@ -158,15 +158,15 @@ void IdeaSMC::updateECVendor() {
             }
         }
         if (code >= FanMethodBase) {
-            if (wmig && !wmig->isInactive() && wmig->getFanSpeed(code - FanMethodBase, &value))
+            if (wmig && !wmig->isInactive() && !wmig->isStopping() && wmig->getFanSpeed(code - FanMethodBase, &value))
                 atomic_store_explicit(&currentSensor[index], value, memory_order_release);
         } else if (code == CPUTemperatureMethod) {
-            if (wmig && !wmig->isInactive() && wmig->getCPUTemperature(&value))
+            if (wmig && !wmig->isInactive() && !wmig->isStopping() && wmig->getCPUTemperature(&value))
                 atomic_store_explicit(&currentSensor[index], value, memory_order_release);
         } else if (code == GPUTemperatureMethod) {
-            if (wmig && !wmig->isInactive() && wmig->getGPUTemperature(&value))
+            if (wmig && !wmig->isInactive() && !wmig->isStopping() && wmig->getGPUTemperature(&value))
                 atomic_store_explicit(&currentSensor[index], value, memory_order_release);
-        } else if (wmig && !wmig->isInactive()) {
+        } else if (wmig && !wmig->isInactive() && !wmig->isStopping()) {
             const bool ok = wmig->getGameZoneData(code, &value) ||
                             ((code == GAME_ZONE_WMI_GET_FAN_ONE || code == GAME_ZONE_WMI_GET_FAN_TWO) &&
                              wmig->getOtherModeFanSpeed(code == GAME_ZONE_WMI_GET_FAN_ONE ? 0 : 1, &value)) ||
@@ -180,21 +180,25 @@ void IdeaSMC::updateECVendor() {
 
 void IdeaSMC::getWMISensor(IOService *provder) {
     sensorProvider = provder;
-    auto *next = provder ? OSDynamicCast(IdeaWMIGameZone, provder->getProperty("Game Zone")) : nullptr;
-    if (next == wmig)
-        return;
-    OSSafeReleaseNULL(wmig);
-    wmig = next;
-    if (wmig)
-        wmig->retain();
+    OSObject *prop = provder ? provder->copyProperty("Game Zone") : nullptr;
+    auto *next = OSDynamicCast(IdeaWMIGameZone, prop);
+    if (next != wmig) {
+        OSSafeReleaseNULL(wmig);
+        wmig = next;
+        if (wmig)
+            wmig->retain();
+    }
+    OSSafeReleaseNULL(prop);
 }
 
 void IdeaSMC::stop(IOService *provider) {
-    OSSafeReleaseNULL(wmig);
     super::stop(provider);
+    sensorProvider = nullptr;
+    OSSafeReleaseNULL(wmig);
 }
 
 void IdeaSMC::free() {
+    sensorProvider = nullptr;
     OSSafeReleaseNULL(wmig);
     super::free();
 }

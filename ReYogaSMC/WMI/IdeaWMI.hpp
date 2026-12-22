@@ -339,6 +339,8 @@ public:
     bool muteLEDSupport{false};
     bool micMuteLEDSupport{false};
 
+    bool init(OSDictionary *dictionary = nullptr) APPLE_KEXT_OVERRIDE;
+
     bool consumeThermalRefresh();
     bool setMuteLED(bool muted);
     bool setMicMuteLED(bool muted);

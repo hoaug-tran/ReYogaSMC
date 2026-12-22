@@ -651,16 +651,8 @@ IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
     if (state != 0) {
         telemetryAwake = true;
         auto currentFullFan = getProperty(fullFanPrompt);
-        if (currentFullFan == kOSBooleanTrue) {
-            UInt32 coolingCapability = 0;
-            const bool gzBlocked = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_FAN_COOLING, &coolingCapability) && coolingCapability == 0;
-            if (!gzBlocked && wmig && wmig->supportsFanFullSpeed())
-                wmig->setFanFullSpeed(true);
-            else if (wmig && wmig->supportsOtherModeFanFullSpeed())
-                wmig->setOtherModeFanFullSpeed(true);
-            else if (wmio && wmio->supportsFanFullSpeed())
-                wmio->setFanFullSpeed(true);
-        }
+        if (currentFullFan == kOSBooleanTrue)
+            applyFanFullSpeed(true);
         if (!gzSmartFanCap && supportsThermalProfiles())
             restoreThermalOnWake();
         if (touchpadCap && !gzTouchpadCap) {

@@ -13,7 +13,7 @@ UInt16 extractBatteryCycle(OSObject *raw) {
 
     if ((number = OSDynamicCast(OSNumber, raw)) != nullptr)
         ret = number->unsigned16BitValue();
-    else if ((data = OSDynamicCast(OSData, raw)) != nullptr && data->getLength() >= sizeof(ret))
+    else if ((data = OSDynamicCast(OSData, raw)) != nullptr && data->getLength() >= sizeof(ret) && data->getBytesNoCopy() != nullptr)
         memcpy(&ret, data->getBytesNoCopy(), sizeof(ret));
 
     return ret;
@@ -26,7 +26,7 @@ UInt64 extractBatteryID(OSObject *raw) {
 
     if ((number = OSDynamicCast(OSNumber, raw)) != nullptr)
         ret = number->unsigned64BitValue();
-    else if ((data = OSDynamicCast(OSData, raw)) != nullptr && data->getLength() >= sizeof(ret))
+    else if ((data = OSDynamicCast(OSData, raw)) != nullptr && data->getLength() >= sizeof(ret) && data->getBytesNoCopy() != nullptr)
         memcpy(&ret, data->getBytesNoCopy(), sizeof(ret));
 
     return ret;
@@ -45,7 +45,7 @@ bool IdeaVPC::updateBatteryID(OSDictionary *bat0, OSDictionary *bat1) {
     data = OSDynamicCast(OSArray, result);
     if (!data) {
         AlwaysLog("Battery ID not OSArray");
-        result->release();
+        OSSafeReleaseNULL(result);
         return false;
     }
 
@@ -54,7 +54,7 @@ bool IdeaVPC::updateBatteryID(OSDictionary *bat0, OSDictionary *bat1) {
     UInt16 cycle;
     cycle = extractBatteryCycle(data->getObject(0));
     if (cycle != 0xffff) {
-        snprintf(batString, 5, "%d", cycle);
+        snprintf(batString, sizeof(batString), "%u", cycle);
         ReYogaProperty::setString(bat0, "Cycle count", batString);
         DebugLog("Battery 0 cycle count %d", cycle);
     } else {
@@ -63,7 +63,7 @@ bool IdeaVPC::updateBatteryID(OSDictionary *bat0, OSDictionary *bat1) {
 
     cycle = extractBatteryCycle(data->getObject(1));
     if (cycle != 0xffff) {
-        snprintf(batString, 5, "%d", cycle);
+        snprintf(batString, sizeof(batString), "%u", cycle);
         ReYogaProperty::setString(bat1, "Cycle count", batString);
         DebugLog("Battery 1 cycle count %d", cycle);
     } else {
@@ -110,7 +110,8 @@ OSData *IdeaVPC::extractBatteryInfo(UInt32 index) {
     params[0]->release();
 
     if (ret == kIOReturnSuccess) {
-        if ((data = OSDynamicCast(OSData, result)) != nullptr && data->getLength() >= 10 * sizeof(UInt16)) {
+        if ((data = OSDynamicCast(OSData, result)) != nullptr && data->getLength() >= 10 * sizeof(UInt16) &&
+            data->getBytesNoCopy() != nullptr) {
             UInt64 header = 0;
             memcpy(&header, data->getBytesNoCopy(), sizeof(header));
             if (header != 0) {
@@ -139,13 +140,17 @@ bool IdeaVPC::updateBatteryInfo(OSDictionary *bat0, OSDictionary *bat1) {
     setProperty("raw battery Info", data);
 #endif
     const UInt16 *bdata = reinterpret_cast<const UInt16 *>(data->getBytesNoCopy());
+    if (!bdata) {
+        data->release();
+        return false;
+    }
     // B1TM
     if (bdata[7] != 0) {
         SInt16 celsius = bdata[7] - 2731;
         if (celsius < 0 || celsius > 600)
             AlwaysLog("Battery 0 temperature critical! %d", celsius);
-        char temperature0[9];
-        snprintf(temperature0, 9, "%d.%d℃", celsius / 10, celsius % 10);
+        char temperature0[16];
+        snprintf(temperature0, sizeof(temperature0), "%d.%d℃", celsius / 10, celsius % 10);
         ReYogaProperty::setString(bat0, "Temperature", temperature0);
         DebugLog("Battery 0 temperature %s", temperature0);
     }
@@ -542,16 +547,17 @@ void IdeaVPC::updateFeatureStatus() {
     auto ranges = OSDictionary::withCapacity(2);
     bool powerSupported[2] = {false, false};
     nativePowerLimitActive = false;
+    nativePowerLimitMask[0] = false;
+    nativePowerLimitMask[1] = false;
     const bool powerAccess = wmig && wmig->cpuPowerAccessEnabled;
     setProperty("CPUPowerAccessEnabled", powerAccess);
     const char *powerKeys[] = {"CPUBoostPower", "CPUSustainedPower"};
     auto activePowerProfile = OSDynamicCast(OSNumber, getProperty(smartFanPrompt));
     UInt32 activeThermalMode = 0;
-    if (wmig)
-        wmig->getThermalMode(&activeThermalMode);
+    const bool thermalModeKnown = !wmig || wmig->getThermalMode(&activeThermalMode);
     const bool legacyProfileMatches = !powerLimitsSaved ||
                                       (activePowerProfile != nullptr && activePowerProfile->unsigned32BitValue() == powerLimitsProfile);
-    const bool nativeProfileMatches = !powerLimitsSaved || (activeThermalMode == powerLimitsProfile);
+    const bool nativeProfileMatches = !powerLimitsSaved || (thermalModeKnown && activeThermalMode == powerLimitsProfile);
     for (unsigned i = 0; i < 2; ++i) {
         UInt32 range[4] = {};
         bool supported = powerAccess && wmig->getPowerLimit(i == 0 ? 3 : 5, range);
@@ -580,6 +586,9 @@ void IdeaVPC::updateFeatureStatus() {
         const bool hasNative = (wmig && wmig->getOtherModePowerLimit(featureId, activeThermalMode, range, &nativeWritable, &customModeOnly)) ||
                                (wmio && wmio->getOtherModePowerLimit(featureId, activeThermalMode, range, &nativeWritable, &customModeOnly));
         if (hasNative) {
+            if (!thermalModeKnown)
+                nativeWritable = false;
+            nativePowerLimitMask[i] = nativeWritable;
             nativePowerLimitActive = nativePowerLimitActive || nativeWritable;
             powerSupported[i] = nativeWritable;
             const auto nativeState = !nativeProfileMatches && nativeWritable ? ReYogaControl::CapabilityState::temporarilyUnavailable

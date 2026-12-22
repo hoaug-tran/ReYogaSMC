@@ -41,6 +41,11 @@ bool ThinkVPC::setConservation(const char *method, UInt64 value) {
             return false;
         if (inhibit)
             parameter = (batnum << 4) | 0x00ffff00U | static_cast<UInt32>(value);
+    } else if (!strcmp(method, setCMPeakShiftState)) {
+        UInt32 capability = 0;
+        if (value > 1 || evaluateIntegerParam(getCMPeakShiftState, &capability, batnum) != kIOReturnSuccess ||
+            (capability & BIT(31)))
+            return false;
     }
     UInt32 result;
     if (evaluateIntegerParam(method, &result, parameter) != kIOReturnSuccess || (result & BIT(31))) {
@@ -397,7 +402,7 @@ void ThinkVPC::setPropertiesGated(OSObject *props) {
                 setMuteLEDStatus(value->getValue());
             } else if (key->isEqualTo(micMuteLEDPrompt)) {
                 auto value = ReYogaProperty::get<OSNumber>(dict, micMuteLEDPrompt);
-                if (value == nullptr) {
+                if (value == nullptr || value->unsigned64BitValue() > 3 || value->unsigned64BitValue() == 1) {
                     AlwaysLog(valueInvalid, micMuteLEDPrompt);
                     continue;
                 }

@@ -58,7 +58,7 @@ void IdeaVPC::setPropertiesGated(OSObject *props) {
                 else if (bval != nullptr)
                     setAlwaysOnUSBState(bval->getValue() ? 1 : 0);
                 else
-                    toggleAlwaysOnUSB();
+                    AlwaysLog(valueInvalid, alwaysOnUSBPrompt);
             } else if (key->isEqualTo(ECLockPrompt)) {
                 auto value = ReYogaProperty::get<OSBoolean>(dict, ECLockPrompt);
                 if (value == nullptr) {
@@ -289,6 +289,18 @@ bool IdeaVPC::setFnLock(bool enable) {
     return true;
 }
 
+bool IdeaVPC::applyFanFullSpeed(bool enable) {
+    UInt32 coolingCapability = 0;
+    const bool gzBlocked = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_FAN_COOLING, &coolingCapability) && coolingCapability == 0;
+    if (!gzBlocked && wmig && wmig->supportsFanFullSpeed())
+        return wmig->setFanFullSpeed(enable);
+    if (wmig && wmig->supportsOtherModeFanFullSpeed())
+        return wmig->setOtherModeFanFullSpeed(enable);
+    if (wmio && wmio->supportsFanFullSpeed())
+        return wmio->setFanFullSpeed(enable);
+    return false;
+}
+
 IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
     auto flags = OSDynamicCast(OSDictionary, getProperty("FeatureStatus"));
     auto feature = flags ? OSDynamicCast(OSDictionary, flags->getObject(key)) : nullptr;
@@ -310,27 +322,28 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         if (number == nullptr || (!wmig && !wmio))
             return kIOReturnBadArgument;
         unsigned index = !strcmp(key, "CPUSustainedPower") ? 1 : 0;
-        if (nativePowerLimitActive) {
+        if (nativePowerLimitMask[index] || (powerLimitsSaved && powerLimitsUseNative)) {
             UInt32 activeThermalMode = 0;
-            if (wmig)
-                wmig->getThermalMode(&activeThermalMode);
+            if (wmig && !wmig->getThermalMode(&activeThermalMode))
+                return kIOReturnIOError;
             if (powerLimitsSaved && (!powerLimitsUseNative || activeThermalMode != powerLimitsProfile))
                 return kIOReturnNotReady;
             const UInt8 featureId = index == 0 ? 0x01U : 0x02U;
             const UInt8 otherFeatureId = index == 0 ? 0x02U : 0x01U;
             UInt32 range[4] = {};
             bool writable = false, customModeOnly = false;
-            const bool queried = (wmig && wmig->getOtherModePowerLimit(featureId, activeThermalMode, range, &writable, &customModeOnly)) ||
-                                 (wmio && wmio->getOtherModePowerLimit(featureId, activeThermalMode, range, &writable, &customModeOnly));
-            if (!queried || !writable)
+            const bool useWMIG = wmig && wmig->getOtherModePowerLimit(featureId, activeThermalMode, range, &writable, &customModeOnly);
+            const bool useWMIO = !useWMIG && wmio && wmio->getOtherModePowerLimit(featureId, activeThermalMode, range, &writable, &customModeOnly);
+            if ((!useWMIG && !useWMIO) || !writable)
                 return kIOReturnUnsupported;
             if (!range[1] || range[2] > range[3] || target < range[2] || target > range[3] || (target - range[2]) % range[1])
                 return kIOReturnBadArgument;
             if (!powerLimitsSaved) {
                 UInt32 other[4] = {};
                 bool otherWritable = false, otherCustomOnly = false;
-                const bool otherQueried = (wmig && wmig->getOtherModePowerLimit(otherFeatureId, activeThermalMode, other, &otherWritable, &otherCustomOnly)) ||
-                                          (wmio && wmio->getOtherModePowerLimit(otherFeatureId, activeThermalMode, other, &otherWritable, &otherCustomOnly));
+                const bool otherQueried = useWMIG
+                                              ? wmig->getOtherModePowerLimit(otherFeatureId, activeThermalMode, other, &otherWritable, &otherCustomOnly)
+                                              : wmio->getOtherModePowerLimit(otherFeatureId, activeThermalMode, other, &otherWritable, &otherCustomOnly);
                 if (!otherQueried)
                     return kIOReturnIOError;
                 originalPowerLimits[index] = range[0];
@@ -339,8 +352,8 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
                 powerLimitsUseNative = true;
                 powerLimitsSaved = true;
             }
-            const bool ok = (wmig && wmig->setOtherModePowerLimit(featureId, target, activeThermalMode)) ||
-                            (wmio && wmio->setOtherModePowerLimit(featureId, target, activeThermalMode));
+            const bool ok = useWMIG ? wmig->setOtherModePowerLimit(featureId, target, activeThermalMode)
+                                    : wmio->setOtherModePowerLimit(featureId, target, activeThermalMode);
             return ok ? kIOReturnSuccess : kIOReturnIOError;
         }
         if (!wmig)
@@ -426,8 +439,8 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         const bool keepFullFan = currentFullFan && currentFullFan == kOSBooleanTrue;
         if (!wmig || !wmig->setGameZoneData(GAME_ZONE_WMI_SET_SMARTFAN_MODE, target))
             return kIOReturnIOError;
-        if (keepFullFan && wmig)
-            wmig->setFanFullSpeed(true);
+        if (keepFullFan)
+            applyFanFullSpeed(true);
         setProperty(smartFanPrompt, target, 32);
         return kIOReturnSuccess;
     }
@@ -490,6 +503,8 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
     if (!strcmp(key, overDrivePrompt)) {
         if (number == nullptr || target > 1)
             return kIOReturnBadArgument;
+        if (!wmig)
+            return kIOReturnUnsupported;
         return wmig->setGameZoneData(GAME_ZONE_WMI_SET_OVER_DRIVE, target) ? kIOReturnSuccess : kIOReturnIOError;
     }
     if (!strcmp(key, touchpadLockPrompt)) {
@@ -627,10 +642,16 @@ bool IdeaVPC::restorePowerLimits() {
             setProperty("CPUPowerRestoreReason", "Return to the modified power profile before restoring its saved limits");
             return false;
         }
-        bool boost = (wmig && wmig->setOtherModePowerLimit(0x01U, originalPowerLimits[0], profile)) ||
-                     (wmio && wmio->setOtherModePowerLimit(0x01U, originalPowerLimits[0], profile));
-        bool sustained = (wmig && wmig->setOtherModePowerLimit(0x02U, originalPowerLimits[1], profile)) ||
-                         (wmio && wmio->setOtherModePowerLimit(0x02U, originalPowerLimits[1], profile));
+        UInt32 dummy[4] = {};
+        bool w0 = false, c0 = false, w1 = false, c1 = false;
+        const bool useWMIG0 = wmig && wmig->getOtherModePowerLimit(0x01U, profile, dummy, &w0, &c0);
+        const bool useWMIO0 = !useWMIG0 && wmio && wmio->getOtherModePowerLimit(0x01U, profile, dummy, &w0, &c0);
+        const bool useWMIG1 = wmig && wmig->getOtherModePowerLimit(0x02U, profile, dummy, &w1, &c1);
+        const bool useWMIO1 = !useWMIG1 && wmio && wmio->getOtherModePowerLimit(0x02U, profile, dummy, &w1, &c1);
+        bool boost = useWMIG0 ? wmig->setOtherModePowerLimit(0x01U, originalPowerLimits[0], profile)
+                              : (useWMIO0 && wmio->setOtherModePowerLimit(0x01U, originalPowerLimits[0], profile));
+        bool sustained = useWMIG1 ? wmig->setOtherModePowerLimit(0x02U, originalPowerLimits[1], profile)
+                                  : (useWMIO1 && wmio->setOtherModePowerLimit(0x02U, originalPowerLimits[1], profile));
         if (boost && sustained) {
             powerLimitsSaved = false;
             powerLimitsUseNative = false;

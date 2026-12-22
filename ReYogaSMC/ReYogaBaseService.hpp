@@ -42,6 +42,11 @@ protected:
     IOCommandGate *commandGate{nullptr};
     bool stopping{false}; // Read and written only under commandGate after start.
 
+public:
+    bool isStopping() const { return stopping; }
+
+protected:
+
     /**
      *  UserClient
      */

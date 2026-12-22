@@ -193,6 +193,7 @@ bool IdeaWMIGameZone::setFanFullSpeed(bool enable) {
         ret = YWMI->evaluateMethod(LENOVO_FAN_METHOD, 0, 2, &result, in, true);
     }
     if (ret != kIOReturnSuccess && YWMI->hasMethod(GAME_ZONE_DATA_WMI_METHOD)) {
+        OSSafeReleaseNULL(result);
         // On Legion WMAA (GAME_ZONE_DATA_WMI_METHOD): Method 0x0D is SET full speed
         ret = YWMI->evaluateMethod(GAME_ZONE_DATA_WMI_METHOD, 0, GAME_ZONE_WMI_SET_FAN_COOLING, &result, in, true);
     }
@@ -246,7 +247,7 @@ bool IdeaWMIGameZone::supportsStateLighting(UInt8 component) {
             continue;
         }
         auto data = OSDynamicCast(OSData, result);
-        if (data && data->getLength() == 7) {
+        if (data && data->getLength() == 7 && data->getBytesNoCopy() != nullptr) {
             const auto bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
             if (bytes[0] == component) {
                 setProperty(component == 3 ? "LogoLightingCapability" : "PortLightingCapability", data);
@@ -277,7 +278,7 @@ bool IdeaWMIGameZone::getComponentLighting(UInt8 component, const char *rawState
     OSSafeReleaseNULL(in);
     if (ret == kIOReturnSuccess && result) {
         OSData *data = OSDynamicCast(OSData, result);
-        if (data && data->getLength() == 2) {
+        if (data && data->getLength() == 2 && data->getBytesNoCopy() != nullptr) {
             const UInt8 *bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
             setProperty(rawStateKey, bytes[0], 8);
             setProperty(rawBrightnessKey, bytes[1], 8);
@@ -332,7 +333,7 @@ bool IdeaWMIGameZone::setComponentLighting(UInt8 component, bool enable) {
     IOReturn ret = YWMI->evaluateMethod(LENOVO_LIGHTING_METHOD, 0, 1, &result, input, true);
     input->release();
     auto data = OSDynamicCast(OSData, result);
-    if (ret != kIOReturnSuccess || !data || data->getLength() != 2) {
+    if (ret != kIOReturnSuccess || !data || data->getLength() != 2 || data->getBytesNoCopy() == nullptr) {
         OSSafeReleaseNULL(result);
         return false;
     }
@@ -483,7 +484,7 @@ bool IdeaWMIGameZone::getPowerLimit(UInt32 query, UInt32 range[4]) {
     IOReturn ret = YWMI->evaluateMethod(LENOVO_CPU_METHOD, 0, query, &result, input, true);
     input->release();
     auto data = OSDynamicCast(OSData, result);
-    bool valid = ret == kIOReturnSuccess && data && data->getLength() == 16;
+    bool valid = ret == kIOReturnSuccess && data && data->getLength() == 16 && data->getBytesNoCopy() != nullptr;
     if (valid) {
         const auto bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
         for (unsigned i = 0; i < 4; ++i)

@@ -118,9 +118,9 @@ bool capData00GetAttrSupport(WMI *wmi, UInt32 attrId, UInt32 *supportedOut) {
             }
         } else if (auto data = OSDynamicCast(OSData, result)) {
             const unsigned length = data->getLength();
-            if (length >= 12 && (length % 12) == 0) {
-                const auto *bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
-                for (unsigned off = 0; off + 12 <= length; off += 12) {
+            const auto *bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
+            if (bytes && length >= 12 && (length % 12) == 0) {
+                for (unsigned off = 0; length - off >= 12; off += 12) {
                     if (readLE32(bytes + off) == attrId) {
                         matched = true;
                         *supportedOut = readLE32(bytes + off + 4);
@@ -150,8 +150,9 @@ bool decodeWMIUInt32(OSObject *obj, UInt32 *out) {
         return true;
     }
     if (auto data = OSDynamicCast(OSData, obj)) {
-        if (data->getLength() >= 4) {
-            *out = readLE32(static_cast<const UInt8 *>(data->getBytesNoCopy()));
+        const auto *bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
+        if (bytes && data->getLength() >= 4) {
+            *out = readLE32(bytes);
             return true;
         }
     }
@@ -258,9 +259,9 @@ bool queryLenovoCapData01(WMI *wmi, UInt32 attrId, LenovoCapData01 *out) {
             }
         } else if (auto data = OSDynamicCast(OSData, result)) {
             const unsigned length = data->getLength();
-            if (length >= 24 && (length % 24) == 0) {
-                const auto *bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
-                for (unsigned off = 0; off + 24 <= length; off += 24) {
+            const auto *bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
+            if (bytes && length >= 24 && (length % 24) == 0) {
+                for (unsigned off = 0; length - off >= 24; off += 24) {
                     if (readLE32(bytes + off) == attrId) {
                         out->id = readLE32(bytes + off);
                         out->supported = readLE32(bytes + off + 4);
@@ -296,8 +297,8 @@ bool queryLenovoFanTestData(WMI *wmi, const UInt32 fanAttrIds[2], LenovoFanRange
     bool foundAny = false;
     if (auto data = OSDynamicCast(OSData, result)) {
         const unsigned length = data->getLength();
-        if (length >= 4) {
-            const auto *bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
+        const auto *bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
+        if (bytes && length >= 4) {
             const UInt32 nr = readLE32(bytes);
             if (nr >= 1 && nr <= kFanTestMaxFans && length == 4U + 12U * nr) {
                 const UInt8 *ids = bytes + 4U;
@@ -599,6 +600,13 @@ bool IdeaWMIOtherMode::setOtherModePowerLimit(UInt8 featureId, UInt32 watts, UIn
 }
 
 OSDefineMetaClassAndStructors(IdeaWMIHotkey, ReYogaWMI);
+
+bool IdeaWMIHotkey::init(OSDictionary *dictionary) {
+    if (!super::init(dictionary))
+        return false;
+    atomic_init(&thermalRefreshPending, false);
+    return true;
+}
 
 const char *IdeaWMIHotkey::registerEvent(OSString *guid, UInt32 id) {
     if (!guid || !guid->isEqualTo(LENOVO_FN_KEYS_WMI_EVENT))

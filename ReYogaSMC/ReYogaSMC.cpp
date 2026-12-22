@@ -7,6 +7,7 @@
 //
 
 #include "ReYogaSMC.hpp"
+#include <IOKit/IOUserClient.h>
 
 OSDefineMetaClassAndStructors(ReYogaSMC, ReYogaBaseService);
 
@@ -210,6 +211,7 @@ IOReturn ReYogaSMC::setPowerStateGated(unsigned long powerStateOrdinal, IOServic
         return kIOPMAckImplied;
     if (powerStateOrdinal == 0) {
         if (awake) {
+            poller->cancelTimeout();
             poller->disable();
             workLoop->removeEventSource(poller);
             awake = false;
@@ -244,7 +246,7 @@ void ReYogaSMC::setPropertiesGated(OSObject *props) {
                     AlwaysLog(valueInvalid, readECPrompt);
                     continue;
                 }
-                if (value->unsigned8BitValue() >= sensorCount) {
+                if (value->unsigned64BitValue() >= sensorCount) {
                     AlwaysLog(valueInvalid, readECPrompt);
                     continue;
                 }
@@ -263,8 +265,12 @@ void ReYogaSMC::setPropertiesGated(OSObject *props) {
 IOReturn ReYogaSMC::setProperties(OSObject *props) {
     if (!commandGate)
         return kIOReturnNotReady;
-    if (!OSDynamicCast(OSDictionary, props))
+    auto *dict = OSDynamicCast(OSDictionary, props);
+    if (!dict)
         return kIOReturnBadArgument;
+    if (dict->getObject(readECPrompt) != nullptr &&
+        IOUserClient::clientHasPrivilege(current_task(), kIOClientPrivilegeAdministrator) != kIOReturnSuccess)
+        return kIOReturnNotPermitted;
     return commandGate->runAction([](OSObject *owner, void *properties, void *, void *, void *) -> IOReturn {
         auto self = static_cast<ReYogaSMC *>(owner);
         if (self->stopping || self->isInactive())

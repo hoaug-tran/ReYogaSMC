@@ -221,6 +221,7 @@ OSDeclareDefaultStructors(IdeaVPC)
     UInt32 powerLimitsProfile{0};
     IOReturn setPowerStateGated(unsigned long state, IOService *device);
     bool restorePowerLimits();
+    bool applyFanFullSpeed(bool enable);
     void restoreUserControls() APPLE_KEXT_OVERRIDE;
     void updateTelemetry();
     bool evaluateProfileField(unsigned sensorIndex, UInt32 &value);
@@ -255,6 +256,7 @@ OSDeclareDefaultStructors(IdeaVPC)
     bool cameraCap{false};
     bool yogaModeWMI{false};
     bool nativePowerLimitActive{false};
+    bool nativePowerLimitMask[2]{false, false};
     bool wmiFanManualModified{false};
     bool gzCustomThermalCap{false};
     bool gzSmartFanCap{false};

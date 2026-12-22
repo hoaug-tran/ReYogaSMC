@@ -688,7 +688,11 @@ extension HardwareManager {
             let saved = loadHardwareSettings()
             let order = ["SmartFanMode", "FanFullSpeed", "ConservationMode", "RapidChargeMode", "AlwaysOnUSBState", "FnlockMode", "BacklightLevel", "BacklightTimeout", "DisplayOverDrive", "TouchpadLock", "YLogoStatus", "PortLighting"]
             restoringControls = order.compactMap { key in saved.values[key].map { (key, $0) } }
-            DispatchQueue.main.async { self.restoreNextControl() }
+            let generation = connectionGeneration
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, generation == self.connectionGeneration else { return }
+                self.restoreNextControl()
+            }
         } else if !deferredRestoreControls.isEmpty {
             let ready = deferredRestoreControls.filter { featureStatus[$0.key]?.available == true }
             if !ready.isEmpty {
@@ -697,7 +701,11 @@ extension HardwareManager {
                     restoringControls.removeAll { $0.0 == key }
                     restoringControls.append((key, saved))
                 }
-                DispatchQueue.main.async { self.restoreNextControl() }
+                let generation = connectionGeneration
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self, generation == self.connectionGeneration else { return }
+                    self.restoreNextControl()
+                }
             }
         }
     }
@@ -714,18 +722,18 @@ extension HardwareManager {
         publish(\.firmwareProfileID, (props["HardwareProfile"] as? String) ?? "")
         featurePollingSupported = props["FeaturePollingVersion"] as? Int == 1
         publish(\.thinkFanProtocolVersion, (props["ThinkFanProtocolVersion"] as? Int) ?? 0)
-        publish(\.thinkFanTelemetrySupported, ["ThinkVPC", "IdeaVPC"].contains(providerClass) && props["ThinkFanTelemetryVersion"] as? Int == 1 && props["ThinkFanTelemetry"] != nil)
+        publish(\.thinkFanTelemetrySupported, providerClass == "ThinkVPC" && props["ThinkFanTelemetryVersion"] as? Int == 1 && props["ThinkFanTelemetry"] != nil)
         let curveReason = ThinkFanCurvePolicy.unavailableReason(props)
         publish(\.thinkFanCurveSupported, curveReason == nil)
         publish(\.thinkFanCurveReason, curveReason ?? "")
         publish(\.thinkFanECNeedsHelpers, providerClass == "ThinkVPC" && props["ThinkFanProtocolVersion"] as? Int == 1 &&
             props["SafeMode"] as? Bool != true && props["EC Capability"] as? String != "RW")
         publish(\.isFnLocked, (props["FnlockMode"] as? Bool) ?? false)
-        publish(\.keyboardBacklight, (props["BacklightLevel"] as? Int) ?? -1)
+        publish(\.keyboardBacklight, HardwareSnapshot.integer(props["BacklightLevel"]) ?? -1)
         publish(\.keyboardBacklightTimeout, HardwareSnapshot.integer(props["BacklightTimeout"]) ?? -1)
-        publish(\.chargeStartThreshold, (props["ChargeStartThreshold"] as? Int) ?? -1)
-        publish(\.chargeStopThreshold, (props["ChargeStopThreshold"] as? Int) ?? -1)
-        publish(\.batteryIndex, (props["BatteryIndex"] as? Int) ?? 1)
+        publish(\.chargeStartThreshold, HardwareSnapshot.integer(props["ChargeStartThreshold"]) ?? -1)
+        publish(\.chargeStopThreshold, HardwareSnapshot.integer(props["ChargeStopThreshold"]) ?? -1)
+        publish(\.batteryIndex, HardwareSnapshot.integer(props["BatteryIndex"]) ?? 1)
         publish(\.batteryIndividualAddressing, (props["BatteryIndividualAddressing"] as? Bool) ?? false)
         publish(\.cpuPowerModified, (props["CPUPowerModified"] as? Bool) ?? false)
         if let profileID = props["HardwareProfile"] as? String,
@@ -857,7 +865,7 @@ extension HardwareManager {
         if let data = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(data, forKey: SavedHardwareSettings.storageKey(preferenceIdentity)) }
     }
     private func restoreNextControl() {
-        guard !isShuttingDown, service != 0, driverState == .ready, !isApplying else { return }
+        guard !isShuttingDown, !monitoringSuspended, service != 0, driverState == .ready, !isApplying else { return }
         while !restoringControls.isEmpty {
             let (key, saved) = restoringControls.removeFirst()
             let profileMatches = saved.powerProfile == nil || saved.powerProfile == powerProfile
