@@ -718,7 +718,7 @@ int main(int argc, char **argv) {
         assert(idea.setThermalProfile(2));
         assert(idea.published.strings.at("PerfMode") == "Balance");
     } else if (test == "rev4-runtime-demotion") {
-        // Rev 4 without FCAP that rejects a later SET with DYTC_MODE_INVALID demotes to unsupported.
+        // A mode-specific rejection must not disable other previously discovered profiles.
         ReYogaVPC dev;
         dev.firmware.dytcQueryRev = 4;
         dev.firmware.fcapSupported = false;
@@ -727,7 +727,14 @@ int main(int argc, char **argv) {
         assert(dev.supportsThermalProfiles());
         dev.firmware.rejectInvalidMMC = true;
         assert(!dev.setThermalProfile(3));
-        assert(dev.dytcThermalState == ReYogaControl::CapabilityState::unsupported);
+        assert(dev.dytcThermalState == ReYogaControl::CapabilityState::readWrite);
+        assert(dev.supportsThermalProfiles());
+        dev.firmware.rejectInvalidMMC = false;
+        assert(dev.setThermalProfile(2));
+        assert(dev.setThermalProfile(1));
+        dev.firmware.rejectedFunction = DYTC_FUNCTION_MMC;
+        assert(!dev.setThermalProfile(3));
+        assert(dev.dytcThermalState == ReYogaControl::CapabilityState::firmwareBlocked);
         assert(!dev.supportsThermalProfiles());
     } else if (test == "rev4-mmc-quiet-mode1") {
         // Rev 4.x firmware encoding Quiet as 0x01 instead of 0x03 retries cleanly and locks mmcQuietMode.

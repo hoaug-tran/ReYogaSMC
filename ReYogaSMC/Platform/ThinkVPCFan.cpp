@@ -90,7 +90,7 @@ void ThinkVPC::exitPlatformControls() {
 IOReturn ThinkVPC::accessPlatformFanCurve(UInt32 fan, UInt32 requested, UInt8 output[3]) {
     if (!output || fan > 1 || !((requested >= 1 && requested <= 7) || requested == 0x47))
         return kIOReturnBadArgument;
-    if (!thinkFanWatchdog || getProperty("SafeMode") == kOSBooleanTrue)
+    if (!thinkFanWatchdog || !getProperty("ThinkFanCurveVersion") || getProperty("SafeMode") == kOSBooleanTrue)
         return kIOReturnUnsupported;
     if (fan && getProperty("Dual fan") != kOSBooleanTrue)
         return kIOReturnUnsupported;
@@ -105,11 +105,20 @@ IOReturn ThinkVPC::accessPlatformFanCurve(UInt32 fan, UInt32 requested, UInt8 ou
         auto request = static_cast<Request *>(context);
         if (self->stopping || self->isInactive())
             return kIOReturnNotAttached;
+        if (!self->getProperty("ThinkFanCurveVersion"))
+            return kIOReturnUnsupported;
         // Arm before the write: failed transport may still have changed the EC.
         const bool running = self->thinkFanLease.active();
         self->thinkFanLease.renew(request->fan, ReYogaVPC::uptimeMilliseconds());
-        if (!running)
-            self->thinkFanWatchdog->setTimeoutMS(1000);
+        if (!running) {
+            const IOReturn armed = self->thinkFanWatchdog->setTimeoutMS(1000);
+            if (armed != kIOReturnSuccess) {
+                self->thinkFanLease.cancel(request->fan);
+                self->removeProperty("ThinkFanCurveVersion");
+                self->setProperty("ThinkFanCurveStatus", "Watchdog timer unavailable; curve writes disabled until driver restart");
+                return armed;
+            }
+        }
         return self->accessThinkFanGated(request->fan, request->target, request->output);
     },
                                   &request);
@@ -120,7 +129,7 @@ void ThinkVPC::expireThinkFanCurve(OSObject *, IOTimerEventSource *) {
         return;
     commandGate->runAction([](OSObject *owner, void *, void *, void *, void *) -> IOReturn {
         auto self = static_cast<ThinkVPC *>(owner);
-        if (self->stopping || !self->thinkFanWatchdog)
+        if (self->stopping || !self->thinkFanWatchdog || !self->getProperty("ThinkFanCurveVersion"))
             return kIOReturnNotAttached;
         for (unsigned fan = 0; fan < 2; ++fan) {
             if (!self->thinkFanLease.expired(fan, ReYogaVPC::uptimeMilliseconds()))
@@ -133,8 +142,22 @@ void ThinkVPC::expireThinkFanCurve(OSObject *, IOTimerEventSource *) {
                 self->setProperty("ThinkFanStatus", "Curve watchdog: automatic fan restoration pending");
             }
         }
-        if (self->thinkFanLease.active())
-            self->thinkFanWatchdog->setTimeoutMS(1000);
+        if (self->thinkFanLease.active() && self->thinkFanWatchdog->setTimeoutMS(1000) != kIOReturnSuccess) {
+            self->removeProperty("ThinkFanCurveVersion");
+            self->setProperty("ThinkFanCurveStatus", "Watchdog timer unavailable; curve writes disabled until driver restart");
+            bool restored = true;
+            for (unsigned fan = 0; fan < 2; ++fan) {
+                if (!self->thinkFanLease.deadline[fan])
+                    continue;
+                UInt8 output[3]{};
+                if (self->accessThinkFanGated(fan, 0x84, output) == kIOReturnSuccess)
+                    self->thinkFanLease.cancel(fan);
+                else
+                    restored = false;
+            }
+            self->setProperty("ThinkFanStatus", restored ? "Watchdog timer failed; BIOS Auto restored. Restart the driver before using Custom Curve."
+                                                         : "Watchdog timer and BIOS Auto recovery failed; select Auto and export diagnostics. Curve writes are disabled.");
+        }
         return kIOReturnSuccess;
     });
 }

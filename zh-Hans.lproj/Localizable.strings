@@ -1234,3 +1234,5 @@
 "Inhibit charge not supported by firmware" = "固件不支持禁止充电";
 "Force discharge not supported by firmware" = "固件不支持强制放电";
 "Firmware does not advertise writable WMI fan target for this fan" = "固件未提供此风扇的可写 WMI 目标转速";
+"Firmware accepted the fan target; measured RPM is reported separately" = "固件已接受风扇目标值；实际转速单独显示";
+"Control is temporarily unavailable; inspect FeatureStatus and pending CPU power profile" = "控制暂时不可用；请检查 FeatureStatus 和待恢复的 CPU 功率模式";

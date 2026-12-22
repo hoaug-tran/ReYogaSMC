@@ -1297,3 +1297,5 @@
 "Inhibit charge not supported by firmware" = "Firmware không hỗ trợ tạm ngưng sạc";
 "Force discharge not supported by firmware" = "Firmware không hỗ trợ buộc xả pin";
 "Firmware does not advertise writable WMI fan target for this fan" = "Firmware không cung cấp mục tiêu RPM WMI ghi được cho quạt này";
+"Firmware accepted the fan target; measured RPM is reported separately" = "Firmware đã nhận mức quạt yêu cầu; tốc độ RPM đo được hiển thị riêng";
+"Control is temporarily unavailable; inspect FeatureStatus and pending CPU power profile" = "Điều khiển tạm thời không khả dụng; kiểm tra FeatureStatus và hồ sơ công suất CPU đang chờ khôi phục";

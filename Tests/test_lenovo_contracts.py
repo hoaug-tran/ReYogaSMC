@@ -588,6 +588,14 @@ int main() {{
     assert(setLenovoOtherModeFanTarget(&legion, 0, 2400, lcache) && lcache.fanTargetRPM[0] == 2400);
     assert(legion.attrValues[0x04030001U] == 2400);
     assert(setLenovoOtherModeFanTarget(&legion, 0, 0, lcache) && lcache.fanTargetRPM[0] == 0);
+    // A write can reach firmware before an invalid response reports failure.
+    // Keep the confirmed command cache unchanged; the VPC tracks recovery separately.
+    legion.setReturnValue = 9;
+    assert(!setLenovoOtherModeFanTarget(&legion, 0, 2400, lcache));
+    assert(legion.attrValues[0x04030001U] == 2400 && lcache.fanTargetRPM[0] == 0);
+    legion.setReturnValue = 1;
+    assert(setLenovoOtherModeFanTarget(&legion, 0, 0, lcache));
+    assert(legion.attrValues[0x04030001U] == 0 && lcache.fanTargetRPM[0] == 0);
 
     // 7. Native CapData01 + OtherMode CPU power limit (SPPT 0x0101FF00 sup=7)
     // Verify 4-byte LE OSData responses, void SET return, and activeThermalMode gating.

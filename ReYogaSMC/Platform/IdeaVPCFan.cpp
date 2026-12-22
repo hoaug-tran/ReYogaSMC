@@ -85,29 +85,22 @@ IOReturn IdeaVPC::readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control) {
 }
 
 void IdeaVPC::restorePlatformFans() {
-    if (!wmiFanManualModified)
+    if (!wmiFanRestoreMask)
         return;
-    bool allRestored = true;
-    bool supported[2]{false, false};
-    UInt32 targets[2]{0, 0};
     for (UInt32 fan = 0; fan < 2; ++fan) {
-        if (wmig && wmig->supportsFanTarget(fan)) {
-            supported[fan] = true;
-            if (!wmig->setFanTarget(fan, 0))
-                allRestored = false;
-            targets[fan] = wmig->getFanTarget(fan);
-        } else if (wmio && wmio->supportsFanTarget(fan)) {
-            supported[fan] = true;
-            if (!wmio->setFanTarget(fan, 0))
-                allRestored = false;
-            targets[fan] = wmio->getFanTarget(fan);
+        const UInt8 mask = static_cast<UInt8>(1U << fan);
+        if (!(wmiFanRestoreMask & mask))
+            continue;
+        bool restored = false;
+        if (!wmiFanUsesWMIO[fan] && wmig && wmig->supportsFanTarget(fan))
+            restored = wmig->setFanTarget(fan, 0);
+        else if (wmiFanUsesWMIO[fan] && wmio && wmio->supportsFanTarget(fan))
+            restored = wmio->setFanTarget(fan, 0);
+        if (restored) {
+            wmiFanRestoreMask &= static_cast<UInt8>(~mask);
+            setProperty(fan == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM", static_cast<UInt64>(0), 32);
         }
     }
-    if (allRestored)
-        wmiFanManualModified = false;
-    setProperty("FanControlMode", static_cast<UInt32>((targets[0] > 0 || targets[1] > 0) ? 1 : 0), 32);
-    if (supported[0])
-        setProperty("Fan1TargetRPM", targets[0], 32);
-    if (supported[1])
-        setProperty("Fan2TargetRPM", targets[1], 32);
+    wmiFanManualModified = wmiFanRestoreMask != 0;
+    setProperty("FanControlMode", static_cast<UInt32>(wmiFanManualModified ? 1 : 0), 32);
 }

@@ -217,6 +217,9 @@ OSDeclareDefaultStructors(IdeaVPC)
     UInt32 profileRetriesLeft{120};
     bool powerLimitsSaved{false};
     bool powerLimitsUseNative{false};
+    bool powerLimitsGlobal{false};
+    bool powerLimitModified[2]{false, false};
+    bool powerLimitUsesWMIO[2]{false, false};
     UInt32 originalPowerLimits[2]{0, 0};
     UInt32 powerLimitsProfile{0};
     IOReturn setPowerStateGated(unsigned long state, IOService *device);
@@ -224,6 +227,7 @@ OSDeclareDefaultStructors(IdeaVPC)
     bool applyFanFullSpeed(bool enable);
     void restoreUserControls() APPLE_KEXT_OVERRIDE;
     void updateTelemetry();
+    bool readSMCSensorGated(UInt8 code, UInt32 &value) APPLE_KEXT_OVERRIDE;
     bool evaluateProfileField(unsigned sensorIndex, UInt32 &value);
     void initNativeProfile();
     void initBridge();
@@ -258,6 +262,8 @@ OSDeclareDefaultStructors(IdeaVPC)
     bool nativePowerLimitActive{false};
     bool nativePowerLimitMask[2]{false, false};
     bool wmiFanManualModified{false};
+    UInt8 wmiFanRestoreMask{0};
+    bool wmiFanUsesWMIO[2]{false, false};
     bool gzCustomThermalCap{false};
     bool gzSmartFanCap{false};
     bool gzTouchpadCap{false};

@@ -1295,3 +1295,5 @@
 "Inhibit charge not supported by firmware" = "Inhibit charge not supported by firmware";
 "Force discharge not supported by firmware" = "Force discharge not supported by firmware";
 "Firmware does not advertise writable WMI fan target for this fan" = "Firmware does not advertise writable WMI fan target for this fan";
+"Firmware accepted the fan target; measured RPM is reported separately" = "Firmware accepted the fan target; measured RPM is reported separately";
+"Control is temporarily unavailable; inspect FeatureStatus and pending CPU power profile" = "Control is temporarily unavailable; inspect FeatureStatus and pending CPU power profile";

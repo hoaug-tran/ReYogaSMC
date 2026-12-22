@@ -367,8 +367,8 @@ void IdeaVPC::updateFeatureStatus() {
     add(backlightPrompt, backlightAvailable, backlightCap ? "" : "ACPI backlight unavailable; RGB may use USB HID", "ACPI");
     const bool backlightTimeoutAvailable = backlightAvailable && backlightPoller && backlightWakeObserved;
     add(backlightTimeoutPrompt, backlightTimeoutAvailable,
-        !backlightAvailable ? "ACPI backlight unavailable; RGB may use USB HID"
-        : !backlightPoller ? "Backlight idle timer unavailable"
+        !backlightAvailable      ? "ACPI backlight unavailable; RGB may use USB HID"
+        : !backlightPoller       ? "Backlight idle timer unavailable"
         : !backlightWakeObserved ? "Keyboard idle timeout requires a compatible keyboard wake notification"
                                  : "",
         "ACPI",
@@ -493,11 +493,12 @@ void IdeaVPC::updateFeatureStatus() {
     UInt32 wmiFanTargets[2]{0, 0};
     LenovoFanRange wmiFanRanges[2]{};
     for (UInt32 fan = 0; fan < 2; ++fan) {
-        if (wmig && wmig->supportsFanTarget(fan)) {
+        const bool pending = (wmiFanRestoreMask & (1U << fan)) != 0;
+        if ((!pending || !wmiFanUsesWMIO[fan]) && wmig && wmig->supportsFanTarget(fan)) {
             wmiFanTargetCap[fan] = true;
             wmiFanTargets[fan] = wmig->getFanTarget(fan);
             wmig->getFanRange(fan, &wmiFanRanges[fan]);
-        } else if (wmio && wmio->supportsFanTarget(fan)) {
+        } else if ((!pending || wmiFanUsesWMIO[fan]) && wmio && wmio->supportsFanTarget(fan)) {
             wmiFanTargetCap[fan] = true;
             wmiFanTargets[fan] = wmio->getFanTarget(fan);
             wmio->getFanRange(fan, &wmiFanRanges[fan]);
@@ -506,7 +507,7 @@ void IdeaVPC::updateFeatureStatus() {
     const bool anyWMIFanTarget = wmiFanTargetCap[0] || wmiFanTargetCap[1];
     if (anyWMIFanTarget) {
         setProperty("ManualFanProtocolVersion", 1, 32);
-        setProperty("FanControlMode", static_cast<UInt32>((wmiFanTargets[0] > 0 || wmiFanTargets[1] > 0) ? 1 : 0), 32);
+        setProperty("FanControlMode", static_cast<UInt32>((wmiFanManualModified || wmiFanTargets[0] > 0 || wmiFanTargets[1] > 0) ? 1 : 0), 32);
         add("FanControlMode", true, "", "WMI Other Mode");
         const char *targetKeys[2] = {"Fan1TargetRPM", "Fan2TargetRPM"};
         const char *stepKeys[2] = {"Fan1TargetRPMStep", "Fan2TargetRPMStep"};
@@ -554,19 +555,22 @@ void IdeaVPC::updateFeatureStatus() {
     const char *powerKeys[] = {"CPUBoostPower", "CPUSustainedPower"};
     auto activePowerProfile = OSDynamicCast(OSNumber, getProperty(smartFanPrompt));
     UInt32 activeThermalMode = 0;
-    const bool thermalModeKnown = !wmig || wmig->getThermalMode(&activeThermalMode);
+    // Profile 0 denotes global CapData01 attributes saved before Game Zone discovery.
+    const bool globalPowerLimits = powerLimitsSaved && powerLimitsUseNative && powerLimitsGlobal;
+    const bool thermalModeKnown = globalPowerLimits || !wmig || wmig->getThermalMode(&activeThermalMode);
     const bool legacyProfileMatches = !powerLimitsSaved ||
                                       (activePowerProfile != nullptr && activePowerProfile->unsigned32BitValue() == powerLimitsProfile);
     const bool nativeProfileMatches = !powerLimitsSaved || (thermalModeKnown && activeThermalMode == powerLimitsProfile);
     for (unsigned i = 0; i < 2; ++i) {
         UInt32 range[4] = {};
-        bool supported = powerAccess && wmig->getPowerLimit(i == 0 ? 3 : 5, range);
+        bool supported = powerAccess && !(powerLimitsSaved && powerLimitsUseNative && powerLimitModified[i]) && wmig->getPowerLimit(i == 0 ? 3 : 5, range);
         if (supported) {
             powerSupported[i] = true;
-            add(powerKeys[i], supported && legacyProfileMatches,
-                !legacyProfileMatches ? "Return to the modified power profile and reset its limits before making further edits" : "",
+            const bool legacyEditsAllowed = legacyProfileMatches && (!powerLimitsSaved || !powerLimitsUseNative);
+            add(powerKeys[i], supported && legacyEditsAllowed,
+                !legacyEditsAllowed ? "Return to the modified power profile and reset its limits before making further edits" : "",
                 "WMI CPU",
-                !legacyProfileMatches ? ReYogaControl::CapabilityState::temporarilyUnavailable : ReYogaControl::CapabilityState::unsupported);
+                !legacyEditsAllowed ? ReYogaControl::CapabilityState::temporarilyUnavailable : ReYogaControl::CapabilityState::unsupported);
             if (ranges) {
                 auto item = OSDictionary::withCapacity(3);
                 if (item) {
@@ -583,23 +587,27 @@ void IdeaVPC::updateFeatureStatus() {
         bool nativeWritable = false;
         bool customModeOnly = false;
         const UInt8 featureId = i == 0 ? 0x01U : 0x02U;
-        const bool hasNative = (wmig && wmig->getOtherModePowerLimit(featureId, activeThermalMode, range, &nativeWritable, &customModeOnly)) ||
-                               (wmio && wmio->getOtherModePowerLimit(featureId, activeThermalMode, range, &nativeWritable, &customModeOnly));
+        const bool bound = powerLimitsSaved && powerLimitsUseNative && powerLimitModified[i];
+        const bool hasNative = ((!bound || !powerLimitUsesWMIO[i]) && wmig &&
+                                wmig->getOtherModePowerLimit(featureId, activeThermalMode, range, &nativeWritable, &customModeOnly)) ||
+                               ((!bound || powerLimitUsesWMIO[i]) && wmio &&
+                                wmio->getOtherModePowerLimit(featureId, activeThermalMode, range, &nativeWritable, &customModeOnly));
         if (hasNative) {
             if (!thermalModeKnown)
                 nativeWritable = false;
             nativePowerLimitMask[i] = nativeWritable;
             nativePowerLimitActive = nativePowerLimitActive || nativeWritable;
             powerSupported[i] = nativeWritable;
-            const auto nativeState = !nativeProfileMatches && nativeWritable ? ReYogaControl::CapabilityState::temporarilyUnavailable
-                                     : nativeWritable                        ? ReYogaControl::CapabilityState::readWrite
-                                     : customModeOnly                        ? ReYogaControl::CapabilityState::temporarilyUnavailable
-                                                                             : ReYogaControl::CapabilityState::readOnly;
-            const char *nativeReason = !nativeProfileMatches && nativeWritable ? "Return to the modified power profile and reset its limits before making further edits"
-                                       : nativeWritable                        ? ""
-                                       : customModeOnly                        ? "Firmware allows CPU power-limit edits only in Custom thermal mode"
-                                                                               : "Firmware reports CPU power limit as read-only";
-            add(powerKeys[i], nativeWritable && nativeProfileMatches, nativeReason, "WMI CapData01", nativeState);
+            const bool nativeEditsAllowed = nativeProfileMatches && (!powerLimitsSaved || powerLimitsUseNative);
+            const auto nativeState = !nativeEditsAllowed && nativeWritable ? ReYogaControl::CapabilityState::temporarilyUnavailable
+                                     : nativeWritable                      ? ReYogaControl::CapabilityState::readWrite
+                                     : customModeOnly                      ? ReYogaControl::CapabilityState::temporarilyUnavailable
+                                                                           : ReYogaControl::CapabilityState::readOnly;
+            const char *nativeReason = !nativeEditsAllowed && nativeWritable ? "Return to the modified power profile and reset its limits before making further edits"
+                                       : nativeWritable                      ? ""
+                                       : customModeOnly                      ? "Firmware allows CPU power-limit edits only in Custom thermal mode"
+                                                                             : "Firmware reports CPU power limit as read-only";
+            add(powerKeys[i], nativeWritable && nativeEditsAllowed, nativeReason, "WMI CapData01", nativeState);
             if (ranges && range[1] > 0 && range[2] < range[3]) {
                 auto item = OSDictionary::withCapacity(3);
                 if (item) {
@@ -621,10 +629,12 @@ void IdeaVPC::updateFeatureStatus() {
         }
     }
 
-    const bool nativeMode = nativePowerLimitActive || powerLimitsUseNative;
+    const bool nativeMode = powerLimitsSaved ? powerLimitsUseNative : nativePowerLimitActive;
     const bool powerProfileMatches = nativeMode ? nativeProfileMatches : legacyProfileMatches;
-    const bool resetAvailable = powerSupported[0] && powerSupported[1] && powerProfileMatches;
-    add("CPUPowerReset", resetAvailable, !powerProfileMatches ? "Return to the modified power profile before resetting its limits" : resetAvailable ? ""
+    const bool resetAvailable = powerLimitsSaved && powerProfileMatches &&
+                                (!powerLimitModified[0] || powerSupported[0]) &&
+                                (!powerLimitModified[1] || powerSupported[1]);
+    add("CPUPowerReset", resetAvailable, !powerProfileMatches ? "Return to the modified power profile before resetting its limits" : resetAvailable            ? ""
                                                                                                                                  : !powerAccess && !nativeMode ? "CPU power access is opt-in (-reycpupower)"
                                                                                                                                                                : "CPU profile reset interface unavailable",
         nativeMode ? "WMI CapData01" : "WMI CPU",

@@ -86,6 +86,7 @@ protected:
     virtual bool initVPC();
     virtual bool exitVPC();
     virtual void updateAll();
+    virtual bool readSMCSensorGated(UInt8, UInt32 &) { return false; }
     virtual void setPropertiesGated(OSObject *properties);
     void setPropertyGated(const char *key, OSObject *rawValue);
     virtual IOReturn accessPlatformFan(UInt32 fan, UInt32 request, UInt8 output[3]);
@@ -130,6 +131,7 @@ protected:
 
 public:
     bool isFirmwareAwake() const { return firmwareAwake; }
+    bool readSMCSensor(UInt8 code, UInt32 &value);
     IOService *probe(IOService *provider, SInt32 *score) APPLE_KEXT_OVERRIDE;
     bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
     void stop(IOService *provider) APPLE_KEXT_OVERRIDE;

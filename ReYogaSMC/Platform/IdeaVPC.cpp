@@ -676,3 +676,38 @@ IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
     }
     return ret;
 }
+
+bool IdeaVPC::readSMCSensorGated(UInt8 code, UInt32 &value) {
+    // Keep legacy Game Zone discovery and SMC fallback reads on the VPC owner gate.
+    if (!wmig)
+        return false;
+    // 0xE0/0xE1 and 0xF0/0xF1 are IdeaSMC::SensorCode, not firmware command IDs.
+    switch (code) {
+    case 0xF0:
+    case 0xF1:
+        return wmig->getFanSpeed(code - 0xF0U, &value);
+    case 0xE0:
+        return wmig->getCPUTemperature(&value);
+    case 0xE1:
+        return wmig->getGPUTemperature(&value);
+    case GAME_ZONE_WMI_GET_FAN_ONE:
+    case GAME_ZONE_WMI_GET_FAN_TWO:
+        return wmig->getGameZoneData(code, &value) ||
+               wmig->getOtherModeFanSpeed(code == GAME_ZONE_WMI_GET_FAN_ONE ? 0 : 1, &value);
+    case GAME_ZONE_WMI_GET_TMP_CPU:
+        return wmig->getGameZoneData(code, &value) || wmig->getCPUTemperature(&value);
+    case GAME_ZONE_WMI_GET_TMP_GPU:
+        return wmig->getGameZoneData(code, &value) || wmig->getGPUTemperature(&value);
+    case GAME_ZONE_WMI_GET_FAN_NUM:
+        if (wmig->fanCount) {
+            value = wmig->fanCount;
+            return true;
+        }
+        return wmig->getGameZoneData(code, &value);
+    case GAME_ZONE_WMI_GET_FAN_MAX:
+    case GAME_ZONE_WMI_GET_TMP_IR:
+        return wmig->getGameZoneData(code, &value);
+    default:
+        return false;
+    }
+}

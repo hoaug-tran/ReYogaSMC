@@ -557,7 +557,7 @@ bool ReYogaVPC::setThermalProfile(UInt32 profile) {
             dytcThermalState = ReYogaControl::CapabilityState::firmwareBlocked;
             dytcThermalReason = "Firmware DYTC requires Intel DPTF, which is inactive on macOS";
             demoted = true;
-        } else if (!dytcHasFCAP && (lastDYTCError == DYTC_MODE_INVALID || lastDYTCError == DYTC_FUNC_INVALID || lastDYTCError == DYTC_UNSUPPORTED)) {
+        } else if (!dytcHasFCAP && (lastDYTCError == DYTC_FUNC_INVALID || lastDYTCError == DYTC_UNSUPPORTED)) {
             dytcThermalState = ReYogaControl::CapabilityState::unsupported;
             dytcThermalReason = "Firmware rejected thermal profile command";
             demoted = true;

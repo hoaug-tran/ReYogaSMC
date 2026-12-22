@@ -365,8 +365,8 @@ void ReYogaVPC::handleStandaloneControlRequest(OSDictionary *request) {
     if (!result)
         return;
     ReYogaProperty::setString(result, "Reason", readbackMatched ? "Firmware readback matched" : status == kIOReturnBadArgument ? "Invalid type or value"
-                                                                                              : status == kIOReturnUnsupported   ? "Feature unavailable; inspect FeatureStatus"
-                                                                                                                                 : "Firmware command failed or readback did not match");
+                                                                                            : status == kIOReturnUnsupported   ? "Feature unavailable; inspect FeatureStatus"
+                                                                                                                               : "Firmware command failed or readback did not match");
     setProperty("LastControlResult", result);
     result->release();
 }
@@ -731,4 +731,26 @@ bool ReYogaVPC::collectFirmwareIdentity(ReYogaFirmware::Identity &identity, bool
     setProperty("FirmwareBIOSFamily", identity.bios);
     setProperty("FirmwareIdentityConflict", identity.conflict);
     return validDSDT;
+}
+
+bool ReYogaVPC::readSMCSensor(UInt8 code, UInt32 &value) {
+    value = 0;
+    if (!commandGate || isInactive())
+        return false;
+    struct Request {
+        UInt8 code;
+        UInt32 value;
+    } request{code, 0};
+    const IOReturn status = commandGate->runAction([](OSObject *owner, void *context, void *, void *, void *) -> IOReturn {
+        auto self = static_cast<ReYogaVPC *>(owner);
+        auto request = static_cast<Request *>(context);
+        if (self->stopping || self->isInactive() || !self->firmwareAwake || self->getProperty("SafeMode") == kOSBooleanTrue)
+            return kIOReturnNotReady;
+        return self->readSMCSensorGated(request->code, request->value) ? kIOReturnSuccess : kIOReturnUnsupported;
+    },
+                                                   &request);
+    if (status != kIOReturnSuccess)
+        return false;
+    value = request.value;
+    return true;
 }

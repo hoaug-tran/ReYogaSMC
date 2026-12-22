@@ -76,7 +76,11 @@ enum DriverControlTransport {
         }
         guard isCurrent() else { return cancelled() }
         let reason: String
-        if confirmed { reason = "Firmware readback matched" }
+        if confirmed {
+            reason = result["Code"] as? String == "command_accepted"
+                ? (result["Reason"] as? String ?? "Firmware accepted the fan target; measured RPM is reported separately")
+                : "Firmware readback matched"
+        }
         else if transport != kIOReturnSuccess { reason = String(format: localizedMessage("IOKit transport failed (0x%08x)"), transport) }
         else if !correlated { reason = "Driver response missing or request ID mismatch" }
         else if malformed { reason = "Malformed driver response" }
@@ -84,7 +88,7 @@ enum DriverControlTransport {
         else if readbackPending || (status == 0 && !matches) { reason = "Firmware readback did not match before the retry limit." }
         else { reason = (result["Reason"] as? String) ?? "Firmware error" }
         ReYogaDiagnostics.shared.record("control_result", ["id": requestID, "property": key, "transport": transport,
-            "status": confirmed ? 0 : status, "initialStatus": status, "confirmed": confirmed, "reason": confirmed ? "Firmware readback matched" : reason, "requested": targetValue, "actual": snapshot?[key] ?? NSNull(), "code": result["Code"] ?? "unknown", "stage": result["Stage"] ?? "unknown", "initialCommandStatus": result["CommandStatus"] ?? NSNull()])
+            "status": confirmed ? 0 : status, "initialStatus": status, "confirmed": confirmed, "reason": reason, "requested": targetValue, "actual": snapshot?[key] ?? NSNull(), "code": result["Code"] ?? "unknown", "stage": result["Stage"] ?? "unknown", "initialCommandStatus": result["CommandStatus"] ?? NSNull()])
         if !confirmed, correlated, transport == kIOReturnSuccess,
            key == "CPUBoostPower" || key == "CPUSustainedPower",
            snapshot?["CPUPowerModified"] as? Bool == true, isCurrent() {

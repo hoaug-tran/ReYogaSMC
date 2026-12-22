@@ -28,10 +28,10 @@ class CurveWatchdogTests(unittest.TestCase):
 #include <cstring>
 using UInt32 = unsigned; using UInt8 = unsigned char; using IOReturn = int;
 constexpr int kIOReturnSuccess=0, kIOReturnBadArgument=1, kIOReturnUnsupported=2, kIOReturnNotReady=3;
-constexpr int kIOReturnNotAttached=4;
+constexpr int kIOReturnNotAttached=4, kIOReturnNoResources=5;
 void *const kOSBooleanTrue = reinterpret_cast<void *>(1);
 struct OSObject {};
-struct IOTimerEventSource { unsigned arms=0; void setTimeoutMS(unsigned) { ++arms; } };
+struct IOTimerEventSource { unsigned arms=0; IOReturn status=kIOReturnSuccess; IOReturn setTimeoutMS(unsigned) { ++arms; return status; } };
 struct Gate {
     OSObject *owner;
     using Action = IOReturn (*)(OSObject *, void *, void *, void *, void *);
@@ -47,16 +47,18 @@ struct ThinkVPC : OSObject {
     IOTimerEventSource timer; IOTimerEventSource *thinkFanWatchdog=&timer;
     Gate gate{this}; Gate *commandGate=&gate;
     ReYogaControl::ThinkFanLease thinkFanLease;
-    bool safe=false, dual=true, inactive=false, fail=false, think=true, stopping=false;
+    bool safe=false, dual=true, inactive=false, fail=false, think=true, stopping=false, curveSupported=true;
+    unsigned failMask=0;
     unsigned levels[2]{0x84,0x84}, writes=0, warnings=0;
     void *metaCast(const char *) { return think ? this : nullptr; }
     void *getProperty(const char *key) {
-        return (!strcmp(key,"SafeMode") ? safe : dual) ? kOSBooleanTrue : nullptr;
+        return (!strcmp(key,"SafeMode") ? safe : !strcmp(key,"ThinkFanCurveVersion") ? curveSupported : dual) ? kOSBooleanTrue : nullptr;
     }
     bool isInactive() { return inactive; }
     void setProperty(const char *, const char *) { ++warnings; }
+    void removeProperty(const char *key) { if (!strcmp(key,"ThinkFanCurveVersion")) curveSupported=false; }
     IOReturn accessThinkFanGated(unsigned fan, unsigned target, UInt8 *) {
-        ++writes; levels[fan]=target; return fail ? kIOReturnNotReady : kIOReturnSuccess;
+        ++writes; levels[fan]=target; return fail || (failMask & (1U << fan)) ? kIOReturnNotReady : kIOReturnSuccess;
     }
     IOReturn accessPlatformFanCurve(UInt32, UInt32, UInt8 *);
     void expireThinkFanCurve(OSObject *, IOTimerEventSource *);
@@ -104,6 +106,35 @@ int main() {
     assert(device.accessPlatformFanCurve(0,7,output)!=0 && device.thinkFanLease.active());
     device.fail=false; nowMS=14000; device.expireThinkFanCurve(nullptr,nullptr);
     assert(device.levels[0]==0x84 && !device.thinkFanLease.active());
+
+    // First-arm failure cannot permit an unprotected EC write.
+    ThinkVPC firstArm; firstArm.timer.status=kIOReturnNoResources;
+    assert(firstArm.accessPlatformFanCurve(0,7,output)==kIOReturnNoResources);
+    assert(firstArm.writes==0 && !firstArm.thinkFanLease.active() && !firstArm.curveSupported);
+    firstArm.timer.status=kIOReturnSuccess;
+    assert(firstArm.accessPlatformFanCurve(0,7,output)==kIOReturnUnsupported && firstArm.writes==0);
+
+    // A failed tick rearm restores all active fans immediately, even before expiry.
+    ThinkVPC rearm; nowMS=20000;
+    assert(rearm.accessPlatformFanCurve(0,4,output)==0);
+    assert(rearm.accessPlatformFanCurve(1,7,output)==0);
+    rearm.timer.status=kIOReturnNoResources; nowMS=21000;
+    rearm.expireThinkFanCurve(nullptr,nullptr);
+    assert(rearm.levels[0]==0x84 && rearm.levels[1]==0x84);
+    assert(!rearm.thinkFanLease.active() && !rearm.curveSupported);
+    unsigned arms=rearm.timer.arms;
+    rearm.expireThinkFanCurve(nullptr,nullptr);
+    assert(rearm.timer.arms==arms);
+
+    // Failed emergency Auto must retain recovery state without a busy rearm loop.
+    ThinkVPC pending; nowMS=30000;
+    assert(pending.accessPlatformFanCurve(0,4,output)==0);
+    assert(pending.accessPlatformFanCurve(1,7,output)==0);
+    pending.timer.status=kIOReturnNoResources; pending.failMask=2; nowMS=31000;
+    pending.expireThinkFanCurve(nullptr,nullptr);
+    assert(!pending.curveSupported && pending.thinkFanLease.deadline[0]==0);
+    assert(pending.thinkFanLease.deadline[1]!=0 && pending.timer.arms==2);
+    assert(pending.accessPlatformFanCurve(0,4,output)==kIOReturnUnsupported);
 }
 '''.replace('// PRODUCTION', '\n'.join(bodies))
         with tempfile.TemporaryDirectory() as directory:
