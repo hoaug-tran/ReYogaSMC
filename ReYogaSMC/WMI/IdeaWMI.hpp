@@ -293,9 +293,6 @@ public:
     bool getPortLightingStatus(bool *enabled);
     bool setPortLightingStatus(bool enable);
 
-#ifndef ALTER
-    friend class IdeaSMC;
-#endif
     friend class IdeaVPC;
 
     void processWMI() APPLE_KEXT_OVERRIDE;
