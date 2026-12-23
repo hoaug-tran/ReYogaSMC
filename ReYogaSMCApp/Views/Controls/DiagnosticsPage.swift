@@ -142,7 +142,7 @@ struct DiagnosticsPage: View {
     private func exportDiagnostics() {
         let save = NSSavePanel()
         save.allowedFileTypes = ["zip"]
-        save.nameFieldStringValue = "ReYoga-diagnostics.zip"
+        save.nameFieldStringValue = ReYogaDiagnostics.archiveFilename(version: ReleaseService.installedVersion(), model: manager.modelName)
         save.message = localizedMessage("Export hardware status and recent app logs locally. Review the archive before attaching it to an issue.")
         guard save.runModal() == .OK, let output = save.url else { return }
         manager.exportDiagnostics(to: output) { result in

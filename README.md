@@ -173,7 +173,7 @@ Make sure `ReYogaSMC.app` lives in `/Applications`, check System Settings -> Log
 </details>
 
 > [!TIP]
-> Before opening an [issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose), turn on **Detailed logging** in Settings, reproduce the problem once, and run **Diagnostics -> Export diagnostics**. Review `ReYoga-diagnostics.zip` before uploading because logs and ACPI tables can contain machine identifiers or local paths.
+> Before opening an [issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose), turn on **Detailed logging** in Settings, reproduce the problem once, and run **Diagnostics -> Export diagnostics**. Review the diagnostic ZIP (named with the app version and detected model) before uploading because logs and ACPI tables can contain machine identifiers or local paths.
 
 > [!CAUTION]
 > Stop testing immediately if any control causes an unexpected shutdown or loss of cooling. Report security vulnerabilities privately via [SECURITY.md](SECURITY.md).

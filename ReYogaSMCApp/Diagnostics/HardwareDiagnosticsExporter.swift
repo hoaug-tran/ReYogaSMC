@@ -13,6 +13,8 @@ enum HardwareDiagnosticsExporter {
         let metadata: [String: Any] = ["schemaVersion": 1, "model": manager.modelName, "smbiosModel": manager.smbiosModel, "modelSource": manager.modelSource, "modelWarning": manager.modelWarning, "cpu": manager.cpuBrand,
             "macOS": ProcessInfo.processInfo.operatingSystemVersionString,
             "appVersion": ReleaseService.installedVersion() ?? "unknown",
+            "appBuild": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown",
+            "appRevision": Bundle.main.object(forInfoDictionaryKey: "ReYogaGitRevision") as? String ?? "unknown",
             "bundleID": Bundle.main.bundleIdentifier ?? "unknown", "installationPath": Bundle.main.bundlePath,
             "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess(),
             "rgbReason": manager.rgbStatus.reason, "hotkeyProfile": manager.hotkeyProfileID, "telemetry": manager.telemetryStatus, "battery": manager.batterySummary,

@@ -1,5 +1,11 @@
 # Releases
 
+## 2.2.2-beta.4
+
+### Added
+
+- Include the installed app version and detected model in suggested diagnostic ZIP names, and retain app build and Git revision in `report.plist` for renamed archives.
+
 ## 2.2.2-beta.3
 
 ### Added

@@ -16,6 +16,22 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
 class ExperienceSupportTests(unittest.TestCase):
+    def test_diagnostic_archive_filename(self):
+        production = (ROOT / 'ReYogaSMCApp/Diagnostics/DiagnosticLog.swift').read_text(encoding='utf-8')
+        method = function(production, 'static func archiveFilename(')
+        self.run_swift('import Foundation\nenum Diagnostics {\n' + method + '\n}\n' + r'''
+precondition(Diagnostics.archiveFilename(version: "2.2.2-beta.4", model: "ThinkPad X1 Tablet Gen 3") ==
+    "ReYoga-2.2.2-beta.4-diagnostics-ThinkPad-X1-Tablet-Gen-3.zip")
+precondition(Diagnostics.archiveFilename(version: "2.2.2", model: "ThinkPad T14 Gen 1 (Intel)") ==
+    "ReYoga-2.2.2-diagnostics-ThinkPad-T14-Gen-1-Intel.zip")
+precondition(Diagnostics.archiveFilename(version: nil, model: " /\\:\n.. ") ==
+    "ReYoga-unknown-version-diagnostics-unknown-model.zip")
+let bounded = Diagnostics.archiveFilename(version: String(repeating: "v", count: 1000),
+    model: String(repeating: "m", count: 1000))
+precondition(bounded.utf8.count < 200)
+precondition(!Diagnostics.archiveFilename(version: "../beta/3", model: "../T14:Intel").contains("/"))
+''')
+
     def run_swift(self, source):
         with tempfile.TemporaryDirectory() as directory:
             directory = pathlib.Path(directory)

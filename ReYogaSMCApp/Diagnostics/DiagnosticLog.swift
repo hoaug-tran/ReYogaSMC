@@ -8,6 +8,16 @@ final class ReYogaDiagnostics {
     private let exportQueue = DispatchQueue(label: "org.reyogasmc.diagnostics.export", qos: .utility)
     private let sessionID = UUID().uuidString
     private let log = OSLog(subsystem: "org.reyogasmc", category: "hardware")
+    static func archiveFilename(version: String?, model: String) -> String {
+        func component(_ value: String, fallback: String) -> String {
+            let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")
+            let result = value.unicodeScalars.split { !allowed.contains($0) }
+                .map(String.init).joined(separator: "-")
+                .trimmingCharacters(in: CharacterSet(charactersIn: ".-"))
+            return result.isEmpty ? fallback : String(result.prefix(80))
+        }
+        return "ReYoga-\(component(version ?? "", fallback: "unknown-version"))-diagnostics-\(component(model, fallback: "unknown-model")).zip"
+    }
     init(directory: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/ReYogaSMC", isDirectory: true)) {
         self.directory = directory
     }
