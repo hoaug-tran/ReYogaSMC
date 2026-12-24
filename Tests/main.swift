@@ -1237,6 +1237,15 @@ func testDiagnostics() throws {
     require(diagnosticSanitized["SerialNumber"] as? String == "redacted", "Diagnostic serial was not redacted")
     require((diagnosticSanitized["raw"] as? [String: Any])?["bytes"] as? Int == 2, "Diagnostic binary length lost")
 
+    let firstSnapshot: NSDictionary = ["Fan1RPM": 1000, "DYTC": ["Revision": 4], "Removed": true]
+    let nextSnapshot: NSDictionary = ["Fan1RPM": 1200, "DYTC": ["Revision": 4], "Added": 1]
+    require(DiagnosticSnapshot.changes(from: nil, to: firstSnapshot).count == 3, "First snapshot is incomplete")
+    require(
+        DiagnosticSnapshot.changes(from: firstSnapshot, to: nextSnapshot) as NSDictionary ==
+            ["Fan1RPM": 1200, "Added": 1, "removedKeys": ["Removed"]] as NSDictionary,
+        "Snapshot changes are wrong"
+    )
+
     let collectorFolder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: collectorFolder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: collectorFolder) }

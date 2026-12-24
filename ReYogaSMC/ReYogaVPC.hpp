@@ -227,6 +227,9 @@ protected:
     /* Publish bounded ACPI diagnostic tables; no AML installation/evaluation. */
     virtual void exportACPITables();
 
+    /* Publish the retained driver log on request; false removes it so registry snapshots stay small. */
+    IOReturn exportDriverLog(bool requested);
+
     /* Collect OEM/SMBIOS identity, optionally subsystem evidence and diagnostic
      * DSDT properties. Identity evidence alone never authorizes hardware writes.
      */

@@ -24,7 +24,7 @@ enum DiagnosticSnapshot {
                     continue
                 }
 
-                if name == "ExportedDSDT" {
+                if ["ExportedDSDT", "ExportedDriverLog"].contains(name) {
                     continue
                 }
 
@@ -52,11 +52,44 @@ enum DiagnosticSnapshot {
 
         return ["unsupportedType": String(describing: type(of: value))]
     }
+
+    /// Entries of `current` that are new or differ from `previous`, plus the names of removed entries.
+    static func changes(from previous: NSDictionary?, to current: NSDictionary) -> [String: Any] {
+        guard let previous = previous else {
+            return (current as? [String: Any]) ?? [:]
+        }
+
+        var result: [String: Any] = [:]
+
+        for (key, item) in current {
+            if let name = key as? String, (previous[name] as? NSObject)?.isEqual(item) != true {
+                result[name] = item
+            }
+        }
+
+        let removed = previous.allKeys.compactMap { $0 as? String }.filter { current[$0] == nil }
+
+        if !removed.isEmpty {
+            result["removedKeys"] = removed.sorted()
+        }
+
+        return result
+    }
 }
 
 /// Runs local diagnostic commands with bounded duration and output files.
 /// Collection is synchronous; callers supply a worker queue and an existing staging directory.
 enum DiagnosticCollector {
+    /// Unified log records of a kext injected by a bootloader can lack a resolvable message string, so match its image
+    /// as well. This query supplements the log exported by the driver and may legitimately return nothing.
+    private static let driverLogPredicate =
+        "process == \"kernel\" AND (eventMessage CONTAINS[c] \"RYSMC\" OR senderImagePath CONTAINS[c] \"ReYogaSMC\")"
+    private static let driverLogArguments = [
+        "show", "--last", "boot", "--style", "compact", "--info", "--debug", "--predicate"
+    ]
+    /// A large log archive can take minutes to scan; root commands after it must still run before the overall timeout.
+    private static let driverLogSeconds = 60
+
     static func run(
         _ executable: String,
         _ arguments: [String],
@@ -182,8 +215,11 @@ enum DiagnosticCollector {
             ("dmesg", "/sbin/dmesg"),
             (
                 "kernel-reyoga",
-                "/usr/bin/log show --last 30m --style compact --info --debug --predicate 'process == \"kernel\" AND eventMessage CONTAINS[c] \"RYSMC\"'"
+                "/usr/bin/log " + driverLogArguments.joined(separator: " ") + " '" + driverLogPredicate +
+                    "' 2>&1 & collector=$!; (sleep \(driverLogSeconds); kill $collector) >/dev/null 2>&1 & watchdog=$!; " +
+                    "wait $collector; result=$?; kill $watchdog 2>/dev/null; (exit $result)"
             ),
+            ("message-buffer", "/usr/sbin/sysctl kern.msgbuf"),
             ("loaded-kexts", "/usr/bin/kmutil showloaded"),
             ("thermal", "/usr/bin/pmset -g therm"),
             ("cpu-power", "/usr/bin/powermetrics --samplers cpu_power -i 1000 -n 5")
@@ -196,7 +232,7 @@ enum DiagnosticCollector {
         // do shell script buffers its output; the script reports authorization before collecting it.
         let script = "do shell script \"/usr/bin/true\" with administrator privileges\n" +
             "log \"REYOGA_DIAGNOSTICS_AUTHORIZED\"\n" +
-            "do shell script \"" + escaped + "\" with administrator privileges"
+            "do shell script \"" + escaped + "\" with administrator privileges without altering line endings"
         var progressBuffer = Data()
         var authorizationReported = false
         var result = try run(
@@ -227,7 +263,7 @@ enum DiagnosticCollector {
         result["privileged"] = true
         result["authorization"] = "macOS administrator dialog; password never read or stored by app"
         result["scope"] = commands.map { $0.0 }
-        result["limitations"] = "powermetrics is a five-second export-time sample, not a benchmark trace. Individual command failures are retained in output. Cancellation or authorization failure leaves unprivileged diagnostics available."
+        result["limitations"] = "dmesg is a fixed-size ring shared by all drivers and can start after boot; driver-log.txt holds the lines kept by this driver. powermetrics is a five-second export-time sample, not a benchmark trace. Individual command failures are retained in output. Cancellation or authorization failure leaves unprivileged diagnostics available."
 
         return result
     }
@@ -237,20 +273,10 @@ enum DiagnosticCollector {
             (
                 "kernel-reyoga",
                 "/usr/bin/log",
-                [
-                    "show",
-                    "--last",
-                    "30m",
-                    "--style",
-                    "compact",
-                    "--info",
-                    "--debug",
-                    "--predicate",
-                    "process == \"kernel\" AND eventMessage CONTAINS[c] \"RYSMC\""
-                ]
+                driverLogArguments + [driverLogPredicate]
             ),
             ("dmesg", "/sbin/dmesg", []),
-            ("boot-args", "/usr/sbin/sysctl", ["kern.bootargs"]),
+            ("boot-args", "/usr/sbin/sysctl", ["kern.bootargs", "kern.boottime"]),
             (
                 "system",
                 "/usr/sbin/sysctl",

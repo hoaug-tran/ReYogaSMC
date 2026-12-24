@@ -12,6 +12,8 @@ struct DiagnosticRedaction {
     private static let minimumIdentifierBytes = 6
     private static let maximumIdentifierBytes = 4096
     private static let maximumIdentifierForms = 256
+    /// Network names are counted apart from serials, so a crowded radio environment cannot fail an export early.
+    private static let maximumNetworkNames = 4096
 
     private enum ACPI {
         /// ACPI System Description Table common-header length, in bytes; AML scanning starts after it.
@@ -27,6 +29,8 @@ struct DiagnosticRedaction {
     private var identifiers = Set<String>()
     private var identifierPattern: NSRegularExpression?
     private var binaryIdentifiers = Set<Data>()
+    private var networkNames = Set<String>()
+    private var networkNamePattern: NSRegularExpression?
     private var identifierLimitExceeded = false
 
     /// These compile-time patterns recognize credential syntax in unstructured output.
@@ -48,6 +52,20 @@ struct DiagnosticRedaction {
     )
     private static let credentials = try! NSRegularExpression(
         pattern: #"(?i)\b(?:Bearer|Basic)[ \t]+[A-Za-z0-9+/._~=-]+|\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\b"#
+    )
+
+    /// Six colon- or hyphen-separated octets. Darwin omits leading zeros in some messages; the lookarounds keep
+    /// longer sequences such as IPv6 addresses and hex dumps intact.
+    private static let hardwareAddresses = try! NSRegularExpression(
+        pattern: #"(?i)(?<![0-9a-f])(?<!\b[0-9a-f][:-])(?<!\b[0-9a-f]{2}[:-])(?<!\b[0-9a-f]{3}:)(?<!\b[0-9a-f]{4}:)(?<!::)(?:[0-9a-f]{1,2}(?::[0-9a-f]{1,2}){5}|[0-9a-f]{2}(?:-[0-9a-f]{2}){5})(?![0-9a-f]|[:-][0-9a-f])"#
+    )
+    /// Wi-Fi scan records declare the SSID byte length before the quoted name: ssid[ 8]='name'.
+    private static let scannedNetworks = try! NSRegularExpression(
+        pattern: #"(?i)\bssid\[[ \t]*([0-9]{1,3})\][ \t]*=[ \t]*'"#
+    )
+    /// AWDL peer lists print a name directly before the parenthesized address: <Non-SDB: name:(address).
+    private static let networkPeers = try! NSRegularExpression(
+        pattern: #"(<[A-Za-z-]{1,16}: )([^\r\n<>]{1,64}?)(?=:\([0-9A-Fa-f]{1,2}:)"#
     )
 
     /// Normalized key suffixes cover serials and credential payloads, not arbitrary names containing "key".
@@ -88,7 +106,9 @@ struct DiagnosticRedaction {
         "recoverykey",
         "cookie",
         "setcookie",
-        "proxyauthorization"
+        "proxyauthorization",
+        "ssid",
+        "bssid"
     ]
 
     /// Classify a structured field using normalized credential and serial names.
@@ -147,8 +167,20 @@ struct DiagnosticRedaction {
             return "[nested text omitted]"
         }
 
-        var result = privateKeys.stringByReplacingMatches(
-            in: original, range: NSRange(original.startIndex..., in: original), withTemplate: "[private key redacted]"
+        var result = original
+
+        for range in networkNameRanges(in: original).reversed() {
+            result.replaceSubrange(range, with: "redacted")
+        }
+
+        result = networkPeers.stringByReplacingMatches(
+            in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "$1redacted"
+        )
+        result = hardwareAddresses.stringByReplacingMatches(
+            in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "redacted"
+        )
+        result = privateKeys.stringByReplacingMatches(
+            in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "[private key redacted]"
         )
         result = credentials.stringByReplacingMatches(
             in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "redacted"
@@ -280,7 +312,7 @@ struct DiagnosticRedaction {
                     throw CocoaError(.fileReadInapplicableStringEncoding)
                 }
 
-                sanitized = Data(redactText(text).utf8)
+                sanitized = Data(redactText(maskNetworkNames(text)).utf8)
             }
 
             try sanitized.write(to: file, options: .atomic)
@@ -336,6 +368,21 @@ struct DiagnosticRedaction {
             return
         }
 
+        let normalizedField = field.lowercased().filter { $0.isLetter || $0.isNumber }
+
+        // Addresses are masked by their own pattern and never need an alias.
+        if normalizedField == "bssid" {
+            return
+        }
+
+        if normalizedField == "ssid" {
+            if let name = String(data: data, encoding: .utf8) {
+                rememberNetworkName(name)
+            }
+
+            return
+        }
+
         // Short values stay masked by field name; global replacement would erase telemetry.
         guard data.count >= Self.minimumIdentifierBytes else {
             return
@@ -351,7 +398,6 @@ struct DiagnosticRedaction {
             return
         }
 
-        let normalizedField = field.lowercased().filter { $0.isLetter || $0.isNumber }
         let identifierField = normalizedField.contains("serial") || [
             "rom",
             "mlb",
@@ -391,6 +437,10 @@ struct DiagnosticRedaction {
             return
         }
 
+        for range in Self.networkNameRanges(in: text) {
+            rememberNetworkName(String(text[range]))
+        }
+
         let source = text as NSString
 
         for match in Self.assignments.matches(in: text, range: NSRange(location: 0, length: source.length)) {
@@ -412,6 +462,54 @@ struct DiagnosticRedaction {
         }
     }
 
+    /// Locate quoted SSIDs by declared byte length because a name may itself contain an apostrophe.
+    /// - Returns: Ascending ranges without the quotes. An inconsistent length extends the range to the end of the line.
+    private static func networkNameRanges(in text: String) -> [Range<String.Index>] {
+        scannedNetworks.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            guard let prefix = Range(match.range, in: text), let digits = Range(match.range(at: 1), in: text),
+                  let length = Int(text[digits]) else {
+                return nil
+            }
+
+            let start = prefix.upperBound
+
+            if let end = text.utf8.index(start, offsetBy: length, limitedBy: text.utf8.endIndex),
+               end < text.utf8.endIndex, text.utf8[end] == UInt8(ascii: "'") {
+                return start ..< end
+            }
+
+            // An already masked name no longer matches its declared length; the rest of the line is still evidence.
+            if text[start...].hasPrefix("redacted'") {
+                return nil
+            }
+
+            return start ..< (text[start...].firstIndex(where: \.isNewline) ?? text.endIndex)
+        }
+    }
+
+    private mutating func rememberNetworkName(_ name: String) {
+        // A shorter name can be an ordinary word or number in kernel output.
+        guard name.utf8.count >= Self.minimumIdentifierBytes, name != "redacted" else {
+            return
+        }
+
+        guard networkNames.count < Self.maximumNetworkNames || networkNames.contains(name) else {
+            identifierLimitExceeded = true
+
+            return
+        }
+
+        networkNames.insert(name)
+    }
+
+    /// Mask echoed SSIDs in raw command output only: a network named after the laptop must not erase its model
+    /// from the structured report.
+    private func maskNetworkNames(_ text: String) -> String {
+        networkNamePattern?.stringByReplacingMatches(
+            in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "redacted"
+        ) ?? text
+    }
+
     private func redactText(_ original: String) -> String {
         var result = Self.text(original)
 
@@ -431,11 +529,20 @@ struct DiagnosticRedaction {
             throw CocoaError(.fileReadCorruptFile)
         }
 
-        if !identifiers.isEmpty {
-            let pattern = identifiers.sorted(by: { $0.count > $1.count }).map(NSRegularExpression.escapedPattern(for:))
-                .joined(separator: "|")
-            identifierPattern = try NSRegularExpression(pattern: pattern)
+        identifierPattern = try Self.literalPattern(identifiers)
+        networkNamePattern = try Self.literalPattern(networkNames)
+    }
+
+    /// Longest-first alternation, so a value containing another one is masked whole.
+    private static func literalPattern(_ values: Set<String>) throws -> NSRegularExpression? {
+        guard !values.isEmpty else {
+            return nil
         }
+
+        return try NSRegularExpression(
+            pattern: values.sorted(by: { $0.count > $1.count }).map(NSRegularExpression.escapedPattern(for:))
+                .joined(separator: "|")
+        )
     }
 
     private func redactValue(_ value: Any, depth: Int = 0) -> Any {

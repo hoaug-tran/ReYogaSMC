@@ -251,6 +251,21 @@ enum HardwareDiagnosticsExporter {
                 }
             }
 
+            if handle != 0, snapshot["DriverLogVersion"] as? Int == 1 {
+                let status = IORegistryEntrySetCFProperty(handle, "ExportDriverLog" as CFString, kCFBooleanTrue)
+                let log = IORegistryEntryCreateCFProperty(
+                    handle, "ExportedDriverLog" as CFString, kCFAllocatorDefault, 0
+                )?.takeRetainedValue() as? Data
+                _ = IORegistryEntrySetCFProperty(handle, "ExportDriverLog" as CFString, kCFBooleanFalse)
+
+                if status == kIOReturnSuccess, let log = log {
+                    // A line cut inside a multibyte character must not discard the rest of the log.
+                    report["DriverLog"] = String(decoding: log, as: UTF8.self)
+                } else {
+                    report["DriverLogError"] = String(format: "0x%08x", status)
+                }
+            }
+
             ReYogaDiagnostics.shared.export(
                 report,
                 to: output,

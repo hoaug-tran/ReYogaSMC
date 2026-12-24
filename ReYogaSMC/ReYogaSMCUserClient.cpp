@@ -402,7 +402,7 @@ IOReturn ReYogaSMCUserClient::notifyGated(OSObject *, void *arg0, void *, void *
     const mach_msg_return_t status = mach_msg_send_from_kernel_proper(&message.header, message.header.msgh_size);
 
     if (status != MACH_MSG_SUCCESS && status != MACH_SEND_TIMED_OUT) {
-        IOLog("RYSMC - Info: %s::%s Notification send failed: 0x%x\n", self->iname, self->getName(), status);
+        DriverLog::write("RYSMC - Info: %s::%s Notification send failed: 0x%x\n", self->iname, self->getName(), status);
     }
 
     return static_cast<IOReturn>(status);

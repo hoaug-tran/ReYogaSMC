@@ -187,6 +187,7 @@ constexpr auto SSTPrompt = "SST";
 constexpr auto LEDPrompt = "LED";
 struct OSObject { virtual ~OSObject() = default; };
 struct OSNumber : OSObject {};
+struct OSBoolean : OSObject { bool getValue() { return true; } };
 struct IOService : OSObject {};
 struct IONotifier {};
 struct Gate {
@@ -252,6 +253,7 @@ struct ReYogaVPC : ReYogaBaseService {
     void setPropertiesGated(OSObject *) { assert(gate.inside); ++writes; }
     void notifyClient(UInt32, UInt32);
     IOReturn setProperties(OSObject *);
+    IOReturn exportDriverLog(bool) { return kIOReturnSuccess; }
 };
 struct VirtualSMCAPI {
     static uint16_t encodeSp(int, double value) { assert(value > 0 && value < 128); return 0; }
@@ -371,7 +373,7 @@ constexpr int kIOReturnSuccess=0, kIOReturnBadArgument=1, kIOReturnNotAttached=2
 #define MACH_PORT_NULL nullptr
 #define MACH_MSGH_BITS(a,b) 0
 #define AlwaysLog(...) ((void)0)
-#define IOLog(...) ((void)0)
+namespace DriverLog { void write(const char *, ...) {} }
 struct OSObject {};
 struct Gate {
     bool inside=false, fail=false;

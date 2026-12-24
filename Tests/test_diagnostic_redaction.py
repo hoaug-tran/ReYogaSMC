@@ -48,6 +48,8 @@ class DiagnosticRedactionTests(unittest.TestCase):
             "Authorization: Bearer fixture-bearer-0123456789\n" +
             "path=/Users/tester/Projects/Trace ACPI=\\_SB.PCI0.LPCB.EC\n" +
             "DYTC FCAP=30739 keyCode=42 hotkey=FnLock\n" +
+            "[  178.093333]: Scan Updated: BSSID=d6:92:5e:00:00:6d rssi=-50 ssid[13]='Bob's network' channel=<60:3>\n" +
+            "[  179.000001]: <Non-SDB: Bob's network:(D6:92:5E:00:00:6D)  60> joined Bob's network at 12:34:56\n" +
             "-----BEGIN PRIVATE KEY-----\nFAKEPRIVATEPAYLOAD\n-----END PRIVATE KEY-----\n"
         try Data(raw.utf8).write(to: folder.appendingPathComponent("boot-args.txt"))
         let registry: [String: Any] = ["serial-number": Data("C02FIXTURE9XYZ".utf8),
@@ -108,7 +110,7 @@ try process.run(); process.waitUntilExit(); precondition(process.terminationStat
 let files = FileManager.default.enumerator(at: unpacked, includingPropertiesForKeys: [.isRegularFileKey])!
 var found: [String: URL] = [:]
 let forbidden = ["C02FIXTURE9XYZ", "fixture-api-key-0123456789", "fixture-bearer-0123456789",
-    "fixture-password-0123456789", "fixture-array-token-0123456789", "fixture-aws-session-0123456789", "FAKEPRIVATEPAYLOAD", Data("C02FIXTURE9XYZ".utf8).base64EncodedString()]
+    "fixture-password-0123456789", "fixture-array-token-0123456789", "fixture-aws-session-0123456789", "FAKEPRIVATEPAYLOAD", "Bob's network", "d6:92:5e", "D6:92:5E", Data("C02FIXTURE9XYZ".utf8).base64EncodedString()]
 for case let file as URL in files {
     guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
     precondition(!file.lastPathComponent.hasPrefix("._"))
@@ -118,6 +120,7 @@ for case let file as URL in files {
 }
 let raw = try String(contentsOf: found["boot-args.txt"]!, encoding: .utf8)
 precondition(raw.contains("-v keepsyms=1") && raw.contains("FCAP=30739") && raw.contains("keyCode=42"))
+precondition(raw.contains("rssi=-50") && raw.contains("channel=<60:3>") && raw.contains("12:34:56"))
 precondition(raw.contains("/Users/tester/Projects/Trace") && raw.contains("\\_SB.PCI0.LPCB.EC"))
 let registry = try PropertyListSerialization.propertyList(from: Data(contentsOf: found["registry-ThinkVPC.txt"]!), format: nil) as! [String: Any]
 precondition((registry["DYTC"] as! [String: Any])["FCAP"] as? Int == 30739)
@@ -163,6 +166,16 @@ for name in ["key", "keyCode", "hotkey", "FirmwareMachineType", "ACPIECPath", "F
     precondition(!DiagnosticRedaction.isSensitiveKey(name))
 }
 precondition(DiagnosticRedaction.text("password=0 status=0 keyCode=42") == "password=redacted status=0 keyCode=42")
+for address in ["d6:92:5e:7e:af:6d", "D6:92:5E:7E:AF:6D", "d:92:5e:7:af:6d", "d6-92-5e-7e-af-6d"] {
+    precondition(DiagnosticRedaction.text("TX(\(address)) rssi=-50") == "TX(redacted) rssi=-50")
+    precondition(DiagnosticRedaction.text("BSSID:\(address)") == "BSSID:redacted")
+}
+for text in ["4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102", "2a02:1205:34:ab:12:cd:ef:01", "fe80::12:34:56:78:9a:bc", "12:34:56", "00:1f.3 17aa:2244", "ssid_len=8 mac=..:af:6d"] {
+    precondition(DiagnosticRedaction.text(text) == text, "Hardware evidence was masked as an address")
+}
+precondition(DiagnosticRedaction.text("ssid[ 3]='a'b' next") == "ssid[ 3]='redacted' next")
+precondition(DiagnosticRedaction.text("ssid[13]='redacted' channel=<60:3>") == "ssid[13]='redacted' channel=<60:3>")
+precondition(DiagnosticRedaction.text("ssid[40]='short' tail\nnext line") == "ssid[40]='redacted\nnext line")
 let nested = #"bootargs="-v api_key=fixture-nested-0123456789 keepsyms=1""#
 let safeNested = DiagnosticRedaction.text(nested)
 precondition(!safeNested.contains("fixture-nested-0123456789") && safeNested.contains("-v") && safeNested.contains("keepsyms=1"))

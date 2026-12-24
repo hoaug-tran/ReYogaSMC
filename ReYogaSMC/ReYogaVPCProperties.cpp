@@ -336,13 +336,17 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
 IOReturn ReYogaVPC::setProperties(OSObject *props) {
     if (!commandGate || isInactive())
         return kIOReturnNotReady;
-
-    if (getProperty("SafeMode") == kOSBooleanTrue)
-        return kIOReturnNotPermitted;
     auto properties = OSDynamicCast(OSDictionary, props);
 
     if (!properties)
         return kIOReturnBadArgument;
+
+    // Reading the retained log never reaches firmware, so it also works in safe mode and across sleep.
+    if (auto requested = OSDynamicCast(OSBoolean, properties->getObject("ExportDriverLog")))
+        return exportDriverLog(requested->getValue());
+
+    if (getProperty("SafeMode") == kOSBooleanTrue)
+        return kIOReturnNotPermitted;
     // Legacy diagnostics and raw mutations have no authenticated app session or bounded control request.
     bool administratorRequired =
         properties->getObject(fanSpeedPrompt) || properties->getObject(fanControlPrompt) ||
@@ -476,6 +480,21 @@ bool ReYogaVPC::dumpECOffset(UInt32 value) {
     }
 
     return ret;
+}
+
+IOReturn ReYogaVPC::exportDriverLog(bool requested) {
+    removeProperty("ExportedDriverLog");
+
+    if (!requested)
+        return kIOReturnSuccess;
+    auto text = DriverLog::copy();
+
+    if (!text)
+        return kIOReturnNoMemory;
+    const bool published = setProperty("ExportedDriverLog", text);
+    text->release();
+
+    return published ? kIOReturnSuccess : kIOReturnNoMemory;
 }
 
 void ReYogaVPC::exportACPITables() {

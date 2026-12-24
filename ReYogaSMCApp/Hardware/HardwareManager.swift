@@ -167,6 +167,7 @@ public final class HardwareManager: ObservableObject {
 
             restoreOrigin = "startup"
             lastControlSnapshot = [:]
+            loggedSnapshot = nil
             fanHelper?.stopCurve(reason: .driverConnectionChanged)
             fanHelper2?.stopCurve(reason: .driverConnectionChanged)
             thinkFanCurveSupported = false
@@ -281,6 +282,8 @@ public final class HardwareManager: ObservableObject {
     private var timer: Timer?
     private var curveActivity: NSObjectProtocol?
 
+    /// Last registry written to the detailed log; nil makes the next entry complete.
+    private var loggedSnapshot: NSDictionary?
     private var detectedIdentity = LaptopIdentity(name: "Unknown Laptop", source: "Hardware identity")
 
     // MARK: - Hardware queue and restore state
@@ -674,14 +677,17 @@ extension HardwareManager {
                     self.publish(\.gpuTemperatureReason, smcReason)
 
                     if self.detailedLogging {
+                        // Repeating the full registry every poll would rotate older events out within minutes.
                         ReYogaDiagnostics.shared.record("driver_snapshot", [
-                            "registry": snapshot,
+                            "complete": self.loggedSnapshot == nil,
+                            "registry": DiagnosticSnapshot.changes(from: self.loggedSnapshot, to: snapshot),
                             "cpuSensorReason": cpuReason,
                             "gpuSensorReason": smcReason,
                             "cpuC": self.cpuTemp,
                             "gpuC": self.gpuTemp,
                             "cpuSource": self.cpuTemperatureSource
                         ])
+                        self.loggedSnapshot = snapshot
                     }
 
                     self.cpuSampleTime = cpuSampleTime
@@ -1739,6 +1745,7 @@ extension HardwareManager {
         }
 
         detailedLogging = enabled
+        loggedSnapshot = nil
         UserDefaults.standard.set(enabled, forKey: "DetailedLogging")
         let handle = service
 

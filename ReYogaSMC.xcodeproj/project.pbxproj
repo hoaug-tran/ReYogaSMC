@@ -164,6 +164,7 @@
 		B6D72D453772DBAA013E4B58 /* ThinkVPCControls.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4B7D204BF9D60BE7064A713C /* ThinkVPCControls.cpp */; };
 		2098A1687FF4C04C75FF6322 /* ThinkVPCFan.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B2C5FBB6ECEE2846DFA759DC /* ThinkVPCFan.cpp */; };
 		3A1C4E703043EA08EF81B5F1 /* ReYogaVPCDYTC.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 85BF7846FB9F58A0A2C8CA71 /* ReYogaVPCDYTC.cpp */; };
+		C4D21B7A5E0F4F6D9A3B1C03 /* DriverLog.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C4D21B7A5E0F4F6D9A3B1C02 /* DriverLog.cpp */; };
 		ABBF374794196C49EE0C2AC2 /* ReYogaVPCProperties.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F1649C0601AB19736D5CE35C /* ReYogaVPCProperties.cpp */; };
 		7300F960BDBFB3B2F354997A /* IdeaWMIBattery.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FA90D5C67C204471138ECF25 /* IdeaWMIBattery.cpp */; };
 		E80DD444BF8E54D25E00193D /* IdeaWMIGameZone.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CCE66B5271AF702F017B4488 /* IdeaWMIGameZone.cpp */; };
@@ -434,6 +435,8 @@
 		4B7D204BF9D60BE7064A713C /* ThinkVPCControls.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ThinkVPCControls.cpp; sourceTree = "<group>"; };
 		B2C5FBB6ECEE2846DFA759DC /* ThinkVPCFan.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ThinkVPCFan.cpp; sourceTree = "<group>"; };
 		85BF7846FB9F58A0A2C8CA71 /* ReYogaVPCDYTC.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ReYogaVPCDYTC.cpp; sourceTree = "<group>"; };
+		C4D21B7A5E0F4F6D9A3B1C01 /* DriverLog.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = DriverLog.hpp; sourceTree = "<group>"; };
+		C4D21B7A5E0F4F6D9A3B1C02 /* DriverLog.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = DriverLog.cpp; sourceTree = "<group>"; };
 		F1649C0601AB19736D5CE35C /* ReYogaVPCProperties.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ReYogaVPCProperties.cpp; sourceTree = "<group>"; };
 		FA90D5C67C204471138ECF25 /* IdeaWMIBattery.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaWMIBattery.cpp; sourceTree = "<group>"; };
 		CCE66B5271AF702F017B4488 /* IdeaWMIGameZone.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaWMIGameZone.cpp; sourceTree = "<group>"; };
@@ -544,6 +547,8 @@
 		6F08ACE624746B8B00681A63 /* ReYogaSMC */ = {
 			isa = PBXGroup;
 			children = (
+				C4D21B7A5E0F4F6D9A3B1C01 /* DriverLog.hpp */,
+				C4D21B7A5E0F4F6D9A3B1C02 /* DriverLog.cpp */,
 				F1649C0601AB19736D5CE35C /* ReYogaVPCProperties.cpp */,
 				85BF7846FB9F58A0A2C8CA71 /* ReYogaVPCDYTC.cpp */,
 				6F70426024D2CFB900FD5659 /* SMC */,
@@ -1246,6 +1251,7 @@
 				B6D72D453772DBAA013E4B58 /* ThinkVPCControls.cpp in Sources */,
 				2098A1687FF4C04C75FF6322 /* ThinkVPCFan.cpp in Sources */,
 				3A1C4E703043EA08EF81B5F1 /* ReYogaVPCDYTC.cpp in Sources */,
+				C4D21B7A5E0F4F6D9A3B1C03 /* DriverLog.cpp in Sources */,
 				ABBF374794196C49EE0C2AC2 /* ReYogaVPCProperties.cpp in Sources */,
 				7300F960BDBFB3B2F354997A /* IdeaWMIBattery.cpp in Sources */,
 				E80DD444BF8E54D25E00193D /* IdeaWMIGameZone.cpp in Sources */,

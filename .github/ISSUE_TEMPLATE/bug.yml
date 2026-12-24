@@ -94,7 +94,7 @@ body:
       label: Diagnostics
       description: |
         Turn on **Detailed logging** in Settings, reproduce the problem once, then attach the ZIP from **Diagnostics > Export diagnostics**. For a kernel panic, also attach the panic report from `/Library/Logs/DiagnosticReports`.
-        The export masks serial numbers and recognized credentials. Look through it before uploading.
+        The export masks serial numbers, recognized credentials, MAC addresses and Wi-Fi names. Look through it before uploading.
     validations:
       required: true
   - type: checkboxes

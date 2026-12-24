@@ -34,6 +34,7 @@ New version adds a Monitoring page, signed in-app updates, function key mapping 
 - App support for the standalone `ReYogaVPC` (`VPC0000`) backend, with DYTC and keyboard backlight capability reporting.
 - Lenovo Legion Y7000 2025 profile (`83LY`/`83DG`, BIOS `PTCN`) (#17).
 - Diagnostic archive names include the app version and the detected model.
+- The driver keeps its own boot and recent log lines, and exports contain them as `driver-log.txt`. The shared kernel buffer read by `dmesg` can lose them within minutes, and the unified log can be empty for a kext injected by OpenCore.
 
 ### Changed
 
@@ -42,7 +43,8 @@ New version adds a Monitoring page, signed in-app updates, function key mapping 
 - Power profile selection is on Overview and in the menu bar. Cooling shows the active profile without a second selector.
 - Shortcuts use a compact function key grid instead of a long table, and privacy controls are collected in Settings.
 - Native profiles match by machine type, BIOS family, OEM table ID, PCI/ACPI subsystem IDs and required ACPI declarations instead of DSDT hashes. Ambiguous OEM-only matches are rejected, and saved settings are keyed by hardware and protocol identity.
-- Diagnostics groups support actions by task with contextual help. Exports redact serial numbers and recognized credentials across the whole ZIP and stop if a file cannot be cleaned. The connection history panel is removed.
+- Diagnostics groups support actions by task with contextual help. Exports redact serial numbers, recognized credentials, MAC addresses and Wi-Fi names across the whole ZIP and stop if a file cannot be cleaned. The connection history panel is removed.
+- Detailed logging records only the driver values that changed after the first complete snapshot, so the log covers a longer period.
 - Provider priority is `ThinkVPC`, `IdeaVPC`, `ReYogaVPC`, then `DYVPC`.
 - Kernel sensor and telemetry timers allow a 10% delivery leeway so macOS can batch wakeups, and IdeaPad and Legion sensor status is republished only when it changes. The fan watchdog keeps exact timing.
 - The app opts out of App Nap while a fan curve runs, so a hidden window cannot delay temperature updates past the curve's 3 second limit.

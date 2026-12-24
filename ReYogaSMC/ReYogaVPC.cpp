@@ -167,6 +167,7 @@ bool ReYogaVPC::start(IOService *provider) {
     }
 
     setProperty("ACPIExportVersion", 1, 32);
+    setProperty("DriverLogVersion", 1, 32);
 
     if (!safeMode && !getProperty("FirmwareMachineType")) {
         ReYogaFirmware::Identity identity;

@@ -287,6 +287,7 @@ final class HardwareManager {
     var featurePollingSupported = false, thinkFanTelemetrySupported = false
     var cpuUsesSMC = false, gpuUsesSMC = false
     var detectedIdentity = LaptopIdentity(name: "Unknown Laptop", source: "Fixture")
+    var loggedSnapshot: NSDictionary?
     let hardwareQueue = DispatchQueue(label: "device-flow-hardware")
     var controlCancellation = OperationCancellation()
     var lighting = LightingBoundary()

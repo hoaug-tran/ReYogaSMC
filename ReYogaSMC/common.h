@@ -5,13 +5,15 @@
 #define common_h
 
 #include <Availability.h>
+#include "DriverLog.hpp"
 
 #ifndef __ACIDANTHERA_MAC_SDK
 #error "This kext SDK is unsupported. Download from https://github.com/acidanthera/MacKernelSDK"
 #endif
 
 // DebugLog requires service iname/getName(); release builds omit its arguments.
-// AlwaysLog remains enabled in both configurations for actionable diagnostics.
+// AlwaysLog remains enabled in both configurations for actionable diagnostics, and
+// its lines are kept for the diagnostic export.
 #ifdef DEBUG
 #define DebugLog(str, ...)                                                                                             \
     do {                                                                                                               \
@@ -24,7 +26,7 @@
 #endif
 #define AlwaysLog(str, ...)                                                                                            \
     do {                                                                                                               \
-        IOLog("RYSMC - Info: %s::%s " str "\n", iname ? iname : "(null)", getName(), ##__VA_ARGS__);                   \
+        DriverLog::write("RYSMC - Info: %s::%s " str "\n", iname ? iname : "(null)", getName(), ##__VA_ARGS__);        \
     } while (0)
 
 // Unsigned 32-bit mask helper; callers must supply a bit index below 32.

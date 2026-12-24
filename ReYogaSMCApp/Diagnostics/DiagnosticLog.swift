@@ -51,7 +51,7 @@ final class ReYogaDiagnostics {
 
     /// Collect, sanitize and atomically save one diagnostic archive on the export queue.
     /// - Parameters:
-    ///   - report: Captured metadata; DSDT data is exported as a separate AML file.
+    ///   - report: Captured metadata; DSDT data and the driver log are exported as separate files.
     ///   - output: User-selected ZIP URL; an existing file is replaced only after successful packaging.
     ///   - sensitiveValues: Additional serial identifiers whose echoed forms must be masked.
     ///   - progress: Status callback on the export queue; UI owners must marshal updates to main.
@@ -78,13 +78,17 @@ final class ReYogaDiagnostics {
 
                 var metadata = report
                 metadata["redactionPolicy"] = [
-                    "version": 1,
-                    "scope": "Serial identifiers and credentials; paths, boot arguments and hardware diagnostics are retained.",
+                    "version": 2,
+                    "scope": "Serial identifiers, credentials, network hardware addresses and Wi-Fi names; paths, boot arguments and hardware diagnostics are retained.",
                     "acpi": "Only recognized sensitive string payloads are masked in the exported copy; length is preserved and checksum updated."
                 ]
 
                 if let table = metadata.removeValue(forKey: "DSDT") as? Data {
                     try table.write(to: folder.appendingPathComponent("DSDT.aml"))
+                }
+
+                if let driverLog = metadata.removeValue(forKey: "DriverLog") as? String {
+                    try Data(driverLog.utf8).write(to: folder.appendingPathComponent("driver-log.txt"))
                 }
 
                 let data = try PropertyListSerialization.data(

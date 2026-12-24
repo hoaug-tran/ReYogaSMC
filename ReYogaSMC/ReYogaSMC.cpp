@@ -316,6 +316,7 @@ IOReturn ReYogaSMC::setProperties(OSObject *props) {
 
 EXPORT extern "C" kern_return_t ADDPR(kern_start)(kmod_info_t *, void *) {
     // IOKit starts service instances after the kext entry point returns.
+    DriverLog::initialize();
     PE_parse_boot_argn("liludelay", &ADDPR(debugPrintDelay), sizeof(ADDPR(debugPrintDelay)));
     ADDPR(debugEnabled) = checkKernelArgument("-vsmcdbg");
 

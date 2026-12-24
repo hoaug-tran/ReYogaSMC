@@ -38,6 +38,7 @@ constexpr int kSecondScale=1;
 void *kOSBooleanTrue=reinterpret_cast<void*>(1);
 struct OSObject { virtual ~OSObject()=default; };
 struct OSNumber:OSObject {};
+struct OSBoolean:OSObject { bool getValue(){return true;} };
 struct OSDictionary:OSObject {
     std::map<std::string,OSObject*> entries;
     OSObject *getObject(const char *key){auto i=entries.find(key);return i==entries.end()?nullptr:i->second;}
@@ -62,10 +63,11 @@ struct ReYogaVPC:IOService {
     using super=IOService;
     bool stopping=false,inactive=false,safe=false,firmwareAwake=true,backlightCap=false,backlightAutomaticOff=false;
     bool standalone=false; int wakeRestores=0;
-    Gate gate; Gate *commandGate=&gate; int propertyCalls=0;
+    Gate gate; Gate *commandGate=&gate; int propertyCalls=0,logExports=0;
     ReYogaVPC(){gate.owner=this;}
     IOReturn setProperties(OSObject*);
     void setPropertiesGated(OSObject*){++propertyCalls;}
+    IOReturn exportDriverLog(bool){++logExports;return kIOReturnSuccess;}
     enum : unsigned { kAutoBacklightSleep=1U<<0, kAutoBacklightConvertible=1U<<1, kAutoBacklightSST=1U<<2,
                       kAutoBacklightMuteLED=1U<<3, kAutoBacklightMicMuteLED=1U<<4 };
     unsigned automaticBacklightMode=0,backlightTimeout=0,backlightLevel=1,backlightLevelSaved=1;
@@ -122,6 +124,11 @@ int main(){
     properties.entries.clear();properties.entries["DYTC"]=&enabled;
     assert(provider.setProperties(&properties)==0);
     provider.firmwareAwake=false;assert(provider.setProperties(&properties)==kIOReturnNotReady);
+    OSBoolean exportLog;const int calls=provider.propertyCalls;
+    properties.entries.clear();properties.entries["ExportDriverLog"]=&exportLog;
+    provider.safe=true;
+    assert(provider.setProperties(&properties)==0 && provider.logExports==1 && provider.propertyCalls==calls);
+    provider.safe=false;
     provider.firmwareAwake=true;
     request.selector=8;
     assert(client.dispatchGated(nullptr,&request,nullptr,nullptr,nullptr)==kIOReturnBadArgument);

@@ -26,6 +26,8 @@ class DiagnosticCollectorTests(unittest.TestCase):
 enum FixtureCollector {
     static var state = "completed"
     static var calls: [String] = []
+    static let driverLogArguments = ["show"]
+    static let driverLogPredicate = "fixture"
     static func collectPrivileged(to folder: URL, progress: @escaping (String) -> Void) throws -> [String: Any] {
         ["state": state, "stdout": "administrator-collection.txt"]
     }
