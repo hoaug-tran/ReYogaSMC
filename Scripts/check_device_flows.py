@@ -1,6 +1,7 @@
 """Run source-linked device replays and report coverage without claiming hardware validation."""
 
 import argparse
+import concurrent.futures
 import json
 import os
 import pathlib
@@ -197,10 +198,11 @@ UI_IMAGES = {
 
 
 # Render DEBUG fixtures for en/vi/zh-Hans and require the exact expected nonempty PNG set.
-# Fixture images verify rendered states, not interactive controls or physical device behavior.
+# Each language runs in its own process with a private output directory and defaults suite,
+# so the three renders run concurrently. Fixture images verify rendered states, not
+# interactive controls or physical device behavior.
 def render_ui(output, environment):
-    native_checks = {}
-    for language in ('en', 'vi', 'zh-Hans'):
+    def render(language):
         directory = pathlib.Path(tempfile.mkdtemp(prefix='ui-' + language + '-', dir=output))
         render_environment = dict(
             environment, REYOGA_UI_FIXTURE=str(ROOT / 'Tests/ui-fixture.json'), REYOGA_UI_REVIEW_DIR=str(directory)
@@ -215,7 +217,7 @@ def render_ui(output, environment):
             output,
             'ui-' + language,
             render_environment,
-            timeout=180,
+            timeout=300,
         )
         images = {path.name for path in (directory / 'ReYogaUIReview').glob('*.png') if path.stat().st_size}
         rendered['images'] = len(images)
@@ -224,8 +226,12 @@ def render_ui(output, environment):
         rendered['directory'] = str(directory)
         if images != UI_IMAGES:
             rendered['state'] = 'failed'
-        native_checks['ui-' + language] = rendered
-    return native_checks
+        return rendered
+
+    languages = ('en', 'vi', 'zh-Hans')
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(languages)) as pool:
+        results = list(pool.map(render, languages))
+    return {'ui-' + language: rendered for language, rendered in zip(languages, results)}
 
 
 # Run source-linked tests, profile/format checks and connected replay with a source snapshot.

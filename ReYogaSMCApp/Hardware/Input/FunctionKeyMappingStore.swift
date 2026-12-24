@@ -272,6 +272,9 @@ final class FunctionKeyMappingStore: ObservableObject {
 
     #if DEBUG
         func loadPreview(enabled: Bool, profile: [String: Any]?, configured: Bool = false, state: String = "") {
+            // A previous fixture window may still own a capture; each fixture starts without one.
+            recording = false
+            captured = []
             self.enabled = enabled
             rules = configured ? [
                 KeyMappingRule(

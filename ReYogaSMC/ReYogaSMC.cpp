@@ -96,7 +96,7 @@ bool ReYogaSMC::start(IOService *provider) {
 
     awake = true;
     ready = true;
-    poller->setTimeoutMS(POLLING_INTERVAL);
+    armPollingTimer(poller, POLLING_INTERVAL);
     poller->enable();
     registerService();
 
@@ -205,7 +205,7 @@ void ReYogaSMC::updateEC() {
         atomic_store_explicit(&currentSensor[i], valid ? result : 0, memory_order_release);
     }
 
-    poller->setTimeoutMS(POLLING_INTERVAL);
+    armPollingTimer(poller, POLLING_INTERVAL);
 }
 
 IOReturn ReYogaSMC::setPowerState(unsigned long powerStateOrdinal, IOService *whatDevice) {
@@ -242,7 +242,7 @@ IOReturn ReYogaSMC::setPowerStateGated(unsigned long powerStateOrdinal, IOServic
         if (!awake && ready) {
             awake = true;
             workLoop->addEventSource(poller);
-            poller->setTimeoutMS(POLLING_INTERVAL);
+            armPollingTimer(poller, POLLING_INTERVAL);
             poller->enable();
             DebugLog("Woke up");
         }

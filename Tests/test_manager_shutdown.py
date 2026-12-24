@@ -24,6 +24,7 @@ class ManagerShutdownTests(unittest.TestCase):
                 'public func shutdown(',
                 'private func refreshIndependentSensors(',
                 'public func stopMonitoring(',
+                'private func holdCurveActivity(',
                 'public func prepareForSystemSleep(',
             )
         )
@@ -64,6 +65,7 @@ final class HardwareManager {
     var fanHelper:Fan?=Fan(),fanHelper2:Fan?=Fan()
     let hardwareQueue=DispatchQueue(label:"shutdown-test")
     var timer:Timer?
+    var curveActivity:NSObjectProtocol?
     var service=0,cpuPowerModified=false,manualFanMode=false
     var featureStatus:[String:Feature]=[:]
     var liveBattery:LiveBatterySnapshot?,batterySummary=""

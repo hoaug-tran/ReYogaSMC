@@ -1,90 +1,110 @@
-name: Bug Report
-description: Report a bug, crash, or unexpected behavior in the kext or app.
+name: Bug report
+description: Something in the kext or the app does not work as described.
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for reporting an issue! Please make sure you are running the latest release of ReYogaSMC before submitting.
+        Use [Discussions](https://github.com/hoaug-tran/ReYogaSMC/discussions) for setup questions. Report security problems privately through [SECURITY.md](https://github.com/hoaug-tran/ReYogaSMC/security/policy).
 
-        If this is a general question or setup advice, please use [GitHub Discussions](https://github.com/hoaug-tran/ReYogaSMC/discussions) instead.
+        If a control caused an unexpected shutdown or loss of cooling, stop using it and say so below.
   - type: input
-    id: hardware
+    id: model
     attributes:
-      label: Laptop Model & Machine Type
-      description: Exact model and machine type (from BIOS or System Information).
-      placeholder: e.g. Lenovo Legion 7 16ACHg6 (Type 82N6) / ThinkPad T490 (Type 20N3)
+      label: Laptop model and machine type
+      description: Marketing name and the four-character machine type from the bottom label, BIOS or Diagnostics.
+      placeholder: ThinkPad T490 (20N3), Legion 7 16ACHg6 (82N6)
     validations:
       required: true
   - type: input
     id: bios
     attributes:
-      label: BIOS Version
-      description: Firmware version reported by BIOS or System Information.
-      placeholder: e.g. GKCN60WW / N2IET95W (1.85)
+      label: BIOS version
+      placeholder: N2IET95W (1.85), GKCN60WW
     validations:
       required: true
   - type: input
-    id: os-versions
+    id: versions
     attributes:
-      label: macOS, OpenCore & ReYogaSMC Versions
-      placeholder: e.g. macOS Sequoia 15.4, OpenCore 1.0.3, ReYogaSMC 2.2.1 (Release)
+      label: macOS, OpenCore and ReYogaSMC versions
+      description: Diagnostics shows the app and driver versions. They should come from the same release.
+      placeholder: macOS 15.4, OpenCore 1.0.4, ReYogaSMC 2.2.2
     validations:
       required: true
   - type: dropdown
-    id: component
+    id: build
     attributes:
-      label: Affected Subsystem
+      label: Kext build
       options:
-        - Fan Control & Telemetry (RPM, Full Speed, Custom Curve)
-        - Performance Monitoring & CSV Recording
-        - Battery & Charging (Conservation Mode, Rapid Charge, Thresholds)
-        - Power Profiles (DYTC Performance / Balanced / Quiet)
-        - Keyboard Backlight & Function Hotkeys
-        - Lighting & RGB (ITE USB RGB / Logo / Ports)
-        - Temperature Sensors (CPU / GPU / SMC / NVMe SMART)
-        - Updates, EFI Inspection & Recovery
-        - ReYogaSMCApp UI, Menu Bar & Settings
-        - Kernel Driver (Panic, Boot Loop, Sleep/Wake)
+        - RELEASE
+        - DEBUG
+    validations:
+      required: true
+  - type: input
+    id: bootargs
+    attributes:
+      label: ReYogaSMC boot arguments
+      description: Any `-rey*` or `-ideabr` arguments in `boot-args`. Write "none" if there are none.
+      placeholder: none
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Kernel driver (panic, boot, sleep and wake)
+        - Fans (RPM, manual levels, Full Speed, fan curve)
+        - Power profiles (DYTC, Game Zone)
+        - Battery and charging
+        - Sensors and Monitoring
+        - Keyboard, hotkeys and function key mapping
+        - Lighting and RGB
+        - Diagnostics and ThinkPad SSDT tools
+        - Updates and EFI recovery
+        - App interface, menu bar and settings
     validations:
       required: true
   - type: textarea
-    id: description
+    id: what-happened
     attributes:
-      label: Description of the Bug
-      description: A clear and concise description of what the bug is, including expected vs actual behavior.
+      label: What happened
+      description: What you expected, what happened instead, and any message the app showed.
     validations:
       required: true
   - type: textarea
-    id: reproduction
+    id: steps
     attributes:
-      label: Steps to Reproduce
-      description: Step-by-step instructions to reproduce the problem.
+      label: Steps to reproduce
       placeholder: |
-        1. Open ReYogaSMC App
-        2. Navigate to Cooling
-        3. Toggle Full Speed
-        4. Observe error message / behavior
+        1. Open Cooling
+        2. Turn on Full Speed
+        3. Fan stays at the previous speed
     validations:
       required: true
+  - type: textarea
+    id: power-state
+    attributes:
+      label: Power state
+      description: Does it depend on AC or battery, the power profile, or happen only after sleep and wake?
   - type: textarea
     id: diagnostics
     attributes:
-      label: Diagnostics & Logs
-      description: Please attach the diagnostic archive (ReYogaSMCApp -> Diagnostics -> Export diagnostics) or relevant Console / OpenCore logs.
+      label: Diagnostics
+      description: |
+        Turn on **Detailed logging** in Settings, reproduce the problem once, then attach the ZIP from **Diagnostics > Export diagnostics**. For a kernel panic, also attach the panic report from `/Library/Logs/DiagnosticReports`.
+        The export masks serial numbers and recognized credentials. Look through it before uploading.
     validations:
-      required: false
+      required: true
   - type: checkboxes
-    id: prerequisites
+    id: checks
     attributes:
-      label: Checklist
+      label: Checks
       options:
-        - label: I have verified that I am using the latest release of ReYogaSMC.
+        - label: I am on the latest release or pre-release, and the kext and app versions match.
           required: true
-        - label: I have checked the [Compatibility Guide](https://github.com/hoaug-tran/ReYogaSMC/blob/main/Docs/compatibility.md) for known limitations.
+        - label: "`YogaSMC.kext` and `ReYogaSMCAlter.kext` are not loaded next to `ReYogaSMC.kext`."
           required: true
-        - label: I do not have conflicting legacy kexts loaded (YogaSMC.kext, ReYogaSMCAlter.kext, etc.).
-          required: true
-        - label: I have not repeatedly executed any control that caused an emergency system shutdown.
+        - label: I read the [compatibility notes](https://github.com/hoaug-tran/ReYogaSMC/blob/main/Docs/compatibility.md) for my laptop family.
           required: true

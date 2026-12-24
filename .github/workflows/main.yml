@@ -1,6 +1,8 @@
 name: CI
 on:
   push:
+    branches: [main, develop]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -54,6 +56,15 @@ jobs:
           echo "$PWD/bin" >> "$GITHUB_PATH"
       - name: Test support tools, device flows and release policy
         run: python -B Scripts/check_device_flows.py --output "$RUNNER_TEMP/device-flows" || { tail -n 100 "$RUNNER_TEMP/device-flows/tests.log"; exit 1; }
+      - name: Cache MacKernelSDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: MacKernelSDK
+          key: ${{ runner.os }}-MacKernelSDK-${{ hashFiles('Scripts/dependencies.json') }}
+      - name: Bootstrap locked dependencies
+        run: bash Scripts/bootstrap.sh
+      - name: Check support adapters
+        run: bash Scripts/test-support.sh
   build:
     name: Build and package
     runs-on: macos-15-intel
@@ -81,8 +92,6 @@ jobs:
           key: ${{ runner.os }}-MacKernelSDK-${{ hashFiles('Scripts/dependencies.json') }}
       - name: Bootstrap locked dependencies
         run: bash Scripts/bootstrap.sh
-      - name: Check support adapters
-        run: bash Scripts/test-support.sh
       - name: Build Debug and Release
         env:
           BUILD_VERSION: ${{ steps.version.outputs.version }}

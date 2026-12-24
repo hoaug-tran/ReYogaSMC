@@ -25,6 +25,33 @@ def source(path):
 
 
 class BootSafetyTests(unittest.TestCase):
+    def test_periodic_pollers_allow_leeway_and_fan_watchdog_stays_exact(self):
+        helper = function(source('ReYogaSMC/common.h'), 'inline IOReturn armPollingTimer(')
+        self.assertIn('periodMS / 10', helper)
+        self.assertIn('kIOTimeOptionsWithLeeway', helper)
+        for path, timers in (
+            ('ReYogaSMC/ReYogaSMC.cpp', ('poller',)),
+            ('ReYogaSMC/Platform/IdeaVPC.cpp', ('telemetryPoller', 'brightnessPoller')),
+        ):
+            text = source(path)
+            for timer in timers:
+                with self.subTest(path=path, timer=timer):
+                    self.assertIn(f'armPollingTimer({timer},', text)
+                    self.assertNotIn(f'{timer}->setTimeoutMS(', text)
+        fan = source('ReYogaSMC/Platform/ThinkVPCFan.cpp')
+        self.assertIn('thinkFanWatchdog->setTimeoutMS(ReYogaControl::kThinkFanWatchdogPeriodMS)', fan)
+        self.assertNotIn('armPollingTimer', fan)
+
+    def test_fan_curve_activity_is_released_when_monitoring_stops(self):
+        manager = source('ReYogaSMCApp/Hardware/HardwareManager.swift')
+        hold = function(manager, 'private func holdCurveActivity(')
+        self.assertIn('.userInitiatedAllowingIdleSystemSleep', hold)
+        self.assertIn('endActivity(activity)', hold)
+        start = function(manager, 'public func startMonitoring(')
+        self.assertIn('self.holdCurveActivity(curveActive)', start)
+        stop = function(manager, 'public func stopMonitoring(')
+        self.assertLess(stop.index('stopCurve(reason: .monitoringStopped)'), stop.index('holdCurveActivity(false)'))
+
     def test_cpu_power_defaults_to_disabled_and_requires_opt_in(self):
         header = source('ReYogaSMC/WMI/IdeaWMI.hpp')
         impl = source('ReYogaSMC/WMI/IdeaWMI.cpp')

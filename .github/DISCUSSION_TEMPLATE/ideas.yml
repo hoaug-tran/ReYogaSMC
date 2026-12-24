@@ -1,18 +1,14 @@
 title: "[Idea]: "
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Share your ideas for new features or improvements to ReYogaSMC.
   - type: textarea
-    id: description
+    id: idea
     attributes:
-      label: Feature Description
-      description: What would you like ReYogaSMC or ReYogaSMCApp to do?
+      label: Idea
+      description: What you would like ReYogaSMC to do and what problem it solves.
     validations:
       required: true
   - type: textarea
-    id: hardware-context
+    id: hardware
     attributes:
-      label: Target Hardware / Interface
-      description: Which laptop models or ACPI/WMI interfaces does this apply to?
+      label: Hardware and firmware
+      description: Laptops or ACPI and WMI interfaces it would depend on, if any.

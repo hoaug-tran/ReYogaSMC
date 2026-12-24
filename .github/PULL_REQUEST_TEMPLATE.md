@@ -1,30 +1,35 @@
-## Description
+## Summary
 
-Describe the changes in this pull request, the problem they address, and key implementation decisions.
+What this changes and why. Link the issue it fixes, if any.
 
-## Subsystem and hardware
+## Firmware and hardware
 
-- Affected subsystems (for example: ThinkPad HKEY, IdeaPad ACPI, Legion WMI, App UI, Monitoring, Updates, Core):
-- Tested models and BIOS versions:
-- ACPI/WMI methods or protocol references:
+- Interfaces touched (HKEY, EC, DYTC, VPC, WMI GUID and method, app only):
+- References for any firmware value (spec, Linux driver, captured DSDT):
+- Laptops and BIOS versions tested on, or "not tested on hardware":
+
+## Verification
+
+List the commands you ran with their results, including skipped tests and why. Say which parts were checked on real hardware and which only by tests or fixtures.
+
+```text
+python3 -B -m unittest discover -s Tests -p "test_*.py" -v
+python3 -B Scripts/generate_firmware_profiles.py --check
+python3 -B Scripts/check_format.py
+bash Scripts/test-support.sh
+bash Scripts/build.sh Debug
+bash Scripts/build.sh Release
+```
+
+- Base `develop` revision:
+- Tested head revision:
 
 ## Checklist
 
-- [ ] No hardcoded machine identifiers or unreviewed firmware assumptions were added.
-- [ ] Hardware controls use supported firmware protocols with capability/range validation, readback and recovery; no raw-MMIO fan writer or per-profile write-enable flag.
-- [ ] Relevant automated checks pass (`python3 -B -m unittest discover -s Tests`, `python3 -B Scripts/generate_firmware_profiles.py --check`, `python3 -B Scripts/check_format.py`, and `bash Scripts/test-support.sh` on macOS).
-- [ ] All user-facing strings are updated in `en.lproj`, `vi.lproj`, and `zh-Hans.lproj` when UI text changed.
-- [ ] Relevant documentation (`README.md`, `Docs/`, `HardwareProfiles/README.md`) and the pending section in `Changelog.md` are updated where applicable.
-
-## Collaboration and source revision
-
-- Upstream `develop` revision fetched and fast-forward pulled before work:
-- Feature branch / tested head revision:
-- Dependencies on other pull requests and merge order:
-- Shared-file or protocol changes coordinated with:
-
-- [ ] Based on current upstream `develop`; PR targets `develop`.
-- [ ] Independent review findings reproduced or disproved and resolved.
-- [ ] Regression tests exercise production failure and recovery paths.
-- [ ] Test counts, skipped checks, raw logs, and hardware limitations stated above.
-- [ ] No firmware/kext installation or release publication bundled into validation.
+- [ ] The branch starts from current `develop` and this pull request targets `develop`.
+- [ ] No control is enabled from a model name, profile match or readable sensor. New writes check capability and range, read back where the firmware allows it, and have a recovery path.
+- [ ] New firmware values have names, units and a reference.
+- [ ] Sleep and wake, disconnect and teardown were considered for any new timer, callback or hardware state.
+- [ ] New or changed UI text is in `en.lproj`, `vi.lproj` and `zh-Hans.lproj`.
+- [ ] New source files are added to `ReYogaSMC.xcodeproj` and, when needed, `Scripts/test-support.sh`.
+- [ ] `Changelog.md` (pending section) and the affected docs are updated.

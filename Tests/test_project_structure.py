@@ -115,10 +115,13 @@ class ProjectStructureTests(unittest.TestCase):
 
     def test_pr_build_keeps_native_validation_and_skips_publishing(self):
         workflow = (ROOT / '.github/workflows/main.yml').read_text(encoding='utf-8')
+        test = workflow.split('  test:\n', 1)[1].split('  build:\n', 1)[0]
         build = workflow.split('  build:\n', 1)[1].split('  release:\n', 1)[0]
+        self.assertNotIn('if:', test.split('    steps:', 1)[0])
+        self.assertIn('run: bash Scripts/bootstrap.sh', test)
+        self.assertIn('run: bash Scripts/test-support.sh', test)
         settings = build.split('    steps:', 1)[0]
         self.assertNotIn("github.event_name != 'pull_request'", settings)
-        self.assertIn('run: bash Scripts/test-support.sh', build)
         self.assertIn('- name: Package\n', build)
         package = build.split('- name: Package\n', 1)[1].split('- name: Upload', 1)[0]
         self.assertNotIn('if:', package)

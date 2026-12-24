@@ -950,13 +950,25 @@ void IdeaVPC::updateTelemetry() {
                                                 : "ACPI/WMI read failed or value invalid"));
     }
 
+    // Status and source maps change only when a read fails or falls back to another source.
+    // Republish them on change so a 500 ms sample does not replace two registry dictionaries.
+    // The map is borrowed; setProperty retains it when it is published.
+    auto publishIfChanged = [this](const char *key, OSDictionary *map) {
+        OSObject *current = copyProperty(key);
+        auto published = OSDynamicCast(OSDictionary, current);
+
+        if (!published || !published->isEqualTo(map))
+            setProperty(key, map);
+        OSSafeReleaseNULL(current);
+    };
+
     if (status) {
-        setProperty("SensorStatus", status);
+        publishIfChanged("SensorStatus", status);
         status->release();
     }
 
     if (sources) {
-        setProperty("SensorSources", sources);
+        publishIfChanged("SensorSources", sources);
         sources->release();
     }
 

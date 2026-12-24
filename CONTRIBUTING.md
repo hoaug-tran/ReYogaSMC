@@ -58,7 +58,7 @@ Do not merge with unresolved critical memory-safety, privilege, unsafe hardware,
 
 ## Report a device problem
 
-Collect a diagnostic archive with **Diagnostics -> Export diagnostics** in the app, or run the [hardware report tool](Docs/hardware-tool.md). Review exported files before attaching them to a public issue. Include the exact model, BIOS version, macOS version, app and kext versions, requested action, and observed result. Note any differences between AC and battery power or before and after sleep.
+Collect a diagnostic archive with **Diagnostics > Export diagnostics** in the app, or run the [hardware report tool](Docs/hardware-tool.md). Review exported files before attaching them to a public issue. Include the exact model, BIOS version, macOS version, app and kext versions, requested action, and observed result. Note any differences between AC and battery power or before and after sleep.
 
 Report security vulnerabilities privately through [SECURITY.md](SECURITY.md).
 
@@ -74,19 +74,22 @@ Before marking any writable control verified, test range and step limits, firmwa
 
 Name files after their primary type or responsibility. Preserve stable identifiers, persisted preference keys, ABI selectors, wire formats, licenses, and upstream attribution when refactoring.
 
-| Directory                                                         | Responsibility                                                                             |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `ReYogaSMC/Platform/`                                             | Firmware backends, lifecycle, telemetry, and controls                                      |
-| `ReYogaSMC/SMC/`, `ReYogaSMC/WMI/`                                | VirtualSMC key contracts and WMI personalities                                             |
-| `ReYogaSMC/ACPIExamples/`                                         | Reference ACPI samples for manual review                                                   |
-| `ReYogaSMCApp/Application/`                                       | App startup, windows, menu bar, system monitor, and driver connection ownership            |
-| `ReYogaSMCApp/Hardware/`                                          | Device state, capability checks, sensors, lighting, input, ACPI, and hardware transactions |
-| `ReYogaSMCApp/Views/`                                             | SwiftUI pages, reusable components, dialogs, formatting, and status HUD                    |
+| Directory | Responsibility |
+| --- | --- |
+| `ReYogaSMC/` | Shared kernel services, the app user client, control validation and kernel helpers |
+| `ReYogaSMC/Platform/` | Firmware backends, lifecycle, telemetry, and controls |
+| `ReYogaSMC/SMC/`, `ReYogaSMC/WMI/` | VirtualSMC key contracts and WMI personalities |
+| `ReYogaSMC/ACPIExamples/` | Reference ACPI samples for manual review |
+| `ReYogaSMCApp/Application/` | App startup, windows, menu bar, system monitor, and driver connection ownership |
+| `ReYogaSMCApp/Hardware/` | Device state, capability checks, sensors, lighting, input, ACPI, and hardware transactions |
+| `ReYogaSMCApp/Views/` | SwiftUI pages, reusable components, dialogs, formatting, and status HUD |
 | `ReYogaSMCApp/Events/`, `Preferences/`, `Diagnostics/`, `System/` | Event mappings, preferences, release/update services, report collection, and macOS actions |
 | `ReYogaSMCApp/Shared/` | Shared types, error definitions, configuration constants, and localization helpers |
-| `ReYogaSMCFanHelper/`                                             | Root fan-authorization broker and XPC client (no firmware commands)                        |
-| `ReYogaSMCHelper/`                                                | Legacy login item helper for macOS 11 and 12                                               |
-| `ReYogaSMCUpdateInstaller/`                                       | One-shot privileged installer and recovery executable for signed updates                   |
+| `ReYogaSMCFanHelper/` | Root fan-authorization broker and XPC client (no firmware commands) |
+| `ReYogaSMCHelper/` | Legacy login item helper for macOS 11 and 12 |
+| `ReYogaSMCUpdateInstaller/` | One-shot privileged installer and recovery executable for signed updates |
+| `HardwareProfiles/` | Model identity, named sensor fields and the generator input for `ReYogaFirmwareProfiles.hpp` |
+| `Scripts/`, `Tests/` | Build, packaging and release tooling, and the tests that cover them |
 
 Views receive explicit state and actions. Hardware modules must not discover `AppDelegate` or present dialogs. Maintain one owner for each connection, queue, and mutable state. When adding, moving, or renaming source files, update physical Xcode groups and target membership in `ReYogaSMC.xcodeproj/project.pbxproj`, `Scripts/test-support.sh`, and affected tests.
 
@@ -182,15 +185,20 @@ Use the pull request template. Describe the problem, resulting behavior, verific
 
 Use Conventional Commits (`feat(app): ...`, `fix(driver): ...`, `docs: ...`, `test: ...`). Add user-visible changes to the pending version section in [Changelog.md](Changelog.md) consolidated by root change, and leave published release sections untouched.
 
-GitHub Actions (`.github/workflows/main.yml`) runs on `macos-15-intel` for pushes and pull requests across all branches. It executes `check_device_flows.py`, `test-support.sh`, Debug and Release builds, signing verification, three-language UI fixture renders (`en`, `vi`, `zh-Hans`), and packaging:
+GitHub Actions (`.github/workflows/main.yml`) runs on `macos-15-intel` for pull requests, for pushes to `main` and `develop`, for `v*` tags and for manual runs. Feature branches are checked through their pull request, so a push to a branch with an open pull request starts one run, not two. Two jobs run side by side:
 
-- Pull requests upload `ReYogaSMC-DEBUG` containing the Debug kext and app ZIPs. New commits cancel superseded runs.
-- Non-PR pushes upload `ReYogaSMC-development` (Debug and Release packages, source manifests, checksums, and release plan), and upload `build-logs` on failure.
-- Pre-releases (`alpha.N`, `beta.N`, `rc.N`) publish automatically when pushing a matching tag (such as `v2.2.2-beta.1`) or running the workflow manually with `prerelease_channel` set (auto-incrementing the number when omitted). Bundle versions stay numeric (`2.2.2`) for macOS kext compatibility, while `ReYogaPrereleaseTag` embeds the pre-release label into the app and archive names (`ReYogaSMC-2.2.2-beta.1-*.zip`). Pre-releases are marked `--prerelease` and never modify `main` or replace `Latest`.
-- Pushes to `main` publish a stable release only after every test and build job passes and shipped files change. Documentation, test, and CI-only changes do not trigger a release. Release notes come from the matching version section in [Changelog.md](Changelog.md). Existing tags must match the expected commit before assets can be replaced.
+- **Test** runs `check_device_flows.py`, then bootstraps the locked SDK and runs `test-support.sh`.
+- **Build and package** builds Debug and Release, verifies signatures, renders the UI fixtures in `en`, `vi` and `zh-Hans` in parallel, and packages the archives.
+
+What each run produces:
+
+- Pull requests upload `ReYogaSMC-DEBUG` with the Debug kext and app ZIPs. A new commit cancels the previous run.
+- Other runs upload `ReYogaSMC-development` (Debug and Release packages, source manifests, checksums and the release plan), plus `build-logs` on failure.
+- Pre-releases (`alpha.N`, `beta.N`, `rc.N`) publish when a matching tag such as `v2.2.2-beta.1` is pushed, or when the workflow is run manually with `prerelease_channel` set. Leaving `prerelease_number` empty picks the next number. Bundle versions stay numeric (`2.2.2`) for kext compatibility, and `ReYogaPrereleaseTag` carries the label into the app and archive names (`ReYogaSMC-2.2.2-beta.1-*.zip`). Pre-releases never change `main` or replace `Latest`.
+- A push to `main` publishes a stable release after both jobs pass, but only when shipped files changed since the last stable tag. Existing tags must point at the expected commit before assets are replaced.
 
 ### Release notes by version
 
-Keep each prerelease in its own top-level changelog section, such as `## 2.2.2-beta.2`. The beta.2 release uses only that section; it never copies beta.1 notes. Bundle versions remain numeric, with the prerelease label supplied separately by the build.
+Each pre-release has its own changelog section, such as `## 2.2.2-beta.2`, and its release uses only that section. Published sections are not edited afterwards.
 
-Before publishing stable 2.2.2, add a separate `## 2.2.2` section containing the final curated summary. Stable notes do not include prerelease headings or automatically copied beta history. Release preparation fails when the required version section is missing.
+A stable release needs its own `## <version>` section (or `## Unreleased`, which the release job renames). Write it as a summary of everything since the previous stable release, listing only root changes: a fix to something added in one of the pre-releases belongs in that feature's entry, not in Fixed. Release preparation fails when the section is missing.

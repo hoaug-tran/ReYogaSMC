@@ -12,11 +12,13 @@ Opening Monitoring or waking from sleep captures an initial 0.2-second counter p
 - Network: reads `NET_RT_IFLIST2` and `SystemConfiguration`, showing physical interfaces (`Ethernet`, `IEEE80211`, `WWAN`, `FireWire`) by default and preferring macOS's primary IPv4/IPv6 interface. Enable **Show virtual interfaces** for VPN or tunnel links. Traffic across interfaces is never summed. Selection stays pinned by `index:type:bsdName` while `ifi_lastchange` tracks counter resets, so temporary link drops retain history and display missing counters as unavailable rather than zero.
 - Sensors: tracks CPU/GPU temperatures, fan RPM, published AppleSMC `T*` keys (5 s refresh), and read-only NVMe SMART drive temperatures (30 s refresh), filtering stale samples. Optional temperature sensors include a **Show on Overview** toggle. When power profile readback is active, charts mark Quiet, Balanced, and Performance switches (plus Custom/Extreme when reported) and list the three most recent changes.
 
+Monitoring combines a 60-second history with current macOS-reported CPU topology, nominal frequency, cache sizes, process count, memory accounting, storage capacity/counters and interface addresses. Unsupported fields are omitted. Nominal frequency is not a live clock measurement. GPU utilization and system-memory counters appear only when the graphics driver publishes valid accelerator statistics; system memory is not dedicated VRAM.
+
 The **Enable monitoring** switch is persistent. Turning it off stops history sampling and CSV recording, including automatic restarts after wake. Collected CSV samples remain available to save. Hardware telemetry used by cooling safeguards and the menu bar has its own lifecycle.
 
 ## Local CSV recording
 
-Click **Start recording** in Monitoring to buffer live samples, then click **Export CSV…** to write them locally. Recording stops automatically at 300 samples or when you leave Monitoring. CSV export is bounded to 16 MiB. Nothing is uploaded.
+Click **Start recording** in Monitoring to buffer live samples, then click **Export CSV…** to write them locally. Recording stops automatically at 300 samples or when you leave Monitoring. CSV export is bounded to 16 MiB. Nothing is uploaded, and the file contains no process list, SSID or network addresses.
 
 Output uses UTF-8 CSV (CRLF) with spreadsheet-formula escaping (leading `=`, `+`, `-`, `@`, tab, CR, or LF are prefixed with `'`):
 
@@ -34,7 +36,7 @@ Clicking the menu bar icon displays the identified model, active sensor readings
 
 **Support tools** groups diagnostic export and the local log folder above the ACPI generation and verification actions. The section's **?** button explains collection, redaction and ACPI requirements. Verification output appears below the actions, followed by the saved export and **Show in Finder**.
 
-Click **Diagnostics -> Export diagnostics** to save a ZIP named with the installed app version and detected firmware model, for example `ReYoga-2.2.2-beta.4-diagnostics-ThinkPad-T14-Gen-1-Intel.zip`. You can edit the suggested name. Unavailable identity uses `unknown-version` or `unknown-model`; filename components are sanitized and bounded. `report.plist` retains the app version, build, Git revision, model and model source even if the archive is renamed. App source code and binaries are not bundled.
+Click **Diagnostics > Export diagnostics** to save a ZIP named with the installed app version and detected firmware model, for example `ReYoga-2.2.2-diagnostics-ThinkPad-T14-Gen-1-Intel.zip`. You can edit the suggested name. Unavailable identity uses `unknown-version` or `unknown-model`; filename components are sanitized and bounded. `report.plist` retains the app version, build, Git revision, model and model source even if the archive is renamed. App source code and binaries are not bundled.
 
 1. ReYogaSMC requests macOS administrator approval to run fixed read-only commands: `dmesg`, the last 30 minutes of `RYSMC` kernel logs, `kmutil showloaded`, `pmset -g therm`, and a 5-second `powermetrics --samplers cpu_power -i 1000 -n 5` snapshot. Your password is never read or stored.
 2. Unprivileged commands run next: `sysctl kern.bootargs`, OS/CPU/memory `sysctl`, `pmset -g custom` and `assertions`, `csrutil status`, and `ioreg` snapshots for `ThinkVPC`, `IdeaVPC`, `ReYogaVPC`, `ReYogaWMI`, `DYVPC`, `ReYogaHIDD`, and `ReYogaSMC`.
@@ -49,10 +51,6 @@ Enable **Show live log** in Diagnostics to inspect up to the last 100 app events
 
 The **Capabilities** section displays each feature's state reported by the driver (`read_write`, `read_only`, `firmware_blocked`, `temporarily_unavailable`, `unsupported`, or `unknown`) along with its backend and reason. Legacy drivers that omit `State` default to `read_write` when available and `unsupported` otherwise. Stale snapshots downgrade writable controls to `temporarily_unavailable` until refreshed.
 
-## Monitoring details
+## Permissions
 
-Monitoring combines a 60-second history with current macOS-reported CPU topology, nominal frequency, cache sizes, process count, memory accounting, storage capacity/counters and interface addresses. Unsupported fields are omitted. Nominal frequency is not a live clock measurement. GPU utilization and system-memory counters appear only when the graphics driver publishes valid accelerator statistics; system memory is not dedicated VRAM.
-
-Pause, recording and export share the monitoring toolbar. Recording holds up to 300 samples locally; Export CSV writes the selected recording, including available GPU counters. Turning monitoring off retains the export buffer. No process list, SSID or network addresses are written to the metrics CSV.
-
-Keyboard interception uses macOS Accessibility. Optional HID/macro and USB RGB access uses Input Monitoring. Manage these under **Settings -> Permissions**; these permissions do not enable or disable system monitoring.
+Keyboard interception uses macOS Accessibility. Optional HID/macro and USB RGB access uses Input Monitoring. Manage these under **Settings > Permissions**; these permissions do not enable or disable system monitoring.

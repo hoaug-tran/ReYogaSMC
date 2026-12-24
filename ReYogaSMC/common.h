@@ -81,4 +81,20 @@ inline bool setBytes(OSDictionary *dictionary, const Key *key, const void *bytes
 }
 } // namespace ReYogaProperty
 
+#include <IOKit/IOTimerEventSource.h>
+#include <kern/clock.h>
+
+/* Arm a periodic telemetry poll. Late delivery by up to a tenth of the period is
+ * harmless for cached readings and lets XNU coalesce the wakeup with other timers.
+ * Safety timers such as the fan watchdog keep exact deadlines and must not use this.
+ */
+inline IOReturn armPollingTimer(IOTimerEventSource *timer, UInt32 periodMS) {
+    AbsoluteTime period = 0;
+    AbsoluteTime leeway = 0;
+    clock_interval_to_absolutetime_interval(periodMS, kMillisecondScale, &period);
+    clock_interval_to_absolutetime_interval(periodMS / 10, kMillisecondScale, &leeway);
+
+    return timer->setTimeout(kIOTimeOptionsWithLeeway, period, leeway);
+}
+
 #endif

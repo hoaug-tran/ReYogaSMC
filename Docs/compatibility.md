@@ -80,7 +80,7 @@ Visible readings refresh every 500 ms and background firmware refreshes run ever
 
 ## ACPI patch samples
 
-Use **Diagnostics -> Generate ThinkPad SSDT...** on ThinkPads when possible. Files in `ReYogaSMC/ACPIExamples/` are review samples, not universal drop-in patches:
+Use **Diagnostics > Generate ThinkPad SSDT...** on ThinkPads when possible. Files in `ReYogaSMC/ACPIExamples/` are review samples, not universal drop-in patches:
 
 - [SSDT-ThinkPad.dsl](../ReYogaSMC/ACPIExamples/SSDT-ThinkPad.dsl) - ThinkPad EC read/write helpers and Darwin OS flags.
 - [SSDT-ECRW.dsl](../ReYogaSMC/ACPIExamples/SSDT-ECRW.dsl) - Standalone Darwin-scoped EC byte read/write helpers.
@@ -93,21 +93,21 @@ Check device paths, offsets, and existing methods against your DSDT before loadi
 
 ## Boot arguments
 
-Add only what your setup needs under `NVRAM -> Add -> 7C436110-AB2A-4BBB-A880-FE41995C9F82 -> boot-args`:
+Add only what your setup needs under `NVRAM > Add > 7C436110-AB2A-4BBB-A880-FE41995C9F82 > boot-args`:
 
-| Argument        | Scope             | Effect                                                                               |
-| --------------- | ----------------- | ------------------------------------------------------------------------------------ |
-| `-reysafe`      | All VPC drivers   | Skip ACPI/WMI hardware probes and block firmware writes                              |
-| `-reynolap`     | ThinkPad DYTC     | Request clearing lap mode (CQL) on boot, wake, and polls                             |
-| `-reynostp`     | ThinkPad DYTC     | Request clearing skin temperature protection (STP) on boot, wake, and polls          |
-| `-reynobridge`  | IdeaVPC           | Disable native profile matching and `RYID` bridge discovery; keep generic ACPI       |
-| `-reynowmi`     | IdeaVPC, DYVPC    | Disable vendor WMI probing                                                           |
-| `-reycpupower`  | Legion Game Zone  | Allow legacy `14AFD777` CPU boost and sustained power-limit getters and writes       |
-| `-reyfanstop`   | ThinkPad, IdeaVPC | Allow fan level 0 when the app's fan-stop option is also enabled                     |
-| `-reynosmc`     | IdeaSMC           | Skip publishing IdeaPad/Legion fan and temperature keys to VirtualSMC                |
-| `-reynosensors` | IdeaSMC           | Same as `-reynosmc`; disables IdeaSMC sensor key publication                         |
-| `-ideabr`       | IdeaVPC           | Enable the IdeaPad/Legion display brightness polling timer                           |
-| `-reytrace`     | IdeaVPC, WMI      | Log firmware call entry/exit (128 calls per WMI instance, initial IdeaVPC refreshes) |
+| Argument | Scope | Effect |
+| --- | --- | --- |
+| `-reysafe` | All VPC drivers | Skip ACPI/WMI hardware probes and block firmware writes |
+| `-reynolap` | ThinkPad DYTC | Request clearing lap mode (CQL) on boot, wake, and polls |
+| `-reynostp` | ThinkPad DYTC | Request clearing skin temperature protection (STP) on boot, wake, and polls |
+| `-reynobridge` | IdeaVPC | Disable native profile matching and `RYID` bridge discovery; keep generic ACPI |
+| `-reynowmi` | IdeaVPC, DYVPC | Disable vendor WMI probing |
+| `-reycpupower` | Legion Game Zone | Allow legacy `14AFD777` CPU boost and sustained power-limit getters and writes |
+| `-reyfanstop` | ThinkPad, IdeaVPC | Allow fan level 0 when the app's fan-stop option is also enabled |
+| `-reynosmc` | IdeaSMC | Skip publishing IdeaPad/Legion fan and temperature keys to VirtualSMC |
+| `-reynosensors` | IdeaSMC | Same as `-reynosmc`; disables IdeaSMC sensor key publication |
+| `-ideabr` | IdeaVPC | Enable the IdeaPad/Legion display brightness polling timer |
+| `-reytrace` | IdeaVPC, WMI | Log firmware call entry/exit (128 calls per WMI instance, initial IdeaVPC refreshes) |
 
 Remove `-reytrace` after collecting logs. A user-space timeout cannot abort an ACPI method stuck inside firmware.
 

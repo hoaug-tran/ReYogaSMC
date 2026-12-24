@@ -20,19 +20,19 @@ CLI exports retain their raw evidence. The app's [diagnostic ZIP redaction](moni
 
 ## Options
 
-| Option                  | Purpose                                                 |
-| ----------------------- | ------------------------------------------------------- |
-| `--acpi PATH`           | Read a table directory or one AML, DAT, or DSL file     |
-| `--dsdt PATH`           | Alias for one DSDT input                                |
-| `--model LABEL`         | Set the SSDT filename label (up to 32 characters)       |
-| `--output PATH`         | Write to a new export directory                         |
-| `--iasl PATH`           | Use a specific `iasl` binary                            |
-| `--offline`             | Disable downloads                                       |
-| `--source-only`         | Generate `.dsl` without compiling `.aml`                |
-| `--compile`             | Prepare `iasl` for DSL source input too                 |
-| `--windows-live`        | Collect reviewed Windows getter probes and errors       |
-| `--windows-report PATH` | Merge an existing Windows JSON report                   |
-| `--ec-read`             | Read the standard 256-byte EC space on Windows or Linux |
+| Option | Purpose |
+| --- | --- |
+| `--acpi PATH` | Read a table directory or one AML, DAT, or DSL file |
+| `--dsdt PATH` | Alias for one DSDT input |
+| `--model LABEL` | Set the SSDT filename label (up to 32 characters) |
+| `--output PATH` | Write to a new export directory |
+| `--iasl PATH` | Use a specific `iasl` binary |
+| `--offline` | Disable downloads |
+| `--source-only` | Generate `.dsl` without compiling `.aml` |
+| `--compile` | Prepare `iasl` for DSL source input too |
+| `--windows-live` | Collect reviewed Windows getter probes and errors |
+| `--windows-report PATH` | Merge an existing Windows JSON report |
+| `--ec-read` | Read the standard 256-byte EC space on Windows or Linux |
 
 An installed `iasl` on `PATH` is used first. Otherwise (unless `--offline` is set), Windows downloads the pinned ACPICA binary, macOS downloads the pinned Acidanthera/MaciASL binary, and Linux builds pinned ACPICA source with the system C compiler and `make`. Every download is verified against SHA-256 values in [Scripts/acpica.json](../Scripts/acpica.json) and cached under `~/.cache/reyoga/acpica`. Corrupt cached binaries are reported rather than silently replaced.
 
@@ -40,7 +40,7 @@ An installed `iasl` on `PATH` is used first. Otherwise (unless `--offline` is se
 
 Each run creates a dated folder and ZIP containing `report.json` (inventory, hashes, collector results, errors), `device-support.md` (summary for a device-support issue), accepted DSDT/SSDT tables and disassembly, `SSDT-ReYoga-<model>.dsl`/`.aml` (only when a reviewed profile and required fields match), and `ec-*.bin` (when `--ec-read` succeeds).
 
-Unrelated tables, including OEM licensing tables, are excluded. Windows registry tables supplement the firmware API and duplicate SSDTs are deduplicated by content. Supply a full table dump when external references span SSDTs. On ThinkPads, use **Diagnostics -> Generate ThinkPad SSDT...** in the macOS app instead.
+Unrelated tables, including OEM licensing tables, are excluded. Windows registry tables supplement the firmware API and duplicate SSDTs are deduplicated by content. Supply a full table dump when external references span SSDTs. On ThinkPads, use **Diagnostics > Generate ThinkPad SSDT...** in the macOS app instead.
 
 ## EC snapshots
 

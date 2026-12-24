@@ -279,6 +279,7 @@ public final class HardwareManager: ObservableObject {
     }
 
     private var timer: Timer?
+    private var curveActivity: NSObjectProtocol?
 
     private var detectedIdentity = LaptopIdentity(name: "Unknown Laptop", source: "Hardware identity")
 
@@ -498,6 +499,7 @@ extension HardwareManager {
             self.fanHelper?.checkCurveFreshness()
             self.fanHelper2?.checkCurveFreshness()
             let curveActive = self.fanHelper?.curveEnabled == true || self.fanHelper2?.curveEnabled == true
+            self.holdCurveActivity(curveActive)
             let visible = self.isControlsWindowVisible()
 
             if curveActive || visible || !self.pendingFanChecks.isEmpty || Date()
@@ -515,8 +517,24 @@ extension HardwareManager {
     public func stopMonitoring() {
         fanHelper?.stopCurve(reason: .monitoringStopped)
         fanHelper2?.stopCurve(reason: .monitoringStopped)
+        holdCurveActivity(false)
         timer?.invalidate()
         timer = nil
+    }
+
+    /// A fan curve is a software control loop. With the window hidden, App Nap may stretch the poll timer past
+    /// the 3 s temperature-freshness limit and stop the curve. The activity still allows idle system sleep, and
+    /// `prepareForSystemSleep` stops curves and releases it through `stopMonitoring`.
+    private func holdCurveActivity(_ active: Bool) {
+        if active, curveActivity == nil {
+            curveActivity = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep,
+                reason: "Fan curve control"
+            )
+        } else if !active, let activity = curveActivity {
+            ProcessInfo.processInfo.endActivity(activity)
+            curveActivity = nil
+        }
     }
 
     public func refreshAll() {

@@ -100,13 +100,13 @@ bool IdeaVPC::start(IOService *provider) {
                 }
 
                 self->updateTelemetry();
-                timer->setTimeoutMS(self->telemetryIntervalMS);
+                armPollingTimer(timer, self->telemetryIntervalMS);
             }
         });
 
         if (telemetryPoller && workLoop->addEventSource(telemetryPoller) == kIOReturnSuccess) {
             telemetryPoller->enable();
-            telemetryPoller->setTimeoutMS(telemetryIntervalMS);
+            armPollingTimer(telemetryPoller, telemetryIntervalMS);
         } else
             OSSafeReleaseNULL(telemetryPoller);
     }
@@ -232,7 +232,7 @@ bool IdeaVPC::initVPC() {
             AlwaysLog("Failed to add brightnessPoller");
             OSSafeReleaseNULL(brightnessPoller);
         } else {
-            brightnessPoller->setTimeoutMS(BR_POLLING_INTERVAL);
+            armPollingTimer(brightnessPoller, BR_POLLING_INTERVAL);
             brightnessPoller->enable();
             AlwaysLog("BrightnessPoller enabled");
         }
@@ -253,7 +253,7 @@ void IdeaVPC::brightnessAction(OSObject *owner, IOTimerEventSource *timer) {
         return;
     updateVPC();
 
-    if (brightnessPoller->setTimeoutMS(BR_POLLING_INTERVAL) != kIOReturnSuccess)
+    if (armPollingTimer(brightnessPoller, BR_POLLING_INTERVAL) != kIOReturnSuccess)
         AlwaysLog("Failed to set poller");
     else
         DebugLog("Poller set");
@@ -767,10 +767,10 @@ IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
         updateTelemetry();
 
         if (telemetryPoller)
-            telemetryPoller->setTimeoutMS(telemetryIntervalMS);
+            armPollingTimer(telemetryPoller, telemetryIntervalMS);
 
         if (brightnessPoller)
-            brightnessPoller->setTimeoutMS(BR_POLLING_INTERVAL);
+            armPollingTimer(brightnessPoller, BR_POLLING_INTERVAL);
     }
 
     return ret;

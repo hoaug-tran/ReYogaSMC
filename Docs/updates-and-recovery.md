@@ -4,7 +4,7 @@ ReYogaSMC separates release checks from installation. Nothing downloads or insta
 
 ## Release checks and manual updates
 
-**Settings -> Updates** shows the installed app build, the loaded driver version, and the last successful check time.
+**Settings > Updates** shows the installed app build, the loaded driver version, and the last successful check time.
 
 - **Automatically check for updates** checks GitHub Releases at most once every 24 hours (1-hour retry floor) by numeric repository ID over HTTPS (`api.github.com` / `github.com`), capped at 1 MiB. Pre-releases are skipped by GitHub's `/releases/latest` endpoint, while users running a pre-release build (for example `2.2.2-beta.1`) are notified as soon as the final stable release (`v2.2.2`) publishes.
 - **Check now** runs immediately and shows **View release…** when a newer tag is available.
@@ -23,15 +23,15 @@ Builds compiled with `ReYogaUpdatePublicKey` can verify and stage paired app and
 Requirements:
 
 - App installed at `/Applications/ReYogaSMC.app`, plus a separate bootable EFI backup.
-- OpenCore `Misc -> Security -> Vault` set to `Optional`, with no `vault.plist` or `vault.sig` files in `EFI/OC/`.
-- Exactly one enabled `org.reyoga.ReYogaSMC` entry under `Kernel -> Add` using a top-level `.kext` bundle path and `Arch` set to `Any` or `x86_64`.
+- OpenCore `Misc > Security > Vault` set to `Optional`, with no `vault.plist` or `vault.sig` files in `EFI/OC/`.
+- Exactly one enabled `org.reyoga.ReYogaSMC` entry under `Kernel > Add` using a top-level `.kext` bundle path and `Arch` set to `Any` or `x86_64`.
 
 > [!IMPORTANT]
 > OpenCore Vault configurations and non-standard kext entries are rejected without modifying `config.plist`.
 
 Before offering installation, the app verifies the Ed25519 signature (`update.sig`) over `update.json` and checks the archive SHA-256 and byte length. After administrator approval, ReYogaSMC copies its bundled `org.reyoga.ReYogaSMC.UpdateInstaller` binary into a root-owned temp directory (`/private/var/tmp/ReYogaInstall.*`), checks its SHA-256, and re-verifies the signature, archive hash, and ZIP entry bounds before extracting. No downloaded script executes, no launch daemon is installed, and any existing Apple signing Team ID on `/Applications/ReYogaSMC.app` must be preserved.
 
-1. Open **Settings -> Updates** and click **Prepare update**.
+1. Open **Settings > Updates** and click **Prepare update**.
 2. Expand **EFI and OpenCore** and click **Find EFI partitions**, then select your OpenCore EFI (`diskXsY` and GPT `DiskUUID`).
 3. Click **Mount selected EFI...** if not already mounted (mounting changes no files).
 4. Optionally click **Inspect OpenCore configuration...** to check `config.plist` read-only.
@@ -55,7 +55,7 @@ During installation, the root installer writes verified backups and a root-owned
     Previous.kext
 ```
 
-Whenever `state.json` is in a restorable phase (`installed`, `replacing-driver`, `restoring`, `recovery-required`, and related staged phases), **Restore previous version...** appears under **Settings -> Updates -> EFI and OpenCore**, independent of the reboot notice. Select the original EFI partition, click **Restore previous version...**, approve administrator access, and reboot.
+Whenever `state.json` is in a restorable phase (`installed`, `replacing-driver`, `restoring`, `recovery-required`, and related staged phases), **Restore previous version...** appears under **Settings > Updates > EFI and OpenCore**, independent of the reboot notice. Select the original EFI partition, click **Restore previous version...**, approve administrator access, and reboot.
 
 If the app cannot launch after an interrupted update, run the root recovery tool directly from Terminal using the original EFI device and partition UUID from `diskutil list` and `diskutil info`:
 
