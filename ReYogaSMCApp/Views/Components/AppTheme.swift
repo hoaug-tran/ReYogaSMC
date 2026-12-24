@@ -1,36 +1,82 @@
 import SwiftUI
 import AppKit
 
+/// Shared window dimensions, semantic colors and appearance-aware presentation rules.
 public enum AppTheme {
     enum ColorStyle: String {
-        case subtle, colorful
+        case subtle
+        case colorful
     }
 
+    /// Minimum and initial window dimensions in points. The controls view and window owner use the same bounds.
     public static let width: CGFloat = 680
     public static let height: CGFloat = 360
     public static let windowWidth: CGFloat = 680
     public static let windowHeight: CGFloat = 560
 
-    public static var accent: Color { Colors.accent }
-    public static var surface: Color { Colors.surface }
-    public static var cpu: Color { Colors.cpu }
-    public static var gpu: Color { Colors.gpu }
-    public static var connected: Color { Colors.connected }
-    static var memory: Color { Colors.memory }
-    static var storage: Color { Colors.storage }
-    static var warning: Color { Colors.warning }
+    public static var accent: Color {
+        Colors.accent
+    }
+
+    public static var surface: Color {
+        Colors.surface
+    }
+
+    public static var cpu: Color {
+        Colors.cpu
+    }
+
+    public static var gpu: Color {
+        Colors.gpu
+    }
+
+    public static var connected: Color {
+        Colors.connected
+    }
+
+    static var memory: Color {
+        Colors.memory
+    }
+
+    static var storage: Color {
+        Colors.storage
+    }
+
+    static var warning: Color {
+        Colors.warning
+    }
 
     static func sensorColor(id: String, unit: String) -> Color {
-        if unit == "RPM" || id == "cpu" { return cpu }
-        if id == "gpu" { return gpu }
-        if id == "smc:TM0P" || id == "smc:TM0D" { return memory }
-        if id.hasPrefix("storage:") || id == "smc:TH0a" || id == "smc:TH0b" { return storage }
+        if unit == "RPM" || id == "cpu" {
+            return cpu
+        }
+
+        if id == "gpu" {
+            return gpu
+        }
+
+        if id == "smc:TM0P" || id == "smc:TM0D" {
+            return memory
+        }
+
+        if id.hasPrefix("storage:") || id == "smc:TH0a" || id == "smc:TH0b" {
+            return storage
+        }
+
         return .secondary
     }
 
-    public static func profile(_ mode: Int) -> Color { Colors.profile(mode) }
-    public static func feature(_ icon: String) -> Color { Colors.feature(icon) }
-    public static func batteryProgressColor(_ percent: Int?) -> Color { Colors.batteryProgressColor(percent) }
+    public static func profile(_ mode: Int) -> Color {
+        Colors.profile(mode)
+    }
+
+    public static func feature(_ icon: String) -> Color {
+        Colors.feature(icon)
+    }
+
+    public static func batteryProgressColor(_ percent: Int?) -> Color {
+        Colors.batteryProgressColor(percent)
+    }
 
     public enum Colors {
         public static let accent = adaptive(light: (0.78, 0.29, 0.16), dark: (0.96, 0.56, 0.36))
@@ -47,37 +93,69 @@ public enum AppTheme {
 
         public static func profile(_ mode: Int) -> Color {
             switch mode {
-            case 1: return Color(red: 0.06, green: 0.46, blue: 0.42)
-            case 2: return Color(red: 0.24, green: 0.38, blue: 0.72)
-            case 0xFF: return Color(red: 0.48, green: 0.32, blue: 0.70)
-            default: return Color(red: 0.79, green: 0.20, blue: 0.18)
+            case 1:
+                return Color(red: 0.06, green: 0.46, blue: 0.42)
+            case 2:
+                return Color(red: 0.24, green: 0.38, blue: 0.72)
+            case 0xFF:
+                return Color(red: 0.48, green: 0.32, blue: 0.70)
+            default:
+                return Color(red: 0.79, green: 0.20, blue: 0.18)
             }
         }
 
         public static func feature(_ icon: String) -> Color {
-            if icon == "battery.75" || icon == "wind" { return cpu }
-            if icon == "lightbulb" || icon == "powerplug" { return gpu }
+            if icon == "battery.75" || icon == "wind" {
+                return cpu
+            }
+
+            if icon == "lightbulb" || icon == "powerplug" {
+                return gpu
+            }
+
             return accent
         }
 
         public static func batteryProgressColor(_ percent: Int?) -> Color {
-            guard let percent = percent, (0...100).contains(percent) else { return .secondary }
-            if percent >= 80 { return connected }
-            if percent >= 40 { return cpu }
-            if percent >= 20 { return warning }
+            guard let percent = percent, (0 ... 100).contains(percent) else {
+                return .secondary
+            }
+
+            if percent >= 80 {
+                return connected
+            }
+
+            if percent >= 40 {
+                return cpu
+            }
+
+            if percent >= 20 {
+                return warning
+            }
+
             return lowBattery
         }
 
         public static func adaptive(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
             Color(NSColor(name: nil) { appearance in
-                let match = appearance.bestMatch(from: [.accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua, .darkAqua, .aqua])
+                let match = appearance.bestMatch(from: [
+                    .accessibilityHighContrastDarkAqua,
+                    .accessibilityHighContrastAqua,
+                    .darkAqua,
+                    .aqua
+                ])
                 let isDark = match == .darkAqua || match == .accessibilityHighContrastDarkAqua
                 let rgb = isDark ? dark : light
-                let increasedContrast = match == .accessibilityHighContrastAqua || match == .accessibilityHighContrastDarkAqua
+                let increasedContrast = match == .accessibilityHighContrastAqua || match ==
+                    .accessibilityHighContrastDarkAqua
                 func component(_ value: CGFloat) -> CGFloat {
-                    guard increasedContrast else { return value }
+                    guard increasedContrast else {
+                        return value
+                    }
+
                     return isDark ? value + (1 - value) * 0.12 : value * 0.85
                 }
+
                 return NSColor(srgbRed: component(rgb.0), green: component(rgb.1), blue: component(rgb.2), alpha: 1)
             })
         }

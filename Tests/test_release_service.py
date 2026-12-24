@@ -1,10 +1,12 @@
 """Compile the production release policy without networking or app UI."""
+
 import os
 import pathlib
 import shutil
 import subprocess
 import tempfile
 import unittest
+
 try:
     from .source_tools import function
 except ImportError:
@@ -29,16 +31,25 @@ precondition(!ReYogaConstants.isRendering && !ReYogaConstants.reviewExpanded && 
             for flags in (['-D', 'DEBUG'], ['-O']):
                 with self.subTest(flags=flags):
                     binary = main.with_suffix('.exe')
-                    subprocess.run(['swiftc', '-swift-version', '5', *flags, str(source), str(main), '-o', str(binary)],
-                                   check=True, timeout=60)
-                    subprocess.run([str(binary), '--render-ui', '--check-missing-driver'], timeout=10,
-                                   env=dict(os.environ, REYOGA_UI_EXPANDED='1'), check=True)
+                    subprocess.run(
+                        ['swiftc', '-swift-version', '5', *flags, str(source), str(main), '-o', str(binary)],
+                        check=True,
+                        timeout=60,
+                    )
+                    subprocess.run(
+                        [str(binary), '--render-ui', '--check-missing-driver'],
+                        timeout=10,
+                        env=dict(os.environ, REYOGA_UI_EXPANDED='1'),
+                        check=True,
+                    )
 
     def test_failed_attempt_retry_and_stop_cancel_late_publication(self):
         source = (ROOT / 'ReYogaSMCApp/Preferences/ReYogaPreferences.swift').read_text()
         policy = (ROOT / 'ReYogaSMCApp/Preferences/Services/ReleaseService.swift').read_text()
-        methods = '\n'.join(function(source, signature) for signature in
-            ('func stop(', 'private func checkIfDue(', 'func checkForUpdates('))
+        methods = '\n'.join(
+            function(source, signature)
+            for signature in ('func stop(', 'private func checkIfDue(', 'func checkForUpdates(')
+        )
         fixture = r'''
 import Foundation
 import Dispatch
@@ -101,8 +112,12 @@ print("PASS production update retry and cancellation")
             source_path = pathlib.Path(directory) / 'main.swift'
             source_path.write_text(fixture)
             executable = source_path.with_suffix('.exe')
-            build = subprocess.run(['swiftc', '-swift-version', '5', str(source_path), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                ['swiftc', '-swift-version', '5', str(source_path), '-o', str(executable)],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -194,9 +209,20 @@ print("PASS release request, versions, failures and URL boundaries")
             path = directory / 'main.swift'
             path.write_text(fixture, encoding='utf-8')
             executable = directory / 'release-policy'
-            build = subprocess.run(['swiftc', '-swift-version', '5',
-                                    str(ROOT / 'ReYogaSMCApp/Preferences/Services/ReleaseService.swift'),
-                                    str(path), '-o', str(executable)], capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                [
+                    'swiftc',
+                    '-swift-version',
+                    '5',
+                    str(ROOT / 'ReYogaSMCApp/Preferences/Services/ReleaseService.swift'),
+                    str(path),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

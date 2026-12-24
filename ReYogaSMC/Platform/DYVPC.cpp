@@ -1,11 +1,5 @@
-//
-//  DYVPC.cpp
-//  ReYogaSMC
-//
 //  Created by Zhen on 1/7/21.
 //  Copyright © 2021 Zhen. All rights reserved.
-//
-
 #include "DYVPC.hpp"
 #include "ReYogaWMI.hpp"
 #include <pexpert/pexpert.h>
@@ -13,13 +7,16 @@ OSDefineMetaClassAndStructors(DYVPC, ReYogaVPC);
 
 bool DYVPC::probeVPC(IOService *provider) {
     int bootArgument = 0;
+
     if (PE_parse_boot_argn("-reysafe", &bootArgument, sizeof(bootArgument)) ||
         PE_parse_boot_argn("-reynowmi", &bootArgument, sizeof(bootArgument)))
         return false;
     YWMI = new WMI(provider);
+
     if (!YWMI || !YWMI->initialize()) {
         delete YWMI;
         YWMI = nullptr;
+
         return false;
     }
 
@@ -29,10 +26,12 @@ bool DYVPC::probeVPC(IOService *provider) {
     if (!inputCap && !BIOSCap) {
         delete YWMI;
         YWMI = nullptr;
+
         return false;
     }
 
     vendorWMISupport = true;
+
     return true;
 }
 
@@ -45,8 +44,10 @@ bool DYVPC::initEC() {
             if (ec->evaluateInteger("ECRG", &state) == kIOReturnSuccess && state != 0) {
                 if (attempts != 0)
                     setProperty("EC Access Retries", attempts, 8);
+
                 return true;
             }
+
             IOSleep(100);
         } while (++attempts < 5);
         AlwaysLog(updateFailure, "ECRG");
@@ -62,17 +63,23 @@ bool DYVPC::initVPC() {
     super::initVPC();
 
     OSObject *result = nullptr;
+
     if (vpc->evaluateObject("RCDS", &result) == kIOReturnSuccess) {
         readCommandDateSize = OSDynamicCast(OSArray, result);
+
         if (readCommandDateSize)
             readCommandDateSize->retain();
     }
+
     OSSafeReleaseNULL(result);
+
     if (vpc->evaluateObject("WCDS", &result) == kIOReturnSuccess) {
         writeCommandDateSize = OSDynamicCast(OSArray, result);
+
         if (writeCommandDateSize)
             writeCommandDateSize->retain();
     }
+
     OSSafeReleaseNULL(result);
 
     YWMI->start();
@@ -94,6 +101,7 @@ bool DYVPC::exitVPC() {
 
     OSSafeReleaseNULL(readCommandDateSize);
     OSSafeReleaseNULL(writeCommandDateSize);
+
     return super::exitVPC();
 }
 
@@ -102,6 +110,7 @@ void DYVPC::free() {
         delete YWMI;
         YWMI = nullptr;
     }
+
     OSSafeReleaseNULL(readCommandDateSize);
     OSSafeReleaseNULL(writeCommandDateSize);
     super::free();
@@ -114,15 +123,19 @@ void DYVPC::updateVPC(UInt32 event) {
     UInt32 data;
 
     OSObject *result = nullptr;
+
     if (!YWMI->getEventData(event, &result)) {
         AlwaysLog("message: Unknown ACPI notification 0x%04x", event);
+
         return;
     }
 
     OSData *buf = OSDynamicCast(OSData, result);
+
     if (!buf || !buf->getBytesNoCopy()) {
         DebugLog("Unknown response type");
         OSSafeReleaseNULL(result);
+
         return;
     }
 
@@ -140,8 +153,10 @@ void DYVPC::updateVPC(UInt32 event) {
     default:
         DebugLog("Unknown response length %d", buf->getLength());
         buf->release();
+
         return;
     }
+
     buf->release();
 
     if (id == HPWMI_BEZEL_BUTTON)
@@ -153,17 +168,22 @@ void DYVPC::updateVPC(UInt32 event) {
 IOReturn DYVPC::message(UInt32 type, IOService *provider, void *argument) {
     if (type != kIOACPIMessageDeviceNotification || !argument)
         return super::message(type, provider, argument);
+
     if (!commandGate || isInactive())
         return kIOReturnNotAttached;
     UInt32 event = *(reinterpret_cast<UInt32 *>(argument));
-    return commandGate->runAction([](OSObject *owner, void *evt, void *, void *, void *) -> IOReturn {
-        auto *self = static_cast<DYVPC *>(owner);
-        if (self->stopping || self->isInactive() || !self->isFirmwareAwake() || !self->YWMI)
-            return kIOReturnNotReady;
-        self->updateVPC(*static_cast<UInt32 *>(evt));
-        return kIOReturnSuccess;
-    },
-                                  &event);
+
+    return commandGate->runAction(
+        [](OSObject *owner, void *evt, void *, void *, void *) -> IOReturn {
+            auto *self = static_cast<DYVPC *>(owner);
+
+            if (self->stopping || self->isInactive() || !self->isFirmwareAwake() || !self->YWMI)
+                return kIOReturnNotReady;
+            self->updateVPC(*static_cast<UInt32 *>(evt));
+
+            return kIOReturnSuccess;
+        },
+        &event);
 }
 
 bool DYVPC::WMIQuery(UInt32 query, void *buffer, enum hp_wmi_command command, UInt32 insize, UInt32 outsize) {
@@ -179,6 +199,7 @@ bool DYVPC::WMIQuery(UInt32 query, void *buffer, enum hp_wmi_command command, UI
         return false;
 
     UInt32 mid;
+
     if (outsize > 4096)
         return false;
     else if (outsize > 1024)
@@ -193,10 +214,13 @@ bool DYVPC::WMIQuery(UInt32 query, void *buffer, enum hp_wmi_command command, UI
         mid = 1;
 
     OSNumber *vsize = nullptr;
+
     if (command == HPWMI_READ && readCommandDateSize)
         vsize = OSDynamicCast(OSNumber, readCommandDateSize->getObject(query - 1));
+
     if (command == HPWMI_WRITE && writeCommandDateSize)
         vsize = OSDynamicCast(OSNumber, writeCommandDateSize->getObject(query - 1));
+
     if (vsize != nullptr && vsize->unsigned32BitValue() != insize)
         AlwaysLog("Input size mismatch: expected 0x%x, actual 0x%x", vsize->unsigned32BitValue(), insize);
 
@@ -214,21 +238,25 @@ bool DYVPC::WMIQuery(UInt32 query, void *buffer, enum hp_wmi_command command, UI
     if (ret != kIOReturnSuccess) {
         AlwaysLog("BIOS query 0x%x: evaluation failed", query);
         OSSafeReleaseNULL(result);
+
         return false;
     }
 #ifdef DEBUG
     setProperty("WMIQuery", result);
 #endif
     OSData *output = OSDynamicCast(OSData, result);
+
     if (output == nullptr || output->getBytesNoCopy() == nullptr || output->getLength() < sizeof(bios_return) ||
         output->getLength() - sizeof(bios_return) < outsize) {
         AlwaysLog("BIOS query 0x%x: unexpected output type", query);
         OSSafeReleaseNULL(result);
+
         return false;
     }
 
     const struct bios_return *biosRet = reinterpret_cast<const struct bios_return *>(output->getBytesNoCopy());
     bool ok = false;
+
     switch (biosRet->return_code) {
     case 0:
         ok = true;
@@ -249,20 +277,25 @@ bool DYVPC::WMIQuery(UInt32 query, void *buffer, enum hp_wmi_command command, UI
 
     if (ok && outsize != 0) {
         const void *payload = output->getBytesNoCopy(sizeof(*biosRet), outsize);
+
         if (!payload) {
             output->release();
+
             return false;
         }
+
         memset(buffer, 0, outsize);
         memcpy(buffer, payload, outsize);
     }
 
     output->release();
+
     return ok;
 }
 
 void DYVPC::setPropertiesGated(OSObject *props) {
     OSDictionary *dict = OSDynamicCast(OSDictionary, props);
+
     if (!dict)
         return;
 
@@ -277,6 +310,7 @@ void DYVPC::setPropertiesGated(OSObject *props) {
                 }
 
                 auto value = ReYogaProperty::get<OSNumber>(dict, "BIOSQuery");
+
                 if (value == nullptr) {
                     AlwaysLog(valueInvalid, "BIOSQuery");
                     continue;
@@ -292,6 +326,7 @@ void DYVPC::setPropertiesGated(OSObject *props) {
                 setPropertyGated(key->getCStringNoCopy(), dict->getObject(key));
             }
         }
+
         i->release();
     }
 
@@ -300,10 +335,11 @@ void DYVPC::setPropertiesGated(OSObject *props) {
 
 bool DYVPC::examineWMI(IOService *provider) {
     OSString *feature;
-    if ((feature = OSDynamicCast(OSString, provider->getProperty("Feature"))) &&
-        feature->isEqualTo("Sensor")) {
+
+    if ((feature = OSDynamicCast(OSString, provider->getProperty("Feature"))) && feature->isEqualTo("Sensor")) {
         setProperty("DYSensor", provider);
     }
+
     return true;
 }
 

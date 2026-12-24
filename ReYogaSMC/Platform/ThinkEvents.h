@@ -1,20 +1,17 @@
 //  SPDX-License-Identifier: GPL-2.0-only
-//
-//  ThinkEvents.h
-//  ReYogaSMC
-//
 //  Created by Zhen on 10/15/20.
 //  Copyright © 2020 Zhen. All rights reserved.
-//
-
 #ifndef ThinkEvents_h
 #define ThinkEvents_h
 
 #include <libkern/OSTypes.h>
 
 // mostly from linux/drivers/platform/x86/thinkpad_acpi.c
-
 /* HKEY events */
+/* MHKP/HKEY event values, not scan codes or writable command selectors.
+ * Historical model/Fn annotations describe observed firmware and are not
+ * universal bindings. App event mapping determines the resulting user action.
+ */
 enum tpacpi_hkey_event_t : UInt32 {
     /* Hotkey-related */
     TP_HKEY_EV_HOTKEY_BASE = 0x1001, /* First hotkey (FN+F1, _Q10) */
@@ -108,4 +105,4 @@ enum tpacpi_hkey_event_t : UInt32 {
     TP_HKEY_EV_RFKILL_CHANGED = 0x7000, /* rfkill switch changed */
 };
 
-#endif /* ThinkEvents_h */
+#endif

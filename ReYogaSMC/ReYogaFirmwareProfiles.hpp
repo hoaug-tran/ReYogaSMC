@@ -4,17 +4,22 @@
 
 #include <stdint.h>
 
+/* Reviewed model identity and read-only named-field telemetry.
+ * Matching a row never authorizes raw EC access or firmware writes.
+ * String storage and this table have static lifetime; consumers borrow them.
+ */
 struct ReYogaNativeProfile {
-    const char *id;
-    const char *name;
-    const char *oemTableID;
-    const char *machineType;
-    const char *biosFamily;
-    const char *fields[4]; // Absolute ACPI paths: fan 1/2 RPM, CPU/GPU Celsius.
-    unsigned scales[4];
-    const char *pciSubsystemIDs; // Model-specific Lenovo subsystem IDs separated by |.
+    const char *id;             // Stable HardwareProfiles JSON identifier, not a display label.
+    const char *name;           // Canonical model name shown after identity matching.
+    const char *oemTableID;     // Profile OEM table ID, compared to the DSDT ID after trailing padding is removed.
+    const char *machineType;    // Four-character Lenovo machine type.
+    const char *biosFamily;     // Four-character BIOS version prefix; not a complete BIOS version.
+    const char *fields[4];      // Absolute ACPI paths ordered fan 1, fan 2, CPU, GPU.
+    unsigned scales[4];         // Multiply raw fields by these factors to obtain RPM or Celsius.
+    const char *pciSubsystemIDs;// Optional model-specific Lenovo IDs (17aa:xxxx), separated by |.
 };
 
+// One deterministic row per reviewed machine-type/BIOS-family pair with native telemetry.
 static constexpr ReYogaNativeProfile ReYogaNativeProfiles[] = {
     {"ideapad-gaming3-gen5", "Lenovo IdeaPad Gaming 3 15ARH05", "CB-01", "82EY", "FCCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, ""},
     {"ideapad-gaming3-gen6", "Lenovo IdeaPad Gaming 3 15ACH6", "CB-01", "82K2", "H3CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, ""},

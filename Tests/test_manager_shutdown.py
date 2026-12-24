@@ -1,9 +1,11 @@
 """Run production shutdown against a queued sensor job and late main completion."""
+
 import pathlib
 import shutil
 import subprocess
 import tempfile
 import unittest
+
 try:
     from .source_tools import function
 except ImportError:
@@ -16,9 +18,15 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 class ManagerShutdownTests(unittest.TestCase):
     def test_shutdown_invalidates_late_completion_and_new_work(self):
         source = (ROOT / 'ReYogaSMCApp/Hardware/HardwareManager.swift').read_text()
-        methods = '\n'.join(function(source, signature) for signature in (
-            'public func shutdown(', 'private func refreshIndependentSensors(', 'public func stopMonitoring(',
-            'public func prepareForSystemSleep('))
+        methods = '\n'.join(
+            function(source, signature)
+            for signature in (
+                'public func shutdown(',
+                'private func refreshIndependentSensors(',
+                'public func stopMonitoring(',
+                'public func prepareForSystemSleep(',
+            )
+        )
         fixture = r'''
 import Foundation
 import Dispatch
@@ -102,8 +110,20 @@ print("PASS production manager terminal shutdown")
             swift = pathlib.Path(directory) / 'main.swift'
             swift.write_text(fixture)
             executable = swift.with_suffix('.exe')
-            build = subprocess.run(['swiftc', '-swift-version', '5', str(ROOT / 'ReYogaSMCApp/Shared/OperationCancellation.swift'), str(swift), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                [
+                    'swiftc',
+                    '-swift-version',
+                    '5',
+                    str(ROOT / 'ReYogaSMCApp/Shared/OperationCancellation.swift'),
+                    str(swift),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

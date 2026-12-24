@@ -5,6 +5,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 mkdir -p build
 cp -R HardwareProfiles build/
+# Explicit support-module list avoids application startup and keeps tests linked to production implementations.
 sources=(
     ReYogaSMCApp/Shared/OperationCancellation.swift
     ReYogaSMCApp/Preferences/ApplicationOptions.swift
@@ -37,6 +38,7 @@ sources=(
     ReYogaSMCApp/System/FanAuthorization.swift
     ReYogaSMCApp/Hardware/Sensors/SMCTemperatureReader.swift
     ReYogaSMCApp/Hardware/Sensors/BatterySnapshot.swift
+    ReYogaSMCApp/Diagnostics/DiagnosticRedaction.swift
     ReYogaSMCApp/Diagnostics/DiagnosticCollector.swift
     ReYogaSMCApp/Diagnostics/ExportActivity.swift
     ReYogaSMCApp/Hardware/ACPI/IASLCompiler.swift

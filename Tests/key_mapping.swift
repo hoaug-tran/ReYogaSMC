@@ -5,22 +5,33 @@ func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
 }
 
 func testTriggerValidation() {
-    // Default memberwise init and valid ranges
     let f1 = KeyMappingTrigger(kind: .key, code: 122)
     expect(f1.isValid && f1.modifiers == 0 && f1.data == 0 && f1.provider.isEmpty, "F1 key trigger should be valid")
     expect(KeyMappingTrigger(kind: .key, code: 0).isValid, "Keycode 0 should be valid")
-    expect(KeyMappingTrigger(kind: .key, code: 127, modifiers: KeyMappingModifiers.allowed).isValid, "Max valid keycode + all allowed modifiers")
+    expect(
+        KeyMappingTrigger(kind: .key, code: 127, modifiers: KeyMappingModifiers.allowed).isValid,
+        "Max valid keycode + all allowed modifiers"
+    )
     expect(!KeyMappingTrigger(kind: .key, code: 128).isValid, "Keycode > 127 must be invalid")
-    expect(!KeyMappingTrigger(kind: .key, code: 122, modifiers: 1 << 21).isValid, "Unknown persisted modifier bit must be rejected")
+    expect(
+        !KeyMappingTrigger(kind: .key, code: 122, modifiers: 1 << 21).isValid,
+        "Unknown persisted modifier bit must be rejected"
+    )
     expect(!KeyMappingTrigger(kind: .key, code: 122, modifiers: 1 << 16).isValid, "CapsLock bit must be rejected")
     expect(!KeyMappingTrigger(kind: .key, code: 122, data: 1).isValid, "Key trigger must not carry firmware data")
-    expect(!KeyMappingTrigger(kind: .key, code: 122, provider: "IdeaVPC").isValid, "Key trigger must not carry provider")
+    expect(
+        !KeyMappingTrigger(kind: .key, code: 122, provider: "IdeaVPC").isValid,
+        "Key trigger must not carry provider"
+    )
 
     // Media NX 0..255
     expect(KeyMappingTrigger(kind: .media, code: 0).isValid, "Media 0 valid")
     expect(KeyMappingTrigger(kind: .media, code: 255).isValid, "Media 255 valid")
     expect(!KeyMappingTrigger(kind: .media, code: 256).isValid, "Media > 255 invalid")
-    expect(!KeyMappingTrigger(kind: .media, code: 7, modifiers: KeyMappingModifiers.shift).isValid, "Media trigger must reject modifiers")
+    expect(
+        !KeyMappingTrigger(kind: .media, code: 7, modifiers: KeyMappingModifiers.shift).isValid,
+        "Media trigger must reject modifiers"
+    )
 
     // HID consumer 1..65535
     expect(KeyMappingTrigger(kind: .hid, code: 1).isValid, "HID usage 1 valid")
@@ -28,21 +39,55 @@ func testTriggerValidation() {
     expect(KeyMappingTrigger(kind: .hid, code: 65535).isValid, "HID usage 65535 valid")
     expect(!KeyMappingTrigger(kind: .hid, code: 0).isValid, "HID usage 0 invalid")
     expect(!KeyMappingTrigger(kind: .hid, code: 65536).isValid, "HID usage > 65535 invalid")
-    expect(!KeyMappingTrigger(kind: .hid, code: 0x0192, modifiers: KeyMappingModifiers.command).isValid, "HID trigger must reject modifiers")
+    expect(
+        !KeyMappingTrigger(kind: .hid, code: 0x0192, modifiers: KeyMappingModifiers.command).isValid,
+        "HID trigger must reject modifiers"
+    )
 
     // OS-translated consumer usages excluded from passive HID dispatch
     for osUsage: UInt32 in [0x006F, 0x0070, 0x00B5, 0x00B6, 0x00CD, 0x00E2, 0x00E9, 0x00EA] {
-        expect(KeyMappingTrigger.osTranslatedConsumerUsages.contains(osUsage), "OS-translated usage \(osUsage) must be listed")
+        expect(
+            KeyMappingTrigger.osTranslatedConsumerUsages.contains(osUsage),
+            "OS-translated usage \(osUsage) must be listed"
+        )
     }
-    expect(!KeyMappingTrigger.osTranslatedConsumerUsages.contains(0x0192), "Calculator usage must remain recordable via passive HID")
-    expect(!KeyMappingTrigger.osTranslatedConsumerUsages.contains(0x0065), "Snapshot usage must remain recordable via passive HID")
+
+    expect(
+        !KeyMappingTrigger.osTranslatedConsumerUsages.contains(0x0192),
+        "Calculator usage must remain recordable via passive HID"
+    )
+    expect(
+        !KeyMappingTrigger.osTranslatedConsumerUsages.contains(0x0065),
+        "Snapshot usage must remain recordable via passive HID"
+    )
 
     // Firmware ThinkVPC / IdeaVPC
-    expect(KeyMappingTrigger(kind: .firmware, code: 0x1311, data: 0, provider: "ThinkVPC").isValid, "ThinkVPC firmware valid")
-    expect(KeyMappingTrigger(kind: .firmware, code: 0x00, data: 0x02, provider: "IdeaVPC").isValid, "IdeaVPC firmware valid")
-    expect(!KeyMappingTrigger(kind: .firmware, code: 0x00, data: 0, provider: "OtherVPC").isValid, "Unknown firmware provider rejected")
-    expect(!KeyMappingTrigger(kind: .firmware, code: 0x10000, data: 0, provider: "IdeaVPC").isValid, "Firmware event > 0xFFFF rejected")
-    expect(!KeyMappingTrigger(kind: .firmware, code: 0x00, modifiers: KeyMappingModifiers.shift, data: 0, provider: "IdeaVPC").isValid, "Firmware modifiers rejected")
+    expect(
+        KeyMappingTrigger(kind: .firmware, code: 0x1311, data: 0, provider: "ThinkVPC").isValid,
+        "ThinkVPC firmware valid"
+    )
+    expect(
+        KeyMappingTrigger(kind: .firmware, code: 0x00, data: 0x02, provider: "IdeaVPC").isValid,
+        "IdeaVPC firmware valid"
+    )
+    expect(
+        !KeyMappingTrigger(kind: .firmware, code: 0x00, data: 0, provider: "OtherVPC").isValid,
+        "Unknown firmware provider rejected"
+    )
+    expect(
+        !KeyMappingTrigger(kind: .firmware, code: 0x10000, data: 0, provider: "IdeaVPC").isValid,
+        "Firmware event > 0xFFFF rejected"
+    )
+    expect(
+        !KeyMappingTrigger(
+            kind: .firmware,
+            code: 0x00,
+            modifiers: KeyMappingModifiers.shift,
+            data: 0,
+            provider: "IdeaVPC"
+        ).isValid,
+        "Firmware modifiers rejected"
+    )
 }
 
 func testOutputAndDocumentValidation() {
@@ -58,39 +103,65 @@ func testOutputAndDocumentValidation() {
         let shouldRepeat = ["volumeDown", "volumeUp", "brightnessDown", "brightnessUp"].contains(systemValue)
         expect(out.repeats == shouldRepeat, "Repeat contract mismatch for \(systemValue)")
     }
-    expect(!KeyMappingOutput(kind: .system, value: "unknownAction").isValid, "Unknown system output rejected")
-    expect(!KeyMappingOutput(kind: .system, value: "mute", shortcuts: [validShortcut]).isValid, "System output with shortcuts rejected")
 
-    // Application bundle ID validation
+    expect(!KeyMappingOutput(kind: .system, value: "unknownAction").isValid, "Unknown system output rejected")
+    expect(
+        !KeyMappingOutput(kind: .system, value: "mute", shortcuts: [validShortcut]).isValid,
+        "System output with shortcuts rejected"
+    )
+
     let appOut = KeyMappingOutput(kind: .application, value: "com.apple.calculator")
     expect(appOut.isValid && !appOut.repeats, "Valid bundle ID accepted and non-repeatable")
     expect(!KeyMappingOutput(kind: .application, value: "").isValid, "Empty bundle ID rejected")
     expect(!KeyMappingOutput(kind: .application, value: "com.bad/app").isValid, "Slash in bundle ID rejected")
     expect(!KeyMappingOutput(kind: .application, value: "com.bad app").isValid, "Space in bundle ID rejected")
-    expect(!KeyMappingOutput(kind: .application, value: String(repeating: "a", count: 256)).isValid, "256-byte bundle ID rejected")
-    expect(KeyMappingOutput(kind: .application, value: String(repeating: "a", count: 255)).isValid, "255-byte bundle ID accepted")
+    expect(
+        !KeyMappingOutput(kind: .application, value: String(repeating: "a", count: 256)).isValid,
+        "256-byte bundle ID rejected"
+    )
+    expect(
+        KeyMappingOutput(kind: .application, value: String(repeating: "a", count: 255)).isValid,
+        "255-byte bundle ID accepted"
+    )
 
     // Shortcut & sequence bounds (complete tagged shortcut pairs)
     let shortcutOut = KeyMappingOutput(kind: .shortcut, shortcuts: [validShortcut])
     expect(shortcutOut.isValid && !shortcutOut.repeats, "Single shortcut valid")
     expect(!KeyMappingOutput(kind: .shortcut, shortcuts: []).isValid, "Shortcut requires 1 entry")
-    expect(!KeyMappingOutput(kind: .shortcut, shortcuts: [validShortcut, validShortcut]).isValid, "Shortcut rejects > 1 entry")
+    expect(
+        !KeyMappingOutput(kind: .shortcut, shortcuts: [validShortcut, validShortcut]).isValid,
+        "Shortcut rejects > 1 entry"
+    )
 
     let seq16 = KeyMappingOutput(kind: .sequence, shortcuts: Array(repeating: validShortcut, count: 16))
     expect(seq16.isValid && !seq16.repeats, "16-step sequence valid")
     expect(!KeyMappingOutput(kind: .sequence, shortcuts: []).isValid, "Empty sequence rejected")
-    expect(!KeyMappingOutput(kind: .sequence, shortcuts: Array(repeating: validShortcut, count: 17)).isValid, "17-step sequence rejected")
+    expect(
+        !KeyMappingOutput(kind: .sequence, shortcuts: Array(repeating: validShortcut, count: 17)).isValid,
+        "17-step sequence rejected"
+    )
 
     // Passthrough & disabled
-    expect(KeyMappingOutput(kind: .passthrough).isValid && !KeyMappingOutput(kind: .passthrough).repeats, "Passthrough valid")
+    expect(
+        KeyMappingOutput(kind: .passthrough).isValid && !KeyMappingOutput(kind: .passthrough).repeats,
+        "Passthrough valid"
+    )
     expect(KeyMappingOutput(kind: .disabled).isValid && !KeyMappingOutput(kind: .disabled).repeats, "Disabled valid")
     expect(!KeyMappingOutput(kind: .passthrough, value: "x").isValid, "Passthrough with value rejected")
 
-    // Rule label bounds
     let trigger = KeyMappingTrigger(kind: .key, code: 122)
-    expect(KeyMappingRule(trigger: trigger, output: appOut, label: String(repeating: "x", count: 80)).isValid, "80-byte label valid")
-    expect(!KeyMappingRule(trigger: trigger, output: appOut, label: String(repeating: "x", count: 81)).isValid, "81-byte label rejected")
-    expect(!KeyMappingRule(trigger: trigger, output: appOut, label: "bad\nlabel").isValid, "Control char in label rejected")
+    expect(
+        KeyMappingRule(trigger: trigger, output: appOut, label: String(repeating: "x", count: 80)).isValid,
+        "80-byte label valid"
+    )
+    expect(
+        !KeyMappingRule(trigger: trigger, output: appOut, label: String(repeating: "x", count: 81)).isValid,
+        "81-byte label rejected"
+    )
+    expect(
+        !KeyMappingRule(trigger: trigger, output: appOut, label: "bad\nlabel").isValid,
+        "Control char in label rejected"
+    )
 
     // Document schema, max 128 rules, duplicate triggers, corrupt JSON
     let r1 = KeyMappingRule(trigger: trigger, output: appOut, label: "F1")
@@ -99,17 +170,26 @@ func testOutputAndDocumentValidation() {
     expect(!KeyMappingDocument(version: 2, rules: [r1]).isValid, "Unknown version rejected")
     expect(!KeyMappingDocument(version: 1, rules: [r1, r2]).isValid, "Duplicate trigger rejected")
 
-    let rules128 = (0..<128).map { idx in
-        KeyMappingRule(trigger: KeyMappingTrigger(kind: .key, code: UInt32(idx)), output: KeyMappingOutput(kind: .disabled))
+    let rules128 = (0 ..< 128).map { idx in
+        KeyMappingRule(
+            trigger: KeyMappingTrigger(kind: .key, code: UInt32(idx)),
+            output: KeyMappingOutput(kind: .disabled)
+        )
     }
+
     expect(KeyMappingDocument(version: 1, rules: rules128).isValid, "128 unique rules valid")
     var rules129 = rules128
-    rules129.append(KeyMappingRule(trigger: KeyMappingTrigger(kind: .media, code: 1), output: KeyMappingOutput(kind: .disabled)))
+    rules129.append(KeyMappingRule(
+        trigger: KeyMappingTrigger(kind: .media, code: 1),
+        output: KeyMappingOutput(kind: .disabled)
+    ))
     expect(!KeyMappingDocument(version: 1, rules: rules129).isValid, "129 rules rejected")
 
-    // Codable round-trip & corrupt decode rejection
     let encoded = try! JSONEncoder().encode(KeyMappingDocument(version: 1, rules: [r1]))
-    expect(KeyMappingDocument.decode(from: encoded) == KeyMappingDocument(version: 1, rules: [r1]), "Codable round-trip failed")
+    expect(
+        KeyMappingDocument.decode(from: encoded) == KeyMappingDocument(version: 1, rules: [r1]),
+        "Codable round-trip failed"
+    )
     expect(KeyMappingDocument.decode(from: Data("not-json".utf8)) == nil, "Corrupt JSON rejected")
     let invalidDocData = try! JSONEncoder().encode(KeyMappingDocument(version: 99, rules: [r1]))
     expect(KeyMappingDocument.decode(from: invalidDocData) == nil, "Invalid version JSON rejected")
@@ -154,7 +234,10 @@ func testSymmetryModifiersHeldEditRepeatsAndSynthetic() {
     let shiftF1 = KeyMappingTrigger(kind: .key, code: 122, modifiers: KeyMappingModifiers.shift)
     let bareF1 = KeyMappingTrigger(kind: .key, code: 122, modifiers: 0)
     let volUpRule = KeyMappingRule(trigger: shiftF1, output: KeyMappingOutput(kind: .system, value: "volumeUp"))
-    let appRule = KeyMappingRule(trigger: KeyMappingTrigger(kind: .key, code: 120), output: KeyMappingOutput(kind: .application, value: "com.apple.calculator"))
+    let appRule = KeyMappingRule(
+        trigger: KeyMappingTrigger(kind: .key, code: 120),
+        output: KeyMappingOutput(kind: .application, value: "com.apple.calculator")
+    )
 
     var state = KeyMappingState(configuration: KeyMappingConfiguration(rules: [volUpRule, appRule]))
 
@@ -195,11 +278,17 @@ func testSymmetryModifiersHeldEditRepeatsAndSynthetic() {
     state.apply(KeyMappingConfiguration())
     _ = state.process(trigger: bareF1, down: true)
     state.apply(KeyMappingConfiguration(rules: [KeyMappingRule(trigger: bareF1, output: volUpRule.output)]))
-    expect(!state.process(trigger: bareF1, down: true, repeat: true).consume, "Held native key cannot become mapped mid-press")
+    expect(
+        !state.process(trigger: bareF1, down: true, repeat: true).consume,
+        "Held native key cannot become mapped mid-press"
+    )
     expect(!state.process(trigger: bareF1, down: false).consume, "Original native key release must reach application")
     _ = state.process(trigger: bareF1, down: true)
     state.apply(KeyMappingConfiguration())
-    expect(state.process(trigger: bareF1, down: true, repeat: true).consume, "Held mapped repeat cannot leak after rule removal")
+    expect(
+        state.process(trigger: bareF1, down: true, repeat: true).consume,
+        "Held mapped repeat cannot leak after rule removal"
+    )
     expect(state.process(trigger: bareF1, down: false).consume, "Held mapped release must remain paired")
 
     // Synthetic events always bypass without recursion

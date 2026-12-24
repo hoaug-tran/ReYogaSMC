@@ -1,4 +1,6 @@
 @echo off
+rem Windows launcher explicitly requests reviewed WMI getters and an unbanked EC snapshot.
+rem The collectors do not install a driver; errors remain visible through the preserved exit code.
 setlocal
 cd /d "%~dp0\.."
 where py >nul 2>nul

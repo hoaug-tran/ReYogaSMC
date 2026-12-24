@@ -32,6 +32,8 @@ Clicking the menu bar icon displays the identified model, active sensor readings
 
 ## Diagnostics export and live log
 
+**Support tools** groups diagnostic export and the local log folder above the ACPI generation and verification actions. The section's **?** button explains collection, redaction and ACPI requirements. Verification output appears below the actions, followed by the saved export and **Show in Finder**. Current driver state remains available; the connection-history panel has been removed.
+
 Click **Diagnostics -> Export diagnostics** to save a ZIP named with the installed app version and detected firmware model, for example `ReYoga-2.2.2-beta.4-diagnostics-ThinkPad-T14-Gen-1-Intel.zip`. You can edit the suggested name. Unavailable identity uses `unknown-version` or `unknown-model`; filename components are sanitized and bounded. `report.plist` retains the app version, build, Git revision, model and model source even if the archive is renamed. App source code and binaries are not bundled.
 
 1. ReYogaSMC requests macOS administrator approval to run fixed read-only commands: `dmesg`, the last 30 minutes of `RYSMC` kernel logs, `kmutil showloaded`, `pmset -g therm`, and a 5-second `powermetrics --samplers cpu_power -i 1000 -n 5` snapshot. Your password is never read or stored.
@@ -41,7 +43,7 @@ Click **Diagnostics -> Export diagnostics** to save a ZIP named with the install
 Every command runs with fixed arguments, timeouts (15 s unprivileged, 180 s privileged), and stream caps (4 MiB / 8 MiB), recorded in `collection-manifest.plist`.
 
 > [!NOTE]
-> JSON snapshots redact `serial` keys and `IOPlatformUUID` and omit `ExportedDSDT`, but raw command outputs and ACPI tables can still contain device identifiers or local paths. Review the diagnostic ZIP before attaching it to a public issue.
+> Before packaging, the app masks serial identifiers and recognized credentials in structured reports, historical app logs and command output. Password/API-key/token fields and private-key blocks are redacted; discovered identifiers are also masked when echoed elsewhere. Diagnostic paths, boot arguments, firmware IDs and ACPI remain available. Sensitive AML string payloads are masked only in the exported copy, preserving table length and updating its checksum. Original local files stay unchanged. Redaction failure prevents export from replacing an existing archive. Review unfamiliar free-form content before posting; an unlabeled arbitrary string cannot always be identified as a secret.
 
 Enable **Show live log** in Diagnostics to inspect up to the last 100 app events (64 KiB cap), refreshed every second while open. Turn on **Detailed logging** in Settings to include extra telemetry samples.
 

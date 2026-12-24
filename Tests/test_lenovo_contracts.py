@@ -1,4 +1,5 @@
 """Execute production IdeaVPC KBLC/AlwaysOnUSB and IdeaWMI OtherMode/SuperHotkey contracts."""
+
 import pathlib
 import shutil
 import subprocess
@@ -177,8 +178,12 @@ int main() {{
             exe = folder / 'kblc_usb_test.exe'
             src.write_text(harness, encoding='utf-8')
             abi = ['-mno-ms-bitfields'] if sys.platform == 'win32' else []
-            build = subprocess.run([compiler, *abi, '-std=c++14', '-Wall', '-Wextra', '-Werror',
-                                    str(src), '-o', str(exe)], capture_output=True, text=True, timeout=30)
+            build = subprocess.run(
+                [compiler, *abi, '-std=c++14', '-Wall', '-Wextra', '-Werror', str(src), '-o', str(exe)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -187,10 +192,15 @@ int main() {{
     def test_other_mode_capdata00_and_super_hotkey_wmi(self):
         wmi_src = (ROOT / 'ReYogaSMC/WMI/IdeaWMI.cpp').read_text(encoding='utf-8')
         wmi_hdr = (ROOT / 'ReYogaSMC/WMI/IdeaWMI.hpp').read_text(encoding='utf-8')
-        cache_struct = function(wmi_hdr, 'struct LenovoCapData01') + ';\n' + \
-            function(wmi_hdr, 'struct LenovoFanRange') + ';\n' + \
-            function(wmi_hdr, 'struct LenovoOtherModePowerCache') + ';\n' + \
-            function(wmi_hdr, 'struct LenovoOtherModeCache')
+        cache_struct = (
+            function(wmi_hdr, 'struct LenovoCapData01')
+            + ';\n'
+            + function(wmi_hdr, 'struct LenovoFanRange')
+            + ';\n'
+            + function(wmi_hdr, 'struct LenovoOtherModePowerCache')
+            + ';\n'
+            + function(wmi_hdr, 'struct LenovoOtherModeCache')
+        )
         constants = wmi_src.split('namespace {', 1)[1].split('inline UInt32 readLE32(', 1)[0]
         le_read_fn = function(wmi_src, 'inline UInt32 readLE32(')
         le_write_fn = function(wmi_src, 'inline void writeLE32(')
@@ -691,8 +701,12 @@ int main() {{
             exe = folder / 'wmi_contracts_test.exe'
             src.write_text(harness, encoding='utf-8')
             abi = ['-mno-ms-bitfields'] if sys.platform == 'win32' else []
-            build = subprocess.run([compiler, *abi, '-std=c++14', '-Wall', '-Wextra', '-Werror',
-                                    str(src), '-o', str(exe)], capture_output=True, text=True, timeout=30)
+            build = subprocess.run(
+                [compiler, *abi, '-std=c++14', '-Wall', '-Wextra', '-Werror', str(src), '-o', str(exe)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -758,16 +772,20 @@ int main() {{
             exe = folder / 'gz_thermal_mode_test.exe'
             src.write_text(harness, encoding='utf-8')
             abi = ['-mno-ms-bitfields'] if sys.platform == 'win32' else []
-            build = subprocess.run([compiler, *abi, '-std=c++14', '-Wall', '-Wextra', '-Werror',
-                                    str(src), '-o', str(exe)], capture_output=True, text=True, timeout=30)
+            build = subprocess.run(
+                [compiler, *abi, '-std=c++14', '-Wall', '-Wextra', '-Werror', str(src), '-o', str(exe)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_thinkpad_t14_gen1_capability_bits(self):
         # Captured ThinkPad T14 Gen 1 (20S0/20S1, BIOS N2XET44W) values.
-        bicg = 0x70    # BIT(5) set -> InhibitCharge supported
-        bdsg = 0x700   # BIT(8) set -> ForceDischarge supported
+        bicg = 0x70  # BIT(5) set -> InhibitCharge supported
+        bdsg = 0x700  # BIT(8) set -> ForceDischarge supported
         mmtg = 0x0101  # BIT(16) HDMC clear -> software MMTS supported
         self.assertNotEqual(bicg & (1 << 5), 0)
         self.assertNotEqual(bdsg & (1 << 8), 0)

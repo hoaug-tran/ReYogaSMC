@@ -1,4 +1,5 @@
 """Execute bounded response and redirect validation without making network requests."""
+
 import pathlib
 import shutil
 import subprocess
@@ -22,7 +23,8 @@ class UpdateResponseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             root = pathlib.Path(name)
             main = root / 'main.swift'
-            main.write_text('import Foundation\n' + response + r'''
+            main.write_text(
+                'import Foundation\n' + response + r'''
 let session = URLSession(configuration: .ephemeral)
 defer { session.invalidateAndCancel() }
 let task = session.dataTask(with: URL(string: "https://api.github.com")!)
@@ -45,10 +47,24 @@ let long = HTTPURLResponse(url: header.url!, statusCode: 200, httpVersion: nil, 
 oversized.urlSession(session, dataTask: task, didReceive: long) { precondition($0 == .cancel) }
 precondition(oversized.error != nil)
 print("PASS redirect scheme, host, credentials, ports, response size and stream limits")
-''', encoding='utf-8')
-            built = subprocess.run(['swiftc', '-swift-version', '5', str(ROOT / 'ReYogaSMCApp/Shared/LocalizedKey.swift'),
-                                    str(ROOT / 'ReYogaSMCApp/Shared/SupportError.swift'), str(main), '-o', str(root / 'test')],
-                                   capture_output=True, text=True, timeout=60)
+''',
+                encoding='utf-8',
+            )
+            built = subprocess.run(
+                [
+                    'swiftc',
+                    '-swift-version',
+                    '5',
+                    str(ROOT / 'ReYogaSMCApp/Shared/LocalizedKey.swift'),
+                    str(ROOT / 'ReYogaSMCApp/Shared/SupportError.swift'),
+                    str(main),
+                    '-o',
+                    str(root / 'test'),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
             run = subprocess.run([str(root / 'test')], capture_output=True, text=True, timeout=15)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

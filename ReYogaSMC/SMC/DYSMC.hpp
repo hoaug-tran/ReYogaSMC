@@ -1,17 +1,12 @@
-//
-//  DYSMC.hpp
-//  ReYogaSMC
-//
 //  Created by Zhen on 4/28/21.
 //  Copyright © 2021 Zhen. All rights reserved.
-//
-
 #ifndef DYSMC_hpp
 #define DYSMC_hpp
 
 #include "DYWMI.hpp"
 #include "ReYogaSMC.hpp"
 
+// HP/CIM sensor type IDs: temperature=2, airflow=12 (RPM in supported schema).
 #define SENSOR_TYPE_TEMPERATURE 2
 #define SENSOR_TYPE_AIR_FLOW 12
 
@@ -59,35 +54,40 @@
  *   8: Per Month
  *   9: Per Year
  */
-
 class DYSMC : public ReYogaSMC {
     typedef ReYogaSMC super;
-OSDeclareDefaultStructors(DYSMC)
+    OSDeclareDefaultStructors(DYSMC)
 
-    private :
-    /**
-     *  WMI device, in place of provider and direct ACPI evaluations
-     */
-    DYWMI *wmis { nullptr };
+private:
+    // Retained discovered HP sensor personality; released during stop/free.
+    DYWMI *wmis{nullptr};
 
-    /**
-     *  Corresponding sensor index
-     */
+    // Cache slot to HP WMI instance/type/key mapping; only sensorCount slots active.
     UInt8 sensorIndex[MAX_SENSOR]{};
     UInt32 sensorType[MAX_SENSOR]{};
     SMC_KEY fanKeys[MAX_SENSOR]{};
 
+    /* Register named HP airflow sensor as bounded indexed fan key; fan is zero-based. */
     bool addTachometerKey(OSString *name, UInt8 fan);
+
+    /* Match HP sensor label to supported SMC temperature key; no guessed key fallback. */
     bool addTemperatureKey(OSString *name);
 
+    /* Discover validated HP numeric sensor schema and create matching SMC caches. */
     void addVSMCKey() APPLE_KEXT_OVERRIDE;
+
+    /* Decode unit modifier/status per sample; expose milli-Celsius or RPM atomics. */
     void updateECVendor() APPLE_KEXT_OVERRIDE;
 
+    /* Retain compatible HP sensor provider for polling lifetime. */
     void getWMISensor(IOService *provider) APPLE_KEXT_OVERRIDE;
 
 public:
+    /* End polling before releasing retained WMI sensor provider. */
     void stop(IOService *provider) APPLE_KEXT_OVERRIDE;
+
+    /* Release any remaining retained sensor provider after partial start failure. */
     void free() APPLE_KEXT_OVERRIDE;
 };
 
-#endif /* DYSMC_hpp */
+#endif

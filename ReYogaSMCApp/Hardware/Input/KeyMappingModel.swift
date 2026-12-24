@@ -1,6 +1,8 @@
 import Foundation
 
 enum KeyMappingModifiers {
+    /// CGEvent modifier-bit positions. Stored triggers retain these masks; physical Fn is distinct from translated
+    /// secondaryFn.
     static let shift: UInt64 = 1 << 17
     static let control: UInt64 = 1 << 18
     static let option: UInt64 = 1 << 19
@@ -12,7 +14,10 @@ enum KeyMappingModifiers {
 
 struct KeyMappingTrigger: Codable, Hashable {
     enum Kind: String, Codable {
-        case key, media, hid, firmware
+        case key
+        case media
+        case hid
+        case firmware
     }
 
     var kind: Kind
@@ -21,6 +26,7 @@ struct KeyMappingTrigger: Codable, Hashable {
     var data: UInt32 = 0
     var provider: String = ""
 
+    /// Only these driver provider classes participate in persisted firmware-event mappings.
     static let allowedFirmwareProviders: Set<String> = ["ThinkVPC", "IdeaVPC"]
 
     // Standard HID Consumer usages already translated by macOS into NX_SYSDEFINED media events.
@@ -39,7 +45,7 @@ struct KeyMappingTrigger: Codable, Hashable {
         0x00CD, // Play/Pause
         0x00E2, // Mute
         0x00E9, // Volume Increment
-        0x00EA  // Volume Decrement
+        0x00EA // Volume Decrement
     ]
 
     var id: String {
@@ -84,12 +90,20 @@ struct KeyMappingShortcut: Codable, Equatable {
 // never arbitrary delayed macros or held gaming-key emulation.
 struct KeyMappingOutput: Codable, Equatable {
     enum Kind: String, Codable {
-        case passthrough, disabled, system, application, shortcut, sequence
+        case passthrough
+        case disabled
+        case system
+        case application
+        case shortcut
+        case sequence
     }
 
+    /// A sequence contains at most 16 complete shortcut pairs; application bundle identifiers are capped at 255 UTF-8
+    /// bytes.
     static let maximumSequenceLength = 16
     static let maximumBundleIdentifierBytes = 255
 
+    /// Stable action IDs accepted in saved documents. Display labels are maintained separately in the editor.
     static let allowedSystemValues: Set<String> = [
         "mute", "volumeDown", "volumeUp", "brightnessDown", "brightnessUp",
         "playPause", "nextTrack", "previousTrack", "fastForward", "rewind",
@@ -97,6 +111,7 @@ struct KeyMappingOutput: Codable, Equatable {
         "desktop", "calculator", "screenshot", "systemSettings", "siri", "browser", "touchpad", "airplane"
     ]
 
+    /// Only continuous volume and brightness actions repeat while an input key remains held.
     static let repeatableSystemValues: Set<String> = [
         "volumeDown", "volumeUp", "brightnessDown", "brightnessUp"
     ]
@@ -121,21 +136,25 @@ struct KeyMappingOutput: Codable, Equatable {
             return value.isEmpty && shortcuts.count == 1 && shortcuts[0].isValid
         case .sequence:
             return value.isEmpty &&
-                (1...Self.maximumSequenceLength).contains(shortcuts.count) &&
+                (1 ... Self.maximumSequenceLength).contains(shortcuts.count) &&
                 shortcuts.allSatisfy(\.isValid)
         }
     }
 
     static func isValidBundleIdentifier(_ identifier: String) -> Bool {
-        guard !identifier.isEmpty, identifier.utf8.count <= maximumBundleIdentifierBytes else { return false }
+        guard !identifier.isEmpty, identifier.utf8.count <= maximumBundleIdentifierBytes else {
+            return false
+        }
+
         return identifier.utf8.allSatisfy {
-            (48...57).contains($0) || (65...90).contains($0) ||
-                (97...122).contains($0) || $0 == 45 || $0 == 46
+            (48 ... 57).contains($0) || (65 ... 90).contains($0) ||
+                (97 ... 122).contains($0) || $0 == 45 || $0 == 46
         }
     }
 }
 
 struct KeyMappingRule: Codable, Identifiable, Equatable {
+    /// User labels are capped at 80 UTF-8 bytes and must not contain control characters.
     static let maximumLabelBytes = 80
 
     var id: UUID = UUID()
@@ -153,6 +172,8 @@ struct KeyMappingRule: Codable, Identifiable, Equatable {
 }
 
 struct KeyMappingDocument: Codable, Equatable {
+    /// Persisted document schema and admission limits: version 1, at most 128 rules and 128 KiB of encoded JSON.
+    /// Unknown versions, duplicate triggers and duplicate rule IDs are rejected.
     static let currentVersion = 1
     static let maximumRules = 128
     static let maximumEncodedBytes = 131_072
@@ -161,21 +182,40 @@ struct KeyMappingDocument: Codable, Equatable {
     var rules: [KeyMappingRule] = []
 
     var isValid: Bool {
-        guard version == Self.currentVersion, rules.count <= Self.maximumRules else { return false }
+        guard version == Self.currentVersion, rules.count <= Self.maximumRules else {
+            return false
+        }
+
         var seenTriggers = Set<KeyMappingTrigger>()
         var seenIDs = Set<UUID>()
+
         for rule in rules {
-            guard rule.isValid else { return false }
-            guard seenTriggers.insert(rule.trigger).inserted else { return false }
-            guard seenIDs.insert(rule.id).inserted else { return false }
+            guard rule.isValid else {
+                return false
+            }
+
+            guard seenTriggers.insert(rule.trigger).inserted else {
+                return false
+            }
+
+            guard seenIDs.insert(rule.id).inserted else {
+                return false
+            }
         }
+
         return true
     }
 
     static func decode(from data: Data) -> KeyMappingDocument? {
-        guard data.count <= maximumEncodedBytes else { return nil }
+        guard data.count <= maximumEncodedBytes else {
+            return nil
+        }
+
         guard let document = try? JSONDecoder().decode(KeyMappingDocument.self, from: data),
-              document.isValid else { return nil }
+              document.isValid else {
+            return nil
+        }
+
         return document
     }
 }
@@ -227,29 +267,38 @@ struct KeyMappingState {
     mutating func apply(_ configuration: KeyMappingConfiguration) {
         var nextUser: [KeyMappingTrigger: KeyMappingRule] = [:]
         var userCount = 0
+
         for rule in configuration.rules where rule.isValid && rule.enabled {
-            guard userCount < KeyMappingDocument.maximumRules else { break }
+            guard userCount < KeyMappingDocument.maximumRules else {
+                break
+            }
+
             if nextUser[rule.trigger] == nil {
                 nextUser[rule.trigger] = rule
                 userCount += 1
             }
         }
+
         var nextProfile: [KeyMappingTrigger: KeyMappingRule] = [:]
         var profileCount = 0
+
         for rule in configuration.profileRules where rule.isValid && rule.enabled {
-            guard profileCount < KeyMappingDocument.maximumRules else { break }
+            guard profileCount < KeyMappingDocument.maximumRules else {
+                break
+            }
+
             if nextProfile[rule.trigger] == nil {
                 nextProfile[rule.trigger] = rule
                 profileCount += 1
             }
         }
+
         userRules = nextUser
         profileRules = nextProfile
 
         // Update capture state atomically; never re-arm an already-completed token.
         if let token = configuration.captureToken {
             if token == activeCaptureToken {
-                // Keep in-progress/exhausted capture state unchanged for the same token.
             } else if token == completedCaptureToken {
                 activeCaptureToken = token
                 captureExhausted = true
@@ -275,8 +324,12 @@ struct KeyMappingState {
         captureExhausted = false
     }
 
-    mutating func process(trigger: KeyMappingTrigger, down: Bool, repeat isRepeat: Bool = false,
-                          synthetic: Bool = false) -> KeyMappingDecision {
+    mutating func process(
+        trigger: KeyMappingTrigger,
+        down: Bool,
+        repeat isRepeat: Bool = false,
+        synthetic: Bool = false
+    ) -> KeyMappingDecision {
         guard !synthetic, trigger.isValid else {
             return KeyMappingDecision(consume: false, output: nil, captured: nil)
         }
@@ -286,9 +339,11 @@ struct KeyMappingState {
         // Release path: consume keyUp ONLY if the corresponding physical keyDown was consumed.
         if !down {
             heldOutputs.removeValue(forKey: physical)
+
             if consumedPhysicalKeys.remove(physical) != nil {
                 return KeyMappingDecision(consume: true, output: nil, captured: nil)
             }
+
             return KeyMappingDecision(consume: false, output: nil, captured: nil)
         }
 
@@ -299,8 +354,14 @@ struct KeyMappingState {
         if isRepeat && canSuppress {
             if consumedPhysicalKeys.contains(physical) {
                 let output = heldOutputs[physical]
-                return KeyMappingDecision(consume: true, output: activeCaptureToken == nil && output?.repeats == true ? output : nil, captured: nil)
+
+                return KeyMappingDecision(
+                    consume: true,
+                    output: activeCaptureToken == nil && output?.repeats == true ? output : nil,
+                    captured: nil
+                )
             }
+
             return KeyMappingDecision(consume: false, output: nil, captured: nil)
         }
 
@@ -309,18 +370,21 @@ struct KeyMappingState {
             if canSuppress {
                 consumedPhysicalKeys.insert(physical)
             }
+
             if isRepeat || captureExhausted {
                 return KeyMappingDecision(consume: canSuppress, output: nil, captured: nil)
             }
+
             capturedCount += 1
+
             if capturedCount >= captureLimit {
                 captureExhausted = true
                 completedCaptureToken = token
             }
+
             return KeyMappingDecision(consume: canSuppress, output: nil, captured: trigger, captureToken: token)
         }
 
-        // Normal priority: user > profile > native passthrough.
         guard let rule = userRules[trigger] ?? profileRules[trigger] else {
             return KeyMappingDecision(consume: false, output: nil, captured: nil)
         }

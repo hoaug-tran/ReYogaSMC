@@ -7,6 +7,12 @@
 
 Use GitHub's private vulnerability reporting when enabled. Otherwise, open an issue requesting a private contact channel without sharing sensitive details. Include affected versions, the interface involved, impact, and a minimal reproduction. Report unexpected hardware shutdowns or loss of cooling promptly and stop using the affected control while it is investigated.
 
+## Diagnostic exports
+
+The app sanitizes its staged diagnostic ZIP before saving: serial identifiers and recognized credentials are masked across reports, copied logs, command output and exported AML strings. Paths, boot arguments, firmware identifiers and other hardware evidence remain available. Original local files are unchanged. A sanitization failure aborts export without replacing an existing ZIP; unlabelled free-form secrets may still require manual review. See [collection and redaction scope](Docs/monitoring-and-diagnostics.md#diagnostics-export-and-live-log).
+
+This policy applies to the app's diagnostic ZIP, not raw files collected separately or exports from `Scripts/hardware_support.py`.
+
 ## Fan-authorization broker
 
 ThinkPad manual fan control uses a root launch daemon (`org.reyoga.ReYogaSMC.FanAuthorization`) installed via the macOS administrator dialog:

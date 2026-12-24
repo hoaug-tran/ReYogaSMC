@@ -65,6 +65,8 @@ sudo "/Library/Application Support/ReYogaSMC/Update/RecoveryInstaller" restore d
 
 `RecoveryInstaller` verifies backup digests, partition UUID, OpenCore configuration, and driver filename before restoring.
 
+The installer rechecks the partition UUID and mount path after mounting. If this verification fails, it requests unmount of its private mount path and reports the original verification error. Pre-existing mounts remain mounted. Cleanup uses normal unmount; a busy filesystem can prevent it from succeeding.
+
 > [!WARNING]
 > Automated fault tests exercise journal and directory rollback, not physical power-loss or FAT filesystem durability. Always keep a separate bootable EFI backup.
 

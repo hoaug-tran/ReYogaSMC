@@ -1,9 +1,11 @@
 """Replay production lease entry and expiry methods with a controllable clock/EC."""
+
 import pathlib
 import shutil
 import subprocess
 import tempfile
 import unittest
+
 try:
     from .source_tools import kernel_sources, function
 except ImportError:
@@ -20,8 +22,10 @@ class CurveWatchdogTests(unittest.TestCase):
         for signature in ('IOReturn ThinkVPC::accessPlatformFanCurve(', 'void ThinkVPC::expireThinkFanCurve('):
             bodies.append(function(production, signature))
         base = kernel_sources('ReYogaVPC')
-        bodies.extend(function(base, signature) for signature in (
-            'IOReturn ReYogaVPC::accessThinkFanCurve(', 'IOReturn ReYogaVPC::accessPlatformFanCurve('))
+        bodies.extend(
+            function(base, signature)
+            for signature in ('IOReturn ReYogaVPC::accessThinkFanCurve(', 'IOReturn ReYogaVPC::accessPlatformFanCurve(')
+        )
         fixture = r'''
 #include "ReYogaSMC/ControlValidation.hpp"
 #include <cassert>
@@ -141,9 +145,23 @@ int main() {
             source = pathlib.Path(directory) / 'watchdog.cpp'
             source.write_text(fixture, encoding='utf-8')
             executable = pathlib.Path(directory) / 'watchdog.exe'
-            result = subprocess.run([shutil.which('g++') or shutil.which('clang++'), '-std=c++14',
-                                     '-Wall', '-Wextra', '-Werror', '-I', str(ROOT), str(source),
-                                     '-o', str(executable)], capture_output=True, text=True, timeout=30)
+            result = subprocess.run(
+                [
+                    shutil.which('g++') or shutil.which('clang++'),
+                    '-std=c++14',
+                    '-Wall',
+                    '-Wextra',
+                    '-Werror',
+                    '-I',
+                    str(ROOT),
+                    str(source),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

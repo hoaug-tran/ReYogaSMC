@@ -1,4 +1,5 @@
 """Exercise SMC fallback reads on the VPC owner gate, including teardown."""
+
 import pathlib
 import shutil
 import subprocess
@@ -19,9 +20,13 @@ class SMCSensorGateTests(unittest.TestCase):
         base = (ROOT / 'ReYogaSMC/ReYogaVPC.cpp').read_text(encoding='utf-8')
         idea = (ROOT / 'ReYogaSMC/Platform/IdeaVPC.cpp').read_text(encoding='utf-8')
         smc = (ROOT / 'ReYogaSMC/SMC/IdeaSMC.cpp').read_text(encoding='utf-8')
-        methods = '\n'.join((function(base, 'bool ReYogaVPC::readSMCSensor('),
-                             function(idea, 'bool IdeaVPC::readSMCSensorGated('),
-                             function(smc, 'bool IdeaSMC::readWMISensor(')))
+        methods = '\n'.join(
+            (
+                function(base, 'bool ReYogaVPC::readSMCSensor('),
+                function(idea, 'bool IdeaVPC::readSMCSensorGated('),
+                function(smc, 'bool IdeaSMC::readWMISensor('),
+            )
+        )
         # All initialization and polling transport access must use this tested boundary.
         self.assertNotIn('wmig->', smc)
         self.assertNotIn('isStopping()', smc)
@@ -106,9 +111,21 @@ int main() {
             source = pathlib.Path(directory) / 'smc_gate.cpp'
             source.write_text(fixture, encoding='utf-8')
             executable = source.with_suffix('.exe')
-            build = subprocess.run([shutil.which('g++') or shutil.which('clang++'), '-std=c++14',
-                                    '-Wall', '-Wextra', '-Werror', str(source), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=30)
+            build = subprocess.run(
+                [
+                    shutil.which('g++') or shutil.which('clang++'),
+                    '-std=c++14',
+                    '-Wall',
+                    '-Wextra',
+                    '-Werror',
+                    str(source),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

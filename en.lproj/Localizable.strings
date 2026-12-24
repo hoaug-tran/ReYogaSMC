@@ -153,7 +153,7 @@
 "DIAGNOSTICS_BRIDGE_DESC" = "The ACPI Bridge SSDT routes native fan and thermal registers directly to macOS when required.";
 "DIAGNOSTICS_GENERATE_THINKPAD_SSDT" = "Generate ThinkPad SSDT…";
 "DIAGNOSTICS_THINKPAD_SSDT_DESC" = "Analyze DSDT, SSDTs and live EC/HKEY helpers; compile only missing helpers with iasl. Preserve custom EC/battery patches and verify after reboot.";
-"DIAGNOSTICS_TOOLS_DESC" = "Inspect which interfaces the driver has verified, export diagnostics, or generate an ACPI bridge SSDT.";
+"DIAGNOSTICS_TOOLS_DESC" = "Export diagnostics, open recent app logs, or generate and verify an ACPI bridge SSDT. The diagnostic ZIP masks serial identifiers and recognized credentials while retaining paths, boot arguments and ACPI evidence. Local originals are unchanged.";
 "DIAGNOSTICS_IDENTITY_HEADER" = "Identity & source";
 "DIAGNOSTICS_FIRMWARE_DEVICE" = "Firmware device";
 "DIAGNOSTICS_IDENTITY_SOURCE" = "Identity source";
@@ -1297,3 +1297,5 @@
 "Firmware does not advertise writable WMI fan target for this fan" = "Firmware does not advertise writable WMI fan target for this fan";
 "Firmware accepted the fan target; measured RPM is reported separately" = "Firmware accepted the fan target; measured RPM is reported separately";
 "Control is temporarily unavailable; inspect FeatureStatus and pending CPU power profile" = "Control is temporarily unavailable; inspect FeatureStatus and pending CPU power profile";
+
+"ACPI tools" = "ACPI tools";

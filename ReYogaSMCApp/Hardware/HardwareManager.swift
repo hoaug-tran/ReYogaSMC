@@ -3,16 +3,16 @@ import Darwin
 import Combine
 import IOKit
 
+/// Main-thread coordinator for one device session and its published state.
+/// Its hardware queue serializes reads and control transactions; connection generations reject stale results.
 public final class HardwareManager: ObservableObject {
     let specialKeys = SpecialKeyStore()
     let keyMapping = FunctionKeyMappingStore()
     private var feedback: (HardwareFeedback) -> Void = { _ in }
 
-    func configureFeedback(_ handler: @escaping (HardwareFeedback) -> Void) {
-        feedback = handler
-    }
-
     public static let shared = HardwareManager()
+
+    // MARK: - Hardware identity and build metadata
 
     @Published public private(set) var modelName: String = ""
     @Published public private(set) var smbiosModel: String = ""
@@ -25,18 +25,26 @@ public final class HardwareManager: ObservableObject {
     public var localizedModelName: String {
         ["Lenovo Laptop", "Unknown Laptop"].contains(modelName) ? localizedMessage(modelName) : modelName
     }
+
     public var appBuild: String {
         ReleaseService.installedVersion() ?? localizedMessage("Unknown")
     }
+
     public var appRevision: String {
-        (Bundle.main.object(forInfoDictionaryKey: "ReYogaGitRevision") as? String) ?? localizedMessage("Unknown revision")
+        (Bundle.main.object(forInfoDictionaryKey: "ReYogaGitRevision") as? String) ??
+            localizedMessage("Unknown revision")
     }
+
+    // MARK: - Telemetry freshness
+
     private var featurePollingSupported = false
     private var thinkFanTelemetrySupported = false
     private var lastThinkFanSampleTime: TimeInterval = 0
     private var lastThinkFanCommandTime: TimeInterval = 0
     private var lastFirmwareRefresh = Date.distantPast
     private var lastLegacyFanRefresh = Date.distantPast
+
+    // MARK: - Published device capabilities
 
     @Published public private(set) var hasDualFan: Bool = false
     @Published public private(set) var hasFanFullSpeed: Bool = false
@@ -62,6 +70,8 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var syncSpeakerMuteLED: Bool = HardwareSnapshot.isThinkMuteLEDFixupEnabled()
     @Published public private(set) var hasAlwaysOnUSB: Bool = false
     @Published public private(set) var alwaysOnUSBBatteryCap: Bool = true
+
+    // MARK: - Published readings and control state
 
     @Published public private(set) var fan1RPM: Int = -1
     @Published public private(set) var fan2RPM: Int = -1
@@ -93,7 +103,13 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var batteryIndex = 1
     @Published public private(set) var batteryIndividualAddressing = false
     @Published public private(set) var isConnected: Bool = false
-    public enum DriverState: Equatable { case checking, ready, missing, unavailable }
+    public enum DriverState: Equatable {
+        case checking
+        case ready
+        case missing
+        case unavailable
+    }
+
     @Published public private(set) var driverState: DriverState = .checking
     @Published public private(set) var driverMessage = "Checking the hardware driver…"
     private var cpuUsesSMC = false
@@ -105,26 +121,14 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var gpuTemperatureReason = "Waiting for sensors"
     @Published public private(set) var cpuPowerModified = false
     @Published public private(set) var fanLabels = ["Fan 1", "Fan 2"]
+
+    // MARK: - Owned hardware services
+
     private let smcTemperatures = SMCTemperatureReader()
     private let acpiAnalysis = HardwareACPIAnalysis()
     let exportActivity = ExportActivity()
-    struct ConnectionEvent: Identifiable {
-        let id = UUID()
-        let date: Date
-        let state: String
-        let message: String
-    }
-    @Published private(set) var connectionEvents: [ConnectionEvent] = []
     var sensorSampleAge: TimeInterval? {
         lastMonitoringReadTime > 0 ? max(0, ProcessInfo.processInfo.systemUptime - lastMonitoringReadTime) : nil
-    }
-    public func setDriverState(_ state: DriverState, message: String) {
-        if connectionEvents.last?.state != String(describing: state) || connectionEvents.last?.message != message {
-            connectionEvents.append(ConnectionEvent(date: Date(), state: String(describing: state), message: message))
-            if connectionEvents.count > 32 { connectionEvents.removeFirst(connectionEvents.count - 32) }
-        }
-        driverState = state; driverMessage = message
-        ReYogaDiagnostics.shared.record("driver_state", ["state": String(describing: state), "message": message])
     }
 
     @Published private(set) var fanHelper: ThinkFanHelper?
@@ -133,49 +137,19 @@ public final class HardwareManager: ObservableObject {
     @Published private(set) var thinkFanAuthorizationError = ""
     @Published private(set) var firmwareEventsUnavailable = false
 
-    func setFirmwareEventsUnavailable(_ unavailable: Bool) {
-        firmwareEventsUnavailable = unavailable
-    }
     private var requestThinkFanAuthorization: () -> Void = {}
     private var refreshThinkMuteLEDFixup: () -> Void = {}
-
-    func configureThinkFanAuthorization(_ action: @escaping () -> Void) {
-        requestThinkFanAuthorization = action
-    }
-
-    func configureThinkMuteLEDFixup(_ action: @escaping () -> Void) {
-        refreshThinkMuteLEDFixup = action
-    }
-
-    public func setSyncSpeakerMuteLED(_ enabled: Bool) {
-        syncSpeakerMuteLED = enabled
-        ReYogaConstants.userDefaults.set(enabled, forKey: "ThinkMuteLEDFixup")
-        refreshThinkMuteLEDFixup()
-    }
-
-    func authorizeThinkFanControls() { requestThinkFanAuthorization() }
-
-    func setThinkFanAuthorization(busy: Bool, error: String = "") {
-        thinkFanAuthorizationBusy = busy
-        thinkFanAuthorizationError = error
-    }
-
-    func installFanHelpers(_ main: ThinkFanHelper?, secondary: ThinkFanHelper?) {
-        fanHelper = main
-        fanHelper2 = secondary
-    }
 
     private var isControlsWindowVisible: () -> Bool = { false }
     private var closeDriverConnection: () -> Void = {}
 
-    func configureApplicationActions(isControlsWindowVisible: @escaping () -> Bool,
-                                     closeDriverConnection: @escaping () -> Void) {
-        self.isControlsWindowVisible = isControlsWindowVisible
-        self.closeDriverConnection = closeDriverConnection
-    }
+    // MARK: - Connection lifetime and pending operations
 
     private var connectionGeneration: UInt64 = 0
-    var connectionIdentity: UInt64 { connectionGeneration }
+    var connectionIdentity: UInt64 {
+        connectionGeneration
+    }
+
     private(set) var isShuttingDown = false
     private var restoreOrigin = "startup"
     private var lastControlSnapshot: NSDictionary = [:]
@@ -183,38 +157,81 @@ public final class HardwareManager: ObservableObject {
         didSet {
             controlCancellation.cancel()
             controlCancellation = OperationCancellation()
-            if isShuttingDown { connectionGeneration &+= 1; isConnected = false; return }
+
+            if isShuttingDown {
+                connectionGeneration &+= 1
+                isConnected = false
+
+                return
+            }
+
             restoreOrigin = "startup"
             lastControlSnapshot = [:]
-            fanHelper?.stopCurve(reason: .driverConnectionChanged); fanHelper2?.stopCurve(reason: .driverConnectionChanged)
-            thinkFanCurveSupported = false; cpuSampleTime = 0; lastMonitoringReadTime = 0
-            thinkFanCurveReason = ""; thinkFanECNeedsHelpers = false
+            fanHelper?.stopCurve(reason: .driverConnectionChanged)
+            fanHelper2?.stopCurve(reason: .driverConnectionChanged)
+            thinkFanCurveSupported = false
+            cpuSampleTime = 0
+            lastMonitoringReadTime = 0
+            thinkFanCurveReason = ""
+            thinkFanECNeedsHelpers = false
             powerProfileError = ""
             acpiAnalysisSupported = false
             acpiAnalysis.connectionChanged()
             connectionGeneration &+= 1
-            queuedControls.removeAll(); restoringControls.removeAll(); deferredRestoreControls.removeAll()
+            queuedControls.removeAll()
+            restoringControls.removeAll()
+            deferredRestoreControls.removeAll()
             thinkFanTelemetrySupported = false
-            lastThinkFanSampleTime = 0; lastThinkFanCommandTime = 0; lastLegacyFanRefresh = .distantPast
+            lastThinkFanSampleTime = 0
+            lastThinkFanCommandTime = 0
+            lastLegacyFanRefresh = .distantPast
             refreshInFlight = false
-            isApplying = false; applyingControl = nil
+            isApplying = false
+            applyingControl = nil
             isConnected = service != 0
+
             if isConnected {
                 detectHardwareInfo()
                 refreshAll()
                 startMonitoring()
             } else {
                 stopMonitoring()
-                queuedControls.removeAll(); pendingFanChecks.removeAll()
-                lastSampleSequence = -1; lastSampleDate = .distantPast
-                powerProfile = 0; powerRanges = [:]; cpuPowerModified = false
-                isConservationOn = false; isRapidChargeOn = false; isInhibitChargeOn = false; isForceDischargeOn = false; isOverDriveOn = false; isTouchpadLocked = false
-                isFnLocked = false; keyboardBacklight = -1; keyboardBacklightTimeout = -1
-                chargeStartThreshold = -1; chargeStopThreshold = -1; batteryIndex = 1; batteryIndividualAddressing = false
-                manualFanMode = false; fan1TargetRPM = -1; fan2TargetRPM = -1; fan1MinRPM = 0; fan2MinRPM = 0; fan1MaxRPM = 0; fan2MaxRPM = 0; fanStepsRPM = [0, 0]
-                cpuBoostWatts = 0; cpuSustainedWatts = 0; alwaysOnUSBState = 0
+                queuedControls.removeAll()
+                pendingFanChecks.removeAll()
+                lastSampleSequence = -1
+                lastSampleDate = .distantPast
+                powerProfile = 0
+                powerRanges = [:]
+                cpuPowerModified = false
+                isConservationOn = false
+                isRapidChargeOn = false
+                isInhibitChargeOn = false
+                isForceDischargeOn = false
+                isOverDriveOn = false
+                isTouchpadLocked = false
+                isFnLocked = false
+                keyboardBacklight = -1
+                keyboardBacklightTimeout = -1
+                chargeStartThreshold = -1
+                chargeStopThreshold = -1
+                batteryIndex = 1
+                batteryIndividualAddressing = false
+                manualFanMode = false
+                fan1TargetRPM = -1
+                fan2TargetRPM = -1
+                fan1MinRPM = 0
+                fan2MinRPM = 0
+                fan1MaxRPM = 0
+                fan2MaxRPM = 0
+                fanStepsRPM = [0, 0]
+                cpuBoostWatts = 0
+                cpuSustainedWatts = 0
+                alwaysOnUSBState = 0
                 hotkeyProfileID = ""
-                fan1RPM = -1; fan2RPM = -1; cpuTemp = -1; gpuTemp = -1
+                fan1RPM = -1
+                fan2RPM = -1
+                cpuTemp = -1
+                gpuTemp = -1
                 hotkeyManager.disconnect()
                 batteryDetails = []
                 liveBattery = nil
@@ -222,14 +239,35 @@ public final class HardwareManager: ObservableObject {
                 providerClass = ""
                 acpiECPath = ""
                 acpiHKEYPath = ""
-                driverVersion = "Unavailable"; profileMatchState = "Unavailable"; firmwareProfileID = ""
-                featurePollingSupported = false; lastFirmwareRefresh = .distantPast; lastLegacyFanRefresh = .distantPast
+                driverVersion = "Unavailable"
+                profileMatchState = "Unavailable"
+                firmwareProfileID = ""
+                featurePollingSupported = false
+                lastFirmwareRefresh = .distantPast
+                lastLegacyFanRefresh = .distantPast
                 thinkFanProtocolVersion = 0
                 fanLabels = ["Fan 1", "Fan 2"]
-                hasDualFan = false; hasPowerProfiles = false; supportsCustomThermalMode = false; powerProfilesReady = false; hasConservation = false; hasRapidCharge = false; hasInhibitCharge = false; hasForceDischarge = false
-                hasOverDrive = false; hasTouchpadLock = false; hasYLogo = false; hasPortLighting = false; hasSpeakerMuteLED = false; hasAlwaysOnUSB = false; alwaysOnUSBBatteryCap = true; hasFanFullSpeed = false; isFanFullSpeedOn = false
+                hasDualFan = false
+                hasPowerProfiles = false
+                supportsCustomThermalMode = false
+                powerProfilesReady = false
+                hasConservation = false
+                hasRapidCharge = false
+                hasInhibitCharge = false
+                hasForceDischarge = false
+                hasOverDrive = false
+                hasTouchpadLock = false
+                hasYLogo = false
+                hasPortLighting = false
+                hasSpeakerMuteLED = false
+                hasAlwaysOnUSB = false
+                alwaysOnUSBBatteryCap = true
+                hasFanFullSpeed = false
+                isFanFullSpeedOn = false
                 preferenceIdentity = ""
-                modelName = detectedIdentity.name; modelSource = detectedIdentity.source; modelWarning = ""
+                modelName = detectedIdentity.name
+                modelSource = detectedIdentity.source
+                modelWarning = ""
                 telemetryStatus = "Driver unavailable"
                 startMonitoring()
                 initialized = false
@@ -241,51 +279,10 @@ public final class HardwareManager: ObservableObject {
     }
 
     private var timer: Timer?
-    public init() {
-        acpiAnalysis.$busy.sink { [weak self] in self?.acpiAnalysisBusy = $0 }.store(in: &subscriptions)
-        acpiAnalysis.$status.sink { [weak self] in self?.acpiAnalysisStatus = $0 }.store(in: &subscriptions)
-        acpiAnalysis.$startedAt.sink { [weak self] in self?.acpiAnalysisStartedAt = $0 }.store(in: &subscriptions)
-        detectHardwareInfo()
-        if !ReYogaConstants.isRendering && !ReYogaConstants.isCheckingDriver { startMonitoring() }
-        hotkeyManager.$hasInputMonitoringPermission.sink { [weak self] in self?.hasInputMonitoringPermission = $0 }.store(in: &subscriptions)
-        guard !ReYogaConstants.isRendering, !ReYogaConstants.isCheckingDriver else { return }
-        lighting.$rgbStatus.sink { [weak self] in self?.rgbStatus = $0 }.store(in: &subscriptions)
-        lighting.$rgbApplying.sink { [weak self] in self?.rgbApplying = $0 }.store(in: &subscriptions)
-        lighting.$rgbMode.sink { [weak self] in self?.rgbMode = $0 }.store(in: &subscriptions)
-        lighting.$logoState.compactMap { $0 }.sink { [weak self] in self?.isYLogoOn = $0 }.store(in: &subscriptions)
-        lighting.detect { [weak self] profile in self?.acceptRGBDiscovery(profile) }
-    }
-
-    private func systemString(_ key: String) -> String {
-        var size: size_t = 0
-        guard sysctlbyname(key, nil, &size, nil, 0) == 0, size > 0, size <= 4096 else { return "" }
-        var data = [CChar](repeating: 0, count: size + 1)
-        guard sysctlbyname(key, &data, &size, nil, 0) == 0 else { return "" }
-        return String(cString: data).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    public func detectHardwareInfo() {
-        cpuBrand = systemString("machdep.cpu.brand_string")
-        smbiosModel = ""
-        let platform = IOServiceGetMatchingService(kIOMasterPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
-        if platform != 0 {
-            defer { IOObjectRelease(platform) }
-            for key in ["product-name", "model"] {
-                let value = IORegistryEntryCreateCFProperty(platform, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
-                if let name = LaptopIdentity.text(value)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-                    smbiosModel = name
-                    break
-                }
-            }
-        }
-        if smbiosModel.isEmpty { smbiosModel = systemString("hw.model") }
-        detectedIdentity = LaptopIdentity.read()
-        modelName = detectedIdentity.name
-        modelSource = detectedIdentity.source
-        modelWarning = ""
-    }
 
     private var detectedIdentity = LaptopIdentity(name: "Unknown Laptop", source: "Hardware identity")
+
+    // MARK: - Hardware queue and restore state
 
     private let hardwareQueue = DispatchQueue(label: "org.reyogasmc.hardware", qos: .utility)
     private var controlCancellation = OperationCancellation()
@@ -311,6 +308,7 @@ public final class HardwareManager: ObservableObject {
         let title: String
         let restoring: Bool
     }
+
     private var queuedControls: [QueuedControl] = []
     @Published public private(set) var telemetryStatus = "Waiting for driver"
     @Published public private(set) var batterySummary = ""
@@ -328,10 +326,20 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var fan2MinRPM = 0
     @Published public private(set) var fan1MaxRPM = 0
     @Published public private(set) var fan2MaxRPM = 0
-    private lazy var lighting = HardwareLightingManager(queue: hardwareQueue, feedback: { [weak self] in self?.feedback($0) })
+
+    // MARK: - Lighting and input services
+
+    private lazy var lighting = HardwareLightingManager(
+        queue: hardwareQueue,
+        feedback: { [weak self] in self?.feedback($0) }
+    )
     private var subscriptions = Set<AnyCancellable>()
     private lazy var hotkeyManager = HardwareHotkeyManager(mapping: keyMapping)
-    @Published public private(set) var rgbStatus = HardwareFeatureStatus(available: false, reason: "RGB discovery pending", backend: "USB HID")
+    @Published public private(set) var rgbStatus = HardwareFeatureStatus(
+        available: false,
+        reason: "RGB discovery pending",
+        backend: "USB HID"
+    )
     @Published public private(set) var hasRGBHardware = false
     @Published public private(set) var rgbApplying = false
     @Published public private(set) var rgbMode = "Factory"
@@ -339,45 +347,201 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var hotkeyProfileID = ""
     @Published public private(set) var detailedLogging = UserDefaults.standard.bool(forKey: "DetailedLogging")
 
+    // MARK: - Initialization
+
+    public init() {
+        acpiAnalysis.$busy.sink { [weak self] in self?.acpiAnalysisBusy = $0 }.store(in: &subscriptions)
+        acpiAnalysis.$status.sink { [weak self] in self?.acpiAnalysisStatus = $0 }.store(in: &subscriptions)
+        acpiAnalysis.$startedAt.sink { [weak self] in self?.acpiAnalysisStartedAt = $0 }.store(in: &subscriptions)
+        detectHardwareInfo()
+
+        if !ReYogaConstants.isRendering && !ReYogaConstants.isCheckingDriver {
+            startMonitoring()
+        }
+
+        hotkeyManager.$hasInputMonitoringPermission.sink { [weak self] in self?.hasInputMonitoringPermission = $0 }
+            .store(in: &subscriptions)
+
+        guard !ReYogaConstants.isRendering, !ReYogaConstants.isCheckingDriver else {
+            return
+        }
+
+        lighting.$rgbStatus.sink { [weak self] in self?.rgbStatus = $0 }.store(in: &subscriptions)
+        lighting.$rgbApplying.sink { [weak self] in self?.rgbApplying = $0 }.store(in: &subscriptions)
+        lighting.$rgbMode.sink { [weak self] in self?.rgbMode = $0 }.store(in: &subscriptions)
+        lighting.$logoState.compactMap { $0 }.sink { [weak self] in self?.isYLogoOn = $0 }.store(in: &subscriptions)
+        lighting.detect { [weak self] profile in self?.acceptRGBDiscovery(profile) }
+    }
+
+    // MARK: - Composition
+
+    func configureFeedback(_ handler: @escaping (HardwareFeedback) -> Void) {
+        feedback = handler
+    }
+
+    func configureThinkFanAuthorization(_ action: @escaping () -> Void) {
+        requestThinkFanAuthorization = action
+    }
+
+    func configureThinkMuteLEDFixup(_ action: @escaping () -> Void) {
+        refreshThinkMuteLEDFixup = action
+    }
+
+    func installFanHelpers(_ main: ThinkFanHelper?, secondary: ThinkFanHelper?) {
+        fanHelper = main
+        fanHelper2 = secondary
+    }
+
+    func configureApplicationActions(
+        isControlsWindowVisible: @escaping () -> Bool,
+        closeDriverConnection: @escaping () -> Void
+    ) {
+        self.isControlsWindowVisible = isControlsWindowVisible
+        self.closeDriverConnection = closeDriverConnection
+    }
+
+    // MARK: - Connection and authorization
+
+    public func setDriverState(_ state: DriverState, message: String) {
+        driverState = state
+        driverMessage = message
+        ReYogaDiagnostics.shared.record("driver_state", ["state": String(describing: state), "message": message])
+    }
+
+    func setFirmwareEventsUnavailable(_ unavailable: Bool) {
+        firmwareEventsUnavailable = unavailable
+    }
+
+    public func setSyncSpeakerMuteLED(_ enabled: Bool) {
+        syncSpeakerMuteLED = enabled
+        ReYogaConstants.userDefaults.set(enabled, forKey: "ThinkMuteLEDFixup")
+        refreshThinkMuteLEDFixup()
+    }
+
+    func authorizeThinkFanControls() {
+        requestThinkFanAuthorization()
+    }
+
+    func setThinkFanAuthorization(busy: Bool, error: String = "") {
+        thinkFanAuthorizationBusy = busy
+        thinkFanAuthorizationError = error
+    }
+
+    // MARK: - Hardware identity
+
+    private func systemString(_ key: String) -> String {
+        var size: size_t = 0
+
+        guard sysctlbyname(key, nil, &size, nil, 0) == 0, size > 0, size <= 4096 else {
+            return ""
+        }
+
+        var data = [CChar](repeating: 0, count: size + 1)
+
+        guard sysctlbyname(key, &data, &size, nil, 0) == 0 else {
+            return ""
+        }
+
+        return String(cString: data).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public func detectHardwareInfo() {
+        cpuBrand = systemString("machdep.cpu.brand_string")
+        smbiosModel = ""
+        let platform = IOServiceGetMatchingService(kIOMasterPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+
+        if platform != 0 {
+            defer { IOObjectRelease(platform) }
+
+            for key in ["product-name", "model"] {
+                let value = IORegistryEntryCreateCFProperty(platform, key as CFString, kCFAllocatorDefault, 0)?
+                    .takeRetainedValue()
+
+                if let name = LaptopIdentity.text(value)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !name.isEmpty {
+                    smbiosModel = name
+                    break
+                }
+            }
+        }
+
+        if smbiosModel.isEmpty {
+            smbiosModel = systemString("hw.model")
+        }
+
+        detectedIdentity = LaptopIdentity.read()
+        modelName = detectedIdentity.name
+        modelSource = detectedIdentity.source
+        modelWarning = ""
+    }
 }
 
 // MARK: - Telemetry
+
 extension HardwareManager {
     public func startMonitoring() {
-        guard !isShuttingDown else { return }
+        guard !isShuttingDown else {
+            return
+        }
+
         stopMonitoring()
         let poll = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-            guard let self = self else { return }
+            guard let self = self else {
+                return
+            }
+
             if self.thinkFanTelemetrySupported, self.lastThinkFanSampleTime > 0,
                ProcessInfo.processInfo.systemUptime - self.lastThinkFanSampleTime > ThinkFanSnapshot.maximumAge {
                 self.publishThinkFans(ThinkFanReading(nil), ThinkFanReading(nil))
             }
-            self.fanHelper?.checkCurveFreshness(); self.fanHelper2?.checkCurveFreshness()
+
+            self.fanHelper?.checkCurveFreshness()
+            self.fanHelper2?.checkCurveFreshness()
             let curveActive = self.fanHelper?.curveEnabled == true || self.fanHelper2?.curveEnabled == true
             let visible = self.isControlsWindowVisible()
-            if curveActive || visible || !self.pendingFanChecks.isEmpty || Date().timeIntervalSince(self.lastBackgroundRefresh) >= 2 {
+
+            if curveActive || visible || !self.pendingFanChecks.isEmpty || Date()
+                .timeIntervalSince(self.lastBackgroundRefresh) >= 2 {
                 self.lastBackgroundRefresh = Date()
                 self.refreshSnapshot(full: false)
             }
         }
+
         poll.tolerance = 0.05
         RunLoop.main.add(poll, forMode: .common)
         timer = poll
     }
 
     public func stopMonitoring() {
-        fanHelper?.stopCurve(reason: .monitoringStopped); fanHelper2?.stopCurve(reason: .monitoringStopped)
+        fanHelper?.stopCurve(reason: .monitoringStopped)
+        fanHelper2?.stopCurve(reason: .monitoringStopped)
         timer?.invalidate()
         timer = nil
     }
 
-    public func refreshAll() { refreshSnapshot(full: true) }
-    public func refreshMetrics() { refreshSnapshot(full: false) }
+    public func refreshAll() {
+        refreshSnapshot(full: true)
+    }
+
+    public func refreshMetrics() {
+        refreshSnapshot(full: false)
+    }
 
     private func refreshSnapshot(full: Bool) {
-        guard !isShuttingDown, !monitoringSuspended else { return }
-        guard !refreshInFlight else { return }
-        if service == 0 { refreshIndependentSensors(); return }
+        guard !isShuttingDown, !monitoringSuspended else {
+            return
+        }
+
+        guard !refreshInFlight else {
+            return
+        }
+
+        if service == 0 {
+            refreshIndependentSensors()
+
+            return
+        }
+
         refreshInFlight = true
         let handle = service
         let generation = connectionGeneration
@@ -385,44 +549,72 @@ extension HardwareManager {
         IOObjectRetain(handle)
         let refreshFirmware = full ||
             ((providerClass == "ThinkVPC" || !featurePollingSupported) &&
-             Date().timeIntervalSince(lastFirmwareRefresh) >= 2)
-        if refreshFirmware { lastFirmwareRefresh = Date() }
+                Date().timeIntervalSince(lastFirmwareRefresh) >= 2)
+
+        if refreshFirmware {
+            lastFirmwareRefresh = Date()
+        }
+
         let refreshThinkFans = ["ThinkVPC", "IdeaVPC"].contains(providerClass) && thinkFanTelemetrySupported
         let curveActive = fanHelper?.curveEnabled == true || fanHelper2?.curveEnabled == true
         let refreshLegacyThinkFans = ["ThinkVPC", "IdeaVPC"].contains(providerClass) &&
             !thinkFanTelemetrySupported &&
             (full || curveActive || Date().timeIntervalSince(lastLegacyFanRefresh) >= 2)
-        if refreshLegacyThinkFans { lastLegacyFanRefresh = Date() }
-        let legacyFans = refreshLegacyThinkFans ? [fanHelper, fanHelper2].compactMap { $0 }.map { ($0, $0.pollGeneration) } : []
+
+        if refreshLegacyThinkFans {
+            lastLegacyFanRefresh = Date()
+        }
+
+        let legacyFans = refreshLegacyThinkFans ? [fanHelper, fanHelper2].compactMap { $0 }
+            .map { ($0, $0.pollGeneration) } : []
         let readStorage = isControlsWindowVisible()
         hardwareQueue.async {
-            if refreshFirmware { _ = sendBoolean("Update", true, handle) }
-            else if refreshThinkFans { _ = sendBoolean("UpdateFans", true, handle) }
+            if refreshFirmware {
+                _ = sendBoolean("Update", true, handle)
+            } else if refreshThinkFans {
+                _ = sendBoolean("UpdateFans", true, handle)
+            }
+
             let snapshot = getProperties(handle)
             let battery = LiveBatterySnapshot.read()
             let smcCPU = self.smcTemperatures.cpuTemperature()
             let smcGPU = self.smcTemperatures.gpuTemperature()
-            let additional = self.smcTemperatures.additionalTemperatures() + (readStorage ? self.smcTemperatures.storageTemperatures() : [])
+            let additional = self.smcTemperatures
+                .additionalTemperatures() + (readStorage ? self.smcTemperatures.storageTemperatures() : [])
             let cpuReason = self.smcTemperatures.cpuReason
             let smcReason = self.smcTemperatures.reason
             let sampledAt = ProcessInfo.processInfo.systemUptime
             let firmwareSampleTime = (snapshot?["SensorSampleTimeMS"] as? NSNumber)?.doubleValue ?? 0
             let firmwareSampleSeconds = firmwareSampleTime / 1000
             let cpuSampleTime = smcCPU != nil ? sampledAt :
-                (firmwareSampleSeconds.isFinite && firmwareSampleSeconds > 0 && firmwareSampleSeconds <= sampledAt ? firmwareSampleSeconds : 0)
+                (firmwareSampleSeconds
+                    .isFinite && firmwareSampleSeconds > 0 && firmwareSampleSeconds <= sampledAt ?
+                    firmwareSampleSeconds :
+                    0)
             IOObjectRelease(handle)
             let polls = legacyFans.map { fan, _ -> (Int32, Int, [UInt8])? in
-                guard let snapshot = snapshot else { return nil }
-                if refreshLegacyThinkFans, snapshot["ThinkFanTelemetry"] == nil || snapshot["ThinkFanTelemetryVersion"] as? Int != 1 {
+                guard let snapshot = snapshot else {
+                    return nil
+                }
+
+                if refreshLegacyThinkFans,
+                   snapshot["ThinkFanTelemetry"] == nil || snapshot["ThinkFanTelemetryVersion"] as? Int != 1 {
                     return fan.readPoll()
                 }
+
                 return nil
             }
+
             DispatchQueue.main.async {
-                guard !self.isShuttingDown, sleep == self.sleepGeneration, generation == self.connectionGeneration, handle == self.service else { return }
+                guard !self.isShuttingDown, sleep == self.sleepGeneration, generation == self.connectionGeneration,
+                      handle == self.service else {
+                    return
+                }
+
                 self.refreshInFlight = false
                 self.lastMonitoringReadTime = sampledAt
                 self.publish(\.additionalTemperatures, additional)
+
                 if let snapshot = snapshot {
                     // Observe a firmware fallback to Auto before the next curve decision.
                     for ((fan, epoch), result) in zip(legacyFans, polls) {
@@ -430,38 +622,80 @@ extension HardwareManager {
                             fan.acceptPoll(result, generation: epoch)
                         }
                     }
+
                     self.acceptBatterySnapshot(snapshot, live: battery)
                     self.cpuUsesSMC = smcCPU != nil
                     self.gpuUsesSMC = smcGPU != nil
-                    self.publish(\.cpuTemp, smcCPU.map { $0.celsius } ?? HardwareSnapshot.temperature(snapshot["CPUTemp"]))
-                    self.publish(\.cpuTemperatureSource, smcCPU?.source ?? ((snapshot["SensorSources"] as? [String: String])?["CPUTemp"]) ?? "Firmware CPU sensor")
+                    self.publish(
+                        \.cpuTemp,
+                        smcCPU.map { $0.celsius } ?? HardwareSnapshot.temperature(snapshot["CPUTemp"])
+                    )
+                    self.publish(
+                        \.cpuTemperatureSource,
+                        smcCPU?.source ?? ((snapshot["SensorSources"] as? [
+                            String: String
+                        ])?["CPUTemp"]) ?? "Firmware CPU sensor"
+                    )
                     self.publish(\.cpuTemperatureReason, cpuReason)
+
                     if let reading = smcGPU {
                         self.publish(\.gpuTemp, reading.celsius)
                         self.publish(\.gpuTemperatureSource, reading.source)
                     }
+
                     if smcGPU == nil {
                         self.publish(\.gpuTemp, HardwareSnapshot.temperature(snapshot["GPUTemp"]))
-                        self.publish(\.gpuTemperatureSource, self.gpuTemp > 0 ? ((snapshot["SensorSources"] as? [String: String])?["GPUTemp"]) ?? "Firmware GPU sensor" : "No GPU temperature source")
+                        self.publish(
+                            \.gpuTemperatureSource,
+                            self
+                                .gpuTemp > 0 ? ((snapshot["SensorSources"] as? [String: String])?["GPUTemp"]) ??
+                                "Firmware GPU sensor" : "No GPU temperature source"
+                        )
                     }
+
                     self.publish(\.gpuTemperatureReason, smcReason)
+
                     if self.detailedLogging {
-                        ReYogaDiagnostics.shared.record("driver_snapshot", ["registry": snapshot,
-                            "cpuSensorReason": cpuReason, "gpuSensorReason": smcReason,
-                            "cpuC": self.cpuTemp, "gpuC": self.gpuTemp, "cpuSource": self.cpuTemperatureSource])
+                        ReYogaDiagnostics.shared.record("driver_snapshot", [
+                            "registry": snapshot,
+                            "cpuSensorReason": cpuReason,
+                            "gpuSensorReason": smcReason,
+                            "cpuC": self.cpuTemp,
+                            "gpuC": self.gpuTemp,
+                            "cpuSource": self.cpuTemperatureSource
+                        ])
                     }
+
                     self.cpuSampleTime = cpuSampleTime
                     self.accept(snapshot)
+
                     for (index, fan) in [self.fanHelper, self.fanHelper2].enumerated() {
-                        guard let fan = fan else { continue }
+                        guard let fan = fan else {
+                            continue
+                        }
+
                         if !self.preferenceIdentity.isEmpty {
-                            fan.loadCurve(key: SavedHardwareSettings.storageKey(self.preferenceIdentity) + ".ThinkFanCurve.\(index)")
-                            if (1...3).contains(self.powerProfile) {
-                                fan.switchPowerProfile(self.powerProfile, temperature: self.cpuTemp, supported: self.thinkFanCurveSupported)
+                            fan
+                                .loadCurve(
+                                    key: SavedHardwareSettings
+                                        .storageKey(self.preferenceIdentity) + ".ThinkFanCurve.\(index)"
+                                )
+
+                            if (1 ... 3).contains(self.powerProfile) {
+                                fan.switchPowerProfile(
+                                    self.powerProfile,
+                                    temperature: self.cpuTemp,
+                                    supported: self.thinkFanCurveSupported
+                                )
                             }
                         }
-                        if fan.curveRecoveryPending { fan.recoverAutomaticForWake() }
-                        if self.thinkFanCurveSupported && cpuSampleTime > 0 && ProcessInfo.processInfo.systemUptime - cpuSampleTime <= 3 {
+
+                        if fan.curveRecoveryPending {
+                            fan.recoverAutomaticForWake()
+                        }
+
+                        if self.thinkFanCurveSupported && cpuSampleTime > 0 && ProcessInfo.processInfo
+                            .systemUptime - cpuSampleTime <= 3 {
                             if fan.pendingCurveResume {
                                 if fan.enable && !fan.curveRecoveryPending {
                                     self.startThinkFanCurve(fan, points: fan.appliedCurve, resuming: true)
@@ -472,11 +706,17 @@ extension HardwareManager {
                         } else {
                             fan.stopCurve(reason: .capabilityOrTemperatureLost)
                         }
-                        if fan.pendingCurveResume { fan.checkResumeTimeout() }
+
+                        if fan.pendingCurveResume {
+                            fan.checkResumeTimeout()
+                        }
                     }
                 } else {
                     self.service = 0
-                    self.setDriverState(.unavailable, message: "The hardware driver stopped responding. Retry the connection or check the driver log.")
+                    self.setDriverState(
+                        .unavailable,
+                        message: "The hardware driver stopped responding. Retry the connection or check the driver log."
+                    )
                     self.closeDriverConnection()
                     self.telemetryStatus = "Driver unavailable"
                     self.featureStatus = [:]
@@ -487,7 +727,10 @@ extension HardwareManager {
     }
 
     private func refreshIndependentSensors() {
-        guard !isShuttingDown, !monitoringSuspended else { return }
+        guard !isShuttingDown, !monitoringSuspended else {
+            return
+        }
+
         refreshInFlight = true
         let generation = connectionGeneration
         let sleep = sleepGeneration
@@ -496,12 +739,17 @@ extension HardwareManager {
             let battery = LiveBatterySnapshot.read()
             let cpu = self.smcTemperatures.cpuTemperature()
             let gpu = self.smcTemperatures.gpuTemperature()
-            let additional = self.smcTemperatures.additionalTemperatures() + (readStorage ? self.smcTemperatures.storageTemperatures() : [])
+            let additional = self.smcTemperatures
+                .additionalTemperatures() + (readStorage ? self.smcTemperatures.storageTemperatures() : [])
             let cpuReason = self.smcTemperatures.cpuReason
             let gpuReason = self.smcTemperatures.reason
             let sampledAt = ProcessInfo.processInfo.systemUptime
             DispatchQueue.main.async {
-                guard !self.isShuttingDown, sleep == self.sleepGeneration, generation == self.connectionGeneration, self.service == 0 else { return }
+                guard !self.isShuttingDown, sleep == self.sleepGeneration, generation == self.connectionGeneration,
+                      self.service == 0 else {
+                    return
+                }
+
                 self.refreshInFlight = false
                 self.lastMonitoringReadTime = sampledAt
                 self.publish(\.additionalTemperatures, additional)
@@ -519,33 +767,52 @@ extension HardwareManager {
 
     private func acceptBatterySnapshot(_ snapshot: NSDictionary, live: LiveBatterySnapshot?) {
         let batteryStatus = live?.summary ?? ""
+
         if self.batterySummary != batteryStatus {
             self.publish(\.batterySummary, batteryStatus)
             ReYogaDiagnostics.shared.record("battery_status", ["state": batteryStatus])
         }
+
         var details: [BatteryDetail] = []
+
         if let first = snapshot["Battery 0"] as? [String: Any] {
             let detail = BatteryDetail(index: 0, properties: first)
-            if detail.present { details.append(detail) }
+
+            if detail.present {
+                details.append(detail)
+            }
         }
+
         if let second = snapshot["Battery 1"] as? [String: Any] {
             let detail = BatteryDetail(index: 1, properties: second)
-            if detail.present { details.append(detail) }
+
+            if detail.present {
+                details.append(detail)
+            }
         }
+
         self.publish(\.batteryDetails, details)
         self.publish(\.liveBattery, live)
     }
 
     private func publish<Value: Equatable>(_ path: ReferenceWritableKeyPath<HardwareManager, Value>, _ value: Value) {
-        if self[keyPath: path] != value { self[keyPath: path] = value }
+        if self[keyPath: path] != value {
+            self[keyPath: path] = value
+        }
     }
 
     private func acceptHardwareIdentity(_ props: NSDictionary, matchState: String) {
         let firmwareIdentity = props["FirmwareIdentityConflict"] as? Bool == true ? detectedIdentity :
-            LaptopIdentity.resolve(strings: [(props["FirmwareMachineType"] as? String) ?? ""], pciIDs: [],
-                                   lenovo: ["IdeaVPC", "ThinkVPC", "ReYogaVPC"].contains((props["IOClass"] as? String) ?? ""),
-                                   cpuBrand: cpuBrand)
-        let displayIdentity = firmwareIdentity.name != "Lenovo Laptop" && firmwareIdentity.name != "Unknown Laptop" ? firmwareIdentity : detectedIdentity
+            LaptopIdentity.resolve(
+                strings: [(props["FirmwareMachineType"] as? String) ?? ""],
+                pciIDs: [],
+                lenovo: ["IdeaVPC", "ThinkVPC", "ReYogaVPC"]
+                    .contains((props["IOClass"] as? String) ?? ""),
+                cpuBrand: cpuBrand
+            )
+        let displayIdentity = firmwareIdentity.name != "Lenovo Laptop" && firmwareIdentity
+            .name != "Unknown Laptop" ? firmwareIdentity : detectedIdentity
+
         if let driverModelName = props["HardwareProfileName"] as? String, !driverModelName.isEmpty,
            ["exact", "identity_matched", "pci_matched"].contains(matchState) {
             publish(\.modelName, driverModelName)
@@ -555,7 +822,9 @@ extension HardwareManager {
             let lenovo = ["IdeaVPC", "ThinkVPC", "ReYogaVPC"].contains((props["IOClass"] as? String) ?? "")
             let isThinkPad = props["IOClass"] as? String == "ThinkVPC"
             let fallbackName = isThinkPad ? "ThinkPad" : "Lenovo Laptop"
-            let name = (displayIdentity.name == "Unknown Laptop" || (displayIdentity.name == "Lenovo Laptop" && isThinkPad)) && lenovo ? fallbackName : displayIdentity.name
+            let name = (displayIdentity
+                .name == "Unknown Laptop" || (displayIdentity.name == "Lenovo Laptop" && isThinkPad)) && lenovo ?
+                fallbackName : displayIdentity.name
             publish(\.modelName, name)
             publish(\.modelSource, displayIdentity.source)
             let reason = (props["ProfileMatchReason"] as? String) ?? "Not reported"
@@ -564,47 +833,86 @@ extension HardwareManager {
     }
 
     private func acceptFanAndThermalSnapshot(_ props: NSDictionary) {
-        func number(_ key: String) -> Int { (props[key] as? Int) ?? -1 }
+        func number(_ key: String) -> Int {
+            (props[key] as? Int) ?? -1
+        }
+
         let declaredDualFan = ["ThinkVPC", "IdeaVPC"].contains(providerClass) ? props["Dual fan"] as? Bool : nil
         publish(\.hasDualFan, declaredDualFan ?? (number("Fan number") >= 0 ?
-            number("Fan number") >= 2 : HardwareSnapshot.fanRPM(props["Fan2RPM"]) >= 0))
+                number("Fan number") >= 2 : HardwareSnapshot.fanRPM(props["Fan2RPM"]) >= 0))
+
         if thinkFanTelemetrySupported {
             acceptThinkFanSnapshot(props["ThinkFanTelemetry"] as? [String: Any])
         } else {
             publish(\.fan1RPM, HardwareSnapshot.fanRPM(props["Fan1RPM"]))
             publish(\.fan2RPM, HardwareSnapshot.fanRPM(props["Fan2RPM"]))
         }
-        if !cpuUsesSMC { publish(\.cpuTemp, HardwareSnapshot.temperature(props["CPUTemp"])) }
+
+        if !cpuUsesSMC {
+            publish(\.cpuTemp, HardwareSnapshot.temperature(props["CPUTemp"]))
+        }
+
         if !gpuUsesSMC {
             publish(\.gpuTemp, HardwareSnapshot.temperature(props["GPUTemp"]))
-            publish(\.gpuTemperatureSource, number("GPUTemp") > 0 ? ((props["SensorSources"] as? [String: String])?["GPUTemp"]) ?? "Firmware GPU sensor" : "No GPU temperature source")
+            publish(
+                \.gpuTemperatureSource,
+                number("GPUTemp") > 0 ? ((props["SensorSources"] as? [String: String])?["GPUTemp"]) ??
+                    "Firmware GPU sensor" : "No GPU temperature source"
+            )
         }
+
         for (fan, check) in pendingFanChecks {
             let rpm = fan == 0 ? fan1RPM : fan2RPM
+
             if rpm >= Int(Double(check.target) * 0.9) {
                 pendingFanChecks.removeValue(forKey: fan)
-                ReYogaDiagnostics.shared.record("fan_minimum_measured", ["fan": fan, "target": check.target, "actualRPM": rpm])
+                ReYogaDiagnostics.shared.record(
+                    "fan_minimum_measured",
+                    ["fan": fan, "target": check.target, "actualRPM": rpm]
+                )
             } else if Date() >= check.deadline {
                 pendingFanChecks.removeValue(forKey: fan)
-                let label = fanLabels.indices.contains(fan) ? fanLabels[fan] : localizedMessage("Fan %@", String(describing: fan + 1))
-                ReYogaDiagnostics.shared.record("fan_minimum_not_reached", ["fan": fan, "target": check.target, "actualRPM": rpm])
+                let label = fanLabels.indices.contains(fan) ? fanLabels[fan] : localizedMessage(
+                    "Fan %@",
+                    String(describing: fan + 1)
+                )
+                ReYogaDiagnostics.shared.record(
+                    "fan_minimum_not_reached",
+                    ["fan": fan, "target": check.target, "actualRPM": rpm]
+                )
                 feedback(.fanMinimumNotReached(label: label, targetRPM: check.target, actualRPM: rpm))
             }
         }
     }
 
-    private func acceptControlReadback(_ props: NSDictionary, conservationMask: Int?, rapidMask: Int?, powerRanges: [String: [String: Int]]) {
-        func number(_ key: String) -> Int { (props[key] as? Int) ?? -1 }
-        func boolean(_ key: String) -> Bool { (props[key] as? Bool) ?? false }
+    private func acceptControlReadback(
+        _ props: NSDictionary,
+        conservationMask: Int?,
+        rapidMask: Int?,
+        powerRanges: [String: [String: Int]]
+    ) {
+        func number(_ key: String) -> Int {
+            (props[key] as? Int) ?? -1
+        }
+
+        func boolean(_ key: String) -> Bool {
+            (props[key] as? Bool) ?? false
+        }
+
         if conservationMask == nil || rapidMask == nil {
             publish(\.isConservationOn, boolean("ConservationMode"))
             publish(\.isRapidChargeOn, boolean("RapidChargeMode"))
         }
+
         publish(\.isInhibitChargeOn, boolean("InhibitCharge"))
         publish(\.isForceDischargeOn, boolean("ForceDischarge"))
         publish(\.isOverDriveOn, number("DisplayOverDrive") == 1)
         publish(\.isTouchpadLocked, number("TouchpadLock") == 1)
-        if rgbMode == "Factory" { publish(\.isYLogoOn, boolean("YLogoStatus")) }
+
+        if rgbMode == "Factory" {
+            publish(\.isYLogoOn, boolean("YLogoStatus"))
+        }
+
         publish(\.isPortLightingOn, boolean("PortLighting"))
         publish(\.isFanFullSpeedOn, boolean("FanFullSpeed"))
         publish(\.alwaysOnUSBState, max(number("AlwaysOnUSBState"), 0))
@@ -620,18 +928,25 @@ extension HardwareManager {
         publish(\.fan2MaxRPM, max(number("Fan2MaxRPM"), 0))
         let mode = number("SmartFanMode")
         let validModes: Set<Int> = supportsCustomThermalMode ? [1, 2, 3, 0xE0, 0xFF] : [1, 2, 3, 0xE0]
-        if !validModes.contains(mode) { publish(\.powerProfile, 0) }
+
+        if !validModes.contains(mode) {
+            publish(\.powerProfile, 0)
+        }
+
         if validModes.contains(mode) && mode != powerProfile {
             let previous = powerProfile
             publish(\.powerProfile, mode)
+
             if initialized && !isApplying {
                 feedback(.powerProfile(mode))
+
                 if previous != 0 && controlsRestoreAttempted && restoringControls.isEmpty &&
-                   ((1...3).contains(mode) || (supportsCustomThermalMode && mode == 0xFF)) {
+                    ((1 ... 3).contains(mode) || (supportsCustomThermalMode && mode == 0xFF)) {
                     saveHardwareSetting("SmartFanMode", target: mode, boolean: false)
                 }
             }
-            if (1...3).contains(mode) {
+
+            if (1 ... 3).contains(mode) {
                 for fan in [fanHelper, fanHelper2] {
                     fan?.switchPowerProfile(mode, temperature: cpuTemp, supported: thinkFanCurveSupported)
                 }
@@ -643,23 +958,42 @@ extension HardwareManager {
         if sequence != lastSampleSequence && sequence >= 0 {
             lastSampleSequence = sequence
             lastSampleDate = Date()
+
             if detailedLogging {
-                ReYogaDiagnostics.shared.record("telemetry", ["sequence": sequence, "fan1RPM": fan1RPM,
-                    "fan2RPM": fan2RPM, "cpuC": cpuTemp, "gpuC": gpuTemp,
-                    "cpuSource": cpuTemperatureSource, "cpuReason": cpuTemperatureReason,
-                    "gpuSource": gpuTemperatureSource, "gpuReason": gpuTemperatureReason,
-                    "sensorStatus": props["SensorStatus"] ?? [:]])
+                ReYogaDiagnostics.shared.record("telemetry", [
+                    "sequence": sequence,
+                    "fan1RPM": fan1RPM,
+                    "fan2RPM": fan2RPM,
+                    "cpuC": cpuTemp,
+                    "gpuC": gpuTemp,
+                    "cpuSource": cpuTemperatureSource,
+                    "cpuReason": cpuTemperatureReason,
+                    "gpuSource": gpuTemperatureSource,
+                    "gpuReason": gpuTemperatureReason,
+                    "sensorStatus": props["SensorStatus"] ?? [:]
+                ])
             }
         }
+
         let interval = props["TelemetryIntervalMS"] as? Int
-        let liveStatus = interval.map { $0 > 0 ? localizedMessage("Live (%@ ms)", String(describing: $0)) : "Live" } ?? "Live"
+        let liveStatus = interval
+            .map { $0 > 0 ? localizedMessage("Live (%@ ms)", String(describing: $0)) : "Live" } ?? "Live"
         let status = sequence < 0 ? (protocolVersion == 1 ? "Firmware state refreshed" : "Driver update required") :
             stale ? "Telemetry stale - check driver log" : liveStatus
+
         if stale {
-            publish(\.fan1RPM, -1); publish(\.fan2RPM, -1)
-            if !cpuUsesSMC { publish(\.cpuTemp, -1) }
-            if !gpuUsesSMC { publish(\.gpuTemp, -1) }
+            publish(\.fan1RPM, -1)
+            publish(\.fan2RPM, -1)
+
+            if !cpuUsesSMC {
+                publish(\.cpuTemp, -1)
+            }
+
+            if !gpuUsesSMC {
+                publish(\.gpuTemp, -1)
+            }
         }
+
         if status != telemetryStatus {
             telemetryStatus = status
             ReYogaDiagnostics.shared.record("telemetry_status", ["status": status])
@@ -667,14 +1001,22 @@ extension HardwareManager {
     }
 
     private func restoreSavedControlsIfNeeded(_ props: NSDictionary, sampleIsStale: Bool) {
-        guard !isShuttingDown else { return }
+        guard !isShuttingDown else {
+            return
+        }
+
         let isDeferred = (props["ProfileMatchStage"] as? String) == "identity_unavailable"
         // Defer restore until driver finishes deferred identity matching (e.g. PCI dGPU lookup)
-        guard !isDeferred else { return }
+        guard !isDeferred else {
+            return
+        }
 
         let newIdentity = HardwareSnapshot.preferenceIdentity(props)
         preferenceIdentity = newIdentity
-        guard !newIdentity.isEmpty, !sampleIsStale else { return }
+
+        guard !newIdentity.isEmpty, !sampleIsStale else {
+            return
+        }
 
         if restoredPreferenceIdentity != newIdentity {
             restoredPreferenceIdentity = newIdentity
@@ -682,29 +1024,54 @@ extension HardwareManager {
             controlsRestoreAttempted = true
             refreshPermissions()
             let handle = service
+
             if handle != 0 {
                 IOObjectRetain(handle)
-                hardwareQueue.async { _ = sendBoolean("DetailedTelemetry", self.detailedLogging, handle); IOObjectRelease(handle) }
+                hardwareQueue.async { _ = sendBoolean("DetailedTelemetry", self.detailedLogging, handle)
+                    IOObjectRelease(handle)
+                }
             }
+
             let saved = loadHardwareSettings()
-            let order = ["SmartFanMode", "FanFullSpeed", "ConservationMode", "RapidChargeMode", "AlwaysOnUSBState", "FnlockMode", "BacklightLevel", "BacklightTimeout", "DisplayOverDrive", "TouchpadLock", "YLogoStatus", "PortLighting"]
+            let order = [
+                "SmartFanMode",
+                "FanFullSpeed",
+                "ConservationMode",
+                "RapidChargeMode",
+                "AlwaysOnUSBState",
+                "FnlockMode",
+                "BacklightLevel",
+                "BacklightTimeout",
+                "DisplayOverDrive",
+                "TouchpadLock",
+                "YLogoStatus",
+                "PortLighting"
+            ]
             restoringControls = order.compactMap { key in saved.values[key].map { (key, $0) } }
             let generation = connectionGeneration
             DispatchQueue.main.async { [weak self] in
-                guard let self = self, generation == self.connectionGeneration else { return }
+                guard let self = self, generation == self.connectionGeneration else {
+                    return
+                }
+
                 self.restoreNextControl()
             }
         } else if !deferredRestoreControls.isEmpty {
             let ready = deferredRestoreControls.filter { featureStatus[$0.key]?.available == true }
+
             if !ready.isEmpty {
                 for (key, saved) in ready {
                     deferredRestoreControls.removeValue(forKey: key)
                     restoringControls.removeAll { $0.0 == key }
                     restoringControls.append((key, saved))
                 }
+
                 let generation = connectionGeneration
                 DispatchQueue.main.async { [weak self] in
-                    guard let self = self, generation == self.connectionGeneration else { return }
+                    guard let self = self, generation == self.connectionGeneration else {
+                        return
+                    }
+
                     self.restoreNextControl()
                 }
             }
@@ -712,23 +1079,38 @@ extension HardwareManager {
     }
 
     private func accept(_ props: NSDictionary) {
-        guard !isShuttingDown else { return }
+        guard !isShuttingDown else {
+            return
+        }
+
         lastControlSnapshot = props
         publish(\.providerClass, (props["IOClass"] as? String) ?? "")
         publish(\.acpiECPath, (props["ACPIECPath"] as? String) ?? "")
         publish(\.acpiHKEYPath, (props["ACPIHKEYPath"] as? String) ?? "")
-        publish(\.acpiAnalysisSupported, props["ThinkPadACPIAnalysisVersion"] as? Int == 1 && props["SafeMode"] as? Bool != true)
+        publish(
+            \.acpiAnalysisSupported,
+            props["ThinkPadACPIAnalysisVersion"] as? Int == 1 && props["SafeMode"] as? Bool != true
+        )
         publish(\.driverVersion, (props["VersionInfo"] as? String) ?? "Unavailable")
         publish(\.profileMatchState, (props["ProfileMatchState"] as? String) ?? "Not reported")
         publish(\.firmwareProfileID, (props["HardwareProfile"] as? String) ?? "")
         featurePollingSupported = props["FeaturePollingVersion"] as? Int == 1
         publish(\.thinkFanProtocolVersion, (props["ThinkFanProtocolVersion"] as? Int) ?? 0)
-        publish(\.thinkFanTelemetrySupported, providerClass == "ThinkVPC" && props["ThinkFanTelemetryVersion"] as? Int == 1 && props["ThinkFanTelemetry"] != nil)
+        publish(
+            \.thinkFanTelemetrySupported,
+            providerClass == "ThinkVPC" && props["ThinkFanTelemetryVersion"] as? Int == 1 && props[
+                "ThinkFanTelemetry"
+            ] !=
+                nil
+        )
         let curveReason = ThinkFanCurvePolicy.unavailableReason(props)
         publish(\.thinkFanCurveSupported, curveReason == nil)
         publish(\.thinkFanCurveReason, curveReason ?? "")
-        publish(\.thinkFanECNeedsHelpers, providerClass == "ThinkVPC" && props["ThinkFanProtocolVersion"] as? Int == 1 &&
-            props["SafeMode"] as? Bool != true && props["EC Capability"] as? String != "RW")
+        publish(
+            \.thinkFanECNeedsHelpers,
+            providerClass == "ThinkVPC" && props["ThinkFanProtocolVersion"] as? Int == 1 &&
+                props["SafeMode"] as? Bool != true && props["EC Capability"] as? String != "RW"
+        )
         publish(\.isFnLocked, (props["FnlockMode"] as? Bool) ?? false)
         publish(\.keyboardBacklight, HardwareSnapshot.integer(props["BacklightLevel"]) ?? -1)
         publish(\.keyboardBacklightTimeout, HardwareSnapshot.integer(props["BacklightTimeout"]) ?? -1)
@@ -737,29 +1119,61 @@ extension HardwareManager {
         publish(\.batteryIndex, HardwareSnapshot.integer(props["BatteryIndex"]) ?? 1)
         publish(\.batteryIndividualAddressing, (props["BatteryIndividualAddressing"] as? Bool) ?? false)
         publish(\.cpuPowerModified, (props["CPUPowerModified"] as? Bool) ?? false)
+
         if let profileID = props["HardwareProfile"] as? String,
-           let labels = HardwareProfiles.all().first(where: { $0["id"] as? String == profileID })?["fan_labels"] as? [String], labels.count == 2 {
+           let labels = HardwareProfiles.all()
+               .first(where: { $0["id"] as? String == profileID })?["fan_labels"] as? [String], labels.count == 2 {
             publish(\.fanLabels, labels)
-        } else { publish(\.fanLabels, ["Fan 1", "Fan 2"]) }
+        } else {
+            publish(\.fanLabels, ["Fan 1", "Fan 2"])
+        }
+
         let descriptors = (props["FeatureStatus"] as? [String: [String: Any]]) ?? [:]
         publish(\.hotkeyProfileID, (props["HardwareProfile"] as? String) ?? lighting.matchedProfileID ?? "")
         let matchState = (props["ProfileMatchState"] as? String) ?? ""
         let sequence = (props["SensorSampleSequence"] as? Int) ?? -1
         let observationAge = sequence != lastSampleSequence ? 0 : Date().timeIntervalSince(lastSampleDate)
-        let sampleIsStale = sequence >= 0 && HardwareSnapshot.stale(props,
-            observedAge: observationAge, uptime: ProcessInfo.processInfo.systemUptime)
+        let sampleIsStale = sequence >= 0 && HardwareSnapshot.stale(
+            props,
+            observedAge: observationAge,
+            uptime: ProcessInfo.processInfo.systemUptime
+        )
         acceptHardwareIdentity(props, matchState: matchState)
         let protocolVersion = (props["ControlProtocolVersion"] as? Int) ?? 0
-        let capabilities = HardwareCapabilities(props, rgbStatus: rgbStatus, rgbMode: rgbMode, sampleIsStale: sampleIsStale)
+        let capabilities = HardwareCapabilities(
+            props,
+            rgbStatus: rgbStatus,
+            rgbMode: rgbMode,
+            sampleIsStale: sampleIsStale
+        )
         let availability = capabilities.features
         publish(\.fanStepsRPM, capabilities.fanStepsRPM)
-        if let state = capabilities.conservationState { publish(\.isConservationOn, state) }
-        if let state = capabilities.rapidChargeState { publish(\.isRapidChargeOn, state) }
+
+        if let state = capabilities.conservationState {
+            publish(\.isConservationOn, state)
+        }
+
+        if let state = capabilities.rapidChargeState {
+            publish(\.isRapidChargeOn, state)
+        }
+
         if availability != featureStatus {
             featureStatus = availability
-            ReYogaDiagnostics.shared.record("capabilities", availability.mapValues { ["available": $0.available, "state": $0.state.rawValue, "reason": $0.reason, "backend": $0.backend] })
+            ReYogaDiagnostics.shared.record(
+                "capabilities",
+                availability.mapValues { [
+                    "available": $0.available,
+                    "state": $0.state.rawValue,
+                    "reason": $0.reason,
+                    "backend": $0.backend
+                ] }
+            )
         }
-        func supported(_ key: String) -> Bool { availability[key]?.available == true }
+
+        func supported(_ key: String) -> Bool {
+            availability[key]?.available == true
+        }
+
         publish(\.hasConservation, supported("ConservationMode"))
         publish(\.hasRapidCharge, supported("RapidChargeMode"))
         publish(\.hasInhibitCharge, supported("InhibitCharge"))
@@ -772,17 +1186,31 @@ extension HardwareManager {
         let profileResult = props["LastControlResult"] as? [String: Any]
         let profileFailed = profileResult?["Property"] as? String == "SmartFanMode" &&
             ((profileResult?["Status"] as? Int) ?? 0) != 0
-        publish(\.powerProfileError, profileFailed ? (profileResult?["Reason"] as? String) ?? "Firmware call failed" : "")
+        publish(
+            \.powerProfileError,
+            profileFailed ? (profileResult?["Reason"] as? String) ?? "Firmware call failed" : ""
+        )
         publish(\.hasOverDrive, supported("DisplayOverDrive"))
         publish(\.hasTouchpadLock, supported("TouchpadLock"))
         publish(\.hasYLogo, supported("YLogoStatus"))
         publish(\.hasPortLighting, supported("PortLighting"))
-        publish(\.hasSpeakerMuteLED, HardwareSnapshot.speakerMuteLEDSupported(providerClass: providerClass, properties: props))
+        publish(
+            \.hasSpeakerMuteLED,
+            HardwareSnapshot.speakerMuteLEDSupported(providerClass: providerClass, properties: props)
+        )
         publish(\.hasFanFullSpeed, supported("FanFullSpeed"))
-        publish(\.hasRGBHardware, providerClass != "ThinkVPC" &&
-            (lighting.matchedProfileID != nil || HardwareProfiles.hasRGBHardware(profileID: firmwareProfileID)))
+        publish(
+            \.hasRGBHardware,
+            providerClass != "ThinkVPC" &&
+                (lighting.matchedProfileID != nil || HardwareProfiles.hasRGBHardware(profileID: firmwareProfileID))
+        )
         acceptFanAndThermalSnapshot(props)
-        acceptControlReadback(props, conservationMask: capabilities.conservationMask, rapidMask: capabilities.rapidChargeMask, powerRanges: capabilities.powerRanges)
+        acceptControlReadback(
+            props,
+            conservationMask: capabilities.conservationMask,
+            rapidMask: capabilities.rapidChargeMask,
+            powerRanges: capabilities.powerRanges
+        )
         acceptTelemetryStatus(props, sequence: sequence, stale: sampleIsStale, protocolVersion: protocolVersion)
         initialized = true
         restoreSavedControlsIfNeeded(props, sampleIsStale: sampleIsStale)
@@ -790,184 +1218,267 @@ extension HardwareManager {
 }
 
 // MARK: - ThinkPad fans
+
 extension HardwareManager {
     func startThinkFanCurve(_ fan: ThinkFanHelper, points: [ThinkFanCurvePoint]? = nil, resuming: Bool = false) {
-        guard !isShuttingDown, points.map(ThinkFanCurvePolicy.valid) ?? true else { return }
+        guard !isShuttingDown, points.map(ThinkFanCurvePolicy.valid) ?? true else {
+            return
+        }
+
         guard service != 0, driverState == .ready else {
-            ReYogaDiagnostics.shared.record("think_fan_curve_rejected", ["reason": "driver_not_ready",
-                "driverState": String(describing: driverState), "servicePresent": service != 0])
+            ReYogaDiagnostics.shared.record("think_fan_curve_rejected", [
+                "reason": "driver_not_ready",
+                "driverState": String(describing: driverState),
+                "servicePresent": service != 0
+            ])
             fan.explainCurveUnavailable("The driver connection is unavailable. Reconnect before starting Custom Curve.")
             feedback(.curveRejected(fan.curveStatus))
+
             return
         }
+
         guard cpuSampleTime > 0, ProcessInfo.processInfo.systemUptime - cpuSampleTime <= 3 else {
-            ReYogaDiagnostics.shared.record("think_fan_curve_rejected", ["reason": "temperature_not_fresh",
-                "source": cpuTemperatureSource, "sampleAgeSeconds": ProcessInfo.processInfo.systemUptime - cpuSampleTime])
-            fan.explainCurveUnavailable("CPU temperature is unavailable or stale. Wait for a fresh reading before starting Custom Curve.")
+            ReYogaDiagnostics.shared.record("think_fan_curve_rejected", [
+                "reason": "temperature_not_fresh",
+                "source": cpuTemperatureSource,
+                "sampleAgeSeconds": ProcessInfo.processInfo
+                    .systemUptime - cpuSampleTime
+            ])
+            fan
+                .explainCurveUnavailable(
+                    "CPU temperature is unavailable or stale. Wait for a fresh reading before starting Custom Curve."
+                )
             feedback(.curveRejected(fan.curveStatus))
+
             return
         }
+
         performThinkFanCommand(fan) {
-            if let points = points { fan.stopCurve(); fan.curvePoints = points }
+            if let points = points {
+                fan.stopCurve()
+                fan.curvePoints = points
+            }
+
             fan.startCurve(temperature: self.cpuTemp, supported: self.thinkFanCurveSupported, saveDraft: !resuming)
         }
     }
 
     private func publishThinkFans(_ main: ThinkFanReading, _ secondary: ThinkFanReading) {
-        publish(\.fan1RPM, main.rpm ?? -1); publish(\.fan2RPM, secondary.rpm ?? -1)
-        fanHelper?.acceptSnapshot(main); fanHelper2?.acceptSnapshot(secondary)
+        publish(\.fan1RPM, main.rpm ?? -1)
+        publish(\.fan2RPM, secondary.rpm ?? -1)
+        fanHelper?.acceptSnapshot(main)
+        fanHelper2?.acceptSnapshot(secondary)
     }
 
     private func acceptThinkFanSnapshot(_ properties: [String: Any]?) {
         let uptime = ProcessInfo.processInfo.systemUptime
+
         guard let sample = ThinkFanSnapshot(properties) else {
             publishThinkFans(ThinkFanReading(nil), ThinkFanReading(nil))
+
             return
         }
+
         let previous = max(lastThinkFanSampleTime, lastThinkFanCommandTime)
-        guard sample.sampledAt >= previous else { return }
+
+        guard sample.sampledAt >= previous else {
+            return
+        }
+
         guard sample.isCurrent(at: uptime, after: previous) else {
             publishThinkFans(ThinkFanReading(nil), ThinkFanReading(nil))
+
             return
         }
+
         lastThinkFanSampleTime = sample.sampledAt
         publishThinkFans(sample.main, sample.secondary)
     }
 
     func performThinkFanCommand(_ fan: ThinkFanHelper, action: () -> Void) {
-        guard !isShuttingDown else { return }
+        guard !isShuttingDown else {
+            return
+        }
+
         guard !ReYogaConstants.isRendering, service != 0, driverState == .ready,
-              fan === (fan.main ? fanHelper : fanHelper2) else { return }
+              fan === (fan.main ? fanHelper : fanHelper2) else {
+            return
+        }
+
         action()
         lastThinkFanCommandTime = ProcessInfo.processInfo.systemUptime
         lastThinkFanSampleTime = lastThinkFanCommandTime
         publish(fan.main ? \.fan1RPM : \.fan2RPM, fan.rpm ?? -1)
         refreshMetrics()
     }
-
 }
 
 // MARK: - Control requests and restore
+
 extension HardwareManager {
     private func loadHardwareSettings() -> SavedHardwareSettings {
         let key = SavedHardwareSettings.storageKey(preferenceIdentity)
+
         if let data = UserDefaults.standard.data(forKey: key),
            let saved = try? JSONDecoder().decode(SavedHardwareSettings.self, from: data),
-           saved.version == 1, saved.identity == preferenceIdentity { return saved }
+           saved.version == 1, saved.identity == preferenceIdentity {
+            return saved
+        }
+
         return SavedHardwareSettings(identity: preferenceIdentity)
     }
+
     private func saveHardwareSetting(_ key: String, target: Int, boolean: Bool) {
         guard !preferenceIdentity.isEmpty,
               !["BatteryIndex", "InhibitCharge", "ForceDischarge"].contains(key),
-              !key.hasPrefix("Charge") else { return }
+              !key.hasPrefix("Charge") else {
+            return
+        }
+
         var saved = loadHardwareSettings()
-        saved.record(key, value: SavedControlValue(value: target, boolean: boolean,
-            powerProfile: key == "CPUBoostPower" || key == "CPUSustainedPower" || key.contains("TargetRPM") ? powerProfile : nil))
-        if let data = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(data, forKey: SavedHardwareSettings.storageKey(preferenceIdentity)) }
+        saved.record(key, value: SavedControlValue(
+            value: target,
+            boolean: boolean,
+            powerProfile: key == "CPUBoostPower" || key == "CPUSustainedPower" ||
+                key.contains("TargetRPM") ? powerProfile : nil
+        ))
+
+        if let data = try? JSONEncoder().encode(saved) {
+            UserDefaults.standard.set(
+                data,
+                forKey: SavedHardwareSettings.storageKey(preferenceIdentity)
+            )
+        }
     }
+
     private func restoreNextControl() {
-        guard !isShuttingDown, !monitoringSuspended, service != 0, driverState == .ready, !isApplying else { return }
+        guard !isShuttingDown, !monitoringSuspended, service != 0, driverState == .ready, !isApplying else {
+            return
+        }
+
         while !restoringControls.isEmpty {
             let (key, saved) = restoringControls.removeFirst()
             let profileMatches = saved.powerProfile == nil || saved.powerProfile == powerProfile
             let rgbPreference: SavedRGBSettings? = UserDefaults.standard.data(forKey: "AppliedRGBSettings")
                 .flatMap { data in
-                    guard data.count <= SavedRGBSettings.maximumSavedBytes else { return nil }
+                    guard data.count <= SavedRGBSettings.maximumSavedBytes else {
+                        return nil
+                    }
+
                     return try? JSONDecoder().decode(SavedRGBSettings.self, from: data)
                 }
+
             let lightingOwnedByRGB = lighting.ownsLighting(key, settings: rgbPreference)
+
             guard featureStatus[key]?.available == true, profileMatches, !lightingOwnedByRGB else {
                 if key == "BacklightTimeout",
                    featureStatus["BacklightLevel"]?.available == true,
                    featureStatus[key]?.available != true,
                    profileMatches, !lightingOwnedByRGB {
                     deferredRestoreControls[key] = saved
-                    ReYogaDiagnostics.shared.record("preference_restore_deferred", ["property": key, "reason": featureStatus[key]?.reason ?? "Waiting for keyboard wake notification"])
+                    ReYogaDiagnostics.shared.record(
+                        "preference_restore_deferred",
+                        [
+                            "property": key,
+                            "reason": featureStatus[key]?.reason ?? "Waiting for keyboard wake notification"
+                        ]
+                    )
                 } else {
-                    ReYogaDiagnostics.shared.record("preference_restore_skipped", ["property": key, "reason": lightingOwnedByRGB ? "USB RGB owns lighting" : !profileMatches ? "Power profile differs" : featureStatus[key]?.reason ?? "Backend unavailable"])
+                    ReYogaDiagnostics.shared.record(
+                        "preference_restore_skipped",
+                        [
+                            "property": key,
+                            "reason": lightingOwnedByRGB ? "USB RGB owns lighting" : !profileMatches ?
+                                "Power profile differs" : featureStatus[key]?.reason ?? "Backend unavailable"
+                        ]
+                    )
                 }
+
                 continue
             }
+
             if let actual = lastControlSnapshot[key] as? NSNumber,
                actual == (saved.boolean ? NSNumber(value: saved.value != 0) : NSNumber(value: saved.value)) {
                 continue
             }
-            apply(key, saved.value, boolean: saved.boolean, title: HardwareFeatureStatus.catalog[key] ?? key, restoring: true)
+
+            apply(
+                key,
+                saved.value,
+                boolean: saved.boolean,
+                title: HardwareFeatureStatus.catalog[key] ?? key,
+                restoring: true
+            )
+
             return
         }
     }
 
-    public func prepareForSystemSleep() {
-        guard !isShuttingDown else { return }
-        monitoringSuspended = true
-        keyMapping.prepareForSleep()
-        controlCancellation.cancel()
-        lastMonitoringReadTime = 0
-        lighting.prepareForSleep()
-        publish(\.additionalTemperatures, [])
-        hardwareQueue.async { self.smcTemperatures.invalidateAdditionalTemperatures() }
-        sleepGeneration &+= 1
-        refreshInFlight = false
-        isApplying = false; applyingControl = nil
-        queuedControls.removeAll(); restoringControls.removeAll(); deferredRestoreControls.removeAll(); pendingFanChecks.removeAll()
-        fanHelper?.setPollingPaused(true); fanHelper2?.setPollingPaused(true)
-        ReYogaDiagnostics.shared.record("system_sleep", ["generation": connectionGeneration])
-        stopMonitoring()
-    }
-
-    public func restoreAfterWake() {
-        guard !isShuttingDown else { return }
-        monitoringSuspended = false
-        controlCancellation = OperationCancellation()
-        lighting.restoreAfterWake()
-        keyMapping.restoreAfterWake()
-        fanHelper?.setPollingPaused(false); fanHelper2?.setPollingPaused(false)
-        restoreOrigin = "wake"
-        ReYogaDiagnostics.shared.record("restore_after_wake", ["generation": connectionGeneration])
-        controlsRestoreAttempted = false
-        restoredPreferenceIdentity = nil
-        if rgbStatus.available { retryRGBDiscovery() }
-        refreshAll()
-        startMonitoring()
-    }
-
     private func dequeueControl() {
-        guard !isShuttingDown, !monitoringSuspended, !queuedControls.isEmpty else { return }
+        guard !isShuttingDown, !monitoringSuspended, !queuedControls.isEmpty else {
+            return
+        }
+
         let next = queuedControls.removeFirst()
         let generation = connectionGeneration
         let sleep = sleepGeneration
         DispatchQueue.main.async {
-            guard generation == self.connectionGeneration, sleep == self.sleepGeneration else { return }
+            guard generation == self.connectionGeneration, sleep == self.sleepGeneration else {
+                return
+            }
+
             self.apply(next.key, next.target, boolean: next.boolean, title: next.title, restoring: next.restoring)
         }
     }
 
     private func apply(_ key: String, _ target: Int, boolean: Bool = false, title: String, restoring: Bool = false) {
-        guard !isShuttingDown, !monitoringSuspended else { return }
+        guard !isShuttingDown, !monitoringSuspended else {
+            return
+        }
+
         if !restoring {
             deferredRestoreControls.removeValue(forKey: key)
             restoringControls.removeAll()
             queuedControls.removeAll { $0.restoring }
         }
+
         if isApplying {
             queuedControls.removeAll { $0.key == key }
+
             guard queuedControls.count < 32 else {
                 ReYogaDiagnostics.shared.record("control_queue_full", ["property": key])
+
                 return
             }
-            queuedControls.append(QueuedControl(key: key, target: target, boolean: boolean, title: title, restoring: restoring))
+
+            queuedControls.append(QueuedControl(
+                key: key,
+                target: target,
+                boolean: boolean,
+                title: title,
+                restoring: restoring
+            ))
+
             return
         }
+
         guard service != 0, featureStatus[key]?.available == true else {
             let reason = featureStatus[key]?.reason ?? "Driver unavailable"
+
             if !restoring {
                 feedback(.control(key: key, target: target, title: title, failure: reason))
             }
+
             ReYogaDiagnostics.shared.record("control_unavailable", ["property": key, "reason": reason])
             dequeueControl()
-            if restoring { DispatchQueue.main.async { self.restoreNextControl() } }
+
+            if restoring {
+                DispatchQueue.main.async { self.restoreNextControl() }
+            }
+
             return
         }
+
         isApplying = true
         applyingControl = key
         let handle = service
@@ -976,115 +1487,271 @@ extension HardwareManager {
         IOObjectRetain(handle)
         let requestID = UUID().uuidString
         let targetValue: Any = boolean ? (target != 0) : target
-        ReYogaDiagnostics.shared.record("control_requested", ["id": requestID, "property": key, "target": targetValue,
-            "origin": restoring ? restoreOrigin : "user", "generation": generation])
+        ReYogaDiagnostics.shared.record("control_requested", [
+            "id": requestID,
+            "property": key,
+            "target": targetValue,
+            "origin": restoring ? restoreOrigin : "user",
+            "generation": generation
+        ])
         let cancellation = controlCancellation
         hardwareQueue.async {
-            let result = DriverControlTransport.perform(key: key, targetValue: targetValue, requestID: requestID, service: handle,
-                isCurrent: { !cancellation.isCancelled })
+            let result = DriverControlTransport.perform(
+                key: key,
+                targetValue: targetValue,
+                requestID: requestID,
+                service: handle,
+                isCurrent: { !cancellation.isCancelled }
+            )
             IOObjectRelease(handle)
             DispatchQueue.main.async {
                 guard !self.isShuttingDown, !self.monitoringSuspended, sleep == self.sleepGeneration,
-                      generation == self.connectionGeneration, handle == self.service else { return }
-                if let snapshot = result.snapshot { self.accept(snapshot) }
+                      generation == self.connectionGeneration, handle == self.service else {
+                    return
+                }
+
+                if let snapshot = result.snapshot {
+                    self.accept(snapshot)
+                }
+
                 self.isApplying = false
                 self.applyingControl = nil
                 self.dequeueControl()
-                if result.confirmed && !restoring { self.saveHardwareSetting(key, target: target, boolean: boolean) }
-                if restoring || !self.restoringControls.isEmpty { DispatchQueue.main.async { self.restoreNextControl() } }
+
+                if result.confirmed && !restoring {
+                    self.saveHardwareSetting(key, target: target, boolean: boolean)
+                }
+
+                if restoring || !self.restoringControls
+                    .isEmpty {
+                    DispatchQueue.main.async { self.restoreNextControl() }
+                }
+
                 if result.confirmed && key.contains("TargetRPM") && target > 0 {
                     let fan = key == "Fan1TargetRPM" ? 0 : 1
                     self.pendingFanChecks[fan] = (target, Date().addingTimeInterval(12))
                 }
+
                 if !restoring || !result.confirmed {
-                    self.feedback(.control(key: key, target: target, title: title, failure: result.confirmed ? nil : result.reason))
+                    self.feedback(.control(
+                        key: key,
+                        target: target,
+                        title: title,
+                        failure: result.confirmed ? nil : result.reason
+                    ))
                 }
             }
         }
     }
 
-    public func toggleFnLock() { apply("FnlockMode", isFnLocked ? 0 : 1, boolean: true, title: "Fn Lock") }
+    public func toggleFnLock() {
+        apply("FnlockMode", isFnLocked ? 0 : 1, boolean: true, title: "Fn Lock")
+    }
+
     public func setKeyboardBacklight(_ level: Int) {
-        guard (0...2).contains(level) else { return }
+        guard (0 ... 2).contains(level) else {
+            return
+        }
+
         apply("BacklightLevel", level, title: "Keyboard Backlight")
     }
+
     public func setKeyboardBacklightTimeout(_ seconds: Int) {
-        guard (0...3600).contains(seconds) else { return }
+        guard (0 ... 3600).contains(seconds) else {
+            return
+        }
+
         apply("BacklightTimeout", seconds, title: "Keyboard idle timeout")
     }
+
     public func selectBattery(_ index: Int) {
-        guard index == 1 || (index == 2 && batteryIndividualAddressing) else { return }
+        guard index == 1 || (index == 2 && batteryIndividualAddressing) else {
+            return
+        }
+
         apply("BatteryIndex", index, title: "Battery")
     }
+
     public func setChargeThreshold(_ key: String, percent: Int) {
-        guard (key == "ChargeStartThreshold" && (0...99).contains(percent)) ||
-              (key == "ChargeStopThreshold" && (1...100).contains(percent)) else { return }
+        guard (key == "ChargeStartThreshold" && (0 ... 99).contains(percent)) ||
+            (key == "ChargeStopThreshold" && (1 ... 100).contains(percent)) else {
+            return
+        }
+
         apply(key, percent, title: key == "ChargeStartThreshold" ? "Charge Start" : "Charge Stop")
     }
+
     public func setPowerProfile(_ mode: Int) {
-        guard (1...3).contains(mode) || (supportsCustomThermalMode && mode == 0xFF) else { return }
+        guard (1 ... 3).contains(mode) || (supportsCustomThermalMode && mode == 0xFF) else {
+            return
+        }
+
         apply("SmartFanMode", mode, title: "Power Profile")
     }
+
     public func setAlwaysOnUSBState(_ state: Int) {
-        guard (0...2).contains(state) else { return }
+        guard (0 ... 2).contains(state) else {
+            return
+        }
+
         apply("AlwaysOnUSBState", state, title: "USB Charging")
     }
+
     public func setFanMinimum(_ fan: Int, rpm: Int) {
-        guard fanLabels.indices.contains(fan), fanStepsRPM.indices.contains(fan), rpm >= 0 else { return }
+        guard fanLabels.indices.contains(fan), fanStepsRPM.indices.contains(fan), rpm >= 0 else {
+            return
+        }
+
         let minimum = fan == 0 ? fan1MinRPM : fan2MinRPM
         let maximum = fan == 0 ? fan1MaxRPM : fan2MaxRPM
         let step = fanStepsRPM[fan]
-        guard maximum > 0, step > 0, rpm == 0 || (rpm >= minimum && rpm <= maximum && rpm % step == 0) else { return }
+
+        guard maximum > 0, step > 0, rpm == 0 || (rpm >= minimum && rpm <= maximum && rpm % step == 0) else {
+            return
+        }
+
         apply(fan == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM", rpm, title: fanLabels[fan])
     }
-    public func resetPowerLimits() { apply("CPUPowerReset", 0, title: "CPU Power Limits") }
+
+    public func resetPowerLimits() {
+        apply("CPUPowerReset", 0, title: "CPU Power Limits")
+    }
+
     public func setPowerLimit(_ key: String, watts: Int) {
-        guard key == "CPUBoostPower" || key == "CPUSustainedPower" else { return }
-        guard let range = powerRanges[key], PowerLimitInput.isValid(String(watts), range: range) else { return }
+        guard key == "CPUBoostPower" || key == "CPUSustainedPower" else {
+            return
+        }
+
+        guard let range = powerRanges[key], PowerLimitInput.isValid(String(watts), range: range) else {
+            return
+        }
+
         apply(key, watts, title: key == "CPUBoostPower" ? "CPU Boost Limit" : "CPU Sustained Limit")
     }
+
     public func restoreAutomaticFans() {
         pendingFanChecks.removeAll()
-        apply("FanControlMode", 0, title: "Manual Fan Minimum") }
-    public func toggleConservation() { apply("ConservationMode", isConservationOn ? 0 : 1, boolean: true, title: "Conservation") }
-    public func toggleRapidCharge() { apply("RapidChargeMode", isRapidChargeOn ? 0 : 1, boolean: true, title: "Rapid Charge") }
-    public func toggleInhibitCharge() { apply("InhibitCharge", isInhibitChargeOn ? 0 : 1, boolean: true, title: "Inhibit Charge") }
-    public func toggleForceDischarge() { apply("ForceDischarge", isForceDischargeOn ? 0 : 1, boolean: true, title: "Force Discharge") }
-    public func toggleFanFullSpeed() { apply("FanFullSpeed", isFanFullSpeedOn ? 0 : 1, boolean: true, title: "Full Speed") }
-    public func toggleOverDrive() { apply("DisplayOverDrive", isOverDriveOn ? 0 : 1, title: "Display Overdrive") }
-    public func toggleTouchpad() { apply("TouchpadLock", isTouchpadLocked ? 0 : 1, title: "Touchpad Lock") }
+        apply("FanControlMode", 0, title: "Manual Fan Minimum")
+    }
+
+    public func toggleConservation() {
+        apply(
+            "ConservationMode",
+            isConservationOn ? 0 : 1,
+            boolean: true,
+            title: "Conservation"
+        )
+    }
+
+    public func toggleRapidCharge() {
+        apply(
+            "RapidChargeMode",
+            isRapidChargeOn ? 0 : 1,
+            boolean: true,
+            title: "Rapid Charge"
+        )
+    }
+
+    public func toggleInhibitCharge() {
+        apply(
+            "InhibitCharge",
+            isInhibitChargeOn ? 0 : 1,
+            boolean: true,
+            title: "Inhibit Charge"
+        )
+    }
+
+    public func toggleForceDischarge() {
+        apply(
+            "ForceDischarge",
+            isForceDischargeOn ? 0 : 1,
+            boolean: true,
+            title: "Force Discharge"
+        )
+    }
+
+    public func toggleFanFullSpeed() {
+        apply(
+            "FanFullSpeed",
+            isFanFullSpeedOn ? 0 : 1,
+            boolean: true,
+            title: "Full Speed"
+        )
+    }
+
+    public func toggleOverDrive() {
+        apply("DisplayOverDrive", isOverDriveOn ? 0 : 1, title: "Display Overdrive")
+    }
+
+    public func toggleTouchpad() {
+        apply("TouchpadLock", isTouchpadLocked ? 0 : 1, title: "Touchpad Lock")
+    }
+
     public func toggleYLogo() {
-        guard hasYLogo else { feedback(.logoUnavailable(featureStatus["YLogoStatus"]?.reason ?? "Logo control unavailable")); return }
+        guard hasYLogo
+        else {
+            feedback(.logoUnavailable(featureStatus["YLogoStatus"]?.reason ?? "Logo control unavailable"))
+
+            return
+        }
+
         if rgbMode != "Factory", rgbStatus.available {
             lighting.setLogoEnabled(!isYLogoOn)
         } else {
-            if rgbStatus.available { lighting.releaseFactoryLighting() }
+            if rgbStatus.available {
+                lighting.releaseFactoryLighting()
+            }
+
             apply("YLogoStatus", isYLogoOn ? 0 : 1, boolean: true, title: "Logo Lighting")
         }
     }
-    public func togglePortLighting() { apply("PortLighting", isPortLightingOn ? 0 : 1, boolean: true, title: "Port Lighting") }
+
+    public func togglePortLighting() {
+        apply(
+            "PortLighting",
+            isPortLightingOn ? 0 : 1,
+            boolean: true,
+            title: "Port Lighting"
+        )
+    }
+
     public func setDetailedLogging(_ enabled: Bool) {
-        guard !isShuttingDown else { return }
+        guard !isShuttingDown else {
+            return
+        }
+
         detailedLogging = enabled
         UserDefaults.standard.set(enabled, forKey: "DetailedLogging")
         let handle = service
+
         if handle != 0 {
             IOObjectRetain(handle)
-            hardwareQueue.async { _ = sendBoolean("DetailedTelemetry", enabled, handle); IOObjectRelease(handle) }
+            hardwareQueue.async { _ = sendBoolean("DetailedTelemetry", enabled, handle)
+                IOObjectRelease(handle)
+            }
         }
+
         ReYogaDiagnostics.shared.record("logging", ["detailed": enabled])
         feedback(.detailedLogging(enabled))
     }
 }
 
 // MARK: - Diagnostics
+
 extension HardwareManager {
     public func exportDiagnostics(to output: URL, completion: @escaping (Result<URL, Error>) -> Void) {
-        guard !isShuttingDown else { completion(.failure(SupportError.message("App is shutting down"))); return }
-        guard !acpiAnalysisBusy, let identifier = exportActivity.begin("Preparing diagnostic export…") else {
-            completion(.failure(SupportError.message("Another export or ACPI analysis is already running.")))
+        guard !isShuttingDown else {
+            completion(.failure(SupportError.message("App is shutting down")))
+
             return
         }
+
+        guard !acpiAnalysisBusy, let identifier = exportActivity.begin("Preparing diagnostic export…") else {
+            completion(.failure(SupportError.message("Another export or ACPI analysis is already running.")))
+
+            return
+        }
+
         HardwareDiagnosticsExporter.export(queue: hardwareQueue, to: output, capture: {
             HardwareDiagnosticsExporter.snapshot(for: self, cpuSampleTime: self.cpuSampleTime)
         }, progress: exportActivity.progress(for: identifier)) { [weak self] result in
@@ -1095,172 +1762,339 @@ extension HardwareManager {
 }
 
 // MARK: - ACPI export
+
 extension HardwareManager {
     public var isThinkPadDevice: Bool {
-        if providerClass == "ThinkVPC" { return true }
-        if providerClass == "IdeaVPC" { return false }
+        if providerClass == "ThinkVPC" {
+            return true
+        }
+
+        if providerClass == "IdeaVPC" {
+            return false
+        }
+
         let name = modelName.isEmpty ? detectedIdentity.name : modelName
+
         return name.contains("ThinkPad")
     }
+
     public var canGenerateACPIBridge: Bool {
-        if providerClass == "ThinkVPC" { return false }
-        if providerClass == "IdeaVPC" { return true }
+        if providerClass == "ThinkVPC" {
+            return false
+        }
+
+        if providerClass == "IdeaVPC" {
+            return true
+        }
+
         return !isThinkPadDevice
     }
+
     public var canGenerateThinkPadSSDT: Bool {
         service != 0 && providerClass == "ThinkVPC" && acpiAnalysisSupported && !acpiAnalysisBusy &&
             ACPIExport.acpiNamespacePath(acpiECPath) != nil &&
             ACPIExport.acpiNamespacePath(acpiHKEYPath) != nil
     }
+
     public func generateThinkPadSSDT(to output: URL, completion: @escaping (Result<URL, Error>) -> Void) {
-        guard canGenerateThinkPadSSDT, !exportActivity.running else { return }
+        guard canGenerateThinkPadSSDT, !exportActivity.running else {
+            return
+        }
+
         acpiAnalysis.generateThinkPadSSDT(service: service, output: output, completion: completion)
     }
+
     public func verifyThinkPadSSDT() {
-        guard canGenerateThinkPadSSDT, !exportActivity.running else { return }
+        guard canGenerateThinkPadSSDT, !exportActivity.running else {
+            return
+        }
+
         acpiAnalysis.verifyThinkPadSSDT(service: service)
     }
 }
 
 // MARK: - UI review fixtures
+
 #if DEBUG
-extension HardwareManager {
-    func loadSensorLayoutPreview(count: Int, includesGPU: Bool = true) {
-        guard ReYogaConstants.isRendering else { return }
-        liveBattery = nil
-        cpuTemp = count > 0 ? 54 : -1
-        fan1RPM = count > 1 ? 2400 : -1
-        gpuTemp = count > 2 && includesGPU ? 49 : -1
-        fan2RPM = count > 3 ? 2200 : -1
-        hasDualFan = count > 3
-        additionalTemperatures = ["TM0P", "TM0D", "TH0a", "TH0b", "TA0P", "TPCD"].prefix(max(0, count - 4)).enumerated().map {
-            SMCTemperatureReader.AdditionalReading(key: $0.element, celsius: 35 + Double($0.offset))
-        }
-    }
+    extension HardwareManager {
+        func loadSensorLayoutPreview(count: Int, includesGPU: Bool = true) {
+            guard ReYogaConstants.isRendering else {
+                return
+            }
 
-    func loadUIFixture(_ props: NSDictionary) {
-        stopMonitoring()
-        controlsRestoreAttempted = true
-        additionalTemperatures = []
-        let snapshot = props.mutableCopy() as! NSMutableDictionary
-        let reviewState = props["UIReview"] as? [String: Any] ?? [:]
-        snapshot["SensorSampleTimeMS"] = reviewState["Stale"] as? Bool == true ? 0 : ProcessInfo.processInfo.systemUptime * 1000
-        applyPreview(HardwarePreviewSnapshot.fixture(snapshot))
-        let events = providerClass == "ThinkVPC" ? thinkEvents : providerClass == "IdeaVPC" ? ideaEvents : [:]
-        specialKeys.synchronize(provider: providerClass, events: events)
-        // Review metadata is consumed only by the DEBUG fixture entry point.
-        guard ReYogaConstants.isRendering, let review = props["UIReview"] as? [String: Any] else { return }
-        if let values = review["AdditionalTemperatures"] as? [String: Double] {
-            additionalTemperatures = values.compactMap { key, value in
-                guard SMCTemperatureReader.AdditionalReading.labels[key] != nil, value.isFinite, value > 0, value < 150 else { return nil }
-                return SMCTemperatureReader.AdditionalReading(key: key, celsius: value)
-            }.sorted { $0.key < $1.key }
+            liveBattery = nil
+            cpuTemp = count > 0 ? 54 : -1
+            fan1RPM = count > 1 ? 2400 : -1
+            gpuTemp = count > 2 && includesGPU ? 49 : -1
+            fan2RPM = count > 3 ? 2200 : -1
+            hasDualFan = count > 3
+            additionalTemperatures = ["TM0P", "TM0D", "TH0a", "TH0b", "TA0P", "TPCD"].prefix(max(0, count - 4))
+                .enumerated().map {
+                    SMCTemperatureReader.AdditionalReading(key: $0.element, celsius: 35 + Double($0.offset))
+                }
         }
-        if let stage = review["ExportStatus"] as? String, !exportActivity.running {
-            _ = exportActivity.begin(stage)
-        }
-        if let rgb = review["RGBAvailable"] as? Bool {
-            rgbStatus = HardwareFeatureStatus(available: rgb, reason: review["RGBReason"] as? String ?? "", backend: "USB HID")
-            hasRGBHardware = rgb || (review["RGBHardware"] as? Bool ?? false)
-        } else if let rgbHw = review["RGBHardware"] as? Bool {
-            hasRGBHardware = rgbHw
-        } else if providerClass == "ThinkVPC" {
-            hasRGBHardware = false
-        } else if let profile = props["HardwareProfile"] as? String {
-            hasRGBHardware = HardwareProfiles.hasRGBHardware(profileID: profile)
-        }
-        if providerClass == "ThinkVPC" {
-            let main = ThinkFanHelper(connection: 0, isMainFan: true)
-            let secondary = ThinkFanHelper(connection: 0, isMainFan: false)
-            main.loadUIReview(rpm: fan1RPM, curve: review["ThinkCurve"] as? Bool == true)
-            secondary.loadUIReview(rpm: fan2RPM, curve: review["ThinkCurve"] as? Bool == true)
-            installFanHelpers(main, secondary: hasDualFan ? secondary : nil)
-        }
-        rgbMode = review["RGBMode"] as? String ?? "Factory"
-        isApplying = review["Applying"] as? Bool ?? false
-        applyingControl = review["ApplyingControl"] as? String
-        acpiAnalysisStatus = review["ACPIStatus"] as? String ?? ""
-        if review["MissingDriver"] as? Bool == true { loadMissingDriverPreview() }
-        if let message = review["DriverError"] as? String {
-            driverState = .unavailable; isConnected = false; driverMessage = message
-        }
-    }
 
-    private func applyPreview(_ preview: HardwarePreviewSnapshot) {
-        isConnected = true
-        driverState = .ready
-        accept(preview.properties)
-        if let reading = preview.cpu { cpuUsesSMC = true; cpuTemp = reading.celsius; cpuTemperatureSource = reading.source }
-        if let reading = preview.gpu { gpuUsesSMC = true; gpuTemp = reading.celsius; gpuTemperatureSource = reading.source }
-        liveBattery = preview.liveBattery
-        batteryDetails = preview.batteryDetails
-    }
+        func loadUIFixture(_ props: NSDictionary) {
+            stopMonitoring()
+            controlsRestoreAttempted = true
+            additionalTemperatures = []
+            let snapshot = props.mutableCopy() as! NSMutableDictionary
+            let reviewState = props["UIReview"] as? [String: Any] ?? [:]
+            snapshot["SensorSampleTimeMS"] = reviewState["Stale"] as? Bool == true ? 0 : ProcessInfo.processInfo
+                .systemUptime * 1000
+            applyPreview(HardwarePreviewSnapshot.fixture(snapshot))
+            let events = providerClass == "ThinkVPC" ? thinkEvents : providerClass == "IdeaVPC" ? ideaEvents : [:]
+            specialKeys.synchronize(provider: providerClass, events: events)
 
-    func loadMissingDriverPreview() {
-        stopMonitoring()
-        isConnected = false
-        driverState = .missing
-        driverMessage = "Firmware driver unavailable. Independent battery, SMC and USB RGB functions remain accessible."
-        featureStatus = [:]
-        hasDualFan = false; hasPowerProfiles = false; powerProfilesReady = false; hasConservation = false; hasRapidCharge = false
-        hasOverDrive = false; hasTouchpadLock = false; hasYLogo = false; hasPortLighting = false; hasAlwaysOnUSB = false; hasFanFullSpeed = false; isFanFullSpeedOn = false
-        hasSpeakerMuteLED = false
-        fan1RPM = -1; fan2RPM = -1; powerProfile = 0
-        telemetryStatus = "Independent sensors"
+            guard ReYogaConstants.isRendering, let review = props["UIReview"] as? [String: Any] else {
+                return
+            }
+
+            if let values = review["AdditionalTemperatures"] as? [String: Double] {
+                additionalTemperatures = values.compactMap { key, value in
+                    guard SMCTemperatureReader.AdditionalReading.labels[key] != nil, value.isFinite, value > 0,
+                          value < 150 else {
+                        return nil
+                    }
+
+                    return SMCTemperatureReader.AdditionalReading(key: key, celsius: value)
+                }.sorted { $0.key < $1.key }
+            }
+
+            if let stage = review["ExportStatus"] as? String, !exportActivity.running {
+                _ = exportActivity.begin(stage)
+            }
+
+            if let rgb = review["RGBAvailable"] as? Bool {
+                rgbStatus = HardwareFeatureStatus(
+                    available: rgb,
+                    reason: review["RGBReason"] as? String ?? "",
+                    backend: "USB HID"
+                )
+                hasRGBHardware = rgb || (review["RGBHardware"] as? Bool ?? false)
+            } else if let rgbHw = review["RGBHardware"] as? Bool {
+                hasRGBHardware = rgbHw
+            } else if providerClass == "ThinkVPC" {
+                hasRGBHardware = false
+            } else if let profile = props["HardwareProfile"] as? String {
+                hasRGBHardware = HardwareProfiles.hasRGBHardware(profileID: profile)
+            }
+
+            if providerClass == "ThinkVPC" {
+                let main = ThinkFanHelper(connection: 0, isMainFan: true)
+                let secondary = ThinkFanHelper(connection: 0, isMainFan: false)
+                main.loadUIReview(rpm: fan1RPM, curve: review["ThinkCurve"] as? Bool == true)
+                secondary.loadUIReview(rpm: fan2RPM, curve: review["ThinkCurve"] as? Bool == true)
+                installFanHelpers(main, secondary: hasDualFan ? secondary : nil)
+            }
+
+            rgbMode = review["RGBMode"] as? String ?? "Factory"
+            isApplying = review["Applying"] as? Bool ?? false
+            applyingControl = review["ApplyingControl"] as? String
+            acpiAnalysisStatus = review["ACPIStatus"] as? String ?? ""
+
+            if review["MissingDriver"] as? Bool == true {
+                loadMissingDriverPreview()
+            }
+
+            if let message = review["DriverError"] as? String {
+                driverState = .unavailable
+                isConnected = false
+                driverMessage = message
+            }
+        }
+
+        private func applyPreview(_ preview: HardwarePreviewSnapshot) {
+            isConnected = true
+            driverState = .ready
+            accept(preview.properties)
+
+            if let reading = preview.cpu {
+                cpuUsesSMC = true
+                cpuTemp = reading.celsius
+                cpuTemperatureSource = reading.source
+            }
+
+            if let reading = preview.gpu {
+                gpuUsesSMC = true
+                gpuTemp = reading.celsius
+                gpuTemperatureSource = reading.source
+            }
+
+            liveBattery = preview.liveBattery
+            batteryDetails = preview.batteryDetails
+        }
+
+        func loadMissingDriverPreview() {
+            stopMonitoring()
+            isConnected = false
+            driverState = .missing
+            driverMessage = "Firmware driver unavailable. Independent battery, SMC and USB RGB functions remain accessible."
+            featureStatus = [:]
+            hasDualFan = false
+            hasPowerProfiles = false
+            powerProfilesReady = false
+            hasConservation = false
+            hasRapidCharge = false
+            hasOverDrive = false
+            hasTouchpadLock = false
+            hasYLogo = false
+            hasPortLighting = false
+            hasAlwaysOnUSB = false
+            hasFanFullSpeed = false
+            isFanFullSpeedOn = false
+            hasSpeakerMuteLED = false
+            fan1RPM = -1
+            fan2RPM = -1
+            powerProfile = 0
+            telemetryStatus = "Independent sensors"
+        }
+
+        func loadReadOnlyPreview(_ handle: io_service_t) {
+            controlsRestoreAttempted = true
+
+            guard let preview = HardwarePreviewSnapshot.readOnly(handle, temperatures: smcTemperatures) else {
+                return
+            }
+
+            applyPreview(preview)
+            batterySummary = liveBattery?.summary ?? ""
+        }
     }
-    func loadReadOnlyPreview(_ handle: io_service_t) {
-        controlsRestoreAttempted = true
-        guard let preview = HardwarePreviewSnapshot.readOnly(handle, temperatures: smcTemperatures) else { return }
-        applyPreview(preview)
-        batterySummary = liveBattery?.summary ?? ""
-    }
-}
 #endif
 
 // MARK: - Hotkey permissions
+
 extension HardwareManager {
-    public func refreshPermissions() { hotkeyManager.refreshPermissions(profileID: hotkeyProfileID, driverReady: driverState == .ready) }
+    public func refreshPermissions() {
+        hotkeyManager.refreshPermissions(
+            profileID: hotkeyProfileID,
+            driverReady: driverState == .ready
+        )
+    }
 }
 
 // MARK: - RGB lighting
+
 extension HardwareManager {
     public func retryRGBDiscovery() {
         lighting.detect(retry: true) { [weak self] profile in self?.acceptRGBDiscovery(profile) }
     }
+
     private func acceptRGBDiscovery(_ profile: String?) {
-        hasRGBHardware = providerClass != "ThinkVPC" && (profile != nil || HardwareProfiles.hasRGBHardware(profileID: firmwareProfileID))
-        if let profile = profile { hotkeyProfileID = profile }
+        hasRGBHardware = providerClass != "ThinkVPC" &&
+            (profile != nil || HardwareProfiles.hasRGBHardware(profileID: firmwareProfileID))
+
+        if let profile = profile {
+            hotkeyProfileID = profile
+        }
+
         refreshPermissions()
     }
-    public func setRGBZone(_ zone: String, color: RGBBytes) { lighting.setRGBZone(zone, color: color) }
-    public func restoreRGBHardwareMode() { lighting.restoreRGBHardwareMode() }
-    public func setRGBEffect(_ mode: String, colors: [String: RGBBytes]) { lighting.setRGBEffect(mode, colors: colors) }
-    public func importRGBColors(from file: URL) { lighting.importRGBColors(from: file) }
+
+    public func setRGBZone(_ zone: String, color: RGBBytes) {
+        lighting.setRGBZone(zone, color: color)
+    }
+
+    public func restoreRGBHardwareMode() {
+        lighting.restoreRGBHardwareMode()
+    }
+
+    public func setRGBEffect(_ mode: String, colors: [String: RGBBytes]) {
+        lighting.setRGBEffect(mode, colors: colors)
+    }
+
+    public func importRGBColors(from file: URL) {
+        lighting.importRGBColors(from: file)
+    }
 }
 
-// MARK: - Shutdown
+// MARK: - Power transitions and shutdown
+
 extension HardwareManager {
+    public func prepareForSystemSleep() {
+        guard !isShuttingDown else {
+            return
+        }
+
+        monitoringSuspended = true
+        keyMapping.prepareForSleep()
+        controlCancellation.cancel()
+        lastMonitoringReadTime = 0
+        lighting.prepareForSleep()
+        publish(\.additionalTemperatures, [])
+        hardwareQueue.async { self.smcTemperatures.invalidateAdditionalTemperatures() }
+        sleepGeneration &+= 1
+        refreshInFlight = false
+        isApplying = false
+        applyingControl = nil
+        queuedControls.removeAll()
+        restoringControls.removeAll()
+        deferredRestoreControls.removeAll()
+        pendingFanChecks.removeAll()
+        fanHelper?.setPollingPaused(true)
+        fanHelper2?.setPollingPaused(true)
+        ReYogaDiagnostics.shared.record("system_sleep", ["generation": connectionGeneration])
+        stopMonitoring()
+    }
+
+    public func restoreAfterWake() {
+        guard !isShuttingDown else {
+            return
+        }
+
+        monitoringSuspended = false
+        controlCancellation = OperationCancellation()
+        lighting.restoreAfterWake()
+        keyMapping.restoreAfterWake()
+        fanHelper?.setPollingPaused(false)
+        fanHelper2?.setPollingPaused(false)
+        restoreOrigin = "wake"
+        ReYogaDiagnostics.shared.record("restore_after_wake", ["generation": connectionGeneration])
+        controlsRestoreAttempted = false
+        restoredPreferenceIdentity = nil
+
+        if rgbStatus.available {
+            retryRGBDiscovery()
+        }
+
+        refreshAll()
+        startMonitoring()
+    }
+
     public func shutdown() {
-        guard !isShuttingDown else { return }
+        guard !isShuttingDown else {
+            return
+        }
+
         isShuttingDown = true
         controlCancellation.cancel()
         connectionGeneration &+= 1
-        queuedControls.removeAll(); restoringControls.removeAll(); deferredRestoreControls.removeAll(); pendingFanChecks.removeAll()
-        refreshInFlight = false; isApplying = false; applyingControl = nil
+        queuedControls.removeAll()
+        restoringControls.removeAll()
+        deferredRestoreControls.removeAll()
+        pendingFanChecks.removeAll()
+        refreshInFlight = false
+        isApplying = false
+        applyingControl = nil
         acpiAnalysis.connectionChanged()
-        fanHelper?.stopCurve(reason: .appShutdown); fanHelper2?.stopCurve(reason: .appShutdown)
+        fanHelper?.stopCurve(reason: .appShutdown)
+        fanHelper2?.stopCurve(reason: .appShutdown)
         hotkeyManager.stop()
         lighting.beginShutdown()
         hardwareQueue.sync {
             self.lighting.shutdownOnHardwareQueue()
             self.smcTemperatures.close()
         }
+
         stopMonitoring()
+
         if cpuPowerModified && service != 0 && featureStatus["CPUPowerReset"]?.available == true {
             let request: NSDictionary = ["Property": "CPUPowerReset", "Value": 0, "RequestID": UUID().uuidString]
             let status = IORegistryEntrySetCFProperty(service, "ControlRequest" as CFString, request)
             ReYogaDiagnostics.shared.record("power_reset_on_quit", ["transport": status])
         }
+
         if manualFanMode && service != 0 {
             let request: NSDictionary = ["Property": "FanControlMode", "Value": 0, "RequestID": UUID().uuidString]
             _ = IORegistryEntrySetCFProperty(service, "ControlRequest" as CFString, request)
@@ -1271,35 +2105,84 @@ extension HardwareManager {
 extension HardwareManager {
     var monitoringReadings: [ThermalReading] {
         guard lastMonitoringReadTime > 0,
-              ProcessInfo.processInfo.systemUptime - lastMonitoringReadTime <= 3 else { return [] }
+              ProcessInfo.processInfo.systemUptime - lastMonitoringReadTime <= 3 else {
+            return []
+        }
+
         return sensorReadings
     }
 
     var sensorReadings: [ThermalReading] {
-        guard !isShuttingDown else { return [] }
+        guard !isShuttingDown else {
+            return []
+        }
+
         var result: [ThermalReading] = []
+
         if cpuTemp.isFinite, cpuTemp > 0 {
-            result.append(ThermalReading(id: "cpu", name: "CPU", source: cpuTemperatureSource, value: cpuTemp, unit: "°C"))
+            result.append(ThermalReading(
+                id: "cpu",
+                name: "CPU",
+                source: cpuTemperatureSource,
+                value: cpuTemp,
+                unit: "°C"
+            ))
         }
+
         if gpuTemp.isFinite, gpuTemp > 0 {
-            result.append(ThermalReading(id: "gpu", name: "GPU", source: gpuTemperatureSource, value: gpuTemp, unit: "°C"))
+            result.append(ThermalReading(
+                id: "gpu",
+                name: "GPU",
+                source: gpuTemperatureSource,
+                value: gpuTemp,
+                unit: "°C"
+            ))
         }
+
         for (index, rpm) in [fan1RPM, fan2RPM].enumerated() where rpm >= 0 && (index == 0 || hasDualFan) {
-            result.append(ThermalReading(id: "fan:\(index)", name: fanLabels.indices.contains(index) ? fanLabels[index] : localizedMessage("Fan %@", String(index + 1)), source: providerClass, value: Double(rpm), unit: "RPM"))
+            result.append(ThermalReading(
+                id: "fan:\(index)",
+                name: fanLabels.indices.contains(index) ? fanLabels[index] : localizedMessage(
+                    "Fan %@",
+                    String(index + 1)
+                ),
+                source: providerClass,
+                value: Double(rpm),
+                unit: "RPM"
+            ))
         }
+
         for reading in additionalTemperatures {
             let storage = reading.source == "NVMe SMART"
-            result.append(ThermalReading(id: (storage ? "storage:" : "smc:") + reading.key,
-                name: storage ? localizedMessage("SSD %@", reading.deviceName ?? "NVMe") : reading.title,
-                source: reading.source + " / " + reading.key, value: reading.celsius, unit: "°C", sampledAt: reading.sampledAt))
+            result.append(ThermalReading(
+                id: (storage ? "storage:" : "smc:") + reading.key,
+                name: storage ? localizedMessage("SSD %@", reading.deviceName ?? "NVMe") :
+                    reading.title,
+                source: reading.source + " / " + reading.key,
+                value: reading.celsius,
+                unit: "°C",
+                sampledAt: reading.sampledAt
+            ))
         }
+
         if let temperature = liveBattery?.temperatureCelsius, temperature.isFinite, temperature > 0 {
-            result.append(ThermalReading(id: "battery", name: "Battery", source: liveBattery?.source ?? "", value: temperature, unit: "°C"))
+            result.append(ThermalReading(
+                id: "battery",
+                name: "Battery",
+                source: liveBattery?.source ?? "",
+                value: temperature,
+                unit: "°C"
+            ))
         }
+
         return result.map { reading in
             var reading = reading
             reading.generation = connectionIdentity
-            if reading.sampledAt == nil { reading.sampledAt = lastMonitoringReadTime }
+
+            if reading.sampledAt == nil {
+                reading.sampledAt = lastMonitoringReadTime
+            }
+
             return reading
         }
     }

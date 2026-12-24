@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Original work: Copyright (c) 2020 Zhen.
-
 #include "IdeaVPC.hpp"
 #include "../WMI/IdeaWMI.hpp"
 #include <IOKit/IODeviceTreeSupport.h>
@@ -8,14 +7,16 @@
 bool IdeaVPC::initEC() {
     UInt32 state, attempts = 0;
 
-    // _REG will write Arg1 to ECAV (or OKEC on old machines) to connect / disconnect the region
+    // _REG records region availability in ECAV, or OKEC on older firmware.
     if (ec->validateObject(getECStatus) == kIOReturnSuccess) {
         do {
             if (ec->evaluateInteger(getECStatus, &state) == kIOReturnSuccess && state != 0) {
                 if (attempts != 0)
                     setProperty("EC Access Retries", attempts, 8);
+
                 return true;
             }
+
             IOSleep(100);
         } while (++attempts < 5);
         AlwaysLog(updateFailure, getECStatus);
@@ -26,36 +27,44 @@ bool IdeaVPC::initEC() {
             if (ec->evaluateInteger(getECStatusLegacy, &state) == kIOReturnSuccess && state != 0) {
                 if (attempts != 0)
                     setProperty("EC Access Retries", attempts, 8);
+
                 return true;
             }
+
             IOSleep(100);
         } while (++attempts < 5);
         AlwaysLog(updateFailure, getECStatusLegacy);
     }
 
-    // fallback to battery mode since some laptop don't have available keyboard mode
+    // Some firmware exposes battery mode but no keyboard mode for the readiness probe.
     do {
         if (vpc->evaluateInteger(getBatteryMode, &state) == kIOReturnSuccess ||
             vpc->evaluateInteger(getKeyboardMode, &state) == kIOReturnSuccess) {
             setProperty("EC Access Retries", attempts, 8);
+
             return true;
         }
+
         IOSleep(100);
     } while (++attempts < 10);
     AlwaysLog(initFailure, getBatteryMode);
+
     return false;
 }
 
 void IdeaVPC::updateKeyboardCapability() {
     UInt32 kbdState = 0;
     const bool hasHals = vpc->evaluateInteger(getKeyboardMode, &kbdState) == kIOReturnSuccess;
+
     if (!hasHals)
         AlwaysLog(toggleError, keyboardPrompt, kIOReturnError);
 
     backlightCap = hasHals && (BIT(HA_BACKLIGHT_CAP) & kbdState);
     kbdBacklightType = 0;
+
     if (vpc->validateObject(kbdBacklightControl) == kIOReturnSuccess) {
         UInt32 kblcType = 0;
+
         if (evaluateIntegerParam(kbdBacklightControl, &kblcType, KBD_BL_QUERY_TYPE) == kIOReturnSuccess) {
             if (kblcType == KBD_BL_TRISTATE_TYPE) {
                 kbdBacklightType = KBD_BL_TRISTATE;
@@ -66,11 +75,13 @@ void IdeaVPC::updateKeyboardCapability() {
             }
         }
     }
+
     if (!backlightCap)
         setProperty(backlightPrompt, "unsupported");
     setProperty(autoBacklightPrompt, automaticBacklightMode, 8);
 
     FnlockCap = hasHals && (BIT(HA_FNLOCK_CAP) & kbdState);
+
     if (!FnlockCap)
         setProperty(FnKeyPrompt, "unsupported");
 
@@ -84,6 +95,7 @@ void IdeaVPC::updateKeyboardCapability() {
     alwaysOnUSBCap = hasHals && (BIT(HA_AOUSB_CAP) & kbdState);
     alwaysOnUSBBatCap = hasHals && (BIT(HA_AOUSBBAT_CAP) & kbdState);
     setProperty("AlwaysOnUSBBatteryCap", alwaysOnUSBBatCap);
+
     if (!alwaysOnUSBCap)
         setProperty(alwaysOnUSBPrompt, "unsupported");
 }
@@ -93,22 +105,28 @@ void IdeaVPC::updateBatteryCapability() {
     IOReturn ret;
 
     ret = vpc->evaluateInteger(getBatteryMode, &batState);
+
     if (ret != kIOReturnSuccess) {
         AlwaysLog(toggleError, batteryPrompt, ret);
+
         return;
     }
 
     rapidChargeCap = BIT(BM_RAPIDCHARGE_CAP) & batState;
+
     if (!rapidChargeCap)
         setProperty(rapidChargePrompt, "unsupported");
 
     OSDictionary *bat0 = OSDictionary::withCapacity(5);
     OSDictionary *bat1 = OSDictionary::withCapacity(5);
+
     if (!bat0 || !bat1) {
         OSSafeReleaseNULL(bat0);
         OSSafeReleaseNULL(bat1);
+
         return;
     }
+
     if (BIT(BM0_BATTERYBAD_BIT) & batState) {
         bat0->setObject("Critical", kOSBooleanTrue);
         setProperty("Battery", "Critical");
@@ -126,9 +144,11 @@ void IdeaVPC::updateBatteryCapability() {
     if (updateBatteryID(bat0, bat1) && updateBatteryInfo(bat0, bat1)) {
         if (bat0->getCount())
             setProperty("Battery 0", bat0);
+
         if (bat1->getCount())
             setProperty("Battery 1", bat1);
     }
+
     bat0->release();
     bat1->release();
 }
@@ -146,42 +166,59 @@ void IdeaVPC::initNativeProfile() {
     setProperty("NativeTelemetryProfile", false);
     setProperty("ProfileMatchState", "unmatched");
     setProperty("ProfileMatchStage", "start");
-    setProperty("ProfileMatchReason", bridgeDisabled ? "ACPI profile discovery disabled by -reynobridge" : "No compatible hardware profile matched; WMI remains available");
-    setProperty("NativeTelemetryReason", bridgeDisabled ? "ACPI profile discovery disabled by -reynobridge" : "No compatible hardware profile matched; WMI remains available");
+    setProperty("ProfileMatchReason", bridgeDisabled ? "ACPI profile discovery disabled by -reynobridge"
+                                                     : "No compatible hardware profile matched; WMI remains available");
+    setProperty("NativeTelemetryReason", bridgeDisabled
+                                             ? "ACPI profile discovery disabled by -reynobridge"
+                                             : "No compatible hardware profile matched; WMI remains available");
+
     if (bridgeDisabled || !ec) {
         setProperty("ProfileMatchStage", bridgeDisabled ? "disabled_by_boot_argument" : "ec_unavailable");
         AlwaysLog("Profile match skipped: %s", bridgeDisabled ? "disabled by -reynobridge" : "EC unavailable");
+
         return;
     }
+
     const OSData *table = vpc->getACPITableData("DSDT", 0);
+
     if (!table || table->getLength() < 36 || table->getLength() > 1024 * 1024) {
         setProperty("ProfileMatchStage", "dsdt_unavailable");
         setProperty("ProfileMatchReason", "DSDT unavailable or outside the validated size range");
         AlwaysLog("Profile match failed: DSDT unavailable or invalid size (%u)", table ? table->getLength() : 0);
+
         return;
     }
+
     const auto bytes = static_cast<const UInt8 *>(table->getBytesNoCopy());
     const UInt32 length = UInt32(bytes[4]) | UInt32(bytes[5]) << 8 | UInt32(bytes[6]) << 16 | UInt32(bytes[7]) << 24;
+
     if (memcmp(bytes, "DSDT", 4) || length != table->getLength()) {
         setProperty("ProfileMatchStage", "dsdt_header_invalid");
         setProperty("ProfileMatchReason", "DSDT header or length is invalid");
-        AlwaysLog("Profile match failed: DSDT header/length invalid (declared=%u actual=%u)", length, table->getLength());
+        AlwaysLog("Profile match failed: DSDT header/length invalid (declared=%u actual=%u)", length,
+                  table->getLength());
+
         return;
     }
+
     UInt8 checksum = 0;
+
     for (UInt32 i = 0; i < length; ++i)
         checksum += bytes[i];
     setProperty("FirmwareDSDTLength", length, 32);
     setProperty("FirmwareDSDTChecksum", bytes[9], 32);
+
     if (checksum) {
         setProperty("ProfileMatchStage", "dsdt_checksum_invalid");
         setProperty("ProfileMatchReason", "DSDT checksum is invalid");
         AlwaysLog("Profile match failed: DSDT checksum invalid (0x%02x)", checksum);
+
         return;
     }
 
     char oemTableID[9] = {};
     memcpy(oemTableID, bytes + 16, 8);
+
     for (int i = 7; i >= 0 && (oemTableID[i] == ' ' || oemTableID[i] == 0); --i)
         oemTableID[i] = 0;
     setProperty("FirmwareDSDTOEMTableID", oemTableID);
@@ -192,19 +229,24 @@ void IdeaVPC::initNativeProfile() {
     collectFirmwareIdentity(identity, true, false);
     constexpr unsigned checked = sizeof(ReYogaNativeProfiles) / sizeof(ReYogaNativeProfiles[0]);
     setProperty("ProfileMatchProfilesChecked", checked, 32);
+
     if (memcmp(bytes + 10, "LENOVO", 6)) {
         setProperty("ProfileMatchStage", "vendor_unverified");
         setProperty("ProfileMatchReason", "DSDT OEM vendor is not LENOVO; generic interfaces remain available");
+
         return;
     }
+
     const auto match = ReYogaFirmware::select(ReYogaNativeProfiles, checked, identity, oemTableID);
     setProperty("ProfileMatchOEMMatches", match.oemMatches, 32);
     const ReYogaNativeProfile *candidate = match.profile;
     const bool pciMatched = match.pciMatched;
+
     if (!candidate) {
         const char *state = "unmatched";
         const char *stage = "unsupported_firmware";
         const char *reason = "No matching machine type, BIOS family and OEM table; unsupported firmware is likely";
+
         switch (match.state) {
         case ReYogaFirmware::MatchState::missingIdentity:
             stage = "identity_unavailable";
@@ -223,12 +265,14 @@ void IdeaVPC::initNativeProfile() {
         default:
             break;
         }
+
         setProperty("ProfileMatchState", state);
         setProperty("ProfileMatchStage", stage);
         setProperty("ProfileMatchReason", reason);
         setProperty("NativeTelemetryReason", reason);
-        AlwaysLog("Profile not verified: state=%s stage=%s machine=%s bios=%s oem_matches=%u",
-                  state, stage, identity.machine, identity.bios, match.oemMatches);
+        AlwaysLog("Profile not verified: state=%s stage=%s machine=%s bios=%s oem_matches=%u", state, stage,
+                  identity.machine, identity.bios, match.oemMatches);
+
         return;
     }
     // Identity and telemetry availability are independent: a powered-off GPU
@@ -239,17 +283,20 @@ void IdeaVPC::initNativeProfile() {
     setProperty("NativeTelemetryProfile", true);
     setProperty("ProfileMatchState", pciMatched ? "pci_matched" : "identity_matched");
     setProperty("ProfileMatchStage", "identified");
-    setProperty("ProfileMatchReason", pciMatched ? "PCI subsystem ID and DSDT OEM table matched" : "Machine type and DSDT OEM table matched");
+    setProperty("ProfileMatchReason",
+                pciMatched ? "PCI subsystem ID and DSDT OEM table matched" : "Machine type and DSDT OEM table matched");
     setProperty("NativeTelemetryReason", "Sensor reads are validated individually; profiles are read-only");
     UInt32 profileFanCount = 0;
+
     if (candidate->fields[ReYogaSensor::Fan2][0] != '\0')
         profileFanCount = 2;
     else if (candidate->fields[ReYogaSensor::Fan1][0] != '\0')
         profileFanCount = 1;
+
     if (profileFanCount > 0)
         setProperty("Fan number", profileFanCount, 32);
-    AlwaysLog("Profile identified: id=%s machine=%s bios=%s fans=%u",
-              candidate->id, identity.machine, identity.bios, profileFanCount);
+    AlwaysLog("Profile identified: id=%s machine=%s bios=%s fans=%u", candidate->id, identity.machine, identity.bios,
+              profileFanCount);
 }
 
 void IdeaVPC::syncLegionFanCapability() {
@@ -266,16 +313,19 @@ void IdeaVPC::syncLegionFanCapability() {
 void IdeaVPC::initBridge() {
     UInt32 bridgeID = 0;
     // Only the read-only named-field ACPI bridge v1 (0x52590101) is accepted.
-    legionBridge = !bridgeDisabled && ec->evaluateInteger("RYID", &bridgeID) == kIOReturnSuccess &&
-                   bridgeID == 0x52590101;
+    legionBridge =
+        !bridgeDisabled && ec->evaluateInteger("RYID", &bridgeID) == kIOReturnSuccess && bridgeID == 0x52590101;
     legionBridgeVersion = legionBridge ? 1 : 0;
     setProperty("ACPIBridgeVersion", legionBridgeVersion, 32);
+
     if (!legionBridge)
         return;
     OSObject *identity = nullptr;
+
     if (ec->evaluateObject("RYPN", &identity) == kIOReturnSuccess && OSDynamicCast(OSString, identity))
         setProperty("ACPIBridgeProfile", identity);
     OSSafeReleaseNULL(identity);
+
     if (ec->evaluateObject("RYNM", &identity) == kIOReturnSuccess && OSDynamicCast(OSString, identity))
         setProperty("ACPIBridgeProfileName", identity);
     OSSafeReleaseNULL(identity);
@@ -284,8 +334,8 @@ void IdeaVPC::initBridge() {
     auto bridgeProfile = OSDynamicCast(OSString, getProperty("ACPIBridgeProfile"));
     auto conflict = OSDynamicCast(OSBoolean, getProperty("FirmwareIdentityConflict"));
     auto matchState = OSDynamicCast(OSString, getProperty("ProfileMatchState"));
-    if (!nativeProfile ||
-        !bridgeProfile || !matchState ||
+
+    if (!nativeProfile || !bridgeProfile || !matchState ||
         (!matchState->isEqualTo("pci_matched") && !matchState->isEqualTo("identity_matched")) ||
         (conflict && conflict->getValue()) || !bridgeProfile->isEqualTo(nativeProfile->id)) {
         legionBridge = false;
@@ -300,9 +350,11 @@ void IdeaVPC::initBridge() {
 void IdeaVPC::mergeWMIFanCount(IOService *provider) {
     auto fans = provider->getProperty("Fan number");
     auto num = OSDynamicCast(OSNumber, fans);
+
     if (num == nullptr || num->unsigned32BitValue() == 0 || num->unsigned32BitValue() > 2)
         return;
     auto existing = OSDynamicCast(OSNumber, getProperty("Fan number"));
+
     if (existing == nullptr || num->unsigned32BitValue() > existing->unsigned32BitValue())
         setProperty("Fan number", fans);
 }
@@ -311,6 +363,7 @@ bool IdeaVPC::examineWMI(IOService *provider) {
     auto feature = OSDynamicCast(OSString, provider->getProperty("Feature"));
     auto copyFanBounds = [&](IOService *source) {
         const char *boundKeys[] = {"Fan1MinRPM", "Fan1MaxRPM", "Fan2MinRPM", "Fan2MaxRPM"};
+
         for (const char *key : boundKeys) {
             if (!getProperty(key)) {
                 if (auto val = source->getProperty(key))
@@ -318,8 +371,10 @@ bool IdeaVPC::examineWMI(IOService *provider) {
             }
         }
     };
+
     if (feature && feature->isEqualTo("Game Zone")) {
         wmig = OSDynamicCast(IdeaWMIGameZone, provider);
+
         if (wmig) {
             setProperty("Game Zone", provider);
             setProperty("LenovoFanMethod", wmig->hasFanMethod);
@@ -330,6 +385,7 @@ bool IdeaVPC::examineWMI(IOService *provider) {
         }
     } else if (feature && feature->isEqualTo("Other Mode")) {
         wmio = OSDynamicCast(IdeaWMIOtherMode, provider);
+
         if (wmio) {
             mergeWMIFanCount(provider);
             copyFanBounds(provider);
@@ -338,6 +394,7 @@ bool IdeaVPC::examineWMI(IOService *provider) {
         }
     } else if (feature && feature->isEqualTo("Super Hotkey")) {
         wmih = OSDynamicCast(IdeaWMIHotkey, provider);
+
         if (wmih) {
             muteLEDSupport = wmih->muteLEDSupport;
             micMuteLEDSupport = wmih->micMuteLEDSupport;
@@ -347,9 +404,11 @@ bool IdeaVPC::examineWMI(IOService *provider) {
     } else if (feature && feature->isEqualTo("Yoga Mode Control")) {
         yogaModeWMI = true;
         setProperty("YogaModeWMI", true);
+
         if (auto posture = provider->getProperty("YogaMode"))
             setProperty("YogaMode", posture);
     }
+
     return true;
 }
 

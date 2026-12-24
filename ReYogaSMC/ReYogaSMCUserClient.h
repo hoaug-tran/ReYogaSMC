@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
-//
-// ReYogaSMCUserClient.h
 // Shared kernel/userspace wire protocol. Keep this header C-compatible.
-//
 // Original work: Copyright (c) 2020 Zhen.
-
 #ifndef REYOGA_SMC_USER_CLIENT_H
 #define REYOGA_SMC_USER_CLIENT_H
 
@@ -31,12 +27,18 @@ enum {
 
 // User-client protocol values. These are NOT raw EC register offsets.
 enum {
+    // Zero-based fan IDs 0/1; replies contain RPM low, RPM high, control byte.
     kRYSMCMaxFanIndex = 1,
     kRYSMCFanReplySize = 3,
+    // Sampling sentinel; direct controls use validated legacy control bytes.
     kRYSMCFanQueryRPM = 0x100,
+    // Disengaged/full-speed EC command; watchdog API still owns recovery.
     kRYSMCFanCurveFullSpeed = 0x47,
+    // Sole supported notification registration type; other types are rejected.
     kRYSMCNotificationType = 0,
+    // Root broker authorization protocol revision; independent of app version.
     kRYSMCFanAuthorizationVersion = 1,
+    // Audit token is eight fixed 32-bit words (32 bytes), copied before validation.
     kRYSMCAuditTokenWords = 8
 };
 
@@ -44,8 +46,10 @@ enum {
 // 'ref' is explicitly 64-bit; do not depend on SDK typedef differences.
 typedef struct SMCNotificationMessage {
     mach_msg_header_t header;
+    // Firmware/vendor event ID, followed by event-specific 32-bit data.
     uint32_t event;
     uint32_t data;
+    // Opaque user registration context echoed verbatim; never dereferenced in kernel.
     uint64_t ref;
 } SMCNotificationMessage;
 

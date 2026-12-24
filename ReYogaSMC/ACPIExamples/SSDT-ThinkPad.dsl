@@ -1,3 +1,8 @@
+/* Manual namespace adapter for the paths below. RE1B/WE1B operate on bytes;
+ * RECB/WECB length is interpreted as bits and rounded up to whole bytes here.
+ * Driver method_recb accepts bytes and passes size * 8 to AML RECB. Preserve
+ * this unit conversion. EC writes require separate reviewed target support.
+ */
 // Update EC and HKEY paths to match the ACPI namespace before compiling.
 // EC thermal offsets are firmware-specific; sensor fields are not added here.
 DefinitionBlock ("", "SSDT", 2, "hack", "ThinkPad", 0x00000000)

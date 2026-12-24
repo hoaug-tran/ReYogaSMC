@@ -1,10 +1,12 @@
 """Fault-inject production WMI, ownership and notifier paths without kernel I/O."""
+
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
 try:
     from .source_tools import function
 except ImportError:
@@ -20,12 +22,28 @@ class KernelAllocationTests(unittest.TestCase):
         base = (ROOT / 'ReYogaSMC/ReYogaBaseService.cpp').read_text()
         smc = (ROOT / 'ReYogaSMC/ReYogaSMC.cpp').read_text()
         probe = function((ROOT / 'ReYogaSMC/ReYogaVPC.cpp').read_text(), 'void ReYogaVPC::probeWMI(')
-        pair = probe.split('DebugLog("WMI available at %s", dev->getName());', 1)[1].split('wmi->release();', 1)[0] + 'wmi->release();'
-        methods = '\n'.join([
-            function(wmi, signature) for signature in ('void le_uuid_dec(', 'bool WMI::parseWDGEntry(',
-                'bool WMI::enableEvent(', 'bool WMI::getEventData(')])
-        methods += '\n' + '\n'.join((function(base, 'void ReYogaBaseService::free('),
-            function(smc, 'void ReYogaSMC::stop('), function(smc, 'bool ReYogaSMC::vsmcNotificationHandler(')))
+        pair = (
+            probe.split('DebugLog("WMI available at %s", dev->getName());', 1)[1].split('wmi->release();', 1)[0]
+            + 'wmi->release();'
+        )
+        methods = '\n'.join(
+            [
+                function(wmi, signature)
+                for signature in (
+                    'void le_uuid_dec(',
+                    'bool WMI::parseWDGEntry(',
+                    'bool WMI::enableEvent(',
+                    'bool WMI::getEventData(',
+                )
+            ]
+        )
+        methods += '\n' + '\n'.join(
+            (
+                function(base, 'void ReYogaBaseService::free('),
+                function(smc, 'void ReYogaSMC::stop('),
+                function(smc, 'bool ReYogaSMC::vsmcNotificationHandler('),
+            )
+        )
         fixture = r'''
 #include <atomic>
 #include <cassert>
@@ -133,7 +151,8 @@ int main(){
             ('Platform/ThinkVPCFan.cpp', 'void ThinkVPC::updateFans('),
         ]
         implementation = '\n'.join(function((kernel / path).read_text(), signature) for path, signature in methods)
-        fixture = r"""
+        fixture = (
+            r"""
 #include <atomic>
 #include <cassert>
 #include <cstdint>
@@ -263,7 +282,9 @@ struct ThinkVPC {
     }
     void updateFans();
 };
-""" + implementation + r"""
+"""
+            + implementation
+            + r"""
 int main() {
     ReYogaVPC device;
     IOService consumer;
@@ -316,18 +337,23 @@ int main() {
     assert(allocations == 1 && fans.props.values.at("Fan1RPM") == 2400 && fans.props.values.at("Fan2RPM") == 0);
 }
 """
+        )
         self.run_fixture(fixture)
 
     @unittest.skipUnless(shutil.which('g++') or shutil.which('clang++'), 'C++ compiler required')
     def test_notification_right_transfer_and_teardown(self):
         source = (ROOT / 'ReYogaSMC/ReYogaSMCUserClient.cpp').read_text()
-        methods = '\n'.join(function(source, signature) for signature in (
-            'IOReturn ReYogaSMCUserClient::registerNotificationPort(',
-            'IOReturn ReYogaSMCUserClient::registerPortGated(',
-            'void ReYogaSMCUserClient::clearNotificationGated(',
-            'IOReturn ReYogaSMCUserClient::closeGated(',
-            'IOReturn ReYogaSMCUserClient::sendNotification(',
-            'IOReturn ReYogaSMCUserClient::notifyGated('))
+        methods = '\n'.join(
+            function(source, signature)
+            for signature in (
+                'IOReturn ReYogaSMCUserClient::registerNotificationPort(',
+                'IOReturn ReYogaSMCUserClient::registerPortGated(',
+                'void ReYogaSMCUserClient::clearNotificationGated(',
+                'IOReturn ReYogaSMCUserClient::closeGated(',
+                'IOReturn ReYogaSMCUserClient::sendNotification(',
+                'IOReturn ReYogaSMCUserClient::notifyGated(',
+            )
+        )
         fixture = r'''
 #include <cassert>
 #include <cstdint>
@@ -426,8 +452,19 @@ int main() {
             cpp.write_text(fixture)
             executable = cpp.with_suffix('.exe')
             sanitizers = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if sys.platform != 'win32' else []
-            build = subprocess.run([shutil.which('g++') or shutil.which('clang++'), '-std=c++14', *sanitizers, str(cpp),
-                                    '-o', str(executable)], capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                [
+                    shutil.which('g++') or shutil.which('clang++'),
+                    '-std=c++14',
+                    *sanitizers,
+                    str(cpp),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

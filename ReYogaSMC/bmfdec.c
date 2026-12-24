@@ -25,9 +25,9 @@ typedef uint32_t __u32;
 typedef uint16_t __u16;
 
 #ifdef DEBUG
-#define LOG_DECOMP(...)                                  \
-    do {                                                 \
-        IOLog("RYSMC - Debug: ReYogaBMF: " __VA_ARGS__); \
+#define LOG_DECOMP(...)                                                                                                \
+    do {                                                                                                               \
+        IOLog("RYSMC - Debug: ReYogaBMF: " __VA_ARGS__);                                                               \
     } while (0)
 #else
 #define LOG_DECOMP(...)
@@ -61,46 +61,42 @@ See file COPYING for details.
 
 */
 
-#define M_MOVSB(D, S, C) \
-    for (; (C); (C)--)   \
+#define M_MOVSB(D, S, C)                                                                                               \
+    for (; (C); (C)--)                                                                                                 \
     *((__u8 *)(D)++) = *((__u8 *)(S)++)
 
 #if !defined(le16_to_cpu)
-/* for old kernel versions - works only on i386 */
+/* Identity conversion requires a little-endian host. */
 #define le16_to_cpu(v) (v)
 #endif
 
-/* for reading and writting from/to bitstream */
 typedef struct {
     __u32 buf; /* bit buffer */
-    int pb;    /* already readed bits from buf */
-    __u16 *pd; /* first not readed input data */
-    __u16 *pe; /* after end of data */
+    int pb;    /* Consumed bits in buf. */
+    __u16 *pd; /* Next unread input word. */
+    __u16 *pe; /* One past the input words. */
 } bits_t;
 
-const unsigned dblb_bmsk[] =
-    {0x0, 0x1, 0x3, 0x7, 0xF, 0x1F, 0x3F, 0x7F, 0xFF,
-     0x1FF, 0x3FF, 0x7FF, 0xFFF, 0x1FFF, 0x3FFF, 0x7FFF, 0xFFFF};
+const unsigned dblb_bmsk[] = {0x0,   0x1,   0x3,   0x7,   0xF,    0x1F,   0x3F,   0x7F,  0xFF,
+                              0x1FF, 0x3FF, 0x7FF, 0xFFF, 0x1FFF, 0x3FFF, 0x7FFF, 0xFFFF};
 
-/* read next 16 bits from input */
-#define RDN_G16(bits)                                                   \
-    {                                                                   \
-        (bits).buf >>= 16;                                              \
-        (bits).pb -= 16;                                                \
-        if ((bits).pd < (bits).pe) {                                    \
-            (bits).buf |= ((__u32)(le16_to_cpu(*((bits).pd++)))) << 16; \
-        };                                                              \
+#define RDN_G16(bits)                                                                                                  \
+    {                                                                                                                  \
+        (bits).buf >>= 16;                                                                                             \
+        (bits).pb -= 16;                                                                                               \
+        if ((bits).pd < (bits).pe) {                                                                                   \
+            (bits).buf |= ((__u32)(le16_to_cpu(*((bits).pd++)))) << 16;                                                \
+        };                                                                                                             \
     }
 
 /* prepares at least 16 bits for reading */
-#define RDN_PR(bits, u)              \
-    {                                \
-        if ((bits).pb >= 16)         \
-            RDN_G16(bits);           \
-        u = (bits).buf >> (bits).pb; \
+#define RDN_PR(bits, u)                                                                                                \
+    {                                                                                                                  \
+        if ((bits).pb >= 16)                                                                                           \
+            RDN_G16(bits);                                                                                             \
+        u = (bits).buf >> (bits).pb;                                                                                   \
     }
 
-/* initializes reading from bitstream */
 INLINE void dblb_rdi(bits_t *pbits, void *pin, unsigned lin) {
     pbits->pb = 32;
     pbits->pd = (__u16 *)pin;
@@ -114,12 +110,14 @@ INLINE unsigned dblb_rdn(bits_t *pbits, int n) {
     RDN_PR(*pbits, u);
     pbits->pb += n;
     u &= dblb_bmsk[n];
+
     return u;
 }
 
 INLINE int dblb_rdlen(bits_t *pbits) {
     unsigned u;
     RDN_PR(*pbits, u);
+
     switch (u & 15) {
     case 1:
     case 3:
@@ -130,22 +128,27 @@ INLINE int dblb_rdlen(bits_t *pbits) {
     case 13:
     case 15:
         pbits->pb++;
+
         return 3;
     case 2:
     case 6:
     case 10:
     case 14:
         pbits->pb += 2 + 1;
+
         return (1 & (u >> 2)) + 4;
     case 4:
     case 12:
         pbits->pb += 3 + 2;
+
         return (3 & (u >> 3)) + 6;
     case 8:
         pbits->pb += 4 + 3;
+
         return (7 & (u >> 4)) + 10;
     case 0:;
     }
+
     switch ((u >> 4) & 15) {
     case 1:
     case 3:
@@ -156,68 +159,85 @@ INLINE int dblb_rdlen(bits_t *pbits) {
     case 13:
     case 15:
         pbits->pb += 5 + 4;
+
         return (15 & (u >> 5)) + 18;
     case 2:
     case 6:
     case 10:
     case 14:
         pbits->pb += 6 + 5;
+
         return (31 & (u >> 6)) + 34;
     case 4:
     case 12:
         pbits->pb += 7 + 6;
+
         return (63 & (u >> 7)) + 66;
     case 8:
         pbits->pb += 8 + 7;
+
         return (127 & (u >> 8)) + 130;
     case 0:;
     }
+
     pbits->pb += 9;
+
     if (u & 256)
         return dblb_rdn(pbits, 8) + 258;
+
     return -1;
 }
 
-INLINE int dblb_decrep(bits_t *pbits, __u8 **p, void *pout, __u8 *pend,
-                       int repoffs, int k, int flg) {
+INLINE int dblb_decrep(bits_t *pbits, __u8 **p, void *pout, __u8 *pend, int repoffs, int k, int flg) {
     int replen;
     __u8 *r;
 
     if (repoffs == 0) {
         LOG_DECOMP("DMSDOS: decrb: zero offset ?\n");
+
         return -2;
     }
+
     if (repoffs == 0x113f) {
         int pos = (int)(*p - (__u8 *)pout);
+
         if ((pos % 512) && !(flg & 0x4000)) {
             LOG_DECOMP("DMSDOS: decrb: sync at decompressed pos %d ?\n", pos);
+
             return -2;
         }
+
         return 0;
     }
+
     replen = dblb_rdlen(pbits) + k;
 
     if (replen <= 0) {
         LOG_DECOMP("DMSDOS: decrb: illegal count ?\n");
+
         return -2;
     }
+
     if ((__u8 *)pout + repoffs > *p) {
         LOG_DECOMP("DMSDOS: decrb: of>pos ?\n");
+
         return -2;
     }
+
     if (*p + replen > pend) {
         LOG_DECOMP("DMSDOS: decrb: output overfill ?\n");
+
         return -2;
     }
+
     r = *p - repoffs;
     M_MOVSB(*p, r, replen);
+
     return 0;
 }
 
-/* DS decompression */
-/* flg=0x4000 is used, when called from stacker_dec.c, because of
-   stacker does not store original cluster size and it can mean,
-   that last cluster in file can be ended by garbage */
+/* flg bit 0x4000 permits unaligned sync markers and skips terminal sync validation
+ * for streams without a known original cluster size. */
 int ds_dec(void *pin, int lin, void *pout, int lout, int flg) {
     __u8 *p, *pend;
     unsigned u, repoffs;
@@ -227,6 +247,7 @@ int ds_dec(void *pin, int lin, void *pout, int lout, int flg) {
     dblb_rdi(&bits, pin, lin);
     p = (__u8 *)pout;
     pend = p + lout;
+
     if ((dblb_rdn(&bits, 16)) != 0x5344)
         return -1;
 
@@ -237,6 +258,7 @@ int ds_dec(void *pin, int lin, void *pout, int lout, int flg) {
     do {
         r = 0;
         RDN_PR(bits, u);
+
         switch (u & 3) {
         case 0:
             bits.pb += 2 + 6;
@@ -259,6 +281,7 @@ int ds_dec(void *pin, int lin, void *pout, int lout, int flg) {
                 bits.pb += 3 + 8;
                 repoffs = ((u >> 3) & 255) + 64;
             };
+
             r = dblb_decrep(&bits, &p, pout, pend, repoffs, -1, flg);
             break;
         }
@@ -269,10 +292,13 @@ int ds_dec(void *pin, int lin, void *pout, int lout, int flg) {
 
     if (!(flg & 0x4000)) {
         u = dblb_rdn(&bits, 3);
+
         if (u == 7)
             u = dblb_rdn(&bits, 12) + 320;
+
         if (u != 0x113f) {
             LOG_DECOMP("DMSDOS: decrb: final sync not found?\n");
+
             return -2;
         }
     }

@@ -78,8 +78,21 @@ class BuildSafetyTests(unittest.TestCase):
             handle.write(f"#!/bin/sh\necho \"$@\" >> \"{sign_log.as_posix()}\"\nexit 0\n")
         fake_sign.chmod(0o777)
         subprocess.run(['git', 'add', '.'], cwd=repo, check=True)
-        subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
-                        'commit', '--quiet', '-m', 'fixture'], cwd=repo, check=True)
+        subprocess.run(
+            [
+                'git',
+                '-c',
+                'user.name=Test',
+                '-c',
+                'user.email=test@example.invalid',
+                'commit',
+                '--quiet',
+                '-m',
+                'fixture',
+            ],
+            cwd=repo,
+            check=True,
+        )
 
         env = os.environ.copy()
         env["PATH"] = f"{bin_dir.as_posix()}{os.pathsep}{env.get('PATH', '')}"
@@ -131,11 +144,18 @@ class BuildSafetyTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as sibling:
                 repo2, env2, log2, _ = self._create_fixture(sibling)
                 env2['TMPDIR'] = td
-                result = subprocess.run([self.bash, (repo2 / 'Scripts/build.sh').as_posix(), 'Debug'],
-                                        env=env2, capture_output=True, text=True, timeout=30)
+                result = subprocess.run(
+                    [self.bash, (repo2 / 'Scripts/build.sh').as_posix(), 'Debug'],
+                    env=env2,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 sibling_derived = re.search(r'-derivedDataPath\s+(\S+)', log2.read_text(encoding='utf-8')).group(1)
-                self.assertNotEqual(derived_data, sibling_derived, 'Checkouts sharing TMPDIR must not share DerivedData')
+                self.assertNotEqual(
+                    derived_data, sibling_derived, 'Checkouts sharing TMPDIR must not share DerivedData'
+                )
 
     def test_normal_build_preserves_existing_artifacts_and_overrides(self):
         with tempfile.TemporaryDirectory() as td:
@@ -189,10 +209,15 @@ class BuildSafetyTests(unittest.TestCase):
                     else:
                         env['TMPDIR'] = value
                     for script in ('build.sh', 'clean-build.sh'):
-                        result = subprocess.run([self.bash, (repo / 'Scripts' / script).as_posix()],
-                                                cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+                        result = subprocess.run(
+                            [self.bash, (repo / 'Scripts' / script).as_posix()],
+                            cwd=repo,
+                            env=env,
+                            capture_output=True,
+                            text=True,
+                            timeout=30,
+                        )
                         self.assertEqual(result.returncode, 0, result.stderr)
-
 
     def test_clean_build_removes_exact_artifacts(self):
         with tempfile.TemporaryDirectory() as td:
@@ -240,7 +265,9 @@ class BuildSafetyTests(unittest.TestCase):
             self.assertFalse((build_dir / "release-notes.md").exists())
             self.assertFalse((build_dir / "debug.log").exists())
             self.assertFalse((build_dir / "release.log").exists())
-            self.assertTrue((verify_dir / "check.tmp").is_file(), "Legacy prefix must not authorize deleting a directory")
+            self.assertTrue(
+                (verify_dir / "check.tmp").is_file(), "Legacy prefix must not authorize deleting a directory"
+            )
 
     def test_clean_build_preserves_user_and_checked_files(self):
         with tempfile.TemporaryDirectory() as td:

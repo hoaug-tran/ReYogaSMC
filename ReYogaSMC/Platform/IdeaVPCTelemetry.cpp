@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Original work: Copyright (c) 2020 Zhen.
-
 #include "IdeaVPC.hpp"
 #include "SensorDescriptors.hpp"
 #include <libkern/libkern.h>
@@ -13,7 +12,8 @@ UInt16 extractBatteryCycle(OSObject *raw) {
 
     if ((number = OSDynamicCast(OSNumber, raw)) != nullptr)
         ret = number->unsigned16BitValue();
-    else if ((data = OSDynamicCast(OSData, raw)) != nullptr && data->getLength() >= sizeof(ret) && data->getBytesNoCopy() != nullptr)
+    else if ((data = OSDynamicCast(OSData, raw)) != nullptr && data->getLength() >= sizeof(ret) &&
+             data->getBytesNoCopy() != nullptr)
         memcpy(&ret, data->getBytesNoCopy(), sizeof(ret));
 
     return ret;
@@ -26,7 +26,8 @@ UInt64 extractBatteryID(OSObject *raw) {
 
     if ((number = OSDynamicCast(OSNumber, raw)) != nullptr)
         ret = number->unsigned64BitValue();
-    else if ((data = OSDynamicCast(OSData, raw)) != nullptr && data->getLength() >= sizeof(ret) && data->getBytesNoCopy() != nullptr)
+    else if ((data = OSDynamicCast(OSData, raw)) != nullptr && data->getLength() >= sizeof(ret) &&
+             data->getBytesNoCopy() != nullptr)
         memcpy(&ret, data->getBytesNoCopy(), sizeof(ret));
 
     return ret;
@@ -34,8 +35,10 @@ UInt64 extractBatteryID(OSObject *raw) {
 
 bool IdeaVPC::updateBatteryID(OSDictionary *bat0, OSDictionary *bat1) {
     OSObject *result = nullptr;
+
     if (vpc->evaluateObject(getBatteryID, &result) != kIOReturnSuccess) {
         AlwaysLog(updateFailure, "Battery ID");
+
         return false;
     }
 #ifdef DEBUG
@@ -43,9 +46,11 @@ bool IdeaVPC::updateBatteryID(OSDictionary *bat0, OSDictionary *bat1) {
 #endif
     OSArray *data;
     data = OSDynamicCast(OSArray, result);
+
     if (!data) {
         AlwaysLog("Battery ID not OSArray");
         OSSafeReleaseNULL(result);
+
         return false;
     }
 
@@ -53,6 +58,7 @@ bool IdeaVPC::updateBatteryID(OSDictionary *bat0, OSDictionary *bat1) {
 
     UInt16 cycle;
     cycle = extractBatteryCycle(data->getObject(0));
+
     if (cycle != 0xffff) {
         snprintf(batString, sizeof(batString), "%u", cycle);
         ReYogaProperty::setString(bat0, "Cycle count", batString);
@@ -62,6 +68,7 @@ bool IdeaVPC::updateBatteryID(OSDictionary *bat0, OSDictionary *bat1) {
     }
 
     cycle = extractBatteryCycle(data->getObject(1));
+
     if (cycle != 0xffff) {
         snprintf(batString, sizeof(batString), "%u", cycle);
         ReYogaProperty::setString(bat1, "Cycle count", batString);
@@ -73,6 +80,7 @@ bool IdeaVPC::updateBatteryID(OSDictionary *bat0, OSDictionary *bat1) {
     UInt64 id;
     UInt16 *idPtr;
     id = extractBatteryID(data->getObject(2));
+
     if ((id & 0xffff) != 0xffff) {
         idPtr = reinterpret_cast<UInt16 *>(&id);
         snprintf(batString, 20, "%04x %04x %04x %04x", idPtr[0], idPtr[1], idPtr[2], idPtr[3]);
@@ -83,6 +91,7 @@ bool IdeaVPC::updateBatteryID(OSDictionary *bat0, OSDictionary *bat1) {
     }
 
     id = extractBatteryID(data->getObject(3));
+
     if ((id & 0xffff) != 0xffff) {
         idPtr = reinterpret_cast<UInt16 *>(&id);
         snprintf(batString, 20, "%04x %04x %04x %04x", idPtr[0], idPtr[1], idPtr[2], idPtr[3]);
@@ -93,6 +102,7 @@ bool IdeaVPC::updateBatteryID(OSDictionary *bat0, OSDictionary *bat1) {
     }
 
     data->release();
+
     return true;
 }
 
@@ -114,6 +124,7 @@ OSData *IdeaVPC::extractBatteryInfo(UInt32 index) {
             data->getBytesNoCopy() != nullptr) {
             UInt64 header = 0;
             memcpy(&header, data->getBytesNoCopy(), sizeof(header));
+
             if (header != 0) {
                 data->retain();
             } else {
@@ -127,12 +138,15 @@ OSData *IdeaVPC::extractBatteryInfo(UInt32 index) {
     } else {
         DebugLog(updateFailure, "Battery Info");
     }
+
     OSSafeReleaseNULL(result);
+
     return data;
 }
 
 bool IdeaVPC::updateBatteryInfo(OSDictionary *bat0, OSDictionary *bat1) {
     OSData *data;
+
     if (!(data = extractBatteryInfo(0)) && !(data = extractBatteryInfo(1)))
         return false;
 
@@ -140,13 +154,16 @@ bool IdeaVPC::updateBatteryInfo(OSDictionary *bat0, OSDictionary *bat1) {
     setProperty("raw battery Info", data);
 #endif
     const UInt16 *bdata = reinterpret_cast<const UInt16 *>(data->getBytesNoCopy());
+
     if (!bdata) {
         data->release();
+
         return false;
     }
-    // B1TM
+
     if (bdata[7] != 0) {
         SInt16 celsius = bdata[7] - 2731;
+
         if (celsius < 0 || celsius > 600)
             AlwaysLog("Battery 0 temperature critical! %d", celsius);
         char temperature0[16];
@@ -154,21 +171,23 @@ bool IdeaVPC::updateBatteryInfo(OSDictionary *bat0, OSDictionary *bat1) {
         ReYogaProperty::setString(bat0, "Temperature", temperature0);
         DebugLog("Battery 0 temperature %s", temperature0);
     }
-    // B1DT
+
     if (bdata[8] != 0) {
         char date0[11];
         snprintf(date0, 11, "%4d/%02d/%02d", (bdata[8] >> 9) + 1980, (bdata[8] >> 5) & 0x0f, bdata[8] & 0x1f);
         ReYogaProperty::setString(bat0, "Manufacture date", date0);
         DebugLog("Battery 0 manufacture date %s", date0);
     }
-    // B2DT
+
     if (bdata[9] != 0) {
         char date1[11];
         snprintf(date1, 11, "%4d/%02d/%02d", (bdata[9] >> 9) + 1980, (bdata[9] >> 5) & 0x0f, bdata[9] & 0x1f);
         ReYogaProperty::setString(bat1, "Manufacture date", date1);
         DebugLog("Battery 1 manufacture date %s", date1);
     }
+
     data->release();
+
     return true;
 }
 
@@ -181,6 +200,7 @@ bool IdeaVPC::updateBattery(bool logChanges) {
         removeProperty("BatteryModeRaw");
         removeProperty(conservationPrompt);
         removeProperty(rapidChargePrompt);
+
         return false;
     }
 
@@ -193,32 +213,40 @@ bool IdeaVPC::updateBattery(bool logChanges) {
 
     UInt32 conservationMask = BIT(BM0_CONSERVATION_BIT), rapidMask = BIT(BM_RAPIDCHARGE_BIT);
     UInt32 mappedConservation = 0, mappedRapid = 0;
-    const bool mapped = legionBridge && ec && ec->validateObject("RYCM") == kIOReturnSuccess && ec->validateObject("RYRM") == kIOReturnSuccess &&
+    const bool mapped = legionBridge && ec && ec->validateObject("RYCM") == kIOReturnSuccess &&
+                        ec->validateObject("RYRM") == kIOReturnSuccess &&
                         ec->evaluateInteger("RYCM", &mappedConservation) == kIOReturnSuccess &&
-                        ec->evaluateInteger("RYRM", &mappedRapid) == kIOReturnSuccess && mappedConservation && mappedRapid &&
-                        !(mappedConservation & (mappedConservation - 1)) && !(mappedRapid & (mappedRapid - 1)) && !(mappedConservation & mappedRapid);
+                        ec->evaluateInteger("RYRM", &mappedRapid) == kIOReturnSuccess && mappedConservation &&
+                        mappedRapid && !(mappedConservation & (mappedConservation - 1)) &&
+                        !(mappedRapid & (mappedRapid - 1)) && !(mappedConservation & mappedRapid);
+
     if (mapped) {
         conservationMask = mappedConservation;
         rapidMask = mappedRapid;
     }
+
     UInt32 commands[4] = {};
     const char *commandMethods[] = {"RYCO", "RYCF", "RYRO", "RYRF"};
     UInt32 mappingVersion = 0;
     bool mappedCommands = mapped && ec->validateObject("RYBV") == kIOReturnSuccess &&
                           ec->evaluateInteger("RYBV", &mappingVersion) == kIOReturnSuccess && mappingVersion == 4;
+
     for (unsigned i = 0; i < 4 && mappedCommands; ++i) {
         mappedCommands = ec->validateObject(commandMethods[i]) == kIOReturnSuccess &&
-                         ec->evaluateInteger(commandMethods[i], &commands[i]) == kIOReturnSuccess &&
-                         commands[i] > 0 && commands[i] <= 0xFF;
+                         ec->evaluateInteger(commandMethods[i], &commands[i]) == kIOReturnSuccess && commands[i] > 0 &&
+                         commands[i] <= 0xFF;
+
         for (unsigned j = 0; j < i; ++j)
             if (commands[i] == commands[j])
                 mappedCommands = false;
     }
+
     UInt32 conservationCapMask = 0, rapidCapMask = 0;
     mappedCommands = mappedCommands && ec->validateObject("RYQC") == kIOReturnSuccess &&
                      ec->validateObject("RYQR") == kIOReturnSuccess &&
                      ec->evaluateInteger("RYQC", &conservationCapMask) == kIOReturnSuccess &&
                      ec->evaluateInteger("RYQR", &rapidCapMask) == kIOReturnSuccess;
+
     if (mappedCommands)
         rapidChargeCap = !rapidCapMask || (state & rapidCapMask) != 0;
     const bool conservationCap = !mappedCommands || !conservationCapMask || (state & conservationCapMask) != 0;
@@ -230,6 +258,7 @@ bool IdeaVPC::updateBattery(bool logChanges) {
     conservationMode = (conservationMask & state) != 0;
     setProperty(conservationPrompt, conservationMode);
     rapidChargeMode = rapidChargeCap && (rapidMask & state) != 0;
+
     if (rapidChargeCap)
         setProperty(rapidChargePrompt, rapidChargeMode);
     else
@@ -243,12 +272,14 @@ bool IdeaVPC::updateKeyboard(bool fromKeyboardEvent) {
         return true;
 
     bool ok = true;
+
     if (kbdBacklightType != 0) {
         UInt32 kblcValue = 0;
         const UInt32 cmd = (UInt32(kbdBacklightType) << 4) | KBD_BL_COMMAND_GET;
-        if (evaluateIntegerParam(kbdBacklightControl, &kblcValue, cmd) == kIOReturnSuccess &&
-            (kblcValue & 0x1U) != 0) {
+
+        if (evaluateIntegerParam(kbdBacklightControl, &kblcValue, cmd) == kIOReturnSuccess && (kblcValue & 0x1U) != 0) {
             const UInt32 level = (kblcValue >> 1) & 0x7FFFU;
+
             if (level <= 2) {
                 backlightLevel = level;
                 setProperty(backlightPrompt, backlightLevel, 32);
@@ -269,16 +300,20 @@ bool IdeaVPC::updateKeyboard(bool fromKeyboardEvent) {
     }
 
     const bool needHals = FnlockCap || alwaysOnUSBCap || (backlightCap && kbdBacklightType == 0);
+
     if (!needHals)
         return ok;
 
     UInt32 state;
+
     if (vpc->evaluateInteger(getKeyboardMode, &state) != kIOReturnSuccess) {
         AlwaysLog(updateFailure, keyboardPrompt);
+
         if (kbdBacklightType == 0)
             removeProperty(backlightPrompt);
         removeProperty(FnKeyPrompt);
         removeProperty(alwaysOnUSBStatePrompt);
+
         return false;
     }
 
@@ -296,12 +331,15 @@ bool IdeaVPC::updateKeyboard(bool fromKeyboardEvent) {
 
     if (backlightCap && kbdBacklightType == 0)
         setProperty(backlightPrompt, backlightLevel, 32);
+
     if (FnlockCap) {
         FnlockMode = BIT(HA_FNLOCK_BIT) & state;
         setProperty(FnKeyPrompt, FnlockMode);
     }
+
     if (alwaysOnUSBCap) {
         alwaysOnUSBMode = (BIT(HA_AOUSB_BIT) & state) != 0;
+
         if (!alwaysOnUSBMode)
             alwaysOnUSBState = 0;
         else if (alwaysOnUSBBatCap && (BIT(HA_AOUSBBAT_BIT) & state))
@@ -319,21 +357,23 @@ bool IdeaVPC::isPowerChanged() {
     bool ret = false;
     UInt32 powerState = adapterConnected;
 
-    if (ec->validateObject("RPWR") == kIOReturnSuccess &&
-        ec->evaluateInteger("RPWR", &powerState) == kIOReturnSuccess)
+    if (ec->validateObject("RPWR") == kIOReturnSuccess && ec->evaluateInteger("RPWR", &powerState) == kIOReturnSuccess)
         ret = (powerState != adapterConnected);
 
     adapterConnected = powerState;
+
     return ret;
 }
 
 void IdeaVPC::updateFeatureStatus() {
     auto features = OSDictionary::withCapacity(18);
+
     if (!features)
         return;
     auto add = [&](const char *key, bool available, const char *reason, const char *backend,
                    ReYogaControl::CapabilityState state = ReYogaControl::CapabilityState::unsupported) {
         auto entry = OSDictionary::withCapacity(5);
+
         if (!entry)
             return;
         const auto finalState = available ? ReYogaControl::CapabilityState::readWrite : state;
@@ -344,6 +384,7 @@ void IdeaVPC::updateFeatureStatus() {
         features->setObject(key, entry);
         entry->release();
     };
+
     const bool battery = getProperty("BatteryModeRaw") && vpc->validateObject(getBatteryMode) == kIOReturnSuccess &&
                          vpc->validateObject(setBatteryMode) == kIOReturnSuccess;
     auto schema = OSDynamicCast(OSNumber, getProperty("BatteryStateSchemaVersion"));
@@ -351,20 +392,26 @@ void IdeaVPC::updateFeatureStatus() {
     const bool conservationCap = getProperty("ConservationCapability") != kOSBooleanFalse;
     const bool keyboardSetter = vpc->validateObject(setKeyboardMode) == kIOReturnSuccess;
     add(conservationPrompt, battery && mappingReady && conservationCap,
-        !mappingReady ? "Battery setter mapping requires the updated SSDT" : !conservationCap ? "Firmware conservation capability is clear"
-                                                                         : battery            ? ""
-                                                                                              : "ACPI GBMD/SBMC missing",
+        !mappingReady      ? "Battery setter mapping requires the updated SSDT"
+        : !conservationCap ? "Firmware conservation capability is clear"
+        : battery          ? ""
+                           : "ACPI GBMD/SBMC missing",
         "ACPI",
         !mappingReady ? ReYogaControl::CapabilityState::firmwareBlocked : ReYogaControl::CapabilityState::unsupported);
     add(rapidChargePrompt, battery && mappingReady && rapidChargeCap,
-        !mappingReady ? "Battery setter mapping requires the updated SSDT" : rapidChargeCap ? ""
-                                                                                            : "Battery charge-mode capability is clear in GBMD",
+        !mappingReady    ? "Battery setter mapping requires the updated SSDT"
+        : rapidChargeCap ? ""
+                         : "Battery charge-mode capability is clear in GBMD",
         "ACPI",
         !mappingReady ? ReYogaControl::CapabilityState::firmwareBlocked : ReYogaControl::CapabilityState::unsupported);
-    add(alwaysOnUSBStatePrompt, alwaysOnUSBCap && keyboardSetter && getProperty(alwaysOnUSBStatePrompt), alwaysOnUSBCap ? "" : "HALS Always-On USB capability is clear", "ACPI");
-    add(FnKeyPrompt, FnlockCap && keyboardSetter && getProperty(FnKeyPrompt), FnlockCap ? "" : "HALS Fn Lock capability is clear", "ACPI");
-    const bool backlightAvailable = backlightCap && (kbdBacklightType != 0 || keyboardSetter) && getProperty(backlightPrompt);
-    add(backlightPrompt, backlightAvailable, backlightCap ? "" : "ACPI backlight unavailable; RGB may use USB HID", "ACPI");
+    add(alwaysOnUSBStatePrompt, alwaysOnUSBCap && keyboardSetter && getProperty(alwaysOnUSBStatePrompt),
+        alwaysOnUSBCap ? "" : "HALS Always-On USB capability is clear", "ACPI");
+    add(FnKeyPrompt, FnlockCap && keyboardSetter && getProperty(FnKeyPrompt),
+        FnlockCap ? "" : "HALS Fn Lock capability is clear", "ACPI");
+    const bool backlightAvailable =
+        backlightCap && (kbdBacklightType != 0 || keyboardSetter) && getProperty(backlightPrompt);
+    add(backlightPrompt, backlightAvailable, backlightCap ? "" : "ACPI backlight unavailable; RGB may use USB HID",
+        "ACPI");
     const bool backlightTimeoutAvailable = backlightAvailable && backlightPoller && backlightWakeObserved;
     add(backlightTimeoutPrompt, backlightTimeoutAvailable,
         !backlightAvailable      ? "ACPI backlight unavailable; RGB may use USB HID"
@@ -372,38 +419,46 @@ void IdeaVPC::updateFeatureStatus() {
         : !backlightWakeObserved ? "Keyboard idle timeout requires a compatible keyboard wake notification"
                                  : "",
         "ACPI",
-        (backlightAvailable && backlightPoller && !backlightWakeObserved) ? ReYogaControl::CapabilityState::temporarilyUnavailable : ReYogaControl::CapabilityState::unsupported);
+        (backlightAvailable && backlightPoller && !backlightWakeObserved)
+            ? ReYogaControl::CapabilityState::temporarilyUnavailable
+            : ReYogaControl::CapabilityState::unsupported);
     UInt32 cap = 0, actual = 0;
     auto wmi = [&](const char *key, UInt32 capability, UInt32 getter) {
         cap = actual = 0;
         const bool capabilityRead = wmig && wmig->getGameZoneData(capability, &cap);
         const bool ok = capabilityRead && cap && wmig->getGameZoneData(getter, &actual);
-        const char *reason = !wmig ? "WMI Game Zone provider unavailable" : !capabilityRead ? "WMI capability query failed; inspect the kernel WMI status"
-                                                                        : !cap              ? "Firmware reports this capability unavailable"
-                                                                        : !ok               ? "WMI state getter failed; inspect the kernel WMI status"
-                                                                                            : "";
+        const char *reason = !wmig             ? "WMI Game Zone provider unavailable"
+                             : !capabilityRead ? "WMI capability query failed; inspect the kernel WMI status"
+                             : !cap            ? "Firmware reports this capability unavailable"
+                             : !ok             ? "WMI state getter failed; inspect the kernel WMI status"
+                                               : "";
         add(key, ok, reason, "WMI Game Zone");
+
         if (ok)
             setProperty(key, actual, 32);
         else
             removeProperty(key);
     };
+
     UInt32 smartFanCap = 0, smartFanActual = 0;
-    const bool gzSmartFan = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_SMARTFAN, &smartFanCap) &&
-                            smartFanCap && wmig->getThermalMode(&smartFanActual);
+    const bool gzSmartFan = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_SMARTFAN, &smartFanCap) && smartFanCap &&
+                            wmig->getThermalMode(&smartFanActual);
     gzSmartFanCap = gzSmartFan;
     gzCustomThermalCap = gzSmartFan && smartFanCap >= 4;
+
     if (smartFanCap > 0)
         setProperty("SmartFanVersion", smartFanCap, 32);
     else
         removeProperty("SmartFanVersion");
     setProperty("CustomThermalModeSupported", gzCustomThermalCap);
+
     if (gzSmartFan) {
         add(smartFanPrompt, true, "", "WMI Game Zone");
         setProperty(smartFanPrompt, smartFanActual, 32);
     } else if (supportsThermalProfiles()) {
         const UInt32 profile = thermalProfileFromDYTC();
         add(smartFanPrompt, true, "", "ACPI DYTC");
+
         if (profile != 0)
             setProperty(smartFanPrompt, profile, 32);
         else
@@ -411,24 +466,29 @@ void IdeaVPC::updateFeatureStatus() {
     } else {
         const bool hasDYTCEvidence = !wmig && dytcThermalState != ReYogaControl::CapabilityState::unknown;
         const auto thermalState = hasDYTCEvidence ? dytcThermalState : ReYogaControl::CapabilityState::unsupported;
-        const char *reason = hasDYTCEvidence && dytcThermalReason && dytcThermalReason[0] != '\0'
-                                 ? dytcThermalReason
-                                 : (!wmig ? "WMI Game Zone provider unavailable" : "Firmware reports this capability unavailable");
+        const char *reason =
+            hasDYTCEvidence && dytcThermalReason && dytcThermalReason[0] != '\0'
+                ? dytcThermalReason
+                : (!wmig ? "WMI Game Zone provider unavailable" : "Firmware reports this capability unavailable");
         add(smartFanPrompt, false, reason, !wmig ? "ACPI DYTC" : "WMI Game Zone", thermalState);
         removeProperty(smartFanPrompt);
     }
+
     wmi(overDrivePrompt, GAME_ZONE_WMI_CAP_OVER_DRIVE, GAME_ZONE_WMI_GET_OVER_DRIVE);
     UInt32 tpCap = 0, tpActual = 0;
-    const bool gzTouchpad = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_TOUCHPAD, &tpCap) &&
-                            tpCap && wmig->getGameZoneData(GAME_ZONE_WMI_GET_TOUCHPAD, &tpActual);
+    const bool gzTouchpad = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_TOUCHPAD, &tpCap) && tpCap &&
+                            wmig->getGameZoneData(GAME_ZONE_WMI_GET_TOUCHPAD, &tpActual);
     gzTouchpadCap = gzTouchpad;
+
     if (!gzTouchpad && touchpadCap && !touchpadStateKnown) {
         UInt32 tpState = 0, retries = 0;
+
         if (read_ec_data(VPCCMD_R_TOUCHPAD, &tpState, &retries)) {
             TouchPadEnabledHW = (tpState != 0);
             touchpadStateKnown = true;
         }
     }
+
     if (gzTouchpad) {
         add(touchpadLockPrompt, true, "", "WMI Game Zone");
         setProperty(touchpadLockPrompt, tpActual, 32);
@@ -440,33 +500,39 @@ void IdeaVPC::updateFeatureStatus() {
         add(touchpadLockPrompt, false, reason, !wmig ? "ACPI VPC" : "WMI Game Zone");
         removeProperty(touchpadLockPrompt);
     }
+
     bool state = false;
     UInt32 coolingCapability = 0;
     const bool coolingCapabilityRead = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_FAN_COOLING, &coolingCapability);
+
     if (coolingCapabilityRead)
         setProperty("FanCoolingCapability", coolingCapability, 32);
     else
         removeProperty("FanCoolingCapability");
     const bool gzBlocked = coolingCapabilityRead && coolingCapability == 0;
     const bool gzCooling = !gzBlocked && wmig && wmig->supportsFanFullSpeed();
-    const bool omCooling = !gzCooling && ((wmig && wmig->supportsOtherModeFanFullSpeed()) ||
-                                          (wmio && wmio->supportsFanFullSpeed()));
+    const bool omCooling =
+        !gzCooling && ((wmig && wmig->supportsOtherModeFanFullSpeed()) || (wmio && wmio->supportsFanFullSpeed()));
     const bool wmiCoolingSupported = gzCooling || omCooling;
     bool ok = false;
+
     if (gzCooling)
         ok = wmig->getFanFullSpeed(&state);
     else if (omCooling)
         ok = (wmig && wmig->getOtherModeFanFullSpeed(&state)) || (wmio && wmio->getFanFullSpeed(&state));
     const bool coolingAvailable = ok && wmiCoolingSupported;
     add(fullFanPrompt, coolingAvailable,
-        !wmiCoolingSupported ? "Firmware does not advertise fan cooling control" : ok ? ""
-                                                                                      : "Fan full-speed getter failed or interface missing",
+        !wmiCoolingSupported ? "Firmware does not advertise fan cooling control"
+        : ok                 ? ""
+                             : "Fan full-speed getter failed or interface missing",
         gzCooling ? "WMI Fan" : "WMI Other Mode");
+
     if (coolingAvailable && ok)
         setProperty(fullFanPrompt, state);
     else
         removeProperty(fullFanPrompt);
     UInt32 lightingOwner = 0;
+
     if (legionBridge && ec && ec->validateObject("RYLO") == kIOReturnSuccess &&
         ec->evaluateInteger("RYLO", &lightingOwner) == kIOReturnSuccess)
         setProperty("LightingControlOwner", lightingOwner, 32);
@@ -474,26 +540,33 @@ void IdeaVPC::updateFeatureStatus() {
         removeProperty("LightingControlOwner");
     auto lightReason = [&](const char *key) -> const char * {
         auto text = wmig ? OSDynamicCast(OSString, wmig->getProperty(key)) : nullptr;
+
         return text ? text->getCStringNoCopy() : "WMI lighting provider unavailable";
     };
+
     ok = wmig && wmig->getYLogoStatus(&state);
     add(yLogoPrompt, ok, ok ? "" : lightReason("LogoLightingReason"), "WMI Lighting");
+
     if (ok)
         setProperty(yLogoPrompt, state);
     else
         removeProperty(yLogoPrompt);
     ok = wmig && wmig->getPortLightingStatus(&state);
     add(portLightingPrompt, ok, ok ? "" : lightReason("PortLightingReason"), "WMI Lighting");
+
     if (ok)
         setProperty(portLightingPrompt, state);
     else
         removeProperty(portLightingPrompt);
-    static constexpr const char *kUnsupportedManualFanReason = "Manual fan speed and custom fan curve control is unsupported on this firmware; use firmware thermal profiles or WMI full-speed mode where supported";
+    static constexpr const char *kUnsupportedManualFanReason =
+        "Manual fan speed and custom fan curve control is unsupported on this firmware; use firmware thermal profiles or WMI full-speed mode where supported";
     bool wmiFanTargetCap[2]{false, false};
     UInt32 wmiFanTargets[2]{0, 0};
     LenovoFanRange wmiFanRanges[2]{};
+
     for (UInt32 fan = 0; fan < 2; ++fan) {
         const bool pending = (wmiFanRestoreMask & (1U << fan)) != 0;
+
         if ((!pending || !wmiFanUsesWMIO[fan]) && wmig && wmig->supportsFanTarget(fan)) {
             wmiFanTargetCap[fan] = true;
             wmiFanTargets[fan] = wmig->getFanTarget(fan);
@@ -504,15 +577,20 @@ void IdeaVPC::updateFeatureStatus() {
             wmio->getFanRange(fan, &wmiFanRanges[fan]);
         }
     }
+
     const bool anyWMIFanTarget = wmiFanTargetCap[0] || wmiFanTargetCap[1];
+
     if (anyWMIFanTarget) {
         setProperty("ManualFanProtocolVersion", 1, 32);
-        setProperty("FanControlMode", static_cast<UInt32>((wmiFanManualModified || wmiFanTargets[0] > 0 || wmiFanTargets[1] > 0) ? 1 : 0), 32);
+        setProperty("FanControlMode",
+                    static_cast<UInt32>((wmiFanManualModified || wmiFanTargets[0] > 0 || wmiFanTargets[1] > 0) ? 1 : 0),
+                    32);
         add("FanControlMode", true, "", "WMI Other Mode");
         const char *targetKeys[2] = {"Fan1TargetRPM", "Fan2TargetRPM"};
         const char *stepKeys[2] = {"Fan1TargetRPMStep", "Fan2TargetRPMStep"};
         const char *minKeys[2] = {"Fan1MinRPM", "Fan2MinRPM"};
         const char *maxKeys[2] = {"Fan1MaxRPM", "Fan2MaxRPM"};
+
         for (UInt32 fan = 0; fan < 2; ++fan) {
             if (wmiFanTargetCap[fan]) {
                 setProperty(targetKeys[fan], wmiFanTargets[fan], 32);
@@ -523,7 +601,8 @@ void IdeaVPC::updateFeatureStatus() {
             } else {
                 removeProperty(targetKeys[fan]);
                 removeProperty(stepKeys[fan]);
-                add(targetKeys[fan], false, "Firmware does not advertise writable WMI fan target for this fan", "Unavailable");
+                add(targetKeys[fan], false, "Firmware does not advertise writable WMI fan target for this fan",
+                    "Unavailable");
             }
         }
     } else {
@@ -537,14 +616,20 @@ void IdeaVPC::updateFeatureStatus() {
         add("Fan1TargetRPM", false, kUnsupportedManualFanReason, "Unavailable");
         add("Fan2TargetRPM", false, kUnsupportedManualFanReason, "Unavailable");
     }
-    const char *rawKeys[] = {"YLogoRawState", "YLogoRawBrightness", "PortLightingRawState", "PortLightingRawBrightness", "FanFullSpeedRaw", "LogoLightingCapability", "PortLightingCapability", "LightingCommandStage"};
+
+    const char *rawKeys[] = {
+        "YLogoRawState",   "YLogoRawBrightness",     "PortLightingRawState",   "PortLightingRawBrightness",
+        "FanFullSpeedRaw", "LogoLightingCapability", "PortLightingCapability", "LightingCommandStage"};
+
     for (const char *raw : rawKeys) {
         auto value = wmig ? wmig->getProperty(raw) : nullptr;
+
         if (value)
             setProperty(raw, value);
         else
             removeProperty(raw);
     }
+
     auto ranges = OSDictionary::withCapacity(2);
     bool powerSupported[2] = {false, false};
     nativePowerLimitActive = false;
@@ -558,21 +643,31 @@ void IdeaVPC::updateFeatureStatus() {
     // Profile 0 denotes global CapData01 attributes saved before Game Zone discovery.
     const bool globalPowerLimits = powerLimitsSaved && powerLimitsUseNative && powerLimitsGlobal;
     const bool thermalModeKnown = globalPowerLimits || !wmig || wmig->getThermalMode(&activeThermalMode);
-    const bool legacyProfileMatches = !powerLimitsSaved ||
-                                      (activePowerProfile != nullptr && activePowerProfile->unsigned32BitValue() == powerLimitsProfile);
-    const bool nativeProfileMatches = !powerLimitsSaved || (thermalModeKnown && activeThermalMode == powerLimitsProfile);
+    const bool legacyProfileMatches =
+        !powerLimitsSaved ||
+        (activePowerProfile != nullptr && activePowerProfile->unsigned32BitValue() == powerLimitsProfile);
+    const bool nativeProfileMatches =
+        !powerLimitsSaved || (thermalModeKnown && activeThermalMode == powerLimitsProfile);
+
     for (unsigned i = 0; i < 2; ++i) {
         UInt32 range[4] = {};
-        bool supported = powerAccess && !(powerLimitsSaved && powerLimitsUseNative && powerLimitModified[i]) && wmig->getPowerLimit(i == 0 ? 3 : 5, range);
+        bool supported = powerAccess && !(powerLimitsSaved && powerLimitsUseNative && powerLimitModified[i]) &&
+                         wmig->getPowerLimit(i == 0 ? 3 : 5, range);
+
         if (supported) {
             powerSupported[i] = true;
             const bool legacyEditsAllowed = legacyProfileMatches && (!powerLimitsSaved || !powerLimitsUseNative);
             add(powerKeys[i], supported && legacyEditsAllowed,
-                !legacyEditsAllowed ? "Return to the modified power profile and reset its limits before making further edits" : "",
+                !legacyEditsAllowed
+                    ? "Return to the modified power profile and reset its limits before making further edits"
+                    : "",
                 "WMI CPU",
-                !legacyEditsAllowed ? ReYogaControl::CapabilityState::temporarilyUnavailable : ReYogaControl::CapabilityState::unsupported);
+                !legacyEditsAllowed ? ReYogaControl::CapabilityState::temporarilyUnavailable
+                                    : ReYogaControl::CapabilityState::unsupported);
+
             if (ranges) {
                 auto item = OSDictionary::withCapacity(3);
+
                 if (item) {
                     ReYogaProperty::setNumber(item, "Step", range[1], 32);
                     ReYogaProperty::setNumber(item, "Min", range[2], 32);
@@ -581,17 +676,21 @@ void IdeaVPC::updateFeatureStatus() {
                     item->release();
                 }
             }
+
             setProperty(powerKeys[i], range[0], 32);
             continue;
         }
+
         bool nativeWritable = false;
         bool customModeOnly = false;
         const UInt8 featureId = i == 0 ? 0x01U : 0x02U;
         const bool bound = powerLimitsSaved && powerLimitsUseNative && powerLimitModified[i];
-        const bool hasNative = ((!bound || !powerLimitUsesWMIO[i]) && wmig &&
-                                wmig->getOtherModePowerLimit(featureId, activeThermalMode, range, &nativeWritable, &customModeOnly)) ||
-                               ((!bound || powerLimitUsesWMIO[i]) && wmio &&
-                                wmio->getOtherModePowerLimit(featureId, activeThermalMode, range, &nativeWritable, &customModeOnly));
+        const bool hasNative =
+            ((!bound || !powerLimitUsesWMIO[i]) && wmig &&
+             wmig->getOtherModePowerLimit(featureId, activeThermalMode, range, &nativeWritable, &customModeOnly)) ||
+            ((!bound || powerLimitUsesWMIO[i]) && wmio &&
+             wmio->getOtherModePowerLimit(featureId, activeThermalMode, range, &nativeWritable, &customModeOnly));
+
         if (hasNative) {
             if (!thermalModeKnown)
                 nativeWritable = false;
@@ -599,17 +698,22 @@ void IdeaVPC::updateFeatureStatus() {
             nativePowerLimitActive = nativePowerLimitActive || nativeWritable;
             powerSupported[i] = nativeWritable;
             const bool nativeEditsAllowed = nativeProfileMatches && (!powerLimitsSaved || powerLimitsUseNative);
-            const auto nativeState = !nativeEditsAllowed && nativeWritable ? ReYogaControl::CapabilityState::temporarilyUnavailable
-                                     : nativeWritable                      ? ReYogaControl::CapabilityState::readWrite
-                                     : customModeOnly                      ? ReYogaControl::CapabilityState::temporarilyUnavailable
-                                                                           : ReYogaControl::CapabilityState::readOnly;
-            const char *nativeReason = !nativeEditsAllowed && nativeWritable ? "Return to the modified power profile and reset its limits before making further edits"
-                                       : nativeWritable                      ? ""
-                                       : customModeOnly                      ? "Firmware allows CPU power-limit edits only in Custom thermal mode"
-                                                                             : "Firmware reports CPU power limit as read-only";
+            const auto nativeState = !nativeEditsAllowed && nativeWritable
+                                         ? ReYogaControl::CapabilityState::temporarilyUnavailable
+                                     : nativeWritable ? ReYogaControl::CapabilityState::readWrite
+                                     : customModeOnly ? ReYogaControl::CapabilityState::temporarilyUnavailable
+                                                      : ReYogaControl::CapabilityState::readOnly;
+            const char *nativeReason =
+                !nativeEditsAllowed && nativeWritable
+                    ? "Return to the modified power profile and reset its limits before making further edits"
+                : nativeWritable ? ""
+                : customModeOnly ? "Firmware allows CPU power-limit edits only in Custom thermal mode"
+                                 : "Firmware reports CPU power limit as read-only";
             add(powerKeys[i], nativeWritable && nativeEditsAllowed, nativeReason, "WMI CapData01", nativeState);
+
             if (ranges && range[1] > 0 && range[2] < range[3]) {
                 auto item = OSDictionary::withCapacity(3);
+
                 if (item) {
                     ReYogaProperty::setNumber(item, "Step", range[1], 32);
                     ReYogaProperty::setNumber(item, "Min", range[2], 32);
@@ -618,13 +722,13 @@ void IdeaVPC::updateFeatureStatus() {
                     item->release();
                 }
             }
+
             setProperty(powerKeys[i], range[0], 32);
         } else {
             add(powerKeys[i], false,
                 !powerAccess ? "CPU power access is opt-in (-reycpupower): firmware getters may write SystemMemory"
                              : "CPU WMI power-limit range unavailable",
-                "WMI CPU",
-                ReYogaControl::CapabilityState::unsupported);
+                "WMI CPU", ReYogaControl::CapabilityState::unsupported);
             removeProperty(powerKeys[i]);
         }
     }
@@ -634,26 +738,37 @@ void IdeaVPC::updateFeatureStatus() {
     const bool resetAvailable = powerLimitsSaved && powerProfileMatches &&
                                 (!powerLimitModified[0] || powerSupported[0]) &&
                                 (!powerLimitModified[1] || powerSupported[1]);
-    add("CPUPowerReset", resetAvailable, !powerProfileMatches ? "Return to the modified power profile before resetting its limits" : resetAvailable            ? ""
-                                                                                                                                 : !powerAccess && !nativeMode ? "CPU power access is opt-in (-reycpupower)"
-                                                                                                                                                               : "CPU profile reset interface unavailable",
+    add("CPUPowerReset", resetAvailable,
+        !powerProfileMatches          ? "Return to the modified power profile before resetting its limits"
+        : resetAvailable              ? ""
+        : !powerAccess && !nativeMode ? "CPU power access is opt-in (-reycpupower)"
+                                      : "CPU profile reset interface unavailable",
         nativeMode ? "WMI CapData01" : "WMI CPU",
-        !powerProfileMatches ? ReYogaControl::CapabilityState::temporarilyUnavailable : ReYogaControl::CapabilityState::unsupported);
+        !powerProfileMatches ? ReYogaControl::CapabilityState::temporarilyUnavailable
+                             : ReYogaControl::CapabilityState::unsupported);
     setProperty("CPUPowerModified", powerLimitsSaved);
+
     if (powerLimitsSaved)
         setProperty("CPUPowerPendingProfile", powerLimitsProfile, 32);
     else
         removeProperty("CPUPowerPendingProfile");
     setProperty("CPUPowerReset", static_cast<UInt64>(0), 32);
-    add("GPUPowerLimit", false, "Requires an active supported graphics driver; firmware NPF notifications alone do not apply the limit", "Graphics driver required");
-    add("GPUOverclock", false, "No verified macOS graphics overclock backend is available for this firmware", "Graphics driver required");
-    add("HybridGraphics", false, "Graphics topology changes require compatible graphics drivers and a reboot; not exposed as a live toggle", "Boot configuration");
+    add("GPUPowerLimit", false,
+        "Requires an active supported graphics driver; firmware NPF notifications alone do not apply the limit",
+        "Graphics driver required");
+    add("GPUOverclock", false, "No verified macOS graphics overclock backend is available for this firmware",
+        "Graphics driver required");
+    add("HybridGraphics", false,
+        "Graphics topology changes require compatible graphics drivers and a reboot; not exposed as a live toggle",
+        "Boot configuration");
     add("CPUOverclock", false, "No verified overclock interface for this CPU/firmware", "Unavailable");
     add("CustomFanCurve", false, kUnsupportedManualFanReason, "Unavailable");
+
     if (ranges) {
         setProperty("PowerLimitRanges", ranges);
         ranges->release();
     }
+
     setProperty("FeatureStatus", features);
     features->release();
 }
@@ -662,43 +777,56 @@ bool IdeaVPC::evaluateProfileField(unsigned sensorIndex, UInt32 &value) {
     if (!nativeProfile || sensorIndex >= ReYogaSensor::Count)
         return false;
     const char *path = nativeProfile->fields[sensorIndex];
+
     if (!path || path[0] == '\0')
         return false;
     UInt32 raw = 0;
     bool ok = false;
     const char *leaf = ReYogaFirmware::leafName(path);
+
     if (ec && leaf[0] != '\0')
         ok = ec->evaluateInteger(leaf, &raw) == kIOReturnSuccess;
+
     if (!ok && vpc && leaf[0] != '\0')
         ok = vpc->evaluateInteger(leaf, &raw) == kIOReturnSuccess;
+
     if (!ok && leaf != path) {
         if (ec)
             ok = ec->evaluateInteger(path, &raw) == kIOReturnSuccess;
+
         if (!ok && vpc)
             ok = vpc->evaluateInteger(path, &raw) == kIOReturnSuccess;
+
         if (!ok) {
             auto tryEval = [&](const char *candidate) -> bool {
                 return (ec && ec->evaluateInteger(candidate, &raw) == kIOReturnSuccess) ||
                        (vpc && vpc->evaluateInteger(candidate, &raw) == kIOReturnSuccess);
             };
+
             auto tryWithECFallback = [&](const char *candidate) -> bool {
                 if (tryEval(candidate))
                     return true;
                 const char *ec0 = strnstr(const_cast<char *>(candidate), ".EC0.", strlen(candidate));
+
                 if (ec0 && strlen(candidate) < 64) {
                     char ecAlt[64]{};
                     const size_t pre = static_cast<size_t>(ec0 - candidate);
                     memcpy(ecAlt, candidate, pre);
                     snprintf(ecAlt + pre, sizeof(ecAlt) - pre, ".EC.%s", ec0 + 5);
+
                     return tryEval(ecAlt);
                 }
+
                 return false;
             };
+
             ok = tryWithECFallback(path);
+
             if (!ok) {
                 char alt[64]{};
                 const char *intelBridge = strnstr(const_cast<char *>(path), "PC00.LPCB", strlen(path));
                 const char *amdBridge = strnstr(const_cast<char *>(path), "PCI0.LPC0", strlen(path));
+
                 if (intelBridge && strlen(path) < sizeof(alt)) {
                     const size_t pre = static_cast<size_t>(intelBridge - path);
                     memcpy(alt, path, pre);
@@ -711,10 +839,12 @@ bool IdeaVPC::evaluateProfileField(unsigned sensorIndex, UInt32 &value) {
                     ok = tryWithECFallback(alt);
                 }
             }
+
             if (!ok) {
                 char alt[64]{};
                 const char *pci0 = strnstr(const_cast<char *>(path), "PCI0", strlen(path));
                 const char *pc00 = strnstr(const_cast<char *>(path), "PC00", strlen(path));
+
                 if (pci0 && !pc00 && strlen(path) < sizeof(alt)) {
                     const size_t pre = static_cast<size_t>(pci0 - path);
                     memcpy(alt, path, pre);
@@ -729,8 +859,10 @@ bool IdeaVPC::evaluateProfileField(unsigned sensorIndex, UInt32 &value) {
             }
         }
     }
+
     if (!ok)
         return false;
+
     return ReYogaFirmware::validSample(sensorIndex, raw, nativeProfile->scales[sensorIndex], value);
 }
 
@@ -738,37 +870,53 @@ void IdeaVPC::updateTelemetry() {
     if (!telemetryAwake)
         return;
     const bool trace = firmwareTrace && sampleSequence < 4;
+
     if (trace)
-        AlwaysLog("Firmware begin: telemetry source=%s", legionBridge ? "ACPI bridge" : nativeProfile ? "Native ACPI"
-                                                                                                      : "WMI");
+        AlwaysLog("Firmware begin: telemetry source=%s", legionBridge    ? "ACPI bridge"
+                                                         : nativeProfile ? "Native ACPI"
+                                                                         : "WMI");
     auto status = OSDictionary::withCapacity(4);
     auto sources = OSDictionary::withCapacity(4);
     static_assert(sizeof(nativeProfile->fields) / sizeof(nativeProfile->fields[0]) == ReYogaSensor::Count,
                   "Sensor descriptors must match the generated profile schema");
+
     for (unsigned i = ReYogaSensor::Fan1; i < ReYogaSensor::Count; ++i) {
         const auto &sensor = ReYogaSensor::descriptors[i];
         UInt32 value = 0;
         bool ok = false;
-        if (sensor.isFan && !legionBridge && !nativeProfile && wmig && !wmio && wmig->fanCount > 0 && i >= wmig->fanCount) {
+
+        if (sensor.isFan && !legionBridge && !nativeProfile && wmig && !wmio && wmig->fanCount > 0 &&
+            i >= wmig->fanCount) {
             removeProperty(sensor.property);
+
             if (status)
                 ReYogaProperty::setString(status, sensor.property, "not reported by the firmware fan count");
+
             if (sources)
                 ReYogaProperty::setString(sources, sensor.property, "Unavailable");
             continue;
         }
+
         if (legionBridge)
             ok = ec->evaluateInteger(sensor.bridgeMethod, &value) == kIOReturnSuccess;
         else if (nativeProfile)
             ok = evaluateProfileField(i, value);
-        const char *source = legionBridge ? "ACPI bridge" : nativeProfile ? "Native ACPI"
-                                                                          : "WMI";
-        auto valid = [&sensor](UInt32 sample) { return sensor.isFan ? sample < ReYogaControl::kMaxValidFanRPM : sample > 0 && sample < 125; };
+        const char *source = legionBridge ? "ACPI bridge" : nativeProfile ? "Native ACPI" : "WMI";
+        auto valid = [&sensor](UInt32 sample) {
+            return sensor.isFan ? sample < ReYogaControl::kMaxValidFanRPM : sample > 0 && sample < 125;
+        };
+
         ok = ok && valid(value);
+
         if (!ok && wmig) {
             source = "WMI";
+
             if (sensor.isFan) {
-                ok = wmig->hasFanMethod ? wmig->getFanSpeed(i, &value) : wmig->getGameZoneData(i == ReYogaSensor::Fan1 ? GAME_ZONE_WMI_GET_FAN_ONE : GAME_ZONE_WMI_GET_FAN_TWO, &value);
+                ok = wmig->hasFanMethod
+                         ? wmig->getFanSpeed(i, &value)
+                         : wmig->getGameZoneData(
+                               i == ReYogaSensor::Fan1 ? GAME_ZONE_WMI_GET_FAN_ONE : GAME_ZONE_WMI_GET_FAN_TWO, &value);
+
                 if (!ok) {
                     source = "WMI Other Mode";
                     ok = wmig->getOtherModeFanSpeed(i, &value);
@@ -776,68 +924,93 @@ void IdeaVPC::updateTelemetry() {
             } else {
                 ok = i == ReYogaSensor::CPU ? wmig->getCPUTemperature(&value) : wmig->getGPUTemperature(&value);
             }
+
             ok = ok && valid(value);
         }
+
         if (!ok && wmio) {
             source = "WMI Other Mode";
+
             if (sensor.isFan)
                 ok = wmio->getFanSpeed(i, &value);
             else
                 ok = i == ReYogaSensor::CPU ? wmio->getCPUTemperature(&value) : wmio->getGPUTemperature(&value);
             ok = ok && valid(value);
         }
+
         if (sources)
             ReYogaProperty::setString(sources, sensor.property, ok ? source : "Unavailable");
+
         if (ok)
             setProperty(sensor.property, value, 32);
         else
             removeProperty(sensor.property);
+
         if (status)
-            ReYogaProperty::setString(status, sensor.property, ok ? "ok" : (!sensor.isFan && value == 0 ? "firmware returned zero; sensor may be powered off" : "ACPI/WMI read failed or value invalid"));
+            ReYogaProperty::setString(status, sensor.property,
+                                      ok ? "ok"
+                                         : (!sensor.isFan && value == 0
+                                                ? "firmware returned zero; sensor may be powered off"
+                                                : "ACPI/WMI read failed or value invalid"));
     }
+
     if (status) {
         setProperty("SensorStatus", status);
         status->release();
     }
+
     if (sources) {
         setProperty("SensorSources", sources);
         sources->release();
     }
-    setProperty("TelemetrySource", legionBridge ? "ACPI bridge / firmware RPM resolution" : nativeProfile ? "Native ACPI / reviewed field units"
-                                                                                                          : "WMI / firmware RPM resolution");
+
+    setProperty("TelemetrySource", legionBridge    ? "ACPI bridge / firmware RPM resolution"
+                                   : nativeProfile ? "Native ACPI / reviewed field units"
+                                                   : "WMI / firmware RPM resolution");
     UInt32 profile = 0;
+
     if (wmig && wmig->getThermalMode(&profile) &&
         ((profile >= 1 && profile <= 3) || (gzCustomThermalCap && profile == 0xFFU) || profile == 0xE0U)) {
         auto previous = OSDynamicCast(OSNumber, getProperty(smartFanPrompt));
         const bool changed = previous == nullptr || previous->unsigned32BitValue() != profile;
         setProperty(smartFanPrompt, profile, 32);
+
         if (changed && sampleSequence % 4 != 0)
             updateFeatureStatus();
     }
+
     setProperty("CPUPowerModified", powerLimitsSaved);
+
     if (powerLimitsSaved)
         setProperty("CPUPowerPendingProfile", powerLimitsProfile, 32);
     else
         removeProperty("CPUPowerPendingProfile");
+
     if (wmih && wmih->consumeThermalRefresh() && !gzSmartFanCap && supportsThermalProfiles()) {
         updateDYTC();
         updateFeatureStatus();
     }
+
     if (sampleSequence % 4 == 0) {
         updateBattery(false);
         updateKeyboard(false);
+
         if (!gzSmartFanCap && supportsThermalProfiles())
             updateDYTC();
         updateFeatureStatus();
     }
+
     const UInt64 ms = uptimeMilliseconds();
     setProperty("SensorSampleTimeMS", ms, 64);
     setProperty("SensorSampleSequence", ++sampleSequence, 64);
+
     if (sampleSequence == 1 || sampleSequence % (detailedTelemetry ? 4 : 20) == 0)
         DebugLog("sample=%llu source=%s timeMS=%llu", sampleSequence,
-                 legionBridge ? "ACPI-bridge" : nativeProfile ? "Native ACPI"
-                                                              : "WMI",
+                 legionBridge    ? "ACPI-bridge"
+                 : nativeProfile ? "Native ACPI"
+                                 : "WMI",
                  ms);
+
     if (trace)
         AlwaysLog("Firmware end: telemetry");
 }

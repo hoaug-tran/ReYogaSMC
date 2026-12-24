@@ -1,4 +1,5 @@
 """Exercise persisted language choices and login-only window presentation."""
+
 import pathlib
 import shutil
 import subprocess
@@ -14,8 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 class ApplicationOptionsTests(unittest.TestCase):
     def test_language_persistence_and_login_presentation(self):
         source = (ROOT / 'ReYogaSMCApp/Preferences/ReYogaPreferences.swift').read_text(encoding='utf-8')
-        methods = '\n'.join(function(source, signature) for signature in
-                            ('func setHideOnLogin(', 'func setLanguage('))
+        methods = '\n'.join(function(source, signature) for signature in ('func setHideOnLogin(', 'func setLanguage('))
         fixture = r'''import Foundation
 func localizedMessage(_ source: String) -> String { source }
 enum ReYogaConstants { static let suiteName = "ReYogaOptionsTests-" + UUID().uuidString }
@@ -60,10 +60,20 @@ print("PASS language persistence, region aliases, malformed values, and login/ma
             path = pathlib.Path(directory)
             (path / 'main.swift').write_text(fixture, encoding='utf-8')
             executable = path / 'options'
-            result = subprocess.run(['swiftc', '-swift-version', '5',
-                                     str(ROOT / 'ReYogaSMCApp/Preferences/ApplicationOptions.swift'),
-                                     str(path / 'main.swift'), '-o', str(executable)],
-                                    capture_output=True, text=True, timeout=60)
+            result = subprocess.run(
+                [
+                    'swiftc',
+                    '-swift-version',
+                    '5',
+                    str(ROOT / 'ReYogaSMCApp/Preferences/ApplicationOptions.swift'),
+                    str(path / 'main.swift'),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

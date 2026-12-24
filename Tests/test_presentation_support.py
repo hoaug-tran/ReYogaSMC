@@ -1,4 +1,5 @@
 """Balanced telemetry rows and bounded interpolation of measured samples."""
+
 import pathlib
 import shutil
 import subprocess
@@ -22,8 +23,12 @@ class PresentationSupportTests(unittest.TestCase):
             main = root / 'main.swift'
             main.write_text(source, encoding='utf-8')
             executable = root / 'checks'
-            built = subprocess.run(['swiftc', '-swift-version', '5', *[str(ROOT / f) for f in files],
-                                    str(main), '-o', str(executable)], capture_output=True, text=True, timeout=120)
+            built = subprocess.run(
+                ['swiftc', '-swift-version', '5', *[str(ROOT / f) for f in files], str(main), '-o', str(executable)],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
             self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
             result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -34,7 +39,14 @@ class PresentationSupportTests(unittest.TestCase):
         tabs = function(source, 'private struct MonitoringTabs:')
         container = function(source, 'private final class FullWidthSegmentsContainer:')
         control = function(source, 'private final class FullWidthSegments:')
-        self.check('import AppKit\nimport SwiftUI\nfunc localizedMessage(_ value: String) -> String { value }\n' + tabs + '\n' + container + '\n' + control + r'''
+        self.check(
+            'import AppKit\nimport SwiftUI\nfunc localizedMessage(_ value: String) -> String { value }\n'
+            + tabs
+            + '\n'
+            + container
+            + '\n'
+            + control
+            + r'''
 let app = NSApplication.shared
 var selection = "cpu"
 private let tabs = MonitoringTabs(items: ["cpu", "memory", "gpu"], labels: ["CPU", "Memory", "GPU"],
@@ -62,13 +74,16 @@ for width in [CGFloat(480), CGFloat(720)] {
     precondition(control.segmentDistribution == .fillEqually)
 }
 print("PASS monitoring tabs fill chart width, retain leading edge and dispatch stable selections")
-''', [])
+''',
+            [],
+        )
 
     @unittest.skipUnless(sys.platform == 'darwin', 'AppKit requires macOS')
     def test_hud_wraps_wide_localized_text(self):
         source = (ROOT / 'ReYogaSMCApp/Views/HUD/StatusHUD.swift').read_text(encoding='utf-8')
         hud = function(source, 'final class HUDContentView:')
-        self.check('import AppKit\nfunc localizedMessage(_ value: String) -> String { value }\n' + hud + r'''
+        self.check(
+            'import AppKit\nfunc localizedMessage(_ value: String) -> String { value }\n' + hud + r'''
 let app = NSApplication.shared
 let view = HUDContentView(frame: NSRect(x: 0, y: 0, width: 320, height: 64))
 let icon = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
@@ -79,11 +94,14 @@ _ = view.configure(prompt: longText, image: nil)
 precondition(!view.detail.isHidden && view.detail.stringValue == longText, "Wide localized text without an icon was truncated")
 _ = view.configure(prompt: "Ready", image: icon)
 precondition(view.detail.isHidden && view.title.stringValue == "Ready", "Short title unexpectedly wrapped")
-''', [])
+''',
+            [],
+        )
 
     @unittest.skipUnless(sys.platform == 'darwin', 'AppKit requires macOS')
     def test_sensor_tiles_render_at_narrow_and_wide_widths(self):
-        self.check(r'''
+        self.check(
+            r'''
 import AppKit
 import SwiftUI
 enum LocalizedKey { case commonUnavailable }
@@ -126,14 +144,19 @@ for count in 1...10 {
     precondition(wide <= narrow + 1, "Wider layout added rows")
 }
 print("PASS nonempty native sensor tiles at both supported widths")
-''', ['ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift',
-      'ReYogaSMCApp/Views/Components/TelemetryLayout.swift',
-      'ReYogaSMCApp/Views/Components/AppTheme.swift',
-      'ReYogaSMCApp/Views/Components/TelemetrySummary.swift'])
+''',
+            [
+                'ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift',
+                'ReYogaSMCApp/Views/Components/TelemetryLayout.swift',
+                'ReYogaSMCApp/Views/Components/AppTheme.swift',
+                'ReYogaSMCApp/Views/Components/TelemetrySummary.swift',
+            ],
+        )
 
     @unittest.skipUnless(sys.platform == 'darwin', 'SwiftUI requires macOS')
     def test_chart_fill_preserves_gaps_and_observed_path(self):
-        self.check(r'''
+        self.check(
+            r'''
 import AppKit
 import SwiftUI
 enum LocalizedKey { case commonUnavailable }
@@ -164,14 +187,19 @@ precondition(chart.plotPaths(in: CGSize(width: 0, height: 100)).line.isEmpty)
 let invalid = MetricHistoryChart(points: points, ceiling: .nan, title: "CPU", value: "Unavailable")
 precondition(invalid.plotPaths(in: CGSize(width: 60, height: 100)).area.isEmpty)
 print("PASS line geometry, independent fill regions, invalid sizes and missing-data gaps")
-''', ['ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift',
-      'ReYogaSMCApp/Views/Components/AppTheme.swift',
-      'ReYogaSMCApp/Views/Components/MetricCurve.swift',
-      'ReYogaSMCApp/Views/Components/MetricHistoryChart.swift'])
+''',
+            [
+                'ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift',
+                'ReYogaSMCApp/Views/Components/AppTheme.swift',
+                'ReYogaSMCApp/Views/Components/MetricCurve.swift',
+                'ReYogaSMCApp/Views/Components/MetricHistoryChart.swift',
+            ],
+        )
 
     @unittest.skipUnless(sys.platform == 'darwin', 'AppKit requires macOS')
     def test_chart_and_battery_contrast_against_tinted_surfaces(self):
-        self.check(r'''
+        self.check(
+            r'''
 import AppKit
 import SwiftUI
 func components(_ color: NSColor) -> [Double] {
@@ -203,11 +231,14 @@ for name in [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, 
     }
 }
 print("PASS chart and large battery digits meet 3:1 against maximum tint in all appearances")
-''', ['ReYogaSMCApp/Views/Components/AppTheme.swift'])
+''',
+            ['ReYogaSMCApp/Views/Components/AppTheme.swift'],
+        )
 
     @unittest.skipUnless(sys.platform == 'darwin', 'AppKit requires macOS')
     def test_battery_color_boundaries_and_low_power_priority(self):
-        self.check(r'''
+        self.check(
+            r'''
 import AppKit
 import SwiftUI
 struct SymbolLabel: View {
@@ -257,13 +288,18 @@ if #available(macOS 12.0, *) {
     precondition(!delivered, "Cancelled power subscription still delivered a value")
 }
 print("PASS battery boundaries, charging, Low Power Mode, absent battery and all appearances")
-''', ['ReYogaSMCApp/Shared/LocalizedKey.swift',
-      'ReYogaSMCApp/Hardware/Sensors/BatterySnapshot.swift',
-      'ReYogaSMCApp/Views/Components/AppTheme.swift',
-      'ReYogaSMCApp/Views/Components/BatterySummary.swift'])
+''',
+            [
+                'ReYogaSMCApp/Shared/LocalizedKey.swift',
+                'ReYogaSMCApp/Hardware/Sensors/BatterySnapshot.swift',
+                'ReYogaSMCApp/Views/Components/AppTheme.swift',
+                'ReYogaSMCApp/Views/Components/BatterySummary.swift',
+            ],
+        )
 
     def test_all_sensor_counts_fill_balanced_rows(self):
-        self.check(r'''
+        self.check(
+            r'''
 import Foundation
 precondition(TelemetryLayout.rows(count: 0, width: 480).isEmpty)
 precondition(TelemetryLayout.defaultOptionalSensors(["cpu", "smc:TM0P", "smc:TM0D", "smc:TH0a", "battery"]) == ["smc:TM0P", "smc:TH0a"])
@@ -288,10 +324,13 @@ for width in [120.0, 280, 320, 464, 680, 860, 1200] {
     }
 }
 print("PASS every sensor appears once; balanced rows fill all available width")
-''', ['ReYogaSMCApp/Views/Components/TelemetryLayout.swift'])
+''',
+            ['ReYogaSMCApp/Views/Components/TelemetryLayout.swift'],
+        )
 
     def test_curve_preserves_measurements_extrema_and_gaps(self):
-        self.check(r'''
+        self.check(
+            r'''
 import Foundation
 func sample(_ time: Double, _ value: Double?, _ continuity: UInt64 = 0) -> MetricCurve.Sample {
     MetricCurve.Sample(time: time, value: value, continuity: continuity)
@@ -322,4 +361,6 @@ precondition(MetricCurve.segments([sample(0, .infinity), sample(1, 2)]).isEmpty)
 let line = MetricCurve.segments([sample(0, 0), sample(1, 90)])[0]
 precondition(abs(line.control1.y - 30) < 0.0001 && abs(line.control2.y - 60) < 0.0001)
 print("PASS exact samples, monotonic intervals, bounded extrema and missing-data continuity")
-''', ['ReYogaSMCApp/Views/Components/MetricCurve.swift'])
+''',
+            ['ReYogaSMCApp/Views/Components/MetricCurve.swift'],
+        )

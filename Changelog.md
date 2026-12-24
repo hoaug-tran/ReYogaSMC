@@ -6,6 +6,19 @@
 
 - Include the installed app version and detected model in suggested diagnostic ZIP names, and retain app build and Git revision in `report.plist` for renamed archives.
 
+### Changed
+
+- Group Diagnostics support actions by task, move guidance into contextual help, and place export results below ACPI Generate/Verify actions.
+- Redact serial identifiers and recognized credentials across the diagnostic ZIP while retaining paths, boot arguments, registry and ACPI evidence; abort packaging if a file cannot be sanitized.
+- Remove the connection-history panel while retaining current driver state and diagnostic events.
+- Standardize source formatting and block spacing, group connection lifecycle operations, and document API ownership, firmware values, and recovery contracts.
+- Centralize diagnostic limits and transaction timing values, and reuse the event timestamp formatter on the diagnostic log queue.
+
+### Fixed
+
+- Honor explicit DYTC DPTF rejection even when firmware advertises FCAP; keep controls blocked across polling and wake until a successful status read and firmware-owned dependency flag confirm readiness.
+- Release the installer's private EFI mount when post-mount verification fails, preserving the original error.
+
 ## 2.2.2-beta.3
 
 ### Added

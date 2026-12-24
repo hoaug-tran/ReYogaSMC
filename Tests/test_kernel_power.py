@@ -1,4 +1,5 @@
 """Exercise firmware power admission before any userclient dispatch."""
+
 import pathlib
 import shutil
 import subprocess
@@ -17,9 +18,13 @@ class KernelPowerTests(unittest.TestCase):
         vpc = (ROOT / 'ReYogaSMC/ReYogaVPC.cpp').read_text(encoding='utf-8')
         client = (ROOT / 'ReYogaSMC/ReYogaSMCUserClient.cpp').read_text(encoding='utf-8')
         properties = (ROOT / 'ReYogaSMC/ReYogaVPCProperties.cpp').read_text(encoding='utf-8')
-        methods = '\n'.join([function(vpc, 'IOReturn ReYogaVPC::setBacklightPowerState('),
-                             function(client, 'IOReturn ReYogaSMCUserClient::dispatchGated('),
-                             function(properties, 'IOReturn ReYogaVPC::setProperties(')])
+        methods = '\n'.join(
+            [
+                function(vpc, 'IOReturn ReYogaVPC::setBacklightPowerState('),
+                function(client, 'IOReturn ReYogaSMCUserClient::dispatchGated('),
+                function(properties, 'IOReturn ReYogaVPC::setProperties('),
+            ]
+        )
         fixture = r'''#include <cassert>
 #include <cstdint>
 #include <map>
@@ -125,9 +130,17 @@ int main(){
             (path / 'main.cpp').write_text(fixture, encoding='utf-8')
             executable = path / ('power.exe' if sys.platform == 'win32' else 'power')
             compiler = shutil.which('g++') or shutil.which('clang++')
-            flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if sys.platform in ('darwin', 'linux') else []
-            build = subprocess.run([compiler, '-std=c++14', '-Wall', '-Werror', *flags, str(path / 'main.cpp'), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=60)
+            flags = (
+                ['-fsanitize=address,undefined', '-fno-omit-frame-pointer']
+                if sys.platform in ('darwin', 'linux')
+                else []
+            )
+            build = subprocess.run(
+                [compiler, '-std=c++14', '-Wall', '-Werror', *flags, str(path / 'main.cpp'), '-o', str(executable)],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

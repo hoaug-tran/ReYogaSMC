@@ -10,6 +10,7 @@ struct OverviewPage: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: manager.localizedModelName).font(.system(size: 18, weight: .semibold))
                 Text(localizedMessage(manager.cpuBrand)).font(.system(size: 11)).foregroundColor(.secondary)
+
                 if !manager.modelWarning.isEmpty {
                     SymbolLabel(manager.modelWarning, systemImage: "exclamationmark.triangle")
                         .font(.system(size: 10)).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
@@ -17,10 +18,15 @@ struct OverviewPage: View {
             }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
                 .background(AppTheme.surface).cornerRadius(10)
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(NSColor.separatorColor), lineWidth: 0.5))
-            ControlSection(loc(.overviewSectionTelemetry), help: "Only available sensor readings are shown. Memory and storage temperatures require supported SMC sensors.") {
+            ControlSection(
+                loc(.overviewSectionTelemetry),
+                help: "Only available sensor readings are shown. Memory and storage temperatures require supported SMC sensors."
+            ) {
                 TelemetrySummary(manager: manager)
             }
+
             Button(localizedMessage("View sensor details"), action: openPerformance).font(.caption)
+
             if let live = manager.liveBattery {
                 ControlSection(loc(.overviewSectionBattery)) {
                     HStack(spacing: 12) {
@@ -29,24 +35,41 @@ struct OverviewPage: View {
                             Text(localizedMessage(live.state)).font(.system(size: 12, weight: .medium))
                             Text(BatteryValueFormat.powerSource(live)).font(.caption).foregroundColor(.secondary)
                         }
+
                         Spacer(minLength: 0)
                         Button(action: { openBatteryReport() }) { AnimatedSymbol("chevron.right") }
-                            .buttonStyle(FeedbackButtonStyle()).help(loc(.overviewBatteryReportHelp)).accessibilityLabel(loc(.overviewBatteryOpenReport))
+                            .buttonStyle(FeedbackButtonStyle()).help(loc(.overviewBatteryReportHelp))
+                            .accessibilityLabel(loc(.overviewBatteryOpenReport))
                     }
-                    .help(BatteryValueFormat.capacityText(live.currentCapacity) + " / " + BatteryValueFormat.capacityText(live.maximumCapacity) + "\n" +
-                        (live.healthPercent.map { String(format: loc(.retainedFormat), $0) } ?? loc(.commonUnavailable)))
+                    .help(
+                        BatteryValueFormat.capacityText(live.currentCapacity) + " / " + BatteryValueFormat
+                            .capacityText(live.maximumCapacity) + "\n" +
+                            (live.healthPercent
+                                .map { String(format: loc(.retainedFormat), $0) } ?? loc(.commonUnavailable))
+                    )
                 }
             }
+
             if manager.hasOverDrive {
                 ControlSection(loc(.deviceDisplayOverdrive)) {
-                    ControlFeatureRow(manager, .deviceDisplayOverdrive, "DisplayOverDrive", "display", manager.isOverDriveOn, true) { manager.toggleOverDrive() }
+                    ControlFeatureRow(
+                        manager,
+                        .deviceDisplayOverdrive,
+                        "DisplayOverDrive",
+                        "display",
+                        manager.isOverDriveOn,
+                        true
+                    ) { manager.toggleOverDrive() }
                 }
             }
+
             if manager.hasPowerProfiles {
                 profile
+
                 if !manager.powerProfileError.isEmpty {
                     Text(localizedMessage(manager.powerProfileError)).font(.caption).foregroundColor(.orange)
                 }
+
                 if !manager.powerProfilesReady || manager.powerProfile == 0 || !manager.powerProfileError.isEmpty {
                     Text(localizedMessage("Power profile readback unavailable. Refresh to retry."))
                         .font(.caption).foregroundColor(.secondary)
@@ -55,12 +78,14 @@ struct OverviewPage: View {
             }
         }
     }
+
     private var profile: some View {
         ControlSection(loc(.overviewSectionProfiles)) {
             ProfileSelector(manager: manager)
         }
     }
 }
+
 struct ProfileSelector: View {
     @ObservedObject var manager: HardwareManager
     @Environment(\.colorSchemeContrast) private var contrast
@@ -70,11 +95,14 @@ struct ProfileSelector: View {
             (2, loc(.profileBalanced), "speedometer"),
             (3, loc(.profilePerformance), "flame.fill")
         ]
+
         if manager.supportsCustomThermalMode {
             items.append((0xFF, localizedMessage("Custom"), "slider.horizontal.3"))
         }
+
         return items
     }
+
     var body: some View {
         HStack(spacing: 8) {
             ForEach(modes, id: \.0) { mode in
@@ -92,13 +120,20 @@ struct ProfileSelector: View {
                     .accessibilityValue(localizedMessage(manager.powerProfile == mode.0 ? "Selected" : "Not selected"))
             }
         }
-            .disabled(!manager.powerProfilesReady || manager.applyingControl == "SmartFanMode")
+        .disabled(!manager.powerProfilesReady || manager.applyingControl == "SmartFanMode")
     }
+
     private func background(_ mode: Int) -> some View {
         RoundedRectangle(cornerRadius: 10)
             .fill(manager.powerProfile == mode ? AppTheme.profile(mode) : Color.primary.opacity(0.035))
-            .overlay(RoundedRectangle(cornerRadius: 10)
-                .stroke(manager.powerProfile == mode ? AppTheme.profile(mode) : Color.primary.opacity(contrast == .increased ? 0.5 : 0.12), lineWidth: 1))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(
+                        manager.powerProfile == mode ? AppTheme.profile(mode) : Color.primary
+                            .opacity(contrast == .increased ? 0.5 : 0.12),
+                        lineWidth: 1
+                    )
+            )
             .modifier(StateAnimation(value: manager.powerProfile == mode))
     }
 }

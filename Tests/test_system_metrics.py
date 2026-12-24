@@ -1,4 +1,5 @@
 """Exercise the production counter model and native system adapters."""
+
 import pathlib
 import shutil
 import subprocess
@@ -21,18 +22,26 @@ class SystemMetricsTests(unittest.TestCase):
             source = directory / 'main.swift'
             source.write_text(main, encoding='utf-8')
             executable = directory / 'checks'
-            build = subprocess.run(['swiftc', '-swift-version', '5', *[str(ROOT / f) for f in files],
-                                    str(source), '-o', str(executable)], capture_output=True, text=True, timeout=120)
+            build = subprocess.run(
+                ['swiftc', '-swift-version', '5', *[str(ROOT / f) for f in files], str(source), '-o', str(executable)],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_counter_boundaries_and_history(self):
-        self.build_and_run(['ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift'],
-                           (ROOT / 'Tests/system_metrics.swift').read_text(encoding='utf-8'))
+        self.build_and_run(
+            ['ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift'],
+            (ROOT / 'Tests/system_metrics.swift').read_text(encoding='utf-8'),
+        )
 
     def test_overall_cpu_uses_host_counters(self):
-        self.build_and_run(['ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift'], r'''
+        self.build_and_run(
+            ['ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift'],
+            r'''
 import Foundation
 func sample(_ time: Double, user: UInt32, idle: UInt32) -> SystemCounters {
     var value = SystemCounters(uptime: time, cpu: [CPUTicks(user: 0, system: 0, nice: 0, idle: idle)],
@@ -45,25 +54,33 @@ history.append(sample(1, user: 0, idle: 0), thermal: [], profile: nil)
 history.append(sample(2, user: 40, idle: 60), thermal: [], profile: nil)
 precondition(history.samples.last?.cpuPercent == 40, "Overall load ignored host CPU counters")
 precondition(history.samples.last?.logicalCPUPercent == [0], "Overall counters changed a logical processor reading")
-''')
+''',
+        )
 
     def test_numeric_metric_formatting(self):
         source = (ROOT / 'ReYogaSMCApp/Views/Components/MetricHistoryChart.swift').read_text(encoding='utf-8')
         formatting = function(source, 'enum MetricFormat')
-        self.build_and_run(['ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift'], '''import Foundation
+        self.build_and_run(
+            ['ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift'],
+            '''import Foundation
 enum Message { case commonUnavailable }
 func loc(_ key: Message) -> String { "Unavailable" }
 func localizedMessage(_ source: String, _ value: String) -> String { String(format: source, value) }
-''' + formatting + r'''
+'''
+            + formatting
+            + r'''
 precondition(MetricFormat.bytes(0).first == "0", "Byte count spelled out zero")
 precondition(MetricFormat.rate(0).first == "0", "Transfer rate spelled out zero")
 precondition(MetricFormat.rate(0.1).first == "0", "Sub-byte rate spelled out zero")
 precondition(MetricFormat.rate(nil) == "Unavailable", "Missing reading became zero")
-''')
+''',
+        )
 
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS file inspection required')
     def test_opencore_inspection_is_bounded_and_read_only(self):
-        self.build_and_run(['ReYogaSMCApp/Preferences/Services/EFIInstallation.swift'], r'''
+        self.build_and_run(
+            ['ReYogaSMCApp/Preferences/Services/EFIInstallation.swift'],
+            r'''
 import Foundation
 enum SupportError: Error { case message(String) }
 let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -108,15 +125,21 @@ do { _ = try EFIInstallation.inspect(configuration: config, bundleIdentifier: bu
 try Data(repeating: 0x20, count: 1024 * 1024 + 1).write(to: config)
 do { _ = try EFIInstallation.inspect(configuration: config, bundleIdentifier: bundleID); fatalError("Oversized config accepted") } catch {}
 print("PASS custom plist path, Optional Vault detection, traversal, duplicates, types, symlinks and input bounds")
-''')
+''',
+        )
 
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS system counters required')
     def test_native_readers_and_monitor_lifecycle(self):
-        self.build_and_run([
-            'ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift',
-            'ReYogaSMCApp/Hardware/Sensors/SystemMetricsReader.swift',
-            'ReYogaSMCApp/Diagnostics/SystemMetricsCSV.swift', 'ReYogaSMCApp/Shared/SupportError.swift', 'ReYogaSMCApp/Shared/LocalizedKey.swift', 'ReYogaSMCApp/Application/SystemMonitor.swift',
-        ], r'''
+        self.build_and_run(
+            [
+                'ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift',
+                'ReYogaSMCApp/Hardware/Sensors/SystemMetricsReader.swift',
+                'ReYogaSMCApp/Diagnostics/SystemMetricsCSV.swift',
+                'ReYogaSMCApp/Shared/SupportError.swift',
+                'ReYogaSMCApp/Shared/LocalizedKey.swift',
+                'ReYogaSMCApp/Application/SystemMonitor.swift',
+            ],
+            r'''
 import Foundation
 import AppKit
 import IOKit
@@ -241,14 +264,16 @@ wait(1.3)
 precondition(monitor.running && !monitor.warmingUp)
 monitor.stop()
 print("PASS live host counters, malformed network buffers and monitor stop/resume/sleep/wake")
-''')
-
+''',
+        )
 
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS window lifecycle required')
     def test_window_visibility_tracks_order_and_minimize(self):
         source = (ROOT / 'ReYogaSMCApp/Views/Controls/PerformancePage.swift').read_text(encoding='utf-8')
         view = function(source, 'private final class SamplingWindowView')
-        self.build_and_run([], 'import AppKit\n' + view + r'''
+        self.build_and_run(
+            [],
+            'import AppKit\n' + view + r'''
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 let window = NSWindow(contentRect: NSRect(x: 40, y: 80, width: 400, height: 300),
@@ -274,11 +299,13 @@ precondition(changes.last == true, "Restored window not observed")
 window.close(); wait(false)
 precondition(changes.last == false, "Closed window not observed")
 print("PASS native visibility across show, hide, reopen, minimize, restore and close")
-''')
+''',
+        )
 
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS code signing required')
     def test_signing_preserves_entitlements(self):
         import plistlib
+
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             source = root / 'main.c'
@@ -290,21 +317,34 @@ print("PASS native visibility across show, hide, reopen, minimize, restore and c
             for bundle, name in [(app, 'ReYogaSMC'), (helper, 'ReYogaSMCHelper')]:
                 (bundle / 'Contents/MacOS').mkdir(parents=True)
                 shutil.copy2(executable, bundle / 'Contents/MacOS' / name)
-                (bundle / 'Contents/Info.plist').write_bytes(plistlib.dumps({
-                    'CFBundleIdentifier': 'org.reyoga.test.' + name, 'CFBundleExecutable': name,
-                    'CFBundlePackageType': 'APPL', 'CFBundleVersion': '1'}))
+                (bundle / 'Contents/Info.plist').write_bytes(
+                    plistlib.dumps(
+                        {
+                            'CFBundleIdentifier': 'org.reyoga.test.' + name,
+                            'CFBundleExecutable': name,
+                            'CFBundlePackageType': 'APPL',
+                            'CFBundleVersion': '1',
+                        }
+                    )
+                )
             broker = app / 'Contents/Library/LaunchServices/org.reyoga.ReYogaSMC.FanAuthorization'
             broker.parent.mkdir(parents=True)
             shutil.copy2(executable, broker)
             updater = broker.parent / 'org.reyoga.ReYogaSMC.UpdateInstaller'
             shutil.copy2(executable, updater)
-            signed = subprocess.run(['bash', 'Scripts/sign-app.sh', '-', str(root)], cwd=ROOT,
-                                    capture_output=True, text=True, timeout=30)
+            signed = subprocess.run(
+                ['bash', 'Scripts/sign-app.sh', '-', str(root)], cwd=ROOT, capture_output=True, text=True, timeout=30
+            )
             self.assertEqual(signed.returncode, 0, signed.stdout + signed.stderr)
-            verified = subprocess.run(['codesign', '--verify', '--strict', str(updater)], capture_output=True, timeout=15)
+            verified = subprocess.run(
+                ['codesign', '--verify', '--strict', str(updater)], capture_output=True, timeout=15
+            )
             self.assertEqual(verified.returncode, 0, verified.stderr)
-            result = subprocess.run(['codesign', '-d', '--entitlements', ':-', str(app)],
-                                    capture_output=True, timeout=15)
+            result = subprocess.run(
+                ['codesign', '-d', '--entitlements', ':-', str(app)], capture_output=True, timeout=15
+            )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(plistlib.loads(result.stdout),
-                             plistlib.loads((ROOT / 'ReYogaSMCApp/ReYogaSMCApp.entitlements').read_bytes()))
+            self.assertEqual(
+                plistlib.loads(result.stdout),
+                plistlib.loads((ROOT / 'ReYogaSMCApp/ReYogaSMCApp.entitlements').read_bytes()),
+            )

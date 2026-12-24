@@ -1,5 +1,6 @@
 import Foundation
 
+/// Catalog identifiers shared by the supported languages. Raw values are lookup keys, not display text.
 public enum LocalizedKey: String {
     case sidebarTabOverview = "SIDEBAR_TAB_OVERVIEW"
     case sidebarTabDevice = "SIDEBAR_TAB_DEVICE"
@@ -225,5 +226,6 @@ public func localizedMessage(_ source: String, _ arguments: String...) -> String
 
 func renderLocalizedMessage(_ source: String, arguments: [CVarArg], bundle: Bundle) -> String {
     let format = bundle.localizedString(forKey: source, value: source, table: nil)
+
     return arguments.isEmpty ? format : String(format: format, locale: Locale.current, arguments: arguments)
 }

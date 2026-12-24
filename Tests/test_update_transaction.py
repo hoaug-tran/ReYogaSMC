@@ -1,4 +1,5 @@
 """Execute the package's validation, replacement and recovery against temporary directories."""
+
 import pathlib
 import shutil
 import subprocess
@@ -34,7 +35,8 @@ class UpdateTransactionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             folder = pathlib.Path(name)
             source = folder / 'main.swift'
-            source.write_text(r'''
+            source.write_text(
+                r'''
 import Foundation
 import CryptoKit
 func check(_ value: Bool) { precondition(value) }
@@ -146,14 +148,33 @@ let csv = String(decoding: try SystemMetricsCSV.data([sample]), as: UTF8.self)
 precondition(csv.contains("'=SUM(A1)") && csv.contains("quoted,\"\"source"))
 do { _ = try SystemMetricsCSV.data(Array(repeating: sample, count: 301)); fatalError("Unbounded recording") } catch {}
 print("PASS signed manifests, traversal, every replacement boundary, Auto rollback, explicit rollback, symlinks and bounded CSV")
-''', encoding='utf-8')
-            files = ['Preferences/Services/UpdateArchive.swift', 'Preferences/Services/UpdateTransaction.swift', 'Preferences/Services/UpdateManifest.swift',
-                     'Diagnostics/SystemMetricsCSV.swift', 'Hardware/Sensors/SystemMetrics.swift',
-                     'Shared/LocalizedKey.swift', 'Shared/SupportError.swift']
+''',
+                encoding='utf-8',
+            )
+            files = [
+                'Preferences/Services/UpdateArchive.swift',
+                'Preferences/Services/UpdateTransaction.swift',
+                'Preferences/Services/UpdateManifest.swift',
+                'Diagnostics/SystemMetricsCSV.swift',
+                'Hardware/Sensors/SystemMetrics.swift',
+                'Shared/LocalizedKey.swift',
+                'Shared/SupportError.swift',
+            ]
             executable = folder / 'test'
-            built = subprocess.run(['swiftc', '-swift-version', '5',
-                                    *[str(ROOT / 'ReYogaSMCApp' / file) for file in files], str(source), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=120)
+            built = subprocess.run(
+                [
+                    'swiftc',
+                    '-swift-version',
+                    '5',
+                    *[str(ROOT / 'ReYogaSMCApp' / file) for file in files],
+                    str(source),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
             self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
             result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
