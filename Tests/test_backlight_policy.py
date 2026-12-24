@@ -1,10 +1,12 @@
 """Run production backlight intent and keypress code with a deterministic timer."""
+
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
 try:
     from .source_tools import function, kernel_sources
 except ImportError:
@@ -17,12 +19,19 @@ class BacklightPolicyTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('g++') or shutil.which('clang++'), 'C++ compiler required')
     def test_explicit_off_idle_recovery_and_missing_timer(self):
         source = kernel_sources('ReYogaVPC')
-        methods = '\n'.join(function(source, signature) for signature in (
-            'void ReYogaVPC::rememberBacklight(', 'bool ReYogaVPC::setUserBacklight(',
-            'void ReYogaVPC::backlightRest(', 'void ReYogaVPC::stimulateBacklight(',
-            'bool ReYogaVPC::setBacklightTimeout('))
+        methods = '\n'.join(
+            function(source, signature)
+            for signature in (
+                'void ReYogaVPC::rememberBacklight(',
+                'bool ReYogaVPC::setUserBacklight(',
+                'void ReYogaVPC::backlightRest(',
+                'void ReYogaVPC::stimulateBacklight(',
+                'bool ReYogaVPC::setBacklightTimeout(',
+            )
+        )
         timeout_branch = function(source, 'else if (!strcmp(key, backlightTimeoutPrompt))')
-        fixture = r'''#include <cassert>
+        fixture = (
+            r'''#include <cassert>
 #include <cstring>
 using UInt32=unsigned; using UInt64=unsigned long long;
 struct OSObject {virtual ~OSObject(){}}; constexpr int kSecondScale=1;
@@ -79,14 +88,28 @@ int main(){
     OSNumber valid(3600);d.timeoutValue(&valid);assert(d.backlightTimeout==3600);
     OSNumber disabled(0);d.timeoutValue(&disabled);assert(d.backlightTimeout==0&&d.timer.scheduled==0);
 }
-'''.replace('METHODS', methods).replace('TIMEOUT_BRANCH', timeout_branch).replace('#include <cstring>', '#include <cstring>\n#include <initializer_list>')
+'''.replace('METHODS', methods)
+            .replace('TIMEOUT_BRANCH', timeout_branch)
+            .replace('#include <cstring>', '#include <cstring>\n#include <initializer_list>')
+        )
         with tempfile.TemporaryDirectory() as directory:
             cpp = pathlib.Path(directory) / 'backlight.cpp'
             cpp.write_text(fixture)
             executable = cpp.with_suffix('.exe')
             sanitizers = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if sys.platform != 'win32' else []
-            build = subprocess.run([shutil.which('g++') or shutil.which('clang++'), '-std=c++14', *sanitizers,
-                                    str(cpp), '-o', str(executable)], capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                [
+                    shutil.which('g++') or shutil.which('clang++'),
+                    '-std=c++14',
+                    *sanitizers,
+                    str(cpp),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

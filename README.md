@@ -38,11 +38,11 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 
 ReYogaSMC pairs a kernel driver (`ReYogaSMC.kext`) with a macOS app (`ReYogaSMC.app`) covering Overview, Monitoring, Cooling, Battery, Keyboard, Diagnostics, and Settings.
 
-- ThinkPad (HKEY and EC): hotkeys, Fn Lock, keyboard backlight, charge thresholds, inhibit charge and force discharge where advertised, DYTC rev 4+ power profiles (auto-detected by firmware capability; DPTF-gated models fail closed), speaker/mic mute LEDs (skipping software mic LED writes when `HDMC` is set), manual fan modes, and an interactive Custom Curve with a kernel watchdog.
+- ThinkPad (HKEY and EC): hotkeys, Fn Lock, keyboard backlight, charge thresholds, inhibit charge and force discharge where advertised, DYTC rev 4+ power profiles (auto-detected by firmware capability; DPTF-gated models fail closed), speaker/mic mute LEDs (skipping software mic LED writes when `HDMC` is set), read-only PrivacyGuard status where advertised, manual fan modes, and an interactive Custom Curve with a kernel watchdog.
 - IdeaPad, Yoga, Legion, and LOQ: conservation mode, rapid charge, keyboard backlight (`HALS`/`SALS` and 3-level `KBLC`), Fn Lock, Touchpad Lock (WMI or ACPI VPC fallback), read-only camera shutter status, Always-On USB (up to 3 states where supported), Super Hotkey speaker/mic mute LEDs, DYTC rev 4+ power profiles, standalone `VPC0000` DYTC/backlight capability reporting, native ACPI sensors via [HardwareProfiles](HardwareProfiles/README.md), WMI Other Mode fan/temperature/full-speed fallback (`0x04030001`-`0x04030004`) and validated manual fan target RPM with `FanTestData` bounds, native `CapData01` CPU power limits (no boot-args required), and Game Zone WMI controls (power profiles including Custom `0xFF` and Extreme `0xE0` readback, Full Speed, Display Overdrive, Y-Logo/port lights, and legacy `-reycpupower` opt-in for `14AFD777`).
 - HP WMI and Intel HID: mapped temperature and fan RPM sensors alongside supported hotkey events across `INT33D5` through `INTC10F2`.
 - Independent telemetry and lighting: AppleSmartBattery wear and electrical metrics, AppleSMC temperatures, read-only NVMe SMART drive temperatures, and ITE c968 USB RGB (`048d:c968`) work even without a VPC driver loaded.
-- App tools: 1 Hz CPU, memory, storage, network, and sensor history with local CSV export (up to 300 samples), menu bar readings and profile switching, hidden launch at login, in-app language selection, read-only OpenCore `config.plist` inspection, and signed app/kext updates with rollback.
+- App tools: 1 Hz CPU, memory, storage, network, and sensor history with local CSV export (up to 300 samples), menu bar readings and profile switching, hidden launch at login, in-app language selection, versioned diagnostic ZIPs with serial and credential redaction, read-only OpenCore `config.plist` inspection, and signed app/kext updates with rollback.
 
 > [!NOTE]
 > Recognizing a laptop model or reading a sensor never authorizes firmware writes. Controls require a supported firmware protocol and validated values. Confirm readback where the interface provides it; WMI manual fan targets report command acceptance and measured RPM separately. Raw-MMIO fan writes have been removed; unsupported controls show their reason in Cooling or Diagnostics.
@@ -161,7 +161,7 @@ Read the exact reason shown in Cooling. Confirm EC read/write helpers are loaded
 <details>
 <summary>Power profile readback fails or Verify ThinkPad SSDT finds no record</summary>
 
-Refresh the connection and retry; if firmware still returns no valid mode, export diagnostics. For SSDT verification, run **Generate ThinkPad SSDT...** on the current firmware first so the generation record exists.
+Check the power-profile capability and reason in Diagnostics. DYTC status `1` means success; `0x06` means the firmware requires an unavailable DPTF dependency. ReYogaSMC does not override that dependency. Revision 4 firmware using legacy Quiet mode `0x01` instead of `0x03` is handled automatically after an explicit mode rejection. See [ThinkPad compatibility](Docs/compatibility.md#dytc-power-profiles). For SSDT verification, run **Generate ThinkPad SSDT...** on the current firmware first so the generation record exists.
 
 </details>
 
@@ -173,7 +173,7 @@ Make sure `ReYogaSMC.app` lives in `/Applications`, check System Settings -> Log
 </details>
 
 > [!TIP]
-> Before opening an [issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose), turn on **Detailed logging** in Settings, reproduce the problem once, and run **Diagnostics -> Export diagnostics**. Review `ReYoga-diagnostics.zip` before uploading because logs and ACPI tables can contain machine identifiers or local paths.
+> Before opening an [issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose), turn on **Detailed logging** in Settings, reproduce the problem once, and run **Diagnostics -> Export diagnostics**. The suggested ZIP name includes the app version and detected model. Export masks serial identifiers and recognized credentials while retaining logs, paths, boot arguments, registry and ACPI evidence. Review unfamiliar free-form content before uploading. See [diagnostic export](Docs/monitoring-and-diagnostics.md#diagnostics-export-and-live-log) for contents and redaction limits.
 
 > [!CAUTION]
 > Stop testing immediately if any control causes an unexpected shutdown or loss of cooling. Report security vulnerabilities privately via [SECURITY.md](SECURITY.md).

@@ -8,37 +8,71 @@
 #include "ReYogaSMC/ControlValidation.hpp"
 #include "ReYogaSMC/SensorDescriptors.hpp"
 
+// Minimal host IOKit substitutes for extracted production methods; statuses below are replay sentinels,
+// not an alternate public ABI. Shared DYTC selectors/layouts come from the production headers.
 using IOReturn = int;
 constexpr int kIOReturnSuccess = 0;
 constexpr int kIOReturnUnsupported = -1;
 #define BIT(n) (1U << (n))
-#define AlwaysLog(...) \
-    do {               \
+#define AlwaysLog(...)                                                                                                 \
+    do {                                                                                                               \
     } while (0)
-#define DebugLog(...) \
-    do {              \
+#define DebugLog(...)                                                                                                  \
+    do {                                                                                                               \
     } while (0)
+// Deterministic nanosecond clock: absolute-time conversion is identity in this host replay.
 UInt64 replayUptime = 1234000000;
-void clock_get_uptime(UInt64 *out) { *out = replayUptime; }
-void absolutetime_to_nanoseconds(UInt64 value, UInt64 *out) { *out = value; }
+void clock_get_uptime(UInt64 *out) {
+    *out = replayUptime;
+}
+
+void absolutetime_to_nanoseconds(UInt64 value, UInt64 *out) {
+    *out = value;
+}
+
+// Registry/logging stand-ins retain the production property names without invoking IOKit or firmware.
 const bool kOSBooleanTrue = true, kOSBooleanFalse = false;
 const char *DYTCPerfPrompt = "DYTCPerf", *DYTCFuncPrompt = "DYTCFunc", *DYTCPrompt = "DYTC";
 const char *updateFailure = "updateFailure";
-static inline bool PE_parse_boot_argn(const char *, void *, int) { return false; }
+static inline bool PE_parse_boot_argn(const char *, void *, int) {
+    return false;
+}
 
 struct OSDictionary {
     std::map<std::string, UInt64> numbers;
     std::map<std::string, std::string> strings;
-    static OSDictionary *withCapacity(unsigned) { return new OSDictionary; }
-    static OSDictionary *withDictionary(OSDictionary *other) { return new OSDictionary(*other); }
-    void setObject(const char *, OSDictionary *) {}
-    void setObject(const char *key, bool value) { numbers[key] = value; }
-    void release() { delete this; }
+    static OSDictionary *withCapacity(unsigned) {
+        return new OSDictionary;
+    }
+
+    static OSDictionary *withDictionary(OSDictionary *other) {
+        return new OSDictionary(*other);
+    }
+
+    void setObject(const char *, OSDictionary *) {
+    }
+
+    void setObject(const char *key, bool value) {
+        numbers[key] = value;
+    }
+
+    void release() {
+        delete this;
+    }
 };
+
 namespace ReYogaProperty {
-void setNumber(OSDictionary *d, const char *key, UInt64 value, unsigned) { d->numbers[key] = value; }
-void setString(OSDictionary *d, const char *key, const char *value) { d->strings[key] = value; }
-void setBoolean(OSDictionary *d, const char *key, bool value) { d->numbers[key] = value; }
+void setNumber(OSDictionary *d, const char *key, UInt64 value, unsigned) {
+    d->numbers[key] = value;
+}
+
+void setString(OSDictionary *d, const char *key, const char *value) {
+    d->strings[key] = value;
+}
+
+void setBoolean(OSDictionary *d, const char *key, bool value) {
+    d->numbers[key] = value;
+}
 } // namespace ReYogaProperty
 
 // SET/GET protocol model from supplied ACPI; SMI, EC timing and completion are not emulated.
@@ -48,41 +82,55 @@ struct Firmware {
     bool transportFailure = false, ignoreClear = false;
     bool fcapSupported = true, dptePresent = false;
     bool rejectAllMMC = false, rejectInvalidMMC = false, mmcLegacyQuietOnly = false;
-    unsigned dytcQueryRev = 5, fcapBitmap = 0x7913, dpteValue = 1;
+    // Defaults exercise a multi-function protocol fixture, not model-wide hardware capabilities.
+    // Case-specific captures override revision, capability bitmap and failure injection as needed.
+    unsigned dytcQueryRev = 5, dytcQuerySubrev = 0, fcapBitmap = 0x7913, dpteValue = 1;
     unsigned failCommand = 0, rejectedFunction = 16;
     unsigned mmcMode = 0, pscMode = 0, amtMode = 0, otherActive = BIT(0), resets = 0;
     std::vector<unsigned> commands;
     int validateObject(const char *name) const {
         if (!strcmp(name, "\\_SB.IETM.DPTE") && dptePresent)
             return kIOReturnSuccess;
+
         return kIOReturnUnsupported;
     }
+
     int evaluateInteger(const char *name, UInt32 *out) {
         if (!strcmp(name, "\\_SB.IETM.DPTE") && dptePresent) {
             *out = dpteValue;
+
             return kIOReturnSuccess;
         }
+
         if (!fieldsAvailable)
             return kIOReturnUnsupported;
+
         if (!strcmp(name, "\\SMMC") || !strcmp(name, "SMMC") || !strcmp(name, "^SMMC"))
             *out = mmcMode;
         else if (!strcmp(name, "\\SPSC") || !strcmp(name, "SPSC") || !strcmp(name, "^SPSC"))
             *out = pscMode;
         else
             return kIOReturnUnsupported;
+
         return kIOReturnSuccess;
     }
+
     int command(unsigned raw, UInt32 *out) {
         commands.push_back(raw);
+
         if (commands.size() == failCommand)
             return kIOReturnUnsupported;
+
         if (transportFailure) {
             transportFailure = false;
+
             return kIOReturnUnsupported;
         }
+
         const unsigned command = raw & 0x1ff;
+
         if (command == DYTC_CMD_QUERY) {
-            *out = 1 | (1U << 8) | (dytcQueryRev << 28);
+            *out = 1 | (1U << 8) | (dytcQuerySubrev << 16) | (dytcQueryRev << 28);
         } else if (command == DYTC_CMD_FCAP) {
             *out = fcapSupported ? (1U | (fcapBitmap << 16)) : 4U;
         } else if (command == DYTC_CMD_GET) {
@@ -101,7 +149,9 @@ struct Firmware {
                 function = 13;
                 mode = pscMode;
             }
-            const unsigned active = otherActive | (lap ? BIT(1) : 0) | (mmc ? BIT(11) : 0) | (psc ? BIT(13) : 0) | (csc ? BIT(14) : 0);
+
+            const unsigned active =
+                otherActive | (lap ? BIT(1) : 0) | (mmc ? BIT(11) : 0) | (psc ? BIT(13) : 0) | (csc ? BIT(14) : 0);
             *out = 1 | (function << 8) | (mode << 12) | (active << 16);
         } else if (command == DYTC_CMD_MMC_GET) {
             *out = 1 | (11 << 8) | (mmcMode << 12) | (1 << 16);
@@ -114,8 +164,10 @@ struct Firmware {
             const unsigned function = (raw >> 12) & 15, mode = (raw >> 16) & 15;
             const bool enabled = (raw & BIT(20)) != 0;
             *out = 1;
+
             if (ignoreClear && (function == 1 || function == 4))
                 return kIOReturnSuccess;
+
             if (function == rejectedFunction || (function == 13 && rejectPSC) || (function == 11 && rejectAllMMC))
                 *out = 6;
             else if (function == 11 && rejectInvalidMMC)
@@ -152,6 +204,7 @@ struct Firmware {
                 *out = 2;
         } else
             *out = 4;
+
         return kIOReturnSuccess;
     }
 };
@@ -172,24 +225,36 @@ struct ReYogaVPC {
     OSDictionary version, published, lastMutation, lastReadback, lastGet, lastWakeRecovery;
     OSDictionary *DYTCVersion = &version;
     const char *setThermalControl = "DYTC";
-    int evaluateIntegerParam(const char *, UInt32 *out, unsigned raw) { return firmware.command(raw, out); }
-    void setProperty(const char *, unsigned, unsigned) {}
-    void setProperty(const char *, const char *) {}
+    int evaluateIntegerParam(const char *, UInt32 *out, unsigned raw) {
+        return firmware.command(raw, out);
+    }
+
+    void setProperty(const char *, unsigned, unsigned) {
+    }
+
+    void setProperty(const char *, const char *) {
+    }
+
     void setProperty(const char *key, bool value) {
         if (!strcmp(key, "DYTC"))
             disabled = !value;
     }
+
     void setProperty(const char *key, OSDictionary *d) {
         if (!strcmp(key, "DYTC")) {
             published = *d;
             disabled = false;
         }
+
         if (!strcmp(key, "LastDYTCMutation"))
             lastMutation = *d;
+
         if (!strcmp(key, "LastDYTCReadback"))
             lastReadback = *d;
+
         if (!strcmp(key, "LastDYTCGet"))
             lastGet = *d;
+
         if (!strcmp(key, "LastThermalWakeRecovery"))
             lastWakeRecovery = *d;
     }
@@ -207,11 +272,10 @@ struct ReYogaVPC {
 };
 
 // Production method bodies are inserted here by test_dytc_replay.py.
-
 int main(int argc, char **argv) {
     assert(argc == 2);
-    static_assert(ReYogaSensor::Fan1 == 0 && ReYogaSensor::Fan2 == 1 &&
-                      ReYogaSensor::CPU == 2 && ReYogaSensor::GPU == 3 && ReYogaSensor::Count == 4,
+    static_assert(ReYogaSensor::Fan1 == 0 && ReYogaSensor::Fan2 == 1 && ReYogaSensor::CPU == 2 &&
+                      ReYogaSensor::GPU == 3 && ReYogaSensor::Count == 4,
                   "Keep generated profile sensor order");
     assert(!strcmp(ReYogaSensor::descriptors[ReYogaSensor::CPU].bridgeMethod, "RYT0"));
     assert(ReYogaSensor::descriptors[ReYogaSensor::Fan2].isFan);
@@ -226,6 +290,7 @@ int main(int argc, char **argv) {
     assert(encoding.raw == 0x13d001);
     ReYogaVPC device;
     const std::string test = argv[1];
+
     if (test == "thermal-failures") {
         for (bool skin : {false, true}) {
             ReYogaVPC session;
@@ -233,6 +298,7 @@ int main(int argc, char **argv) {
             session.disableSTPMode = skin;
             session.disableLapMode = !skin;
             session.firmware.lap = !skin;
+
             if (skin)
                 session.firmware.otherActive |= BIT(4);
             session.published.strings["PerfMode"] = "Performance";
@@ -243,6 +309,7 @@ int main(int argc, char **argv) {
             assert(!session.published.strings.count("PerfMode"));
             session.firmware.ignoreClear = true;
             session.firmware.lap = !skin;
+
             if (skin)
                 session.firmware.otherActive |= BIT(4);
             assert(!session.updateDYTC());
@@ -252,6 +319,7 @@ int main(int argc, char **argv) {
             assert(!session.lastWakeRecovery.numbers.at("Success"));
             assert(!session.lastWakeRecovery.numbers.count("RestoredProfile"));
         }
+
         device.DYTCCap = 0xa013;
         device.firmware.rejectedFunction = 15;
         assert(!device.setThermalProfile(2));
@@ -262,6 +330,7 @@ int main(int argc, char **argv) {
         assert(device.restoreThermalOnWake());
         assert(device.firmware.otherActive & BIT(4));
         assert(device.firmware.lap);
+
         for (unsigned raw : device.firmware.commands) {
             if ((raw & 0x1ff) != DYTC_CMD_SET)
                 continue;
@@ -327,6 +396,7 @@ int main(int argc, char **argv) {
         device.DYTCCap = 0x803;
         device.firmware.commands.clear();
         assert(device.restoreThermalOnWake());
+
         for (unsigned raw : device.firmware.commands)
             assert(((raw >> 12) & 15) != 4);
 
@@ -346,6 +416,7 @@ int main(int argc, char **argv) {
             assert(device.published.numbers.at("lapmode") == 1);
             assert(device.published.numbers.at("stpmode") == 1);
         }
+
         assert(device.firmware.commands.empty());
     } else if (test == "get-diagnostics") {
         device.DYTCCap = 0x2013;
@@ -370,6 +441,7 @@ int main(int argc, char **argv) {
             unsigned revision, capabilities, raw;
             const char *expected;
         };
+
         const Capture captures[] = {
             {4, 0x2d13, 0x08012b01, "Performance"},
             {5, 0x7913, 0x0003f101, "Balance"},
@@ -385,7 +457,9 @@ int main(int argc, char **argv) {
             {5, 0x2013, 0x0001f101, "Balance"},
             {5, 0x2013, 0x0011f401, "Balance"},
         };
+
         device.firmware.fieldsAvailable = false;
+
         for (const auto &capture : captures) {
             device.DYTCRevision = capture.revision;
             device.DYTCCap = capture.capabilities;
@@ -394,6 +468,7 @@ int main(int argc, char **argv) {
             assert(device.parseDYTC(result));
             assert(device.published.strings.at("PerfMode") == capture.expected);
         }
+
         assert(device.firmware.commands.empty());
     } else if (test == "mutation-diagnostics") {
         device.DYTCCap = 0x2013;
@@ -421,12 +496,14 @@ int main(int argc, char **argv) {
     } else if (test == "psc-mode-validation") {
         device.DYTCCap = 0x2013;
         device.firmware.lap = false;
+
         for (int mode = 0; mode <= 15; ++mode) {
             const bool valid = mode >= 1 && mode <= 8;
             assert(device.setDYTC(13, mode) == valid);
             assert(device.lastMutation.numbers.at("FirmwareStatus") == (valid ? 1U : 10U));
             assert(device.lastMutation.numbers.at("FirmwareSuccess") == (valid ? 1U : 0U));
         }
+
         assert(device.setThermalProfile(3));
         assert(device.published.strings.at("PerfMode") == "Performance");
     } else if (test == "profile-transition-matrix") {
@@ -434,39 +511,48 @@ int main(int argc, char **argv) {
             unsigned revision, capabilities;
             bool lap;
         };
-        for (const Machine machine : {Machine{5, 0x2013, false}, Machine{5, 0x7913, true},
-                                      Machine{4, 0x2d13, false}, Machine{5, 0, false}}) {
+
+        for (const Machine machine :
+             {Machine{5, 0x2013, false}, Machine{5, 0x7913, true}, Machine{4, 0x2d13, false}, Machine{5, 0, false}}) {
             device.firmware = Firmware{};
             device.DYTCRevision = machine.revision;
             device.DYTCCap = machine.capabilities;
             device.firmware.lap = machine.lap;
+
             for (unsigned from : {1U, 2U, 3U}) {
                 for (unsigned to : {1U, 2U, 3U}) {
                     const auto before = device.firmware.commands.size();
+
                     if (!machine.capabilities || machine.revision < 5) {
                         assert(!device.setThermalProfile(to));
                         assert(device.firmware.commands.size() == before);
                         continue;
                     }
+
                     assert(device.setThermalProfile(from));
                     assert(device.setThermalProfile(to));
-                    assert(device.published.strings.at("PerfMode") ==
-                           (to == 1 ? "Quiet" : to == 2   ? "Balance"
-                                            : machine.lap ? "Performance (Reduced as lapmode active)"
-                                                          : "Performance"));
+                    assert(device.published.strings.at("PerfMode") == (to == 1   ? "Quiet"
+                                                                       : to == 2 ? "Balance"
+                                                                       : machine.lap
+                                                                           ? "Performance (Reduced as lapmode active)"
+                                                                           : "Performance"));
                     assert(device.firmware.lap == machine.lap && device.firmware.resets == 0);
                 }
             }
         }
     } else if (test == "x1-profiles") {
         device.firmware.otherActive |= BIT(4);
+
         for (unsigned profile : {1U, 3U, 2U}) {
             assert(device.setThermalProfile(profile));
-            assert(device.published.strings["PerfMode"] == (profile == 1 ? "Quiet" : profile == 2 ? "Balance"
-                                                                                                  : "Performance (Reduced as thermal protection active)"));
+            assert(device.published.strings["PerfMode"] ==
+                   (profile == 1   ? "Quiet"
+                    : profile == 2 ? "Balance"
+                                   : "Performance (Reduced as thermal protection active)"));
             assert(device.published.strings.at("FuncMode") == "Skin");
             assert(device.firmware.lap && device.firmware.resets == 0 && (device.firmware.otherActive & BIT(4)));
         }
+
         for (unsigned raw : device.firmware.commands)
             if ((raw & 0x1ff) == 1)
                 assert(((raw >> 12) & 15) == 11);
@@ -506,11 +592,12 @@ int main(int argc, char **argv) {
     } else if (test == "t490-profiles") {
         device.DYTCCap = 0x2013;
         device.firmware.lap = false;
+
         for (unsigned profile : {1U, 2U, 3U}) {
             assert(device.setThermalProfile(profile));
-            assert(device.firmware.pscMode == (profile == 1 ? 3U : profile == 2 ? 5U
-                                                                                : 7U));
+            assert(device.firmware.pscMode == (profile == 1 ? 3U : profile == 2 ? 5U : 7U));
         }
+
         device.firmware.lap = true;
         assert(device.setThermalProfile(1));
         assert(device.published.strings["PerfMode"] == "Quiet");
@@ -556,11 +643,12 @@ int main(int argc, char **argv) {
         assert(device.published.strings["ReadbackSource"] == "Platform default profile");
         device.firmware.fieldsAvailable = true;
         device.DYTCRevision = 9;
+
         for (unsigned profile : {1U, 2U, 3U}) {
             assert(device.setThermalProfile(profile));
-            assert(device.firmware.pscMode == (profile == 1 ? 1U : profile == 2 ? 3U
-                                                                                : 4U));
+            assert(device.firmware.pscMode == (profile == 1 ? 1U : profile == 2 ? 3U : 4U));
         }
+
         device.firmware.fieldsAvailable = false;
         device.firmware.lap = true;
         assert(device.setThermalProfile(1));
@@ -591,7 +679,8 @@ int main(int argc, char **argv) {
         assert(device.setThermalProfile(3));
         assert(device.lastMutation.numbers.at("FirmwareStatus") == 1);
         assert(device.lastMutation.numbers.at("FirmwareSuccess") == 1);
-        assert(device.published.strings.at("PerfMode") == (device.firmware.lap ? "Performance (Reduced as lapmode active)" : "Performance"));
+        assert(device.published.strings.at("PerfMode") ==
+               (device.firmware.lap ? "Performance (Reduced as lapmode active)" : "Performance"));
         assert(device.firmware.csc && device.firmware.lap && !device.firmware.resets);
         assert(device.setThermalProfile(1));
         assert(device.published.strings.at("PerfMode") == "Quiet");
@@ -633,9 +722,11 @@ int main(int argc, char **argv) {
         assert(device.published.strings["PerfMode"] == "Unavailable while custom mode masks the thermal profile");
     } else if (test == "masked-request-not-readback") {
         device.firmware.fieldsAvailable = false;
+
         for (unsigned requested : {3U, 1U, 3U}) {
             assert(device.setThermalProfile(requested));
-            assert(device.published.strings["PerfMode"] == (requested == 1 ? "Quiet" : "Performance (Reduced as lapmode active)"));
+            assert(device.published.strings["PerfMode"] ==
+                   (requested == 1 ? "Quiet" : "Performance (Reduced as lapmode active)"));
             assert(device.published.strings["ReadbackSource"] != "Driver cached profile");
         }
     } else if (test == "x1-cold-boot-and-switch-without-fields") {
@@ -670,12 +761,14 @@ int main(int argc, char **argv) {
         device.firmware.commands.clear();
         assert(!device.supportsThermalProfiles());
         assert(!device.supportsMMCThermal());
+
         for (unsigned profile : {1U, 2U, 3U}) {
             assert(!device.setThermalProfile(profile));
         }
+
         assert(device.firmware.commands.empty());
     } else if (test == "rev4-dptf-blocked") {
-        // ThinkPad X1 Tablet Gen 3: DYTC rev 4.2 without FCAP, blocked by inactive DPTF.
+        // Legacy DYTC rev 4 without FCAP: inactive DPTF blocks writes before any SET.
         ReYogaVPC x1;
         x1.firmware.dytcQueryRev = 4;
         x1.firmware.fcapSupported = false;
@@ -685,6 +778,7 @@ int main(int argc, char **argv) {
         x1.initDYTC();
         assert(x1.dytcThermalState == ReYogaControl::CapabilityState::firmwareBlocked);
         assert(!x1.supportsThermalProfiles());
+
         for (unsigned raw : x1.firmware.commands)
             assert((raw & 0x1ff) != DYTC_CMD_SET);
         // When DPTE is absent, probe SET(MMC, BALANCE, false) hits 0x06 and blocks cleanly.
@@ -736,6 +830,101 @@ int main(int argc, char **argv) {
         assert(!dev.setThermalProfile(3));
         assert(dev.dytcThermalState == ReYogaControl::CapabilityState::firmwareBlocked);
         assert(!dev.supportsThermalProfiles());
+    } else if (test == "x1-tablet-fcap-dptf-rejection") {
+        // X1 Tablet Gen 3 captured BIOS 1.51: rev 4.2, FCAP 0x3c15.
+        // Its DYTC SET path returns 0x06 when DPTE is absent/clear, despite FCAP.
+        ReYogaVPC tablet;
+        tablet.firmware.dytcQueryRev = 4;
+        tablet.firmware.dytcQuerySubrev = 2;
+        tablet.firmware.fcapBitmap = 0x3c15;
+        tablet.firmware.lap = false;
+        tablet.firmware.dptePresent = true;
+        tablet.firmware.dpteValue = 0;
+        tablet.firmware.rejectAllMMC = true;
+        tablet.firmware.mmcLegacyQuietOnly = true;
+        tablet.initDYTC();
+        assert(tablet.dytcHasFCAP && tablet.supportsThermalProfiles());
+        assert(!tablet.setThermalProfile(1));
+        assert(tablet.activeThermalProfile == 2 && !tablet.firmware.mmc);
+        assert(tablet.dytcThermalState == ReYogaControl::CapabilityState::firmwareBlocked);
+        assert(!tablet.supportsThermalProfiles());
+        assert(tablet.published.strings.at("ThermalCapabilityState") == "firmware_blocked");
+        const auto rejectedCommands = tablet.firmware.commands.size();
+        assert(!tablet.setThermalProfile(3));
+        assert(tablet.firmware.commands.size() == rejectedCommands);
+        assert(tablet.updateDYTC());
+        assert(tablet.published.strings.at("ThermalCapabilityState") == "firmware_blocked");
+        tablet.firmware.commands.clear();
+        assert(tablet.restoreThermalOnWake());
+
+        for (unsigned command : tablet.firmware.commands)
+            assert((command & 0x1ff) != DYTC_CMD_SET);
+
+        // Missing dependency evidence cannot clear the recorded rejection.
+        tablet.firmware.dptePresent = false;
+        assert(tablet.updateDYTC());
+        assert(!tablet.supportsThermalProfiles());
+        tablet.firmware.dptePresent = true;
+
+        // Polling may recover only after firmware reports its DPTF dependency ready.
+        tablet.firmware.dpteValue = 1;
+        tablet.firmware.rejectAllMMC = false;
+        tablet.firmware.commands.clear();
+        assert(tablet.updateDYTC());
+        assert(tablet.supportsThermalProfiles());
+
+        for (unsigned command : tablet.firmware.commands)
+            assert((command & 0x1ff) != DYTC_CMD_SET);
+        assert(tablet.setThermalProfile(1));
+        assert(tablet.mmcQuietMode == 1);
+
+        // A new driver instance is independent of the formerly blocked one.
+        ReYogaVPC ready;
+        ready.firmware.dytcQueryRev = 4;
+        ready.firmware.dytcQuerySubrev = 2;
+        ready.firmware.fcapBitmap = 0x3c15;
+        ready.firmware.lap = false;
+        ready.firmware.mmcLegacyQuietOnly = true;
+        ready.initDYTC();
+        ready.firmware.rejectInvalidMMC = true;
+        assert(!ready.setThermalProfile(3));
+        assert(ready.supportsThermalProfiles());
+        ready.firmware.rejectInvalidMMC = false;
+        ready.firmware.transportFailure = true;
+        assert(!ready.setThermalProfile(3));
+        assert(ready.supportsThermalProfiles());
+
+        for (unsigned profile : {1U, 3U, 2U})
+            assert(ready.setThermalProfile(profile));
+    } else if (test == "fcap-dependency-recovery-matrix") {
+        // Protocol regressions across MMC/PSC revisions, not model compatibility claims.
+        for (unsigned revision : {4U, 5U, 6U, 9U}) {
+            for (unsigned function : {11U, 13U}) {
+                ReYogaVPC controller;
+                controller.firmware.dytcQueryRev = revision;
+                controller.firmware.fcapBitmap = BIT(0) | BIT(function);
+                controller.firmware.lap = false;
+                controller.firmware.dptePresent = true;
+                controller.firmware.dpteValue = 0;
+                controller.initDYTC();
+                assert(controller.supportsThermalProfiles());
+                controller.firmware.rejectAllMMC = controller.firmware.rejectPSC = true;
+                assert(!controller.setThermalProfile(3));
+                assert(!controller.supportsThermalProfiles());
+                assert(controller.updateDYTC());
+                assert(!controller.supportsThermalProfiles());
+                controller.firmware.dpteValue = 1;
+                controller.firmware.rejectAllMMC = controller.firmware.rejectPSC = false;
+                controller.firmware.commands.clear();
+                assert(controller.updateDYTC());
+                assert(controller.supportsThermalProfiles());
+
+                for (unsigned command : controller.firmware.commands)
+                    assert((command & 0x1ff) != DYTC_CMD_SET);
+                assert(controller.setThermalProfile(3));
+                assert(controller.activeThermalProfile == 3);
+            }
+        }
     } else if (test == "rev4-mmc-quiet-mode1") {
         // Rev 4.x firmware encoding Quiet as 0x01 instead of 0x03 retries cleanly and locks mmcQuietMode.
         ReYogaVPC legacy;
@@ -753,6 +942,62 @@ int main(int argc, char **argv) {
         assert(legacy.published.strings.at("PerfMode") == "Performance");
         assert(legacy.setThermalProfile(1));
         assert(legacy.published.strings.at("PerfMode") == "Quiet");
+    } else if (test == "t480-rev42-quiet") {
+        // Supplied T480 BIOS 1.51 DSDT: DYTC MMC accepts enabled modes 1/2 and disabled mode 15.
+        // https://github.com/user-attachments/files/36765205/ReYoga-diagnostics.zip
+        ReYogaVPC t480;
+        t480.firmware.dytcQueryRev = 4;
+        t480.firmware.dytcQuerySubrev = 2;
+        t480.firmware.fcapSupported = true;
+        t480.firmware.fcapBitmap = 0x2d13;
+        t480.firmware.lap = false;
+        t480.firmware.mmcLegacyQuietOnly = true;
+        t480.initDYTC();
+        assert(t480.supportsThermalProfiles());
+        assert(t480.DYTCCap == 0x2d13);
+
+        DYTC_RESULT rejected{};
+        assert(!t480.DYTCCommand(dytc_set_cmd, &rejected, DYTC_FUNCTION_MMC, DYTC_MODE_QUIET));
+        assert(rejected.raw == 0x0a);
+
+        bool firstQuiet = true;
+        const unsigned profiles[] = {1, 3, 1, 2, 1};
+
+        for (unsigned profile : profiles) {
+            t480.firmware.commands.clear();
+            assert(t480.setThermalProfile(profile));
+            assert(t480.activeThermalProfile == profile);
+            assert(t480.published.strings.at("PerfMode") == (profile == 1   ? "Quiet"
+                                                             : profile == 3 ? "Performance"
+                                                                            : "Balance"));
+            assert(t480.mmcQuietMode == 1);
+            assert(t480.firmware.mmcMode == (profile == 1 ? 1 : profile == 3 ? 2 : 0));
+            assert(t480.firmware.resets == 0);
+
+            std::vector<unsigned> mutations;
+
+            for (unsigned command : t480.firmware.commands) {
+                if ((command & 0x1ff) == DYTC_CMD_SET) {
+                    assert(((command >> 12) & 15) == DYTC_FUNCTION_MMC);
+                    mutations.push_back(command);
+                }
+            }
+
+            if (profile == 1) {
+                const std::vector<unsigned> expected =
+                    firstQuiet ? std::vector<unsigned>{0x13b001, 0x11b001} : std::vector<unsigned>{0x11b001};
+                assert(mutations == expected);
+                firstQuiet = false;
+            } else
+                assert(mutations == std::vector<unsigned>{profile == 3 ? 0x12b001U : 0x0fb001U});
+        }
+
+        t480.firmware.lap = true;
+        assert(t480.updateDYTC());
+        assert(t480.activeThermalProfile == 1);
+        t480.firmware.lap = false;
+        assert(t480.updateDYTC());
+        assert(t480.published.strings.at("PerfMode") == "Quiet");
     } else if (test == "amt-psc-toggle") {
         device.DYTCCap = 0xa013;
         device.firmware.lap = false;
@@ -806,6 +1051,7 @@ int main(int argc, char **argv) {
         assert(dev.published.strings.at("ThermalCapabilityState") == "read_write");
         assert(dev.setThermalProfile(3) && dev.published.strings.at("PerfMode") == "Performance");
     } else
+
         return 2;
     puts("PASS production DYTC replay");
 }

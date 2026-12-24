@@ -19,8 +19,10 @@ class ReleaseTests(unittest.TestCase):
     def test_source_snapshot_detects_changed_and_untracked_inputs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
+
             def git(*args):
                 return subprocess.check_output(['git', *args], cwd=root, text=True, stderr=subprocess.DEVNULL).strip()
+
             git('init')
             (root / '.gitignore').write_text('/build/\n')
             (root / 'driver.cpp').write_text('int initial;')
@@ -52,12 +54,27 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(release.bump('2.0.0', ['fix: protocol\n\nBREAKING CHANGE: new selectors']), '3.0.0')
 
     def test_shipped_changes_only(self):
-        for path in ['ReYogaSMC/WMI.cpp', 'ReYogaSMCApp/Views/Controls/HardwareControlsView.swift', 'ReYogaSMCFanHelper/main.m',
-                     'ReYogaSMCUpdateInstaller/main.swift', 'Scripts/dependencies.json', 'en.lproj/InfoPlist.strings',
-                     'vi.lproj/InfoPlist.strings', 'zh-Hans.lproj/InfoPlist.strings',
-                     'zh-Hans.lproj/Localizable.strings']:
+        for path in [
+            'ReYogaSMC/WMI.cpp',
+            'ReYogaSMCApp/Views/Controls/HardwareControlsView.swift',
+            'ReYogaSMCFanHelper/main.m',
+            'ReYogaSMCUpdateInstaller/main.swift',
+            'Scripts/dependencies.json',
+            'en.lproj/InfoPlist.strings',
+            'vi.lproj/InfoPlist.strings',
+            'zh-Hans.lproj/InfoPlist.strings',
+            'zh-Hans.lproj/Localizable.strings',
+        ]:
             self.assertTrue(release.shipped(path), path)
-        for path in ['README.md', 'Tests/test_release.py', '.github/workflows/main.yml', 'HardwareProfiles/README.md', 'Scripts/release.py', 'Scripts/check_format.py', 'Scripts/test-support.sh']:
+        for path in [
+            'README.md',
+            'Tests/test_release.py',
+            '.github/workflows/main.yml',
+            'HardwareProfiles/README.md',
+            'Scripts/release.py',
+            'Scripts/check_format.py',
+            'Scripts/test-support.sh',
+        ]:
             self.assertFalse(release.shipped(path), path)
 
     def test_changelog_body_is_release_body(self):
@@ -81,16 +98,25 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.verify_assets(root, '2.0.0')
             manifest = release.package_manifest('2.0.0')
-            expected = {f'{mode}/{product}-2.0.0-{mode.upper()}.zip'
-                        for mode in ('Debug', 'Release') for product in ('ReYogaSMC', 'ReYogaSMC-App')}
+            expected = {
+                f'{mode}/{product}-2.0.0-{mode.upper()}.zip'
+                for mode in ('Debug', 'Release')
+                for product in ('ReYogaSMC', 'ReYogaSMC-App')
+            }
             self.assertEqual(set(manifest), expected)
             for name, required in manifest.items():
                 archive_path = root / name
                 archive_path.parent.mkdir(exist_ok=True)
                 with zipfile.ZipFile(archive_path, 'w') as archive:
                     for member in required:
-                        archive.writestr(member, plistlib.dumps({'CFBundleShortVersionString': '2.0.0'})
-                                         if member.endswith('/Info.plist') else b'content')
+                        archive.writestr(
+                            member,
+                            (
+                                plistlib.dumps({'CFBundleShortVersionString': '2.0.0'})
+                                if member.endswith('/Info.plist')
+                                else b'content'
+                            ),
+                        )
             release.verify_assets(root, '2.0.0')
 
             provenance = {'revision': 'fixture-sha', 'files': {'driver.cpp': 'fixture-hash'}}
@@ -100,15 +126,21 @@ class ReleaseTests(unittest.TestCase):
             emitted = json.loads((root / 'BUILD_PROVENANCE.json').read_text())
             self.assertEqual(len(emitted['artifacts']), 4)
             self.assertEqual(emitted['sources']['Debug'], provenance)
-            (root / 'Release/source-manifest.json').write_text(json.dumps({**provenance, 'revision': 'different-revision'}))
+            (root / 'Release/source-manifest.json').write_text(
+                json.dumps({**provenance, 'revision': 'different-revision'})
+            )
             with self.assertRaisesRegex(ValueError, 'different source snapshots'):
                 release.verify_assets(root, '2.0.0', require_provenance=True)
             (root / 'Release/source-manifest.json').write_text(json.dumps(provenance))
             release.verify_assets(root, '2.0.0', require_provenance=True, expected_source=provenance)
             for changed in ({'revision': 'current-revision'}, {'files': {'driver.cpp': 'current-hash'}}):
                 with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, 'checked-out source'):
-                    release.verify_assets(root, '2.0.0', require_provenance=True, expected_source={**provenance, **changed})
-            (root / 'Release/source-manifest.json').write_text(json.dumps({**provenance, 'files': {'driver.cpp': 'different'}}))
+                    release.verify_assets(
+                        root, '2.0.0', require_provenance=True, expected_source={**provenance, **changed}
+                    )
+            (root / 'Release/source-manifest.json').write_text(
+                json.dumps({**provenance, 'files': {'driver.cpp': 'different'}})
+            )
             with self.assertRaisesRegex(ValueError, 'different source snapshots'):
                 release.verify_assets(root, '2.0.0', require_provenance=True)
             checksum_lines = (root / 'SHA256SUMS.txt').read_text(encoding='utf-8').splitlines()
@@ -175,16 +207,28 @@ class ReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             collision_manifest = {
-                'Debug/ReYogaSMC-2.0.0.zip': ['ReYogaSMC.kext/Contents/MacOS/ReYogaSMC', 'ReYogaSMC.kext/Contents/Info.plist'],
-                'Release/ReYogaSMC-2.0.0.zip': ['ReYogaSMC.kext/Contents/MacOS/ReYogaSMC', 'ReYogaSMC.kext/Contents/Info.plist'],
+                'Debug/ReYogaSMC-2.0.0.zip': [
+                    'ReYogaSMC.kext/Contents/MacOS/ReYogaSMC',
+                    'ReYogaSMC.kext/Contents/Info.plist',
+                ],
+                'Release/ReYogaSMC-2.0.0.zip': [
+                    'ReYogaSMC.kext/Contents/MacOS/ReYogaSMC',
+                    'ReYogaSMC.kext/Contents/Info.plist',
+                ],
             }
             for name, required in collision_manifest.items():
                 archive_path = root / name
                 archive_path.parent.mkdir(parents=True, exist_ok=True)
                 with zipfile.ZipFile(archive_path, 'w') as archive:
                     for member in required:
-                        archive.writestr(member, plistlib.dumps({'CFBundleShortVersionString': '2.0.0'})
-                                         if member.endswith('/Info.plist') else b'content')
+                        archive.writestr(
+                            member,
+                            (
+                                plistlib.dumps({'CFBundleShortVersionString': '2.0.0'})
+                                if member.endswith('/Info.plist')
+                                else b'content'
+                            ),
+                        )
             with patch.object(release, 'package_manifest', return_value=collision_manifest):
                 with self.assertRaisesRegex(ValueError, 'Package basenames must be unique'):
                     release.verify_assets(root, '2.0.0')
@@ -197,16 +241,24 @@ class ReleaseTests(unittest.TestCase):
                 path.parent.mkdir(exist_ok=True)
                 with zipfile.ZipFile(path, 'w') as archive:
                     for member in required:
-                        archive.writestr(member, plistlib.dumps({'CFBundleShortVersionString': '1.5.3'})
-                                         if member.endswith('/Info.plist') else b'content')
+                        archive.writestr(
+                            member,
+                            (
+                                plistlib.dumps({'CFBundleShortVersionString': '1.5.3'})
+                                if member.endswith('/Info.plist')
+                                else b'content'
+                            ),
+                        )
             with self.assertRaisesRegex(ValueError, 'Packaged version mismatch'):
                 release.verify_assets(root, '2.0.0')
 
     def test_plan_ignores_docs_and_bumps_source_changes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
+
             def git(*args):
                 return subprocess.check_output(['git', *args], cwd=root, text=True, stderr=subprocess.DEVNULL)
+
             git('init')
             git('config', 'user.name', 'Test')
             git('config', 'user.email', 'test@example.invalid')
@@ -235,9 +287,16 @@ class ReleaseTests(unittest.TestCase):
                 git('commit', '-m', 'feat(driver): add control')
                 self.assertEqual(release.plan()['version'], '2.1.0')
                 (root / release.PROJECT).write_text('CURRENT_PROJECT_VERSION = 2.0.1;', encoding='utf-8')
-                with patch.object(release.os, 'environ', dict(release.os.environ,
-                        GITHUB_REF='refs/tags/v9.9.9-beta.1', PRERELEASE_CHANNEL='beta')):
-                    self.assertEqual(release.plan()['version'], '2.0.1', 'An explicit patch version must override automatic feature bumps')
+                with patch.object(
+                    release.os,
+                    'environ',
+                    dict(release.os.environ, GITHUB_REF='refs/tags/v9.9.9-beta.1', PRERELEASE_CHANNEL='beta'),
+                ):
+                    self.assertEqual(
+                        release.plan()['version'],
+                        '2.0.1',
+                        'An explicit patch version must override automatic feature bumps',
+                    )
 
     def test_prerelease_validation_planning_and_notes(self):
         for valid in ('', 'alpha.1', 'beta.1', 'beta.12', 'rc.1'):
@@ -251,8 +310,10 @@ class ReleaseTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
+
             def git(*args):
                 return subprocess.check_output(['git', *args], cwd=root, text=True, stderr=subprocess.DEVNULL).strip()
+
             git('init')
             git('config', 'user.name', 'Test')
             git('config', 'user.email', 'test@example.invalid')
@@ -311,9 +372,11 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('- Live monitoring.', notes)
 
     def test_release_notes_are_isolated_per_version(self):
-        changelog = ('# Releases\n\n## 2.2.2\n\n- Final stable summary.\n\n'
-                     '## 2.2.2-beta.2\n\n- Second beta only.\n\n'
-                     '## 2.2.2-beta.1\n\n- First beta only.\n')
+        changelog = (
+            '# Releases\n\n## 2.2.2\n\n- Final stable summary.\n\n'
+            '## 2.2.2-beta.2\n\n- Second beta only.\n\n'
+            '## 2.2.2-beta.1\n\n- First beta only.\n'
+        )
         beta = release.prepare_prerelease(changelog, '2.2.2', 'beta.2', 'v2.2.2-beta.2', 'abc1234')
         self.assertIn('Second beta only.', beta)
         self.assertNotIn('First beta only.', beta)
@@ -335,22 +398,26 @@ class ReleaseTests(unittest.TestCase):
             project.write_text(original_project)
             (root / release.CHANGELOG).write_text('# Releases\n\n## 2.2.2-beta.2\n\n- Beta change.\n')
             (root / 'build').mkdir()
-            (root / 'build/release-plan.json').write_text(json.dumps({
-                'version': '2.2.2', 'revision': 'fixture-revision', 'messages': ['fix: unrelated']}))
-            with patch.object(release, 'ROOT', root), patch.object(release, 'require_clean_source'), \
-                 patch.object(release, 'git', return_value='fixture-revision'), patch('sys.argv', ['release.py', 'prepare']):
+            (root / 'build/release-plan.json').write_text(
+                json.dumps({'version': '2.2.2', 'revision': 'fixture-revision', 'messages': ['fix: unrelated']})
+            )
+            with patch.object(release, 'ROOT', root), patch.object(release, 'require_clean_source'), patch.object(
+                release, 'git', return_value='fixture-revision'
+            ), patch('sys.argv', ['release.py', 'prepare']):
                 with self.assertRaisesRegex(ValueError, 'separate stable release notes'):
                     release.main()
             self.assertEqual(project.read_text(), original_project)
             self.assertFalse((root / 'build/release-notes.md').exists())
 
-
     def test_prerelease_asset_verification(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             manifest = release.package_manifest('2.2.2', 'beta.1')
-            expected = {f'{mode}/{product}-2.2.2-beta.1-{mode.upper()}.zip'
-                        for mode in ('Debug', 'Release') for product in ('ReYogaSMC', 'ReYogaSMC-App')}
+            expected = {
+                f'{mode}/{product}-2.2.2-beta.1-{mode.upper()}.zip'
+                for mode in ('Debug', 'Release')
+                for product in ('ReYogaSMC', 'ReYogaSMC-App')
+            }
             self.assertEqual(set(manifest), expected)
             for name, required in manifest.items():
                 archive_path = root / name
@@ -358,10 +425,15 @@ class ReleaseTests(unittest.TestCase):
                 with zipfile.ZipFile(archive_path, 'w') as archive:
                     for member in required:
                         if member == 'ReYogaSMC.app/Contents/Info.plist':
-                            archive.writestr(member, plistlib.dumps({
-                                'CFBundleShortVersionString': '2.2.2',
-                                'ReYogaPrereleaseTag': 'beta.1',
-                            }))
+                            archive.writestr(
+                                member,
+                                plistlib.dumps(
+                                    {
+                                        'CFBundleShortVersionString': '2.2.2',
+                                        'ReYogaPrereleaseTag': 'beta.1',
+                                    }
+                                ),
+                            )
                         elif member.endswith('/Info.plist'):
                             archive.writestr(member, plistlib.dumps({'CFBundleShortVersionString': '2.2.2'}))
                         else:
@@ -387,10 +459,15 @@ class ReleaseTests(unittest.TestCase):
                 with zipfile.ZipFile(archive_path, 'w') as archive:
                     for member in required:
                         if member == 'ReYogaSMC.app/Contents/Info.plist':
-                            archive.writestr(member, plistlib.dumps({
-                                'CFBundleShortVersionString': '2.2.2',
-                                'ReYogaPrereleaseTag': 'beta.1',
-                            }))
+                            archive.writestr(
+                                member,
+                                plistlib.dumps(
+                                    {
+                                        'CFBundleShortVersionString': '2.2.2',
+                                        'ReYogaPrereleaseTag': 'beta.1',
+                                    }
+                                ),
+                            )
                         elif member.endswith('/Info.plist'):
                             archive.writestr(member, plistlib.dumps({'CFBundleShortVersionString': '2.2.2'}))
                         else:

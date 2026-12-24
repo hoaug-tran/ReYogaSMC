@@ -1,18 +1,14 @@
 //  SPDX-License-Identifier: GPL-2.0-only
-//
-//  IdeaWMI.hpp
-//  ReYogaSMC
-//
 //  Created by Zhen on 2020/6/23.
 //  Copyright © 2020 Zhen. All rights reserved.
-//
-
 #ifndef IdeaWMI_hpp
 #define IdeaWMI_hpp
 
 #include <stdatomic.h>
 #include "ReYogaWMI.hpp"
 
+// Battery string-block instance indices: manufacturer, hardware ID, manufacture
+// date for batteries 0 then 1. These are indices, not battery command selectors.
 #define WBAT_BAT0_BatMaker 0
 #define WBAT_BAT0_HwId 1
 #define WBAT_BAT0_MfgDate 2
@@ -20,36 +16,80 @@
 #define WBAT_BAT1_HwId 4
 #define WBAT_BAT1_MfgDate 5
 
+/* Lenovo _WDG GUID vocabulary. BAT_INFO is battery text; GSENSOR is posture
+ * data/event (EXT is the alternate interface); PAPER_LOOKING and SUPER_RES are
+ * display events. GAME_ZONE selects legacy gaming queries/events. LENOVO_FAN,
+ * CPU/GPU, LIGHTING and OTHER_MODE are separate transports, not aliases.
+ * CAPDATA00/01 and FAN_TEST describe attribute support/ranges; FAN_TABLE is
+ * operating-point data, never a physical fan count. SUPER_HOTKEY/FN_KEYS carry
+ * input/LED policy. All capabilities require discovered GUIDs and valid replies.
+ * Interface semantics follow existing Lenovo firmware/LenovoLegionToolkit paths;
+ * presence alone never grants model-wide writes.
+ */
+// Battery identity/date string data block.
 #define BAT_INFO_WMI_STRING "c3a03776-51ac-49aa-ad0f-f2f7d62c3f3c"
+// Legacy Yoga posture/axis query interface.
 #define GSENSOR_DATA_WMI_METHOD "09b0ee6e-c3fd-4243-8da1-7911ff80bb8c"
+// Legacy Yoga posture-change event.
 #define GSENSOR_WMI_EVENT "06129d99-6083-4164-81ad-f092f9d773a6"
+// Alternate Yoga posture/axis query interface.
 #define GSENSOR_DATA_WMI_METHOD_EXT "abbc0f6f-8ea1-11d1-00a0-c90629100000"
+// Alternate Yoga posture-change event.
 #define GSENSOR_WMI_EVENT_EXT "abbc0f72-8ea1-11d1-00a0-c90629100000"
+// Paper-display state event.
 #define PAPER_LOOKING_WMI_EVENT "56322276-8493-4ce8-a783-98c991274f5e"
+// Legacy GameZone query/set method interface.
 #define GAME_ZONE_DATA_WMI_METHOD "887b54e3-dddc-4b2c-8b88-68a26a8835d0"
+// GameZone temperature notification.
 #define GAME_ZONE_TEMP_WMI_EVENT "bfd42481-aee3-4501-a107-afb68425c5f8"
+// GameZone overclock-policy notification; no write authorization.
 #define GAME_ZONE_OC_WMI_EVENT "d062906b-12d4-4510-999d-4831ee80e985"
+// GameZone GPU state notification.
 #define GAME_ZONE_GPU_WMI_EVENT "bfd42481-aee3-4502-a107-afb68425c5f8"
+// GameZone fan state notification.
 #define GAME_ZONE_FAN_WMI_EVENT "bc72a435-e8c1-4275-b3e2-d8b8074aba59"
+// GameZone key notification.
 #define GAME_ZONE_KEY_WMI_EVENT "10afc6d9-ea8b-4590-a2e7-1cd3c84bb4b1"
+// Separate fan RPM/temperature method interface.
 #define LENOVO_FAN_METHOD "92549549-4bde-4f06-ac04-ce8bf898dbaa"
+// Fan operating-point table; instances are not physical fans.
 #define LENOVO_FAN_TABLE_DATA "87fb2a6d-d802-48e7-9208-4576c5f5c8d8"
+// CPU power-limit range/query/set interface.
 #define LENOVO_CPU_METHOD "14afd777-106f-4c9b-b334-d388dc7809be"
+// GPU method interface retained for descriptor recognition.
 #define LENOVO_GPU_METHOD "da7547f1-824d-405f-be79-d9903e29ced7"
+// Lighting data descriptor, separate from state method interface.
 #define LENOVO_LIGHTING_DATA "4dd5bd84-15a9-47e2-ad65-cc61a5c62fd0"
+// Component lighting state query/set method interface.
 #define LENOVO_LIGHTING_METHOD "8c5b9127-ecd4-4657-980f-851019f99ca5"
+// Packed attribute-based OtherMode query/set interface.
 #define LENOVO_OTHER_MODE_METHOD "dc2a8805-3a8c-41ba-a6f7-092e0089cd3b"
+// Attribute support-bit records.
 #define LENOVO_CAPDATA00_DATA "362a3afe-3d96-4665-8530-96dad5bb300e"
+// Attribute default/step/min/max capability records.
 #define LENOVO_CAPDATA01_DATA "7a8f5407-cb67-4d6e-b547-39b3be018154"
+// Fan attribute/test ranges, not physical fan enumeration.
 #define LENOVO_FAN_TEST_DATA "b642801b-3d21-45de-90ae-6e86f164fb21"
+// Super Hotkey support/version and LED method interface.
 #define LENOVO_SUPER_HOTKEY_METHOD "ce6c0974-0407-4f50-88ba-4fc3b6559ad8"
+// Super Hotkey key-event payload interface.
 #define LENOVO_FN_KEYS_WMI_EVENT "8fc0de0c-b4e4-43fd-b0f3-8871711c1294"
+// Smart-fan policy change notification.
 #define GAME_ZONE_SMART_FAN_EVENT "d320289e-8fea-41e0-86f9-611d83151b5f"
+// Thermal mode change notification.
 #define GAME_ZONE_THERMAL_EVENT "d320289e-8fea-41e0-86f9-911d83151b5f"
+// Charge-policy change notification.
 #define GAME_ZONE_CHARGE_EVENT "d320289e-8fea-41e0-86f9-711d83151b5f"
+// Super Resolution query/capability/start/stop interface.
 #define SUPER_RES_DATA_WMI_METHOD "77e614ed-f19e-46d6-a613-a8669fee1ff0"
+// Super Resolution state notification.
 #define SUPER_RES_WMI_EVENT "95d1df76-d6c0-4e16-9193-7b2a849f3df2"
 
+/* GameZone method IDs. GET/CAP query integer state/support; SET transports a
+ * UInt32 argument. Fan values are RPM, temperature values Celsius; thermal mode
+ * codes remain firmware values. Legacy OC/water-cooling selectors are retained
+ * vocabulary, not blanket authorization to issue those operations.
+ */
 enum {
     GAME_ZONE_WMI_GET_TMP_IR = 0x01,
     GAME_ZONE_WMI_GET_THERMAL_TABLE = 0x02,
@@ -107,6 +147,8 @@ enum {
     GAME_ZONE_WMI_GET_THERMAL_MODE = 0x37
 };
 
+// Yoga sensor query IDs: posture then three axes and firmware angle fields.
+// Axis/angle values retain firmware representation; no universal unit assumed.
 enum {
     GSENSOR_DATA_WMI_UASGE_MODE = 1,
     GSENSOR_DATA_WMI_AXIS_X = 2,
@@ -117,6 +159,8 @@ enum {
     GSENSOR_DATA_WMI_ANGLE_6 = 7
 };
 
+// Stable Lenovo posture codes; angle annotations are historical observations,
+// not a geometry-only classifier or proof of keyboard-disable capability.
 enum {
     kYogaMode_laptop = 1, // 0-90 degree
     kYogaMode_tablet = 2, // 0/360 degree
@@ -124,6 +168,8 @@ enum {
     kYogaMode_tent = 4    // 180-360 degree, ∧ , screen upside down, trigger rotation?
 } kYogaMode;
 
+// Super Resolution method IDs: value, start, stop and capability; reserved
+// selectors have no established operational contract and must not be inferred.
 enum {
     SUPER_RES_DATA_WMI_VALUE = 1,
     SUPER_RES_DATA_WMI_START = 2,
@@ -133,78 +179,94 @@ enum {
     SUPER_RES_DATA_WMI_RESERVED2 = 6
 };
 
+/* Yoga posture personality; legacy and extended GUID pairs are distinct paths. */
 class IdeaWMIYoga : public ReYogaWMI {
     typedef ReYogaWMI super;
     OSDeclareDefaultStructors(IdeaWMIYoga)
 
-        static constexpr const char *feature = "Yoga Mode Control";
+    // Stable registry feature label; not a GUID or translated UI string.
+    static constexpr const char *feature = "Yoga Mode Control";
     UInt32 YogaEvent{0xd0};
     bool extension{false};
-    /**
-     *  Current Yoga Mode, see kYogaMode
-     */
     int YogaMode{kYogaMode_laptop};
 
-    /**
-     *  Update Yoga Mode
-     */
+    /* Read posture and update shared top-case/event state from valid mode only. */
     void updateYogaMode();
 
+    /* Discover this personality interfaces and publish only validated capability state. */
     void processWMI() APPLE_KEXT_OVERRIDE;
+
+    /* Decode registered notify value; fetch/validate firmware event data before use. */
     void ACPIEvent(UInt32 argument) APPLE_KEXT_OVERRIDE;
+    /* Bind known GUID to discovered notify byte; return borrowed feature label or null. */
     const char *registerEvent(OSString *guid, UInt32 id) APPLE_KEXT_OVERRIDE;
 
 public:
+    /* Disable posture notification policy before inherited service teardown. */
     void stop(IOService *provider) APPLE_KEXT_OVERRIDE;
 
+    /* Update posture notification policy on registered Off/On power transitions. */
     IOReturn setPowerState(unsigned long powerStateOrdinal, IOService *whatDevice) APPLE_KEXT_OVERRIDE;
 };
 
+/* Paper-display event personality; reports registered firmware events. */
 class IdeaWMIPaper : public ReYogaWMI {
     typedef ReYogaWMI super;
     OSDeclareDefaultStructors(IdeaWMIPaper)
 
-        static constexpr const char *feature = "Paper Display";
+    // Stable registry feature label; not a GUID or translated UI string.
+    static constexpr const char *feature = "Paper Display";
     UInt32 paperEvent{0x80};
 
+    /* Discover this personality interfaces and publish only validated capability state. */
     void processWMI() APPLE_KEXT_OVERRIDE;
+
+    /* Decode registered notify value; fetch/validate firmware event data before use. */
     void ACPIEvent(UInt32 argument) APPLE_KEXT_OVERRIDE;
+    /* Bind known GUID to discovered notify byte; return borrowed feature label or null. */
     const char *registerEvent(OSString *guid, UInt32 id) APPLE_KEXT_OVERRIDE;
 };
 
+/* Super Resolution personality; serializes supported property operations. */
 class IdeaWMISuperRes : public ReYogaWMI {
     typedef ReYogaWMI super;
     OSDeclareDefaultStructors(IdeaWMISuperRes)
 
-        static constexpr const char *feature = "Super Resolution";
+    // Stable registry feature label; not a GUID or translated UI string.
+    static constexpr const char *feature = "Super Resolution";
     UInt32 SREvent{0xd0};
+
+    /* Apply supported Super Resolution properties while commandGate serializes state. */
     virtual void setPropertiesGated(OSObject *props);
 
+    /* Discover this personality interfaces and publish only validated capability state. */
     void processWMI() APPLE_KEXT_OVERRIDE;
+
+    /* Decode registered notify value; fetch/validate firmware event data before use. */
     void ACPIEvent(UInt32 argument) APPLE_KEXT_OVERRIDE;
+    /* Bind known GUID to discovered notify byte; return borrowed feature label or null. */
     const char *registerEvent(OSString *guid, UInt32 id) APPLE_KEXT_OVERRIDE;
 
 public:
+    /* Validate dictionary and enter gate before display firmware control. */
     virtual IOReturn setProperties(OSObject *props) APPLE_KEXT_OVERRIDE;
 };
 
+/* Read-only Lenovo battery string personality; no battery-policy ownership. */
 class IdeaWMIBattery : public ReYogaWMI {
     typedef ReYogaWMI super;
     OSDeclareDefaultStructors(IdeaWMIBattery)
 
-        /**
-         *  Parse Battery Info
-         *
-         *  @param method method name to be executed
-         *  @param bat array for status
-         *
-         *  @return true if success
-         */
-        bool getBatteryInfo(UInt32 index, OSArray *bat);
+    /* Read indexed manufacturer/hardware/date strings into borrowed battery array. */
+    bool getBatteryInfo(UInt32 index, OSArray *bat);
 
+    /* Discover this personality interfaces and publish only validated capability state. */
     void processWMI() APPLE_KEXT_OVERRIDE;
 };
 
+/* Parsed capability record for one packed attribute ID: support flags, default,
+ * step and inclusive min/max in that attribute's units (RPM or watts here).
+ */
 struct LenovoCapData01 {
     UInt32 id{0};
     UInt32 supported{0};
@@ -214,12 +276,16 @@ struct LenovoCapData01 {
     UInt32 maxValue{0};
 };
 
+// Validated inclusive RPM bounds; valid=false means no usable firmware range.
 struct LenovoFanRange {
     UInt32 minRPM{0};
     UInt32 maxRPM{0};
     bool valid{false};
 };
 
+/* Per-limit discovery cache. cdModeId identifies capability data mode;
+ * cvModeId identifies readable current-value mode. Neither implies writability.
+ */
 struct LenovoOtherModePowerCache {
     bool probed{false};
     bool hasCapData{false};
@@ -229,6 +295,10 @@ struct LenovoOtherModePowerCache {
     LenovoCapData01 cap{};
 };
 
+/* Per-transport bounded discovery/readback cache for two fans and CPU/GPU.
+ * State bytes memoize support probes; targets record successful requested RPM,
+ * not an independently measured fan speed. Keep distinct providers' caches separate.
+ */
 struct LenovoOtherModeCache {
     bool fansProbed{false};
     bool fanRangesProbed{false};
@@ -242,11 +312,15 @@ struct LenovoOtherModeCache {
     LenovoOtherModePowerCache powerCache[2]{};
 };
 
+/* Legacy GameZone plus separately discovered Lenovo fan/lighting/OtherMode
+ * interfaces. Readability and capability data are checked before exposing controls.
+ */
 class IdeaWMIGameZone : public ReYogaWMI {
     typedef ReYogaWMI super;
     OSDeclareDefaultStructors(IdeaWMIGameZone)
 
-        static constexpr const char *feature = "Game Zone";
+    // Stable registry feature label; not a GUID or translated UI string.
+    static constexpr const char *feature = "Game Zone";
     UInt32 tempEvent{0xd0};
     UInt32 OCEvent{0xd1};
     UInt32 GPUEvent{0xe0};
@@ -262,101 +336,264 @@ public:
     bool hasLightingMethod{false};
     bool cpuPowerAccessEnabled{false};
 
+    /* Query one GameZone method at instance 0 using zero UInt32 input.
+     * result receives low 32 bits of integer reply on transport/type success.
+     */
     bool getGameZoneData(UInt32 query, UInt32 *result);
+
+    /* Send UInt32 to one GameZone method; true means integer transport success,
+     * not independently confirmed state. Caller performs required readback.
+     */
     bool setGameZoneData(UInt32 query, UInt32 value);
+
+    /* Return valid raw firmware mode: 1/2/3, 0xe0 or custom 0xff; prefer smart-fan query. */
     bool getThermalMode(UInt32 *result);
-    bool getComponentLighting(UInt8 component, const char *rawStateKey, const char *rawBrightnessKey, const char *reasonKey, bool *enabled);
+
+    /* Read state/brightness for component and publish raw diagnostic keys/reason.
+     * enabled reflects validated state only; transport does not own UI presentation.
+     */
+    bool getComponentLighting(UInt8 component, const char *rawStateKey, const char *rawBrightnessKey,
+                              const char *reasonKey, bool *enabled);
+
+    /* Read zero-based fan 0/1 in RPM through supported interface/fallbacks. */
     bool getFanSpeed(UInt32 fanId, UInt32 *result);
+
+    /* Read OtherMode fan 0/1 into validated RPM using this transport's cache. */
     bool getOtherModeFanSpeed(UInt32 fanId, UInt32 *result);
+
+    /* Return discovered inclusive RPM bounds; false leaves range unavailable. */
     bool getFanRange(UInt32 fanId, LenovoFanRange *range);
+
+    /* Query target writability/range for fan 0/1 without changing its speed. */
     bool supportsFanTarget(UInt32 fanId);
+
+    /* Apply validated target RPM; cache transport-accepted target, not measured speed. */
     bool setFanTarget(UInt32 fanId, UInt32 targetRPM);
+
+    /* Return cached transport-accepted target RPM, not current tachometer speed. */
     UInt32 getFanTarget(UInt32 fanId) const;
     LenovoOtherModeCache otherModeCache{};
+
+    /* Query Lenovo fan-method sensor ID (CPU=3, GPU=4); caller validates Celsius range. */
     bool getSensorTemperature(UInt32 sensorId, UInt32 *result);
+
+    /* Set supported component state (1=on, 2=off, level=0); no brightness guessing. */
     bool setComponentLighting(UInt8 component, bool enable);
+
+    /* Require discovered interface and readable supported state before state writes. */
     bool supportsStateLighting(UInt8 component);
+
+    /* Query CPU limit range into [current, step, min, max], in watts. Requires
+     * explicit CPU-power access policy; valid transport alone is insufficient.
+     */
     bool getPowerLimit(UInt32 query, UInt32 range[4]);
+
+    /* Validate allowed CPU query and watts against returned range/step before write. */
     bool setPowerLimit(UInt32 query, UInt32 watts);
-    bool getOtherModePowerLimit(UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4], bool *writable, bool *customModeOnly);
+
+    /* Query feature 1/2 into [current,step,min,max] watts and explicit mode write policy. */
+    bool getOtherModePowerLimit(UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4], bool *writable,
+                                bool *customModeOnly);
+
+    /* Validate feature 1/2, watts and active raw thermal mode before OtherMode SET. */
     bool setOtherModePowerLimit(UInt8 featureId, UInt32 watts, UInt32 activeThermalMode);
+
+    /* Discover full-speed support without applying control. */
     bool supportsFanFullSpeed();
+
+    /* Probe OtherMode full-speed attribute support without writing it. */
     bool supportsOtherModeFanFullSpeed();
+
+    /* Read validated CPU Celsius sample; consume output only on success. */
     bool getCPUTemperature(UInt32 *result);
+
+    /* Read GPU Celsius sample; zero may represent sleeping GPU at telemetry layer. */
     bool getGPUTemperature(UInt32 *result);
+
+    /* Apply supported full-speed policy; caller owns recovery and required readback. */
     bool setFanFullSpeed(bool enable);
+
+    /* Read supported full-speed Boolean; failure is not equivalent to disabled. */
     bool getFanFullSpeed(bool *enabled);
+
+    /* Set OtherMode full-speed Boolean using discovered support; caller confirms state. */
     bool setOtherModeFanFullSpeed(bool enable);
+
+    /* Read validated OtherMode full-speed Boolean; result valid only on success. */
     bool getOtherModeFanFullSpeed(bool *enabled);
+
+    /* Read panel-logo lighting component through validated state-only protocol. */
     bool getYLogoStatus(bool *enabled);
+
+    /* Set panel-logo state; caller performs app-level readback/recovery tracking. */
     bool setYLogoStatus(bool enable);
+
+    /* Read ports-lighting state through validated state-only protocol. */
     bool getPortLightingStatus(bool *enabled);
+
+    /* Set ports-lighting state; caller performs app-level readback/recovery tracking. */
     bool setPortLightingStatus(bool enable);
 
     friend class IdeaVPC;
 
+    /* Discover this personality interfaces and publish only validated capability state. */
     void processWMI() APPLE_KEXT_OVERRIDE;
+
+    /* Decode registered notify value; fetch/validate firmware event data before use. */
     void ACPIEvent(UInt32 argument) APPLE_KEXT_OVERRIDE;
+    /* Bind known GUID to discovered notify byte; return borrowed feature label or null. */
     const char *registerEvent(OSString *guid, UInt32 id) APPLE_KEXT_OVERRIDE;
 };
 
+/* Dedicated OtherMode personality with its own capability/current-mode cache;
+ * never shares mutable discovery state with GameZone's separate transport.
+ */
 class IdeaWMIOtherMode : public ReYogaWMI {
     typedef ReYogaWMI super;
     OSDeclareDefaultStructors(IdeaWMIOtherMode)
 
-        static constexpr const char *feature = "Other Mode";
+    // Stable registry feature label; not a GUID or translated UI string.
+    static constexpr const char *feature = "Other Mode";
     LenovoOtherModeCache cache{};
 
 public:
     UInt32 fanCount{0};
+
+    /* Read zero-based fan 0/1 in RPM through supported interface/fallbacks. */
     bool getFanSpeed(UInt32 fanId, UInt32 *result);
+
+    /* Return discovered inclusive RPM bounds; false leaves range unavailable. */
     bool getFanRange(UInt32 fanId, LenovoFanRange *range);
+
+    /* Query target writability/range for fan 0/1 without changing its speed. */
     bool supportsFanTarget(UInt32 fanId);
+
+    /* Apply validated target RPM; cache transport-accepted target, not measured speed. */
     bool setFanTarget(UInt32 fanId, UInt32 targetRPM);
+
+    /* Return cached transport-accepted target RPM, not current tachometer speed. */
     UInt32 getFanTarget(UInt32 fanId) const;
+
+    /* Read validated CPU Celsius sample; consume output only on success. */
     bool getCPUTemperature(UInt32 *result);
+
+    /* Read GPU Celsius sample; zero may represent sleeping GPU at telemetry layer. */
     bool getGPUTemperature(UInt32 *result);
+
+    /* Discover full-speed support without applying control. */
     bool supportsFanFullSpeed();
+
+    /* Read supported full-speed Boolean; failure is not equivalent to disabled. */
     bool getFanFullSpeed(bool *enabled);
+
+    /* Apply supported full-speed policy; caller owns recovery and required readback. */
     bool setFanFullSpeed(bool enable);
-    bool getOtherModePowerLimit(UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4], bool *writable, bool *customModeOnly);
+
+    /* Query feature 1/2 into [current,step,min,max] watts and explicit mode write policy. */
+    bool getOtherModePowerLimit(UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4], bool *writable,
+                                bool *customModeOnly);
+
+    /* Validate feature 1/2, watts and active raw thermal mode before OtherMode SET. */
     bool setOtherModePowerLimit(UInt8 featureId, UInt32 watts, UInt32 activeThermalMode);
+
+    /* Discover this personality interfaces and publish only validated capability state. */
     void processWMI() APPLE_KEXT_OVERRIDE;
 };
 
+/* Lenovo Super Hotkey LED/input personality. Thermal event is a refresh signal,
+ * not permission to cycle profiles; atomic flag coalesces pending refreshes.
+ */
 class IdeaWMIHotkey : public ReYogaWMI {
     typedef ReYogaWMI super;
     OSDeclareDefaultStructors(IdeaWMIHotkey)
 
-        static constexpr const char *feature = "Super Hotkey";
+    // Stable registry feature label; not a GUID or translated UI string.
+    static constexpr const char *feature = "Super Hotkey";
     UInt32 fnKeyEvent{0xd0};
+
+    // Set by event handler and consumed once by VPC; does not execute firmware writes.
     _Atomic(bool) thermalRefreshPending;
 
 public:
     bool muteLEDSupport{false};
     bool micMuteLEDSupport{false};
 
+    /* Initialize inherited service and atomic refresh flag before callbacks. */
     bool init(OSDictionary *dictionary = nullptr) APPLE_KEXT_OVERRIDE;
 
+    /* Atomically clear and return pending thermal refresh; safe for cross-callback use. */
     bool consumeThermalRefresh();
+
+    /* Apply supported Super Hotkey audio LED command; firmware protocol-specific. */
     bool setMuteLED(bool muted);
+
+    /* Apply supported Super Hotkey microphone LED command; not a host audio toggle. */
     bool setMicMuteLED(bool muted);
+
+    /* Discover this personality interfaces and publish only validated capability state. */
     void processWMI() APPLE_KEXT_OVERRIDE;
+
+    /* Decode registered notify value; fetch/validate firmware event data before use. */
     void ACPIEvent(UInt32 argument) APPLE_KEXT_OVERRIDE;
+    /* Bind known GUID to discovered notify byte; return borrowed feature label or null. */
     const char *registerEvent(OSString *guid, UInt32 id) APPLE_KEXT_OVERRIDE;
 };
 
+/* Parse bounded capability records for attrId from borrowed WMI transport.
+ * @param out Receives validated record; caller owns storage and consumes on success.
+ */
 bool queryLenovoCapData01(WMI *wmi, UInt32 attrId, LenovoCapData01 *out);
+
+/* Parse bounded FAN_TEST records for two candidate attribute IDs; fill RPM ranges.
+ * FAN_TEST instance count is not the number of physical fans.
+ */
 bool queryLenovoFanTestData(WMI *wmi, const UInt32 fanAttrIds[2], LenovoFanRange out[2]);
+
+/* Resolve fan 0/1 attributes and read normalized RPM; cache belongs to wmi's session. */
 bool queryLenovoOtherModeFanRPM(WMI *wmi, UInt32 fanId, UInt32 *result, LenovoOtherModeCache &cache);
+
+/* Return validated inclusive RPM range for fan 0/1; no default fabricated bounds. */
 bool queryLenovoOtherModeFanRange(WMI *wmi, UInt32 fanId, LenovoFanRange *range, LenovoOtherModeCache &cache);
+
+/* Probe readable/writable target attribute plus valid RPM bounds; no fan write. */
 bool supportsLenovoOtherModeFanTarget(WMI *wmi, UInt32 fanId, LenovoOtherModeCache &cache);
+
+/* Validate RPM against discovered bounds and 100-RPM step, then write attribute;
+ * update cached target after successful SET transport; no independent readback.
+ */
 bool setLenovoOtherModeFanTarget(WMI *wmi, UInt32 fanId, UInt32 targetRPM, LenovoOtherModeCache &cache);
+
+/* Read attrId Celsius sample; state memoizes support. Zero is allowed for sleeping
+ * GPU and interpreted by telemetry; unsupported/implausible replies return false.
+ */
 bool queryLenovoOtherModeTemperature(WMI *wmi, UInt32 attrId, UInt32 *result, UInt8 &state);
+
+/* Cache CAPDATA writable capability bits for the full-speed attribute.
+ * This support probe does not query the current value or establish readability.
+ */
 bool supportsLenovoOtherModeFanFullSpeed(WMI *wmi, LenovoOtherModeCache &cache);
+
+/* Read full-speed attribute as validated Boolean; enabled consumed only on success. */
 bool getLenovoOtherModeFanFullSpeed(WMI *wmi, bool *enabled, LenovoOtherModeCache &cache);
+
+/* Apply supported full-speed attribute; true reports SET transport, not readback. */
 bool setLenovoOtherModeFanFullSpeed(WMI *wmi, bool enable, LenovoOtherModeCache &cache);
-bool queryLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4], bool *writable, bool *customModeOnly, LenovoOtherModePowerCache &cache);
-bool setLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 watts, UInt32 activeThermalMode, LenovoOtherModePowerCache &cache);
+
+/* Resolve CPU feature 1/2 limit capability and current-mode value.
+ * @param activeThermalMode Raw firmware mode, 0 unknown, 0xff custom.
+ * @param range Receives [current, step, min, max] watts on success.
+ * @param writable/customModeOnly Receive discovered write policy; readable data
+ *        alone must never be treated as permission to write in current mode.
+ * @param cache Per-feature, per-transport discovery state; caller owns storage.
+ */
+bool queryLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4],
+                                    bool *writable, bool *customModeOnly, LenovoOtherModePowerCache &cache);
+
+/* Requery capability/current-mode policy and validate watts range/step before SET.
+ * Success also requires synchronous readback of the same attribute equal to watts.
+ * featureId is CPU limit 1/2. Backend-specific caller retains restoration ownership.
+ */
+bool setLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 watts, UInt32 activeThermalMode,
+                                  LenovoOtherModePowerCache &cache);
 
 #endif

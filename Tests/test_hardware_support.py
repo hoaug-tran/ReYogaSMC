@@ -1,4 +1,5 @@
 """Profile trust boundaries and report recovery, without firmware calls."""
+
 import copy
 import hashlib
 import importlib.util
@@ -12,6 +13,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+try:
+    from .source_tools import normalized_code
+except ImportError:
+    from source_tools import normalized_code
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location('hardware_support', ROOT / 'Scripts/hardware_support.py')
 support = importlib.util.module_from_spec(SPEC)
@@ -20,8 +26,9 @@ SPEC.loader.exec_module(support)
 
 class HardwareSupportTests(unittest.TestCase):
     def test_existing_compiler_is_used_without_download(self):
-        with patch.object(support.shutil, 'which', return_value='/existing/iasl'), \
-             patch.object(support, 'download') as download:
+        with patch.object(support.shutil, 'which', return_value='/existing/iasl'), patch.object(
+            support, 'download'
+        ) as download:
             self.assertEqual(support.compiler(), pathlib.Path('/existing/iasl'))
             download.assert_not_called()
 
@@ -31,13 +38,17 @@ class HardwareSupportTests(unittest.TestCase):
             item = {'url': 'https://example.invalid/iasl', 'sha256': hashlib.sha256(data).hexdigest()}
             lock = {'release': 'fixture', 'Darwin': {'iasl': item}}
             cache = pathlib.Path(directory)
+
             def download(_, target):
                 target.write_bytes(data)
-            with patch.object(support, 'CACHE', cache), \
-                 patch.object(support.shutil, 'which', return_value=None), \
-                 patch.object(support.platform, 'system', return_value='Darwin'), \
-                 patch.object(support.json, 'loads', return_value=lock), \
-                 patch.object(support, 'download', side_effect=download) as fetch:
+
+            with patch.object(support, 'CACHE', cache), patch.object(
+                support.shutil, 'which', return_value=None
+            ), patch.object(support.platform, 'system', return_value='Darwin'), patch.object(
+                support.json, 'loads', return_value=lock
+            ), patch.object(
+                support, 'download', side_effect=download
+            ) as fetch:
                 with self.assertRaisesRegex(ValueError, 'offline'):
                     support.compiler(offline=True)
                 fetch.assert_not_called()
@@ -65,8 +76,16 @@ class HardwareSupportTests(unittest.TestCase):
             source = root / 'DSDT.dsl'
             source.write_text('DefinitionBlock ("", "DSDT", 2, "TEST", "TEST", 1) {}', encoding='utf-8')
             output = root / 'export'
-            command = [sys.executable, str(ROOT / 'Scripts/hardware_support.py'),
-                       '--acpi', str(source), '--output', str(output), '--offline', '--source-only']
+            command = [
+                sys.executable,
+                str(ROOT / 'Scripts/hardware_support.py'),
+                '--acpi',
+                str(source),
+                '--output',
+                str(output),
+                '--offline',
+                '--source-only',
+            ]
             with patch.object(support, 'inventory', return_value={}):
                 args = support.parse_arguments(command[2:])
                 tables = root / 'tables'
@@ -97,14 +116,21 @@ class HardwareSupportTests(unittest.TestCase):
 
     def test_battery_commands_change_the_same_state_that_is_read(self):
         profile = json.loads((ROOT / 'HardwareProfiles/legion7-16achg6.json').read_text(encoding='utf-8'))
+
         # SBMC writes from the DSDT; Storage/Quick semantics from Toolkit and LenovoLegionLinux.
         def sbmc(command, qcho, btsm):
-            if command == 3: btsm = True
-            elif command == 5: btsm = False
-            elif command == 7: qcho, btsm = True, False
-            elif command == 8: qcho = False
-            else: self.fail('Unreviewed battery command')
+            if command == 3:
+                btsm = True
+            elif command == 5:
+                btsm = False
+            elif command == 7:
+                qcho, btsm = True, False
+            elif command == 8:
+                qcho = False
+            else:
+                self.fail('Unreviewed battery command')
             return (4 if qcho else 0) | (32 if btsm else 0)
+
         for mode, mask, initial in [('conservation', 32, (False, False)), ('rapidcharge', 4, (False, True))]:
             enabled = sbmc(profile[f'battery_{mode}_on'], *initial)
             self.assertTrue(enabled & mask)
@@ -117,7 +143,12 @@ class HardwareSupportTests(unittest.TestCase):
         self.assertEqual(profile['battery_rapidcharge_capability_mask'], 1 << 17)
         self.assertEqual(profile['battery_mapping_version'], 4)
         bridge = support.render(profile)
-        for method, key in [('RYCO', 'conservation_on'), ('RYCF', 'conservation_off'), ('RYRO', 'rapidcharge_on'), ('RYRF', 'rapidcharge_off')]:
+        for method, key in [
+            ('RYCO', 'conservation_on'),
+            ('RYCF', 'conservation_off'),
+            ('RYRO', 'rapidcharge_on'),
+            ('RYRF', 'rapidcharge_off'),
+        ]:
             self.assertIn(f'Method ({method}, 0, Serialized) {{ Return ({profile["battery_" + key]}) }}', bridge)
 
     def test_unrelated_firmware_table_is_not_exported(self):
@@ -126,9 +157,20 @@ class HardwareSupportTests(unittest.TestCase):
             path.write_bytes(b'MSDM' + b'private-license-data')
             self.assertEqual(support.table_signature(path), 'MSDM')
             output = pathlib.Path(tmp) / 'report'
-            result = subprocess.run([sys.executable, str(ROOT / 'Scripts/hardware_support.py'),
-                                     '--acpi', str(path), '--output', str(output), '--offline'],
-                                    capture_output=True, text=True, timeout=60)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / 'Scripts/hardware_support.py'),
+                    '--acpi',
+                    str(path),
+                    '--output',
+                    str(output),
+                    '--offline',
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(result.returncode, 0, result.stderr)
             report = json.loads((output / 'report.json').read_text(encoding='utf-8'))
             self.assertTrue(report['excluded_tables'])
@@ -151,6 +193,7 @@ class HardwareSupportTests(unittest.TestCase):
 
     def test_wmi_guid_endianness_and_event_flags(self):
         import uuid
+
         guid = uuid.UUID('8c5b9127-ecd4-4657-980f-851019f99ca5')
         row = guid.bytes_le + b'BA' + bytes([1, 2])
         text = ', '.join(hex(x) for x in row)
@@ -192,8 +235,10 @@ class HardwareSupportTests(unittest.TestCase):
             tmp_root = pathlib.Path(tmp)
             hp_dir = tmp_root / 'HardwareProfiles'
             hp_dir.mkdir(parents=True)
-            shutil.copy(ROOT / 'HardwareProfiles/SSDT-ReYoga-readonly.template.dsl',
-                        hp_dir / 'SSDT-ReYoga-readonly.template.dsl')
+            shutil.copy(
+                ROOT / 'HardwareProfiles/SSDT-ReYoga-readonly.template.dsl',
+                hp_dir / 'SSDT-ReYoga-readonly.template.dsl',
+            )
             (hp_dir / 'telemetry-only.json').write_text(json.dumps(telemetry), encoding='utf-8')
 
             with patch.object(support, 'ROOT', tmp_root):
@@ -208,10 +253,14 @@ class HardwareSupportTests(unittest.TestCase):
                 self.assertNotIn('{{', source)
                 self.assertIn('Return (0x52590101)', source)
                 for forbidden in ('OperationRegion', 'RYVW', 'RYFS', 'RYFA', 'RYFF', 'RYER', '0x52590102'):
-                    self.assertNotIn(forbidden, source)
+                    self.assertNotIn(normalized_code(forbidden), normalized_code(source))
 
-                for key, value in (('verified_writes', 0), ('verified_writes', 1),
-                                   ('bridge_kind', 'raw-offsets'), ('offsets', {'fan1': 0x140})):
+                for key, value in (
+                    ('verified_writes', 0),
+                    ('verified_writes', 1),
+                    ('bridge_kind', 'raw-offsets'),
+                    ('offsets', {'fan1': 0x140}),
+                ):
                     bad = copy.deepcopy(fixture)
                     bad[key] = value
                     with self.subTest(key=key, value=value), self.assertRaises(ValueError):
@@ -219,17 +268,22 @@ class HardwareSupportTests(unittest.TestCase):
 
     def test_legion_review_exports_only_named_field_reads(self):
         profile = next(p for p in support.profiles() if p['id'] == 'legion7-16achg6-gkcn')
-        source = ' '.join(['OEM ID "LENOVO"',
-                           'OperationRegion (ERAX, SystemMemory, 0xFE00D400, 0xFF)',
-                           'Method (WMB2, 3, NotSerialized)', 'Method (GBMD, 0, NotSerialized)',
-                           'Method (SBMC, 1, NotSerialized)',
-                           'QCBX, 1 QCHO, 1 BTSM, 1 CPUT, 8 GPUT, 8 FANS, 8 FA2S, 8 SPMO, 4'])
+        source = ' '.join(
+            [
+                'OEM ID "LENOVO"',
+                'OperationRegion (ERAX, SystemMemory, 0xFE00D400, 0xFF)',
+                'Method (WMB2, 3, NotSerialized)',
+                'Method (GBMD, 0, NotSerialized)',
+                'Method (SBMC, 1, NotSerialized)',
+                'QCBX, 1 QCHO, 1 BTSM, 1 CPUT, 8 GPUT, 8 FANS, 8 FA2S, 8 SPMO, 4',
+            ]
+        )
         self.assertEqual(support.match_profile(source, [profile]), profile)
         with self.assertRaises(ValueError):
             support.match_profile('OEM ID "OTHER"', [profile])
         bridge = support.render(profile)
         for token in ('OperationRegion', 'RYFS', 'RYFA', 'RYFF', 'RYVW', 'RYER', 'NCMD', '0xFE00D400'):
-            self.assertNotIn(token, bridge)
+            self.assertNotIn(normalized_code(token), normalized_code(bridge))
         self.assertIn('Return (0x52590101)', bridge)
         for field in ('FANS', 'FA2S', 'CPUT', 'GPUT'):
             self.assertIn('.' + field + ', FieldUnitObj)', bridge)
@@ -243,14 +297,29 @@ class HardwareSupportTests(unittest.TestCase):
             root = pathlib.Path(tmp)
             # Minimal checksum-valid DSDT with a firmware identity that is not supported.
             table = bytearray(36)
-            table[:4] = b'DSDT'; table[4:8] = (36).to_bytes(4, 'little')
-            table[8] = 2; table[9] = (-sum(table)) % 256
-            input_file = root / 'DSDT.aml'; input_file.write_bytes(table)
+            table[:4] = b'DSDT'
+            table[4:8] = (36).to_bytes(4, 'little')
+            table[8] = 2
+            table[9] = (-sum(table)) % 256
+            input_file = root / 'DSDT.aml'
+            input_file.write_bytes(table)
             output = root / 'report'
-            result = subprocess.run([sys.executable, str(ROOT / 'Scripts/hardware_support.py'),
-                                     '--acpi', str(input_file), '--output', str(output),
-                                     '--iasl', str(root / 'missing-iasl'), '--offline'],
-                                    capture_output=True, text=True, timeout=60)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / 'Scripts/hardware_support.py'),
+                    '--acpi',
+                    str(input_file),
+                    '--output',
+                    str(output),
+                    '--iasl',
+                    str(root / 'missing-iasl'),
+                    '--offline',
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(result.returncode, 1, result.stderr)
             report = json.loads((output / 'report.json').read_text(encoding='utf-8'))
             self.assertEqual(report['generation']['status'], 'unmatched')
@@ -259,10 +328,12 @@ class HardwareSupportTests(unittest.TestCase):
             self.assertTrue(output.with_suffix('.zip').is_file())
             self.assertFalse(list(output.glob('SSDT-*.dsl')))
 
-
     def test_fingerprint_preserves_quoted_data(self):
         self.assertNotEqual(support.normalized_hash('Name (X, "a b")'), support.normalized_hash('Name (X, "ab")'))
-        self.assertEqual(support.normalized_hash('Name (X, "a // b") /* ignored */'), support.normalized_hash('Name(X,"a // b")'))
+        self.assertEqual(
+            support.normalized_hash('Name (X, "a // b") /* ignored */'), support.normalized_hash('Name(X,"a // b")')
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

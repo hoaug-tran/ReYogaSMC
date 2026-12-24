@@ -1,42 +1,77 @@
 import Foundation
 
+/// Decodes registry values and compatibility rules without issuing firmware commands.
+/// Missing, Boolean-as-number and out-of-range measurements stay unavailable.
 struct HardwareSnapshot {
     static func preferenceIdentity(_ properties: NSDictionary) -> String {
         guard properties["FirmwareIdentityConflict"] as? Bool != true,
-              let provider = properties["IOClass"] as? String, !provider.isEmpty else { return "" }
+              let provider = properties["IOClass"] as? String, !provider.isEmpty else {
+            return ""
+        }
+
         let machine = properties["FirmwareMachineType"] as? String ?? ""
         let oem = properties["FirmwareDSDTOEMTableID"] as? String ?? ""
         let bios = properties["FirmwareBIOSFamily"] as? String ?? ""
         let profile = properties["HardwareProfile"] as? String ?? ""
-        guard !profile.isEmpty || (!machine.isEmpty && !oem.isEmpty) else { return "" }
+
+        guard !profile.isEmpty || (!machine.isEmpty && !oem.isEmpty) else {
+            return ""
+        }
+
         let components = [provider, machine, oem, bios, profile]
-        guard components.allSatisfy({ $0.utf8.count <= 128 && !$0.contains("|") && !$0.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) }) else { return "" }
-        return (["v2"] + components + [String(integer(properties["ControlProtocolVersion"]) ?? 0),
-            String(integer(properties["ThinkFanProtocolVersion"]) ?? 0)]).joined(separator: "|")
+
+        guard components
+            .allSatisfy({
+                $0.utf8.count <= 128 && !$0.contains("|") && !$0.unicodeScalars
+                    .contains(where: { CharacterSet.controlCharacters.contains($0) }) }) else {
+            return ""
+        }
+
+        return (["v2"] + components + [
+            String(integer(properties["ControlProtocolVersion"]) ?? 0),
+            String(integer(properties["ThinkFanProtocolVersion"]) ?? 0)
+        ])
+        .joined(separator: "|")
     }
+
     static func integer(_ value: Any?) -> Int? {
-        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else {
+            return nil
+        }
+
         return number as? Int
     }
 
     static func fanRPM(_ value: Any?) -> Int {
-        guard let value = integer(value), (0..<0xffff).contains(value) else { return -1 }
+        guard let value = integer(value), (0 ..< 0xffff).contains(value) else {
+            return -1
+        }
+
         return value
     }
 
     static func temperature(_ value: Any?) -> Double {
-        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return -1 }
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else {
+            return -1
+        }
+
         let celsius = number.doubleValue
+
         return celsius.isFinite && celsius > 0 && celsius < 125 ? celsius : -1
     }
 
     static func providerPriority(_ name: String) -> Int {
         switch name {
-        case "ThinkVPC": return 4
-        case "IdeaVPC": return 3
-        case "ReYogaVPC": return 2
-        case "DYVPC": return 1
-        default: return 0
+        case "ThinkVPC":
+            return 4
+        case "IdeaVPC":
+            return 3
+        case "ReYogaVPC":
+            return 2
+        case "DYVPC":
+            return 1
+        default:
+            return 0
         }
     }
 
@@ -44,30 +79,48 @@ struct HardwareSnapshot {
         guard let range = value as? [String: Any], let current = integer(current),
               let low = integer(range["Min"]), let high = integer(range["Max"]), let step = integer(range["Step"]),
               low >= 0, high >= low, high <= Int(UInt32.max), step > 0,
-              current >= low, current <= high else { return nil }
+              current >= low, current <= high else {
+            return nil
+        }
+
         return ["Min": low, "Max": high, "Step": step]
     }
 
     static func stale(_ props: NSDictionary, observedAge: TimeInterval, uptime: TimeInterval) -> Bool {
         let interval = (props["TelemetryIntervalMS"] as? Int) ?? 0
         let threshold = max(2, Double(max(0, interval)) / 1000 * 3)
+
         if props["SensorSampleTimeMS"] != nil {
-            guard let sampleMS = props["SensorSampleTimeMS"] as? Double, sampleMS.isFinite, sampleMS >= 0 else { return true }
+            guard let sampleMS = props["SensorSampleTimeMS"] as? Double, sampleMS.isFinite,
+                  sampleMS >= 0 else {
+                return true
+            }
+
             let age = uptime - sampleMS / 1000
+
             return age < -1 || age > threshold
         }
+
         return observedAge > threshold
     }
 
     static func manualFanFeature(_ feature: HardwareFeatureStatus?, protocolVersion: Int) -> HardwareFeatureStatus {
         guard let feature = feature else {
-            return HardwareFeatureStatus(available: false, reason: "No verified manual fan interface", backend: "Unavailable")
+            return HardwareFeatureStatus(
+                available: false,
+                reason: "No verified manual fan interface",
+                backend: "Unavailable"
+            )
         }
         // Descriptor and versioned firmware control contract must agree.
         guard protocolVersion == 1 else {
-            return HardwareFeatureStatus(available: false,
-                reason: "Manual fan control requires a supported firmware protocol.", backend: "Unavailable")
+            return HardwareFeatureStatus(
+                available: false,
+                reason: "Manual fan control requires a supported firmware protocol.",
+                backend: "Unavailable"
+            )
         }
+
         return feature
     }
 
@@ -79,6 +132,7 @@ struct HardwareSnapshot {
         if providerClass == "ThinkVPC" {
             return thinkSpeakerMuteLEDSupported(providerClass: providerClass, properties: properties)
         }
+
         return providerClass == "IdeaVPC" && (properties["MuteLEDSupport"] as? Bool == true)
     }
 
@@ -91,7 +145,10 @@ struct HardwareSnapshot {
     }
 
     static func isThinkMuteLEDFixupEnabled(_ defaults: UserDefaults = ReYogaConstants.userDefaults) -> Bool {
-        guard defaults.object(forKey: "ThinkMuteLEDFixup") != nil else { return true }
+        guard defaults.object(forKey: "ThinkMuteLEDFixup") != nil else {
+            return true
+        }
+
         return defaults.bool(forKey: "ThinkMuteLEDFixup")
     }
 }

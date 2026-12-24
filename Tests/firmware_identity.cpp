@@ -7,6 +7,8 @@
 #include <utility>
 using namespace ReYogaFirmware;
 
+// Mock the selector (0x31), control (0x2f) and little-endian tachometer bytes (0x84/0x85).
+// Failure flags can mutate before returning failure, exercising recovery rather than real EC I/O.
 struct FanEC {
     unsigned calls{0}, failure{0}, selectorReads{0}, selectorWrites{0}, controlWrites{0};
     bool hasSelector{true}, mutateBeforeFailure{true}, ignoreSelectorWrite{false}, ignoreControlWrite{false};
@@ -16,25 +18,33 @@ struct FanEC {
     bool read(unsigned offset, unsigned char &value) {
         if (offset == 0x31)
             ++selectorReads;
+
         if (++calls == failure)
             return false;
-        value = offset == 0x31 ? selector : offset == 0x2f ? levels[hasSelector ? selector & 1 : 0]
-                                        : offset == 0x84   ? 0x88
-                                                           : 0x13;
+        value = offset == 0x31   ? selector
+                : offset == 0x2f ? levels[hasSelector ? selector & 1 : 0]
+                : offset == 0x84 ? 0x88
+                                 : 0x13;
+
         if (tachometerUnavailable && (offset == 0x84 || offset == 0x85))
             value = 0xff;
+
         if (offset == 0x2f && changeOtherBits) {
             selector ^= 0x80;
             changeOtherBits = false;
         }
+
         return true;
     }
+
     bool write(unsigned offset, unsigned char value) {
         const bool failed = ++calls == failure || (failRestore && offset == 0x31 && !(value & 1));
+
         if (offset == 0x31)
             ++selectorWrites;
         else
             ++controlWrites;
+
         if (!failed || mutateBeforeFailure) {
             if (offset == 0x31) {
                 if (!ignoreSelectorWrite)
@@ -42,10 +52,16 @@ struct FanEC {
             } else if (!ignoreControlWrite)
                 levels[hasSelector ? selector & 1 : 0] = value;
         }
+
         return !failed;
     }
-    ReYogaControl::ThinkFanResult access(unsigned fan, unsigned target, unsigned char output[3], ReYogaControl::ThinkFanState &state) {
-        return ReYogaControl::transactThinkFan(fan, target, output, hasSelector, state, [&](unsigned offset, unsigned char &value) { return read(offset, value); }, [&](unsigned offset, unsigned char value) { return write(offset, value); });
+
+    ReYogaControl::ThinkFanResult access(unsigned fan, unsigned target, unsigned char output[3],
+                                         ReYogaControl::ThinkFanState &state) {
+        return ReYogaControl::transactThinkFan(
+            fan, target, output, hasSelector, state,
+            [&](unsigned offset, unsigned char &value) { return read(offset, value); },
+            [&](unsigned offset, unsigned char value) { return write(offset, value); });
     }
 };
 
@@ -102,6 +118,7 @@ static void checkThinkFans() {
     assert(successful.access(1, 4, output, initial) == ThinkFanResult::ok);
     assert(initial.modifiedMask == 2 && successful.selector == 0xa0);
     const unsigned steps = successful.calls;
+
     for (bool mutate : {false, true}) {
         for (unsigned failure = 1; failure <= steps; ++failure) {
             ThinkFanState state;
@@ -111,6 +128,7 @@ static void checkThinkFans() {
             unsigned char sample[3] = {0xee, 0xee, 0xee};
             assert(ec.access(1, 4, sample, state) != ThinkFanResult::ok);
             assert(sample[0] == 0xee && sample[1] == 0xee && sample[2] == 0xee);
+
             if (state.modifiedMask || state.selectorRestorePending) {
                 assert(ec.access(1, 0x84, sample, state) == ThinkFanResult::ok);
                 assert(!state.selectorRestorePending && state.modifiedMask == 0);
@@ -118,6 +136,7 @@ static void checkThinkFans() {
             }
         }
     }
+
     ThinkFanState blocked;
     FanEC ec;
     ec.failRestore = true;
@@ -154,6 +173,7 @@ static Identity identity(const char *machine, const char *bios) {
     Identity result;
     result.add(machine, strlen(machine), false);
     result.add(bios, strlen(bios), true);
+
     return result;
 }
 
@@ -179,17 +199,19 @@ int main() {
     assert(ReYogaControl::thinkFanRPM(0x19, 0x1a) == 6681);
     assert(ReYogaControl::thinkFanRPM(0x00, 0x1b) == 6912);
     assert(ReYogaControl::thinkFanRPM(0xff, 0xff) == 65535);
+
     for (unsigned rpm = 0; rpm <= 0xffff; ++rpm)
         assert(ReYogaControl::thinkFanRPM(rpm & 0xff, rpm >> 8) == rpm);
     constexpr size_t count = sizeof(ReYogaNativeProfiles) / sizeof(ReYogaNativeProfiles[0]);
     auto loq = select(ReYogaNativeProfiles, count, identity("83DX", "NZCN99WW"), "CB-01");
     assert(loq.profile && !strcmp(loq.profile->id, "loq-gen9-ahp"));
-    for (const auto &pair : {std::pair<const char *, const char *>("83DX", "NECN99WW"),
-                             {"83DV", "NECN99WW"},
-                             {"83JC", "PQCN99WW"}}) {
+
+    for (const auto &pair :
+         {std::pair<const char *, const char *>("83DX", "NECN99WW"), {"83DV", "NECN99WW"}, {"83JC", "PQCN99WW"}}) {
         auto match = select(ReYogaNativeProfiles, count, identity(pair.first, pair.second), "CB-01");
         assert(!match.profile || strcmp(match.profile->id, "loq-gen9-ahp"));
     }
+
     for (const auto &profile : ReYogaNativeProfiles) {
         char version[16]{};
         snprintf(version, sizeof(version), "%s99WW", profile.biosFamily);
@@ -198,6 +220,7 @@ int main() {
         assert(match.profile && !strcmp(match.profile->id, profile.id));
         assert(match.state == MatchState::matched);
     }
+
     Identity pciOnly;
     pciOnly.addPCI(0x17aa, 0x3a58);
     auto pciMatch = select(ReYogaNativeProfiles, count, pciOnly, "CB-01");
@@ -263,7 +286,8 @@ int main() {
     std::vector<uint8_t> syntheticDsdt(128, 0);
     memcpy(syntheticDsdt.data(), "DSDT", 4);
     syntheticDsdt[4] = 128;
-    const uint8_t subPayload[] = {'_', 'S', 'U', 'B', 0x00, 0xa0, 0x12, 0x93, 'S', 'P', 'I', 'D', 0x00, 0xa4, 0x0D, '1', '7', 'A', 'A', '3', '8', 'C', 'D', 0x00};
+    const uint8_t subPayload[] = {'_',  'S',  'U',  'B', 0x00, 0xa0, 0x12, 0x93, 'S', 'P', 'I', 'D',
+                                  0x00, 0xa4, 0x0D, '1', '7',  'A',  'A',  '3',  '8', 'C', 'D', 0x00};
     memcpy(syntheticDsdt.data() + 40, subPayload, sizeof(subPayload));
     Identity dsdtIdentity;
     readDSDT(syntheticDsdt.data(), syntheticDsdt.size(), dsdtIdentity);
@@ -299,10 +323,10 @@ int main() {
 
     // Exact SPKR._SUB method payload from Lenovo Legion Y7000 2025 DSDT:
     // Method (_SUB, 0, NotSerialized) { If (SPID == 0) { Return ("17AA38CD") } If (SPID == 1) { Return ("17AA38CB") } }
-    const uint8_t y7000Payload[] = {
-        '_', 'S', 'U', 'B', 0x00,
-        0xa0, 0x12, 0x93, 'S', 'P', 'I', 'D', 0x00, 0xa4, 0x0D, '1', '7', 'A', 'A', '3', '8', 'C', 'D', 0x00,
-        0xa0, 0x12, 0x93, 'S', 'P', 'I', 'D', 0x01, 0xa4, 0x0D, '1', '7', 'A', 'A', '3', '8', 'C', 'B', 0x00};
+    const uint8_t y7000Payload[] = {'_',  'S',  'U',  'B',  0x00, 0xa0, 0x12, 0x93, 'S', 'P',  'I',
+                                    'D',  0x00, 0xa4, 0x0D, '1',  '7',  'A',  'A',  '3', '8',  'C',
+                                    'D',  0x00, 0xa0, 0x12, 0x93, 'S',  'P',  'I',  'D', 0x01, 0xa4,
+                                    0x0D, '1',  '7',  'A',  'A',  '3',  '8',  'C',  'B', 0x00};
     std::vector<uint8_t> realPatternDsdt(256, 0);
     memcpy(realPatternDsdt.data(), "DSDT", 4);
     realPatternDsdt[4] = 0;
@@ -339,6 +363,7 @@ int main() {
             char alt[64]{};
             const char *intelBridge = strstr(field, "PC00.LPCB");
             const char *amdBridge = strstr(field, "PCI0.LPC0");
+
             if (intelBridge) {
                 const size_t pre = static_cast<size_t>(intelBridge - field);
                 memcpy(alt, field, pre);
@@ -350,8 +375,10 @@ int main() {
                 snprintf(alt + pre, sizeof(alt) - pre, "PC00.LPCB%s", amdBridge + 9);
                 assert(strstr(alt, "PC00.LPCB") && !strstr(alt, "PCI0.LPC0"));
             }
+
             const char *pci0 = strstr(field, "PCI0");
             const char *pc00 = strstr(field, "PC00");
+
             if (pci0 && !pc00) {
                 const size_t pre = static_cast<size_t>(pci0 - field);
                 memcpy(alt, field, pre);
@@ -363,7 +390,9 @@ int main() {
                 snprintf(alt + pre, sizeof(alt) - pre, "PCI0%s", pc00 + 4);
                 assert(strstr(alt, "PCI0") && !strstr(alt, "PC00"));
             }
+
             const char *ec0 = strstr(field, ".EC0.");
+
             if (ec0) {
                 char ecAlt[64]{};
                 const size_t pre = static_cast<size_t>(ec0 - field);
@@ -373,6 +402,7 @@ int main() {
             }
         }
     }
+
     const char *bareField = "FANS";
     const char *bareDot = strrchr(bareField, '.');
     const char *bareLeaf = bareDot ? bareDot + 1 : bareField;
@@ -380,6 +410,7 @@ int main() {
 
     for (unsigned status : {3U, 4U, 5U, 6U, 7U, 12U, 13U, 14U, 16U, 20U, 23U})
         assert(!ReYogaControl::validHPSensorStatus(status));
+
     for (unsigned status : {0U, 1U, 2U, 17U, 19U})
         assert(ReYogaControl::validHPSensorStatus(status));
     unsigned hpValue = 0;
@@ -401,6 +432,7 @@ int main() {
     assert(!validSample(2, 125, 1, value));
     assert(validSample(3, 45, 1, value));
     assert(!validSample(2, 45, 0, value));
+
     for (unsigned level = 0; level <= 0x100; ++level)
         assert(ReYogaControl::validThinkFanLevel(level) ==
                (level <= 7 || level == 0x47 || level == 0x80 || level == 0x84));
@@ -414,6 +446,7 @@ int main() {
     Identity decoded;
     assert(readSMBIOS(table.data(), table.size(), decoded));
     assert(!strcmp(decoded.machine, "82N6") && !strcmp(decoded.bios, "GKCN"));
+
     for (size_t size = 1; size < 6; ++size) {
         Identity rejected;
         assert(!readSMBIOS(table.data(), size, rejected));
@@ -421,12 +454,15 @@ int main() {
     }
     // Exercise untrusted lengths and string indexes under ASan/UBSan.
     uint32_t random = 0x12345678;
+
     for (unsigned iteration = 0; iteration < 10000; ++iteration) {
         uint8_t bytes[128];
+
         for (auto &byte : bytes) {
             random = random * 1664525U + 1013904223U;
             byte = random >> 24;
         }
+
         Identity fuzzed;
         readSMBIOS(bytes, iteration % sizeof(bytes), fuzzed);
     }
@@ -436,9 +472,11 @@ int main() {
         assert(tp.bios[0] != '\0');
         assert(!strncmp(tp.bios, biosID, 4));
     }
+
     for (const char *badBios : {"1916.0.0.0.0", "MBP161.88Z", "429.80.1", "APPLE99WW", "BIOSABCD"}) {
         auto bad = identity("20KK", badBios);
         assert(bad.bios[0] == '\0');
     }
+
     puts("PASS firmware identities, sensor bounds, SMBIOS parser, fan topology and transaction recovery");
 }

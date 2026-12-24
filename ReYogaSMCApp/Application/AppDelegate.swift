@@ -1,17 +1,13 @@
-//
-//  AppDelegate.swift
-//  ReYogaSMCApp
-//
 //  Created by Zhen on 10/11/20.
 //  Copyright © 2020 Zhen. All rights reserved.
-//
-
 import AppKit
 import Carbon
 import os.log
 import SwiftUI
 
 @NSApplicationMain
+/// Composes application windows, menu-bar controls and the driver connection.
+/// Window and workspace callbacks run on the main thread.
 class AppDelegate: NSObject, NSApplicationDelegate {
     let defaults = ReYogaConstants.userDefaults
     private lazy var driver = DriverConnection(manager: .shared, prepareControls: { [weak self] in
@@ -21,12 +17,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem?
     var controlsWindow: NSWindow?
     private var flagsMonitor: Any?
-    private lazy var quickMenu = MenuBarControls(manager: .shared,
+    private lazy var quickMenu = MenuBarControls(
+        manager: .shared,
         openControls: { [weak self] in self?.showControlsWindow() },
         openPerformance: { [weak self] in
-            self?.defaults.set(ControlsPage.performance.rawValue, forKey: "ControlsPage")
+            self?.defaults.set(
+                ControlsPage.performance.rawValue,
+                forKey: "ControlsPage"
+            )
             self?.showControlsWindow()
-        })
+        }
+    )
 
     // MARK: - CapsLock
 
@@ -34,6 +35,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var capslockState = false
     @objc func showCapslock(sender: Timer) {
         let current = GetCurrentKeyModifiers() & UInt32(alphaLock) != 0
+
         if current != capslockState {
             showOSDRes("Caps Lock", current ? "On" : "Off", current ? .kCapslockOn : .kCapslockOff)
             capslockState = current
@@ -41,11 +43,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func attemptDriverConnection() {
-        if HardwareManager.shared.firmwareEventsUnavailable { driver.close() }
+        if HardwareManager.shared.firmwareEventsUnavailable {
+            driver.close()
+        }
+
         driver.connect()
     }
-    func closeDriverConnection() { driver.close() }
-    @objc func resetShortcutsToDefaults() { driver.resetShortcutsToDefaults() }
+
+    func closeDriverConnection() {
+        driver.close()
+    }
+
+    @objc func resetShortcutsToDefaults() {
+        driver.resetShortcutsToDefaults()
+    }
 
     // MARK: - Menu
 
@@ -53,7 +64,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(sender)
     }
-
 
     @objc func iconWakeup() {
         statusItem?.button?.image = ReYogaBrand.menuImage()
@@ -70,60 +80,92 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         for item in NSApp.mainMenu?.items.first?.submenu?.items ?? [] {
-            if item.action == #selector(openAboutPanel(_:)) { item.title = loc(.sidebarAboutApp) }
-            if item.action == #selector(NSApplication.terminate(_:)) { item.title = loc(.sidebarQuitApp) }
+            if item.action == #selector(openAboutPanel(_:)) {
+                item.title = loc(.sidebarAboutApp)
+            }
+
+            if item.action == #selector(NSApplication.terminate(_:)) {
+                item.title = loc(.sidebarQuitApp)
+            }
         }
         #if DEBUG
-        if ApplicationReviewHarness.startIfRequested(manager: .shared,
-            hasDriverConnection: { [weak self] in
-                guard let self = self else { return false }
-                return self.driver.hasConnection
-            }, setupWindows: { [weak self] in self?.setupStatusItem(); self?.setupControlsWindow() }) { return }
+            if ApplicationReviewHarness.startIfRequested(
+                manager: .shared,
+                hasDriverConnection: { [weak self] in
+                    guard let self = self else {
+                        return false
+                    }
+
+                    return self.driver.hasConnection
+                },
+                setupWindows: { [weak self] in self?.setupStatusItem()
+                    self?.setupControlsWindow()
+                }
+            ) {
+                return
+            }
         #endif
         HardwareManager.shared.configureFeedback(HardwareFeedbackPresenter.show)
         HardwareManager.shared.configureApplicationActions(
             isControlsWindowVisible: { [weak self] in self?.controlsWindow?.isVisible == true },
-            closeDriverConnection: { [weak self] in self?.closeDriverConnection() })
+            closeDriverConnection: { [weak self] in self?.closeDriverConnection() }
+        )
         HardwareManager.shared.keyMapping.perform = { [weak self] output in
-            SystemHotkeyActions.perform(output, service: HardwareManager.shared.service,
+            SystemHotkeyActions.perform(
+                output,
+                service: HardwareManager.shared.service,
                 toggleTouchpad: { HardwareManager.shared.toggleTouchpad() },
-                openControls: { [weak self] in self?.openControlsWindow(nil) })
+                openControls: { [weak self] in self?.openControlsWindow(nil) }
+            )
         }
+
         ReYogaPreferences.shared.migrateLegacySettings()
+
         if let icon = Bundle.main.url(forResource: "ReYogaSMC", withExtension: "icns") {
             NSApp.applicationIconImage = NSImage(contentsOf: icon)
         }
+
         ReYogaPreferences.shared.begin()
         setupStatusItem()
         setupControlsWindow()
         driver.configureEventActions(
             showSettings: { [weak self] in self?.showSettings() },
             toggleControls: { [weak self] in self?.toggleControlsWindow(nil) },
-            refreshHardware: { HardwareManager.shared.refreshAll() })
+            refreshHardware: { HardwareManager.shared.refreshAll() }
+        )
         HardwareManager.shared.refreshPermissions()
         attemptDriverConnection()
         let loginEvent = NSAppleEventManager.shared().currentAppleEvent?
             .paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         let isLoginLaunch = loginEvent || CommandLine.arguments.contains("--login-item")
-        if LaunchPresentation.showsWindow(isLoginLaunch: isLoginLaunch, hideOnLogin: ReYogaPreferences.shared.hideOnLogin) {
+
+        if LaunchPresentation.showsWindow(
+            isLoginLaunch: isLoginLaunch,
+            hideOnLogin: ReYogaPreferences.shared.hideOnLogin
+        ) {
             DispatchQueue.main.async { self.showControlsWindow() }
         }
 
         capslockState = GetCurrentKeyModifiers() & UInt32(alphaLock) != 0
+
         if capslockState {
             driver.updateModifierFlags(driver.modifierFlags.union(.capsLock))
         }
+
         flagsMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: flagsCallBack)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showControlsWindow()
+
         return true
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
         #if DEBUG
-        if ApplicationReviewHarness.isRendering { return }
+            if ApplicationReviewHarness.isRendering {
+                return
+            }
         #endif
         HardwareManager.shared.refreshPermissions()
         ReYogaPreferences.shared.refreshLoginStatus()
@@ -131,7 +173,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ aNotification: Notification) {
         #if DEBUG
-        if ApplicationReviewHarness.isRendering { return }
+            if ApplicationReviewHarness.isRendering {
+                return
+            }
         #endif
         HardwareManager.shared.shutdown()
         driver.saveConfig()
@@ -139,8 +183,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
         DistributedNotificationCenter.default.removeObserver(self)
-        if let monitor = flagsMonitor { NSEvent.removeMonitor(monitor); flagsMonitor = nil }
-        capslockTimer?.invalidate(); capslockTimer = nil
+
+        if let monitor = flagsMonitor {
+            NSEvent.removeMonitor(monitor)
+            flagsMonitor = nil
+        }
+
+        capslockTimer?.invalidate()
+        capslockTimer = nil
         closeDriverConnection()
     }
 
@@ -148,15 +198,30 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func setupStatusItem() {
         NSWorkspace.shared.notificationCenter.removeObserver(self, name: NSWorkspace.didWakeNotification, object: nil)
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(iconWakeup), name: NSWorkspace.didWakeNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(iconWakeup),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
         NSWorkspace.shared.notificationCenter.removeObserver(self, name: NSWorkspace.willSleepNotification, object: nil)
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(systemWillSleep), name: NSWorkspace.willSleepNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(systemWillSleep),
+            name: NSWorkspace.willSleepNotification,
+            object: nil
+        )
+
         if driver.hide {
             os_log("Icon hidden", type: .info)
+
             return
         }
 
-        guard statusItem == nil else { return }
+        guard statusItem == nil else {
+            return
+        }
+
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem?.button?.image = ReYogaBrand.menuImage()
         statusItem?.button?.title = ""
@@ -166,7 +231,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func toggleControlsWindow(_ sender: AnyObject? = nil) {
         setupControlsWindow()
-        guard let window = controlsWindow else { return }
+
+        guard let window = controlsWindow else {
+            return
+        }
+
         if window.isVisible && window.isKeyWindow {
             window.orderOut(nil)
         } else {
@@ -177,8 +246,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func openControlsWindow(_ sender: AnyObject?) {
         if NSApp.currentEvent?.type == .rightMouseUp, let button = statusItem?.button {
             quickMenu.show(for: button)
+
             return
         }
+
         toggleControlsWindow(sender)
     }
 
@@ -190,23 +261,39 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func setupControlsWindow() {
-        guard controlsWindow == nil else { return }
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: AppTheme.windowWidth, height: AppTheme.windowHeight),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        guard controlsWindow == nil else {
+            return
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: AppTheme.windowWidth, height: AppTheme.windowHeight),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
         window.title = "ReYogaSMC"
         window.contentMinSize = NSSize(width: AppTheme.width, height: AppTheme.height)
         window.isReleasedWhenClosed = false
         let actions = HardwareControlsActions(
             showAbout: { [weak self] in self?.openAboutPanel(nil) },
             retryDriverConnection: { [weak self] in self?.attemptDriverConnection() },
-            resetShortcuts: { [weak self] in self?.resetShortcutsToDefaults() })
-        let controller = NSHostingController(rootView: HardwareControlsView(manager: HardwareManager.shared, actions: actions))
-        if #available(macOS 13.0, *) { controller.sizingOptions = [] }
+            resetShortcuts: { [weak self] in self?.resetShortcutsToDefaults() }
+        )
+        let controller = NSHostingController(rootView: HardwareControlsView(
+            manager: HardwareManager.shared,
+            actions: actions
+        ))
+
+        if #available(macOS 13.0, *) {
+            controller.sizingOptions = []
+        }
+
         window.contentViewController = controller
         window.setContentSize(NSSize(width: AppTheme.windowWidth, height: AppTheme.windowHeight))
         window.center()
         window.setFrameAutosaveName("ReYogaMainWorkspace")
         controlsWindow = window
+
         if let button = statusItem?.button {
             button.target = self
             button.action = #selector(openControlsWindow(_:))
@@ -222,7 +309,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         showControlsWindow()
     }
 
-
     func flagsCallBack(event: NSEvent) {
         if !driver.hideCapslock {
             if event.modifierFlags.contains(.capsLock) != driver.modifierFlags.contains(.capsLock) {
@@ -235,7 +321,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 )
             }
         }
+
         driver.updateModifierFlags(event.modifierFlags.intersection(.deviceIndependentFlagsMask))
     }
-
 }

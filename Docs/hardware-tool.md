@@ -16,6 +16,8 @@ python3 Scripts/hardware_support.py --acpi /path/to/tables --model My-Laptop
 
 Pick a new output directory; existing exports are never overwritten. Collector errors are recorded in `report.json` so the rest of the report still finishes.
 
+CLI exports retain their raw evidence. The app's [diagnostic ZIP redaction](monitoring-and-diagnostics.md#diagnostics-export-and-live-log) does not apply to this tool or separately collected firmware dumps.
+
 ## Options
 
 | Option                  | Purpose                                                 |

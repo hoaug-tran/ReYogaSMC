@@ -10,8 +10,9 @@ ReYogaSMC binds to specific firmware interfaces rather than promising uniform su
 ThinkPad controls talk to HKEY and EC methods directly and do not require a JSON profile from `HardwareProfiles/`.
 
 - Charge thresholds accept start 0-99% and stop 1-100% when supported by firmware. Dual-battery selection appears only when firmware exposes individual battery addressing. `InhibitCharge` (`BICG`/`BICS`) and `ForceDischarge` (`BDSG`/`BDSS`) appear only when advertised by firmware capability bits. Verified against captured diagnostics on ThinkPad T14 Gen 1 (`20S0`/`20S1`, Comet Lake `CML`, BIOS `N2XET44W` 1.34, `BICG=0x70`, `BDSG=0x700`, DYTC rev 6.0 `FCAP=0x7813`).
-- Power profiles probe the firmware DYTC interface dynamically on revision 4 and newer. Firmware that exposes `FCAP` uses its reported capability bitmap directly (published in `DYTC` diagnostics even in Release builds). Revision 4 firmware without `FCAP` checks `\_SB.IETM.DPTE`, probes a non-destructive `MMC` Balance command, and automatically handles both `0x03` and legacy `0x01` Quiet mode encodings without boot arguments. Revision 4 firmware that boots in lap mode (CQL) stays `temporarily_unavailable` until CQL clears, then re-probes automatically. DPTF-gated firmware (such as ThinkPad X1 Tablet Gen 3) fails closed as `firmware_blocked` because `DPTE = 1` without a macOS Intel DPTF driver bypasses firmware PL1 protection. Polling preserves lap mode (CQL), and wake restores the active profile. When CQL masks DYTC readback on PSC models with unreadable ACPI fields, the driver keeps the configured profile active rather than dropping controls. DYTC command diagnostics record `FirmwareStatus` and `FirmwareSuccess` (`1` / `DYTC_SUCCESS`) separately from transport errors.
+- Power profiles use dynamically discovered DYTC revision 4 or newer capabilities. See [DYTC power profiles](#dytc-power-profiles) for mode encodings, dependency handling and readback.
 - Speaker mute LED sync requires firmware `SSMS` (`MuteLEDSupport`) and CoreAudio output mute observation. Mic mute LED sync requires `MMTS` (`MicMuteLEDSupport`) without the `HDMC` hardware-managed bit (`0x10000`) set in `MMTG`.
+- PrivacyGuard status appears in Diagnostics only when `GSSS` reports bit 16, read the same way as Linux `thinkpad_acpi`. Bit 0 is published as `PrivacyGuardActive` and refreshed on the PrivacyGuard key (`0x130F`) and on wake. The panel is changed with its hardware key; ReYogaSMC does not call `SSSS`.
 - Fan RPM reads use EC helpers or native fan methods; failed reads show unavailable, while a stopped fan reads 0 RPM.
 - Manual and Full Speed fan modes need ThinkPad fan protocol v1, EC read/write helpers, root fan authorization, and confirmed mode readback. Level 0 requires both the app's fan-stop preference and `-reyfanstop`.
 - Custom Curve also requires the driver watchdog (`ThinkFanCurveVersion = 1`) and fresh CPU temperature data while the app stays open. Stale readings, app exit, disconnect, or sleep stop the curve and request BIOS Auto, and the watchdog falls back to Auto if updates stop.
@@ -20,6 +21,26 @@ Enabling **Restore fan mode at startup** restores confirmed Auto, Manual, or Ful
 
 > [!TIP]
 > Firmware skin temperature protection (STP) and lap mode (CQL) stay active by default. On desk setups affected by sticky 600 MHz (STP) or 14 W (CQL) throttling after boot or wake, add `-reynolap` or `-reynostp` to request clearing those states on supported firmware.
+
+### DYTC power profiles
+
+Firmware exposing `FCAP` supplies its function bitmap, also published in Release diagnostics. Revision 4 firmware without `FCAP` checks `\_SB.IETM.DPTE` and probes an `MMC` Balance command. If lap mode (CQL) prevents that initial probe, controls stay `temporarily_unavailable` until CQL clears and probing can resume.
+
+App profile IDs and firmware mode codes are separate contracts:
+
+| Profile | App ID | MMC mode | PSC mode, revision <9 | PSC mode, revision 9+ |
+| --- | --- | --- | --- | --- |
+| Quiet | `1` | `0x03`; legacy revision 4 may use `0x01` | `3` | `1` |
+| Balanced | `2` | `0x0f` with enable clear | `5` | `3` |
+| Performance | `3` | `0x02` | `7` | `4` |
+
+On revision 4, an explicit `MODE_INVALID` (`0x0a`) rejection of MMC Quiet `0x03` permits one retry using `0x01`. Accepted legacy mode is cached for subsequent selections and readback. The ThinkPad T480 BIOS 1.51 DSDT uses this encoding.
+
+An explicit `DPTF_UNAVAILABLE` (`0x06`) response blocks profile controls even if `FCAP` advertises the function. For example, ThinkPad X1 Tablet Gen 3 BIOS 1.51 reports revision 4.2 and `FCAP = 0x3c15`, and its DSDT gates dependent profile commands on `DPTE`. ReYogaSMC never sets `DPTE`. After rejection on an FCAP interface, recovery requires both a successful status read and the firmware-owned dependency ready bit. Missing or clear dependency status keeps controls blocked; polling does not issue profile SET commands to test recovery.
+
+Polling preserves CQL, and wake attempts to restore the active profile when eligible. If CQL masks PSC readback and the named ACPI field is unreadable, the driver retains the configured profile. STP and CQL remain separate from the selected power profile.
+
+DYTC diagnostics distinguish transport status from firmware status: `FirmwareStatus = 1` (`DYTC_SUCCESS`) means success, paired with `FirmwareSuccess = true`.
 
 ## IdeaPad, Yoga, Legion, and LOQ
 

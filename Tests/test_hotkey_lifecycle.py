@@ -1,4 +1,5 @@
 """Run production engine delivery across stop, restart and owner release."""
+
 import pathlib
 import shutil
 import subprocess
@@ -55,8 +56,12 @@ dispatchMain()
             entry.write_text(engine + '\n' + harness, encoding='utf-8')
             executable = directory / 'lifecycle'
             model = ROOT / 'ReYogaSMCApp/Hardware/Input/KeyMappingModel.swift'
-            build = subprocess.run(['swiftc', '-swift-version', '5', str(model), str(entry), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                ['swiftc', '-swift-version', '5', str(model), str(entry), '-o', str(executable)],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

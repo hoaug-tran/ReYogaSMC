@@ -142,7 +142,7 @@
 "DIAGNOSTICS_BRIDGE_DESC" = "ACPI 桥接 SSDT 在需要时将原生风扇与温度寄存器直接连接到 macOS。";
 "DIAGNOSTICS_GENERATE_THINKPAD_SSDT" = "生成 ThinkPad SSDT…";
 "DIAGNOSTICS_THINKPAD_SSDT_DESC" = "分析 DSDT、SSDT 和当前 EC/HKEY 辅助方法，仅使用 iasl 编译缺失的方法。保留自定义 EC/电池补丁，并在重启后验证。";
-"DIAGNOSTICS_TOOLS_DESC" = "检查驱动已验证的接口、导出诊断，或生成 ACPI 桥接 SSDT。";
+"DIAGNOSTICS_TOOLS_DESC" = "导出诊断、打开近期应用日志，或生成并验证 ACPI 桥接 SSDT。诊断 ZIP 会遮盖序列号和可识别的凭据，同时保留路径、启动参数和 ACPI 证据。本机原始文件保持不变。";
 "DIAGNOSTICS_IDENTITY_HEADER" = "设备标识与来源";
 "DIAGNOSTICS_FIRMWARE_DEVICE" = "固件设备";
 "DIAGNOSTICS_IDENTITY_SOURCE" = "标识来源";
@@ -396,6 +396,9 @@
 "Keyboard Japan" = "日文键盘";
 "Keyboard Toggle" = "键盘切换";
 "Keyboard backlight not advertised" = "未声明键盘背光";
+"PrivacyGuard" = "PrivacyGuard 防窥屏";
+"PrivacyGuard state is read-only; use the hardware key to change it" = "PrivacyGuard 状态为只读；请使用机身按键切换";
+"PrivacyGuard not advertised by firmware" = "固件未声明 PrivacyGuard";
 "Keyboard lighting changed" = "键盘灯光已更改";
 "LENOVO_LIGHTING_DATA provider unavailable" = "LENOVO_LIGHTING_DATA 提供方不可用";
 "LID Close" = "合盖";
@@ -1236,3 +1239,5 @@
 "Firmware does not advertise writable WMI fan target for this fan" = "固件未提供此风扇的可写 WMI 目标转速";
 "Firmware accepted the fan target; measured RPM is reported separately" = "固件已接受风扇目标值；实际转速单独显示";
 "Control is temporarily unavailable; inspect FeatureStatus and pending CPU power profile" = "控制暂时不可用；请检查 FeatureStatus 和待恢复的 CPU 功率模式";
+
+"ACPI tools" = "ACPI 工具";

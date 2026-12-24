@@ -1,6 +1,7 @@
 import Foundation
 
-// Only discovery fields are typed; packet and zone validation stays at its existing boundary.
+/// Validated HID identity and report-size evidence from a reviewed RGB profile.
+/// The profile selects a transport layout; matching does not bypass device-open authorization.
 struct RGBMatchProfile {
     let profile: [String: Any]
     let vendorID: Int
@@ -13,7 +14,10 @@ struct RGBMatchProfile {
         guard let vendorID = profile["vendorID"] as? Int,
               let productID = profile["productID"] as? Int,
               let usagePage = profile["usagePage"] as? Int,
-              let usage = profile["usage"] as? Int else { return nil }
+              let usage = profile["usage"] as? Int else {
+            return nil
+        }
+
         self.profile = profile
         self.vendorID = vendorID
         self.productID = productID
@@ -23,9 +27,19 @@ struct RGBMatchProfile {
     }
 
     func matches(vendorID: Int?, productID: Int?, usagePage: Int?, usage: Int?) -> Bool {
-        guard self.vendorID == vendorID && self.productID == productID && self.usagePage == usagePage else { return false }
-        if self.usage == usage { return true }
-        if (self.usage == 16 || self.usage == 7) && (usage == 16 || usage == 7) { return true }
+        guard self.vendorID == vendorID && self.productID == productID && self.usagePage == usagePage
+        else {
+            return false
+        }
+
+        if self.usage == usage {
+            return true
+        }
+
+        if (self.usage == 16 || self.usage == 7) && (usage == 16 || usage == 7) {
+            return true
+        }
+
         return false
     }
 }

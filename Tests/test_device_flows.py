@@ -1,4 +1,5 @@
 """Run connected production app flows against sanitized registry snapshots; no hardware access."""
+
 import json
 import ctypes.util
 import os
@@ -11,27 +12,42 @@ import tempfile
 import unittest
 
 try:
-    from .source_tools import function
+    from .source_tools import function, published_variables
 except ImportError:
-    from source_tools import function
+    from source_tools import function, published_variables
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
-@unittest.skipUnless(shutil.which('swiftc') and sys.platform in ('darwin', 'linux'), 'Swift compiler on macOS or Linux required')
+@unittest.skipUnless(
+    shutil.which('swiftc') and sys.platform in ('darwin', 'linux'), 'Swift compiler on macOS or Linux required'
+)
 class DeviceFlowTests(unittest.TestCase):
     def test_registry_controls_readback_restore_and_connection_lifecycle(self):
         manager = (ROOT / 'ReYogaSMCApp/Hardware/HardwareManager.swift').read_text(encoding='utf-8')
         signatures = (
-            'private func publish<', 'private func accept(', 'private func acceptHardwareIdentity(',
-            'private func acceptFanAndThermalSnapshot(', 'private func acceptControlReadback(',
-            'private func acceptTelemetryStatus(', 'private func publishThinkFans(', 'private func acceptThinkFanSnapshot(',
-            'private func loadHardwareSettings(', 'private func saveHardwareSetting(', 'private func restoreNextControl(',
-            'private func restoreSavedControlsIfNeeded(', 'private func dequeueControl(', 'private func apply(',
-            'public func setKeyboardBacklight(', 'public func setKeyboardBacklightTimeout(',
-            'public func setPowerProfile(', 'public func setChargeThreshold(',
-            'public func setAlwaysOnUSBState(', 'public func selectBattery(',
-            'public func setPowerLimit(', 'public func setFanMinimum(',
+            'private func publish<',
+            'private func accept(',
+            'private func acceptHardwareIdentity(',
+            'private func acceptFanAndThermalSnapshot(',
+            'private func acceptControlReadback(',
+            'private func acceptTelemetryStatus(',
+            'private func publishThinkFans(',
+            'private func acceptThinkFanSnapshot(',
+            'private func loadHardwareSettings(',
+            'private func saveHardwareSetting(',
+            'private func restoreNextControl(',
+            'private func restoreSavedControlsIfNeeded(',
+            'private func dequeueControl(',
+            'private func apply(',
+            'public func setKeyboardBacklight(',
+            'public func setKeyboardBacklightTimeout(',
+            'public func setPowerProfile(',
+            'public func setChargeThreshold(',
+            'public func setAlwaysOnUSBState(',
+            'public func selectBattery(',
+            'public func setPowerLimit(',
+            'public func setFanMinimum(',
             'public func setDetailedLogging(',
         )
         methods = '\n'.join(function(manager, signature) for signature in signatures)
@@ -39,21 +55,26 @@ class DeviceFlowTests(unittest.TestCase):
         methods = methods.replace('UserDefaults.standard', 'Fixture.defaults').replace(' as CFString', '')
         methods = methods.replace('IOObjectRelease(', 'fixtureReleaseService(')
         declarations = []
-        for line in manager.splitlines():
-            match = re.match(r'    @Published.*?\bvar (\w+)(.*)', line)
-            if match and match[1] not in ('liveBattery', 'batteryDetails', 'driverState'):
-                declarations.append('    var ' + match[1] + match[2].replace('UserDefaults.standard', 'Fixture.defaults'))
+        for name, declaration in published_variables(manager):
+            if name not in ('liveBattery', 'batteryDetails', 'driverState'):
+                declarations.append('    ' + declaration.replace('UserDefaults.standard', 'Fixture.defaults'))
         declarations.append(function(manager, 'private struct QueuedControl'))
-        declarations.append(function(manager, 'struct ConnectionEvent'))
         identity = (ROOT / 'ReYogaSMCApp/Hardware/Profiles/LaptopIdentity.swift').read_text(encoding='utf-8')
         # The resolver/catalog loader is production code; live IORegistry discovery is a separate native gate.
-        identity = identity[:identity.index('    static func text(')].replace('import IOKit', '') + '\n}\n'
+        identity = identity[: identity.index('    static func text(')].replace('import IOKit', '') + '\n}\n'
         modules = [
-            'Shared/SupportError.swift', 'Shared/OperationCancellation.swift', 'Hardware/HardwareFeedback.swift',
-            'Hardware/Controls/HardwareFeatureStatus.swift', 'Hardware/Controls/HardwareSnapshot.swift',
-            'Hardware/Controls/HardwareCapabilities.swift', 'Hardware/Controls/SavedHardwareSettings.swift',
-            'Hardware/Controls/PowerLimitInput.swift', 'Hardware/Profiles/HardwareProfiles.swift',
-            'Hardware/Lighting/SavedRGBSettings.swift', 'Hardware/Fans/ThinkFanHelper.swift',
+            'Shared/SupportError.swift',
+            'Shared/OperationCancellation.swift',
+            'Hardware/HardwareFeedback.swift',
+            'Hardware/Controls/HardwareFeatureStatus.swift',
+            'Hardware/Controls/HardwareSnapshot.swift',
+            'Hardware/Controls/HardwareCapabilities.swift',
+            'Hardware/Controls/PowerProfileID.swift',
+            'Hardware/Controls/SavedHardwareSettings.swift',
+            'Hardware/Controls/PowerLimitInput.swift',
+            'Hardware/Profiles/HardwareProfiles.swift',
+            'Hardware/Lighting/SavedRGBSettings.swift',
+            'Hardware/Fans/ThinkFanHelper.swift',
             'Hardware/Driver/DriverControlTransport.swift',
         ]
         reader = (ROOT / 'ReYogaSMCApp/Hardware/Sensors/SMCTemperatureReader.swift').read_text(encoding='utf-8')
@@ -76,17 +97,31 @@ class DeviceFlowTests(unittest.TestCase):
                 crypto = ctypes.util.find_library('crypto')
                 self.assertIsNotNone(crypto, 'OpenSSL is required for the Linux CryptoKit boundary')
                 header = pathlib.Path(directory) / 'crypto.h'
-                header.write_text('#include <stddef.h>\n'
-                                  'unsigned char *systemSHA256(const unsigned char *, size_t, unsigned char *) __asm__("SHA256");\n', encoding='utf-8')
+                header.write_text(
+                    '#include <stddef.h>\n'
+                    'unsigned char *systemSHA256(const unsigned char *, size_t, unsigned char *) __asm__("SHA256");\n',
+                    encoding='utf-8',
+                )
                 flags = ['-import-objc-header', str(header), '-Xlinker', '-l:' + crypto]
-            build = subprocess.run(['swiftc', '-swift-version', '5', *flags, str(main), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=120)
+            build = subprocess.run(
+                ['swiftc', '-swift-version', '5', *flags, str(main), '-o', str(executable)],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
-            result = subprocess.run([str(executable), str(ROOT / 'Tests/Fixtures/device_flows.json')],
-                                    cwd=ROOT, capture_output=True, text=True, timeout=90, env=os.environ.copy())
+            result = subprocess.run(
+                [str(executable), str(ROOT / 'Tests/Fixtures/device_flows.json')],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=90,
+                env=os.environ.copy(),
+            )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('PASS connected production device flows', result.stdout)
             print(result.stdout.strip())
+
 
 class DeviceFixtureTests(unittest.TestCase):
     def test_lenovo_contracts_have_explicit_coverage(self):
@@ -94,19 +129,27 @@ class DeviceFixtureTests(unittest.TestCase):
 
         for state in ('passed', 'failed', 'skipped'):
             with self.subTest(state=state):
-                outcome = {'test': 'test_lenovo_contracts.LenovoContractsTests.fixture',
-                           'module': 'test_lenovo_contracts', 'state': state, 'reason': None}
+                outcome = {
+                    'test': 'test_lenovo_contracts.LenovoContractsTests.fixture',
+                    'module': 'test_lenovo_contracts',
+                    'state': state,
+                    'reason': None,
+                }
                 area = area_coverage([outcome]).get('lenovo_wmi_capabilities_and_recovery')
                 self.assertIsNotNone(area)
                 self.assertEqual(area['tests'], [outcome['test']])
-                self.assertEqual(area['state'], {'passed': 'passed_software_tests', 'failed': 'failed', 'skipped': 'partial'}[state])
+                self.assertEqual(
+                    area['state'], {'passed': 'passed_software_tests', 'failed': 'failed', 'skipped': 'partial'}[state]
+                )
 
     def test_fixture_provenance_and_expected_features_are_explicit(self):
         fixture = json.loads((ROOT / 'Tests/Fixtures/device_flows.json').read_text(encoding='utf-8'))
         self.assertEqual(fixture['schemaVersion'], 1)
         identities = {case['id'] for case in fixture['cases']}
         self.assertEqual(len(identities), len(fixture['cases']))
-        self.assertTrue({'thinkpad-t490', 'thinkpad-x1c7', 'thinkpad-t480s', 'thinkpad-t480', 'legion7-gkcn'} <= identities)
+        self.assertTrue(
+            {'thinkpad-t490', 'thinkpad-x1c7', 'thinkpad-t480s', 'thinkpad-t480', 'legion7-gkcn'} <= identities
+        )
         for case in fixture['cases']:
             with self.subTest(device=case['id']):
                 self.assertIn('expectedAvailable', case)

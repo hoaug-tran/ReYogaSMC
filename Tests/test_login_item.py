@@ -1,9 +1,11 @@
 """Replay production login-item policy; SMAppService and legacy APIs are OS boundaries."""
+
 import pathlib
 import shutil
 import subprocess
 import tempfile
 import unittest
+
 try:
     from .source_tools import function
 except ImportError:
@@ -16,7 +18,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 class LoginItemTests(unittest.TestCase):
     def test_registration_approval_error_recovery_and_legacy(self):
         source = (ROOT / 'ReYogaSMCApp/Preferences/ReYogaPreferences.swift').read_text(encoding='utf-8')
-        methods = '\n'.join(function(source, signature) for signature in ('func refreshLoginStatus(', 'func setStartAtLogin('))
+        methods = '\n'.join(
+            function(source, signature) for signature in ('func refreshLoginStatus(', 'func setStartAtLogin(')
+        )
         methods = methods.replace('if #available(macOS 13.0, *)', 'if Fixture.modern')
         methods = methods.replace('Bundle.main.bundleIdentifier', 'Fixture.bundleID').replace(' as CFString', '')
         fixture = r'''
@@ -74,8 +78,12 @@ print("PASS production login registration/approval/denial/recovery/legacy policy
             path = pathlib.Path(directory) / 'main.swift'
             path.write_text(fixture, encoding='utf-8')
             executable = path.with_suffix('.exe')
-            build = subprocess.run(['swiftc', '-swift-version', '5', str(path), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                ['swiftc', '-swift-version', '5', str(path), '-o', str(executable)],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

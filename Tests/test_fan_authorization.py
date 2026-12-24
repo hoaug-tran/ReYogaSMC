@@ -1,4 +1,5 @@
 """Exercise the production kernel delegation and fan guards without hardware."""
+
 import pathlib
 import shutil
 import subprocess
@@ -18,8 +19,10 @@ class FanAuthorizationTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('g++') or shutil.which('clang++'), 'C++ compiler required')
     def test_kernel_session_grant_and_fan_only_scope(self):
         source = (ROOT / 'ReYogaSMC/ReYogaSMCUserClient.cpp').read_text(encoding='utf-8')
-        bodies = '\n'.join(function(source, 'IOReturn ReYogaSMCUserClient::' + name + '(') for name in
-                           ('methodAuthorizeThinkFan', 'thinkFanGated', 'methodReadEC', 'closeGated'))
+        bodies = '\n'.join(
+            function(source, 'IOReturn ReYogaSMCUserClient::' + name + '(')
+            for name in ('methodAuthorizeThinkFan', 'thinkFanGated', 'methodReadEC', 'closeGated')
+        )
         harness = r'''
 #include <cassert>
 #include <cstdint>
@@ -28,7 +31,7 @@ class FanAuthorizationTests(unittest.TestCase):
 using UInt64 = uint64_t; using UInt32 = uint32_t; using UInt8 = uint8_t;
 using IOByteCount = unsigned long; using IOReturn = int;
 constexpr int kIOReturnSuccess=0, kIOReturnNotPermitted=-1, kIOReturnNotOpen=-2, kIOReturnBadArgument=-3;
-constexpr unsigned kRYSMCMaxFanIndex=1, kRYSMCFanCurveFullSpeed=0x47, kRYSMCFanQueryRPM=0x100;
+constexpr unsigned kRYSMCMaxFanIndex=1, kRYSMCFanQueryRPM=0x100;
 struct OSObject { virtual ~OSObject()=default; };
 struct IOExternalMethodArguments {
     const void *structureInput=nullptr; unsigned structureInputSize=0;
@@ -103,18 +106,33 @@ int main() {
     assert(app.thinkFanGated(0,4,reply,Mode::Direct)==kIOReturnNotPermitted);
 }
 '''
-        harness = harness.replace('// PRODUCTION', bodies).replace('#include <cassert>', '#include <cassert>\n#include <initializer_list>')
+        harness = harness.replace('// PRODUCTION', bodies).replace(
+            '#include <cassert>', '#include <cassert>\n#include <initializer_list>'
+        )
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder)
             (path / 'main.cpp').write_text(harness, encoding='utf-8')
             executable = path / ('authorization.exe' if sys.platform == 'win32' else 'authorization')
-            build = subprocess.run([shutil.which('g++') or shutil.which('clang++'), '-std=c++14', '-Wall', '-Wextra', '-Werror', '-I',
-                                    str(ROOT / 'ReYogaSMC'), str(path / 'main.cpp'), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                [
+                    shutil.which('g++') or shutil.which('clang++'),
+                    '-std=c++14',
+                    '-Wall',
+                    '-Wextra',
+                    '-Werror',
+                    '-I',
+                    str(ROOT / 'ReYogaSMC'),
+                    str(path / 'main.cpp'),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-
 
     @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
     def test_stale_authorization_never_installs_or_retries(self):
@@ -165,7 +183,12 @@ print("PASS stale authorization before install, before retry, after retry and cu
             path = pathlib.Path(directory)
             (path / 'main.swift').write_text(fixture, encoding='utf-8')
             executable = path / 'authorization'
-            build = subprocess.run(['swiftc', '-swift-version', '5', str(path / 'main.swift'), '-o', str(executable)], capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                ['swiftc', '-swift-version', '5', str(path / 'main.swift'), '-o', str(executable)],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -174,21 +197,59 @@ print("PASS stale authorization before install, before retry, after retry and cu
     def test_native_broker_and_client_compile(self):
         with tempfile.TemporaryDirectory() as folder:
             for source in ('main.m', 'FanAuthorizationClient.m'):
-                result = subprocess.run(['xcrun', 'clang', '-fobjc-arc', '-fblocks', '-Wall', '-Wextra', '-Werror',
-                                         '-mmacosx-version-min=11.0', '-c', str(ROOT / 'ReYogaSMCFanHelper' / source),
-                                         '-o', str(pathlib.Path(folder) / (source + '.o'))],
-                                        capture_output=True, text=True, timeout=60)
+                result = subprocess.run(
+                    [
+                        'xcrun',
+                        'clang',
+                        '-fobjc-arc',
+                        '-fblocks',
+                        '-Wall',
+                        '-Wextra',
+                        '-Werror',
+                        '-mmacosx-version-min=11.0',
+                        '-c',
+                        str(ROOT / 'ReYogaSMCFanHelper' / source),
+                        '-o',
+                        str(pathlib.Path(folder) / (source + '.o')),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             broker = pathlib.Path(folder) / 'broker'
-            linked = subprocess.run(['xcrun', 'clang', '-fobjc-arc', '-fblocks', '-Wall', '-Wextra', '-Werror',
-                                     '-mmacosx-version-min=11.0', str(ROOT / 'ReYogaSMCFanHelper/main.m'),
-                                     '-framework', 'Foundation', '-framework', 'Security', '-framework', 'IOKit',
-                                     '-lbsm', '-o', str(broker)], capture_output=True, text=True, timeout=60)
+            linked = subprocess.run(
+                [
+                    'xcrun',
+                    'clang',
+                    '-fobjc-arc',
+                    '-fblocks',
+                    '-Wall',
+                    '-Wextra',
+                    '-Werror',
+                    '-mmacosx-version-min=11.0',
+                    str(ROOT / 'ReYogaSMCFanHelper/main.m'),
+                    '-framework',
+                    'Foundation',
+                    '-framework',
+                    'Security',
+                    '-framework',
+                    'IOKit',
+                    '-lbsm',
+                    '-o',
+                    str(broker),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(linked.returncode, 0, linked.stdout + linked.stderr)
             invalid = subprocess.run([str(broker)], capture_output=True, text=True, timeout=5)
             self.assertEqual(invalid.returncode, 1, 'Broker must reject missing root-owned configuration')
 
-    @unittest.skipUnless(shutil.which('swiftc') and sys.platform in ('darwin', 'linux'), 'Swift on macOS/Linux required')
+    @unittest.skipUnless(
+        shutil.which('swiftc') and sys.platform in ('darwin', 'linux'), 'Swift on macOS/Linux required'
+    )
     def test_installer_quotes_shell_data(self):
         source = (ROOT / 'ReYogaSMCApp/System/FanAuthorization.swift').read_text(encoding='utf-8')
         quote = function(source, 'private static func shellQuote(')
@@ -219,8 +280,9 @@ InstallerQuoteTest.run()
             path = pathlib.Path(folder)
             (path / 'main.swift').write_text(harness, encoding='utf-8')
             executable = path / 'quote'
-            build = subprocess.run(['swiftc', str(path / 'main.swift'), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                ['swiftc', str(path / 'main.swift'), '-o', str(executable)], capture_output=True, text=True, timeout=60
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

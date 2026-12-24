@@ -1,5 +1,7 @@
 import Foundation
 
+/// Thread-safe, one-way cancellation token for one operation generation.
+/// Cancellation does not drain work; owners must still wait for or reject stale completions.
 final class OperationCancellation {
     private let lock = NSLock()
     private var cancelled = false
@@ -7,6 +9,7 @@ final class OperationCancellation {
     var isCancelled: Bool {
         lock.lock()
         defer { lock.unlock() }
+
         return cancelled
     }
 
@@ -17,6 +20,8 @@ final class OperationCancellation {
     }
 
     func check() throws {
-        if isCancelled { throw CocoaError(.userCancelled) }
+        if isCancelled {
+            throw CocoaError(.userCancelled)
+        }
     }
 }

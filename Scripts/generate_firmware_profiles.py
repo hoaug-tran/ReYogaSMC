@@ -1,4 +1,5 @@
 """Generate the read-only kernel profile table from reviewed hardware profiles."""
+
 import argparse
 import json
 import pathlib
@@ -7,13 +8,21 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "ReYogaSMC/ReYogaFirmwareProfiles.hpp"
 
+# Sensor slots are ABI-ordered: fan 1 RPM, fan 2 RPM, CPU Celsius, GPU Celsius.
+# Each native_telemetry scale multiplies its raw ACPI field; allowed multipliers are 1..1000.
 _FIELD_ORDER = ("FANS", "FA2S", "CPUT", "GPUT")
+# Profile IDs are 2..64 printable identifier characters; display names are validated separately.
 _IDENTITY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$")
+# Lenovo machine types and BIOS families are four uppercase alphanumeric characters.
 _MACHINE_RE = re.compile(r"^[0-9A-Z]{4}$")
 _BIOS_RE = re.compile(r"^[0-9A-Z]{4}$")
+# ACPI OEM table IDs occupy at most eight printable ASCII characters.
 _OEM_RE = re.compile(r"^[ -~]{1,8}$")
+# Accepted EC namespaces are absolute \_SB paths made of one-to-four-character ACPI NameSegs.
 _EC_PATH_RE = re.compile(r"^\\_SB(?:\.[A-Z_][A-Z0-9_]{0,3})+$")
+# Optional PCI identities must name Lenovo vendor 17aa plus a four-digit subsystem identifier.
 _PCI_RE = re.compile(r"^17aa:[0-9a-f]{4}$")
+# These retired raw-access/write keys must never re-enter generated read-only telemetry profiles.
 _RETIRED_MMIO_KEYS = (
     "verified_writes",
     "ec_base",
@@ -29,6 +38,7 @@ _RETIRED_MMIO_KEYS = (
 )
 
 
+# Require a nonempty profile string; include its profile ID in validation failures.
 def _require_string(profile, key):
     value = profile.get(key)
     if not isinstance(value, str) or not value:
@@ -36,6 +46,8 @@ def _require_string(profile, key):
     return value
 
 
+# Validate display/firmware identity fields and return the normalized identity tuple.
+# Do not treat a valid identity as authorization for hardware writes.
 def _validate_identity(profile):
     profile_id = _require_string(profile, "id")
     name = _require_string(profile, "name")
@@ -54,7 +66,12 @@ def _validate_identity(profile):
         raise ValueError(f"{profile_id}: bios_families is required")
     if not all(isinstance(value, str) and _BIOS_RE.fullmatch(value) for value in bios_families):
         raise ValueError(f"{profile_id}: invalid BIOS family")
-    if not isinstance(oem_ids, list) or len(oem_ids) != 1 or not isinstance(oem_ids[0], str) or not _OEM_RE.fullmatch(oem_ids[0]):
+    if (
+        not isinstance(oem_ids, list)
+        or len(oem_ids) != 1
+        or not isinstance(oem_ids[0], str)
+        or not _OEM_RE.fullmatch(oem_ids[0])
+    ):
         raise ValueError(f"{profile_id}: exactly one valid oem_table_ids value is required")
     namespace = profile.get("ec_path")
     if not isinstance(namespace, str) or not _EC_PATH_RE.fullmatch(namespace):
@@ -62,13 +79,19 @@ def _validate_identity(profile):
     return profile_id, machine_types, bios_families, oem_ids[0], namespace
 
 
+# Reject duplicate/ambiguous identities, retired raw-write keys and invalid sensor scales.
+# Non-ACPI profiles are outside this kernel-table generator.
 def _validate_profiles(profiles):
     ids = set()
     identities = set()
     pci_owners = {}
     machine_owners = {}
     for profile in profiles:
-        if not isinstance(profile, dict) or type(profile.get("schema_version")) is not int or profile.get("schema_version") != 1:
+        if (
+            not isinstance(profile, dict)
+            or type(profile.get("schema_version")) is not int
+            or profile.get("schema_version") != 1
+        ):
             raise ValueError("profile schema_version must be 1")
         if profile.get("kind") != "acpi":
             continue
@@ -86,7 +109,9 @@ def _validate_profiles(profiles):
                     raise ValueError(f"ambiguous firmware identity: {identity}")
                 identities.add(identity)
         pci_ids = profile.get("pci_subsystem_ids", [])
-        if not isinstance(pci_ids, list) or not all(isinstance(value, str) and _PCI_RE.fullmatch(value) for value in pci_ids):
+        if not isinstance(pci_ids, list) or not all(
+            isinstance(value, str) and _PCI_RE.fullmatch(value) for value in pci_ids
+        ):
             raise ValueError(f"{profile_id}: invalid Lenovo PCI subsystem IDs")
         for value in pci_ids:
             if value in pci_owners and pci_owners[value] != profile["name"]:
@@ -98,7 +123,11 @@ def _validate_profiles(profiles):
         sensors = profile.get("native_telemetry")
         if sensors is None:
             continue
-        if not isinstance(sensors, list) or not all(isinstance(item, dict) for item in sensors) or [item.get("field") for item in sensors] != list(_FIELD_ORDER):
+        if (
+            not isinstance(sensors, list)
+            or not all(isinstance(item, dict) for item in sensors)
+            or [item.get("field") for item in sensors] != list(_FIELD_ORDER)
+        ):
             raise ValueError(f"{profile_id}: native_telemetry must contain {_FIELD_ORDER} in order")
         for sensor in sensors:
             scale = sensor.get("scale")
@@ -106,6 +135,8 @@ def _validate_profiles(profiles):
                 raise ValueError(f"{profile_id}: invalid sensor scale: {scale}")
 
 
+# Validate all source profiles, then emit deterministic rows for native telemetry only.
+# One row represents each machine-type/BIOS-family pair; no write capability is emitted.
 def render(profiles):
     _validate_profiles(profiles)
     rows = []
@@ -124,41 +155,55 @@ def render(profiles):
                 )
     if not rows:
         raise ValueError("No native telemetry profiles found")
-    return """// Generated by Scripts/generate_firmware_profiles.py; edit HardwareProfiles instead.
+    return (
+        """// Generated by Scripts/generate_firmware_profiles.py; edit HardwareProfiles instead.
 #ifndef ReYogaFirmwareProfiles_hpp
 #define ReYogaFirmwareProfiles_hpp
 
 #include <stdint.h>
 
+/* Reviewed model identity and read-only named-field telemetry.
+ * Matching a row never authorizes raw EC access or firmware writes.
+ * String storage and this table have static lifetime; consumers borrow them.
+ */
 struct ReYogaNativeProfile {
-    const char *id;
-    const char *name;
-    const char *oemTableID;
-    const char *machineType;
-    const char *biosFamily;
-    const char *fields[4]; // Absolute ACPI paths: fan 1/2 RPM, CPU/GPU Celsius.
-    unsigned scales[4];
-    const char *pciSubsystemIDs; // Model-specific Lenovo subsystem IDs separated by |.
+    const char *id;             // Stable HardwareProfiles JSON identifier, not a display label.
+    const char *name;           // Canonical model name shown after identity matching.
+    const char *oemTableID;     // Profile OEM table ID, compared to the DSDT ID after trailing padding is removed.
+    const char *machineType;    // Four-character Lenovo machine type.
+    const char *biosFamily;     // Four-character BIOS version prefix; not a complete BIOS version.
+    const char *fields[4];      // Absolute ACPI paths ordered fan 1, fan 2, CPU, GPU.
+    unsigned scales[4];         // Multiply raw fields by these factors to obtain RPM or Celsius.
+    const char *pciSubsystemIDs;// Optional model-specific Lenovo IDs (17aa:xxxx), separated by |.
 };
 
+// One deterministic row per reviewed machine-type/BIOS-family pair with native telemetry.
 static constexpr ReYogaNativeProfile ReYogaNativeProfiles[] = {
-""" + "\n".join(rows) + """
+"""
+        + "\n".join(rows)
+        + """
 };
 
 #endif
 """
+    )
 
 
+# Regenerate the checked-in header, or fail --check when its exact bytes are stale.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    profiles = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((ROOT / "HardwareProfiles").glob("*.json"))]
+    profiles = [
+        json.loads(path.read_text(encoding="utf-8")) for path in sorted((ROOT / "HardwareProfiles").glob("*.json"))
+    ]
     result = render(profiles)
     if args.check:
         current = OUTPUT.read_text(encoding="utf-8") if OUTPUT.exists() else ""
         if current != result:
-            raise SystemExit("ReYogaFirmwareProfiles.hpp is out of date. Run python3 Scripts/generate_firmware_profiles.py")
+            raise SystemExit(
+                "ReYogaFirmwareProfiles.hpp is out of date. Run python3 Scripts/generate_firmware_profiles.py"
+            )
         print("Firmware profile table is up to date.")
         return
     OUTPUT.write_text(result, encoding="utf-8", newline="\n")

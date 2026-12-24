@@ -1,10 +1,12 @@
 """Portable model/state tests and native engine contract checks for Function Key Mapping."""
+
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
 try:
     from .source_tools import function
 except ImportError:
@@ -46,7 +48,9 @@ class KeyMappingContractTests(unittest.TestCase):
             entry.write_text(TEST_PATH.read_text(encoding='utf-8'), encoding='utf-8')
             build = subprocess.run(
                 ['swiftc', '-swift-version', '5', str(MODEL_PATH), str(entry), '-o', str(executable)],
-                capture_output=True, text=True, timeout=60,
+                capture_output=True,
+                text=True,
+                timeout=60,
             )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=30)
@@ -78,8 +82,19 @@ print("PASS native engine compile, Fn helper, and idle lifecycle")
             main_swift.write_text(harness, encoding='utf-8')
             executable = directory / 'engine-tests'
             build = subprocess.run(
-                ['swiftc', '-swift-version', '5', str(MODEL_PATH), str(ENGINE_PATH), str(main_swift), '-o', str(executable)],
-                capture_output=True, text=True, timeout=60,
+                [
+                    'swiftc',
+                    '-swift-version',
+                    '5',
+                    str(MODEL_PATH),
+                    str(ENGINE_PATH),
+                    str(main_swift),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
             )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=30)
@@ -163,8 +178,12 @@ print("PASS Secure Input firmware, capture, queued output, resume, sleep and dis
             entry = directory / 'main.swift'
             entry.write_text(source + '\n' + fixture, encoding='utf-8')
             executable = directory / 'secure-input-tests'
-            build = subprocess.run(['swiftc', '-swift-version', '5', str(MODEL_PATH), str(entry),
-                                    '-o', str(executable)], capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                ['swiftc', '-swift-version', '5', str(MODEL_PATH), str(entry), '-o', str(executable)],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -240,8 +259,22 @@ print("PASS store persistence, validation, move, profile conversion, firmware of
             entry.write_text(harness, encoding='utf-8')
             executable = directory / 'store-tests'
             store = ROOT / 'ReYogaSMCApp/Hardware/Input/FunctionKeyMappingStore.swift'
-            build = subprocess.run(['swiftc', '-swift-version', '5', str(MODEL_PATH), str(ENGINE_PATH),
-                                    str(store), str(entry), '-o', str(executable)], capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                [
+                    'swiftc',
+                    '-swift-version',
+                    '5',
+                    str(MODEL_PATH),
+                    str(ENGINE_PATH),
+                    str(store),
+                    str(entry),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

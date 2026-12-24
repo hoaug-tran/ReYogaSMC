@@ -1,11 +1,15 @@
 """Source wiring regressions; macOS/hardware behavior requires native validation."""
+
 import pathlib
 import unittest
+
 try:
-    from .source_tools import app_sources, kernel_sources, function
+    from .source_tools import normalized_code, app_sources, kernel_sources, function
 except ImportError:
-    from source_tools import app_sources, kernel_sources, function
+    from source_tools import normalized_code, app_sources, kernel_sources, function
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
 def read(path):
     owner = pathlib.Path(path).stem
     if owner in ('IdeaVPC', 'ThinkVPC', 'ReYogaVPC', 'IdeaWMI') and path.endswith('.cpp'):
@@ -13,10 +17,14 @@ def read(path):
     if path in ('ReYogaSMCApp/Hardware/HardwareManager.swift', 'ReYogaSMCApp/Application/AppDelegate.swift'):
         return app_sources()
     return (ROOT / path).read_text(encoding='utf-8')
+
+
 class AppSafetyTests(unittest.TestCase):
     def test_hidden_login_starts_standalone_mapping_before_presentation(self):
-        body = function((ROOT / 'ReYogaSMCApp/Application/AppDelegate.swift').read_text(encoding='utf-8'),
-                        'func applicationDidFinishLaunching(')
+        body = function(
+            (ROOT / 'ReYogaSMCApp/Application/AppDelegate.swift').read_text(encoding='utf-8'),
+            'func applicationDidFinishLaunching(',
+        )
         start = body.index('HardwareManager.shared.refreshPermissions()')
         self.assertLess(start, body.index('attemptDriverConnection()'))
         self.assertLess(start, body.index('LaunchPresentation.showsWindow'))
@@ -39,30 +47,52 @@ class AppSafetyTests(unittest.TestCase):
     def test_every_provider_connects_dashboard(self):
         body = function(app_sources(), 'private func initNotification(')
         self.assertLess(body.index('manager.service = context.service'), body.index('switch provider'))
+
     def test_siri_uses_workspace_not_ui_scripting(self):
-        body=read('ReYogaSMCApp/Hardware/Driver/DriverNotifications.swift') + read('ReYogaSMCApp/Events/DriverEventActions.swift')
+        body = read('ReYogaSMCApp/Hardware/Driver/DriverNotifications.swift') + read(
+            'ReYogaSMCApp/Events/DriverEventActions.swift'
+        )
         self.assertTrue('scriptHelper(siriAS' not in body, 'Siri still executes UI script')
         self.assertTrue('com.apple.Siri' in body, 'Siri Workspace launch missing')
+
     def test_fan_access_does_not_depend_on_menu_title(self):
         self.assertTrue('menu.items[2]' not in read('ReYogaSMCApp/Hardware/Fans/ThinkFanHelper.swift'))
+
     def test_audio_checks_settable_result(self):
         self.assertTrue('error != noErr || !settable.boolValue' in read('ReYogaSMCApp/System/AudioHelper.swift'))
+
     def test_airplane_reads_power_not_discoverability(self):
-        body=read('ReYogaSMCApp/System/WirelessActions.swift').split('func airplaneModeHelper',1)[1]
+        body = read('ReYogaSMCApp/System/WirelessActions.swift').split('func airplaneModeHelper', 1)[1]
         self.assertTrue('IOBluetoothPreferenceGetDiscoverableState()' not in body)
+
     def test_reconnect_clears_pending_controls(self):
-        body=read('ReYogaSMCApp/Hardware/HardwareManager.swift').split('var service:',1)[1].split('private var timer',1)[0]
+        body = (
+            read('ReYogaSMCApp/Hardware/HardwareManager.swift')
+            .split('var service:', 1)[1]
+            .split('private var timer', 1)[0]
+        )
         for value in ('queuedControls.removeAll()', 'pendingFanChecks.removeAll()', 'lastSampleSequence = -1'):
             self.assertTrue(value in body, value)
+
     def test_fan_index_is_checked_before_label_access(self):
-        body=read('ReYogaSMCApp/Hardware/HardwareManager.swift').split('public func setFanMinimum(',1)[1].split('public func resetPowerLimits',1)[0]
-        self.assertLess(body.index('fanLabels.indices.contains(fan)'),body.index('fanLabels[fan]'))
+        body = (
+            read('ReYogaSMCApp/Hardware/HardwareManager.swift')
+            .split('public func setFanMinimum(', 1)[1]
+            .split('public func resetPowerLimits', 1)[0]
+        )
+        self.assertLess(body.index('fanLabels.indices.contains(fan)'), body.index('fanLabels[fan]'))
+
     def test_stale_firmware_does_not_discard_smc_cpu(self):
-        self.assertTrue('if !cpuUsesSMC { publish(\\.cpuTemp, -1) }' in read('ReYogaSMCApp/Hardware/HardwareManager.swift'))
+        self.assertIn(
+            normalized_code(r'if !cpuUsesSMC { publish(\.cpuTemp, -1) }'),
+            normalized_code(read('ReYogaSMCApp/Hardware/HardwareManager.swift')),
+        )
+
     def test_microphone_fallback_preserves_unmute_volume(self):
         body = read('ReYogaSMCApp/System/AudioHelper.swift').split('func micMuteHelper(_ service:', 2)[-1]
         unmute = body.split('setMicVolumeAS, muteVolume', 1)[1]
         self.assertTrue('muteVolume = current.int32Value' not in unmute)
+
     def test_native_telemetry_matches_exact_firmware_before_field_reads(self):
         body = function(kernel_sources('IdeaVPC'), 'void IdeaVPC::initNativeProfile(')
         self.assertLess(body.index('ReYogaFirmware::select'), body.index('nativeProfile = candidate'))
@@ -72,6 +102,7 @@ class AppSafetyTests(unittest.TestCase):
         self.assertIn('FirmwareIdentityConflict', collect_body)
         self.assertTrue('if (checksum)' in body)
         self.assertTrue('if (!candidate)' in body)
+
     def test_native_telemetry_evaluates_leaf_before_full_path(self):
         sources = kernel_sources('IdeaVPC')
         helper = function(sources, 'bool IdeaVPC::evaluateProfileField(')
@@ -110,25 +141,34 @@ class AppSafetyTests(unittest.TestCase):
         self.assertIn('!controller->backlightWakeObserved', msg_fn)
         self.assertIn('onBacklightWakeObserved()', msg_fn)
         self.assertIn('controller->stopping || !controller->firmwareAwake', msg_fn)
+
     def test_idea_protocol_does_not_require_gamezone(self):
         body = function(kernel_sources('IdeaVPC'), 'bool IdeaVPC::initVPC(')
         self.assertTrue('setProperty("ControlProtocolVersion", 1, 32)' in body)
+
     def test_polling_starts_after_provider_startup(self):
         body = function(kernel_sources('IdeaVPC'), 'bool IdeaVPC::start(')
         self.assertLess(body.index('super::start(provider)'), body.index('IOTimerEventSource::timerEventSource'))
+
     def test_async_results_are_bound_to_connection_generation(self):
         body = read('ReYogaSMCApp/Hardware/HardwareManager.swift')
         for signature in ('private func refreshSnapshot(', 'private func apply('):
             completion = function(body, signature).split('DispatchQueue.main.async {', 1)[1]
             guard = completion.split('else { return }', 1)[0]
-            for condition in ('!self.isShuttingDown', 'generation == self.connectionGeneration', 'handle == self.service'):
+            for condition in (
+                '!self.isShuttingDown',
+                'generation == self.connectionGeneration',
+                'handle == self.service',
+            ):
                 self.assertIn(condition, guard)
 
     def test_export_bridge_bounds_size_and_offloads_to_utility_queue(self):
         body = app_sources()
         export = function(body, 'static func exportBridge(')
         self.assertIn('DispatchQueue.global(qos: .utility).async', export)
-        self.assertLess(export.index('DispatchQueue.global(qos: .utility).async'), export.index('readDSDTSource(input)'))
+        self.assertLess(
+            export.index('DispatchQueue.global(qos: .utility).async'), export.index('readDSDTSource(input)')
+        )
         self.assertLess(export.index('DispatchQueue.global(qos: .utility).async'), export.index('matchingDSDT('))
 
     def test_restore_next_control_uses_rgb_lighting_ownership_predicate(self):
@@ -153,12 +193,12 @@ class AppSafetyTests(unittest.TestCase):
     def test_sleep_and_wake_lifecycle_wiring(self):
         manager = read('ReYogaSMCApp/Hardware/HardwareManager.swift')
         prepare_sleep = function(manager, 'public func prepareForSystemSleep(')
-        self.assertIn('guard !isShuttingDown else { return }', prepare_sleep)
+        self.assertIn(normalized_code('guard !isShuttingDown else { return }'), normalized_code(prepare_sleep))
         self.assertIn('ReYogaDiagnostics.shared.record("system_sleep"', prepare_sleep)
         self.assertIn('stopMonitoring()', prepare_sleep)
 
         restore_wake = function(manager, 'public func restoreAfterWake(')
-        self.assertIn('guard !isShuttingDown else { return }', restore_wake)
+        self.assertIn(normalized_code('guard !isShuttingDown else { return }'), normalized_code(restore_wake))
         self.assertIn('startMonitoring()', restore_wake)
 
         driver = read('ReYogaSMCApp/Application/DriverConnection.swift')
@@ -221,4 +261,5 @@ class AppSafetyTests(unittest.TestCase):
         self.assertNotIn('ReYogaPreferences', lighting)
 
 
-if __name__ == '__main__': unittest.main()
+if __name__ == '__main__':
+    unittest.main()

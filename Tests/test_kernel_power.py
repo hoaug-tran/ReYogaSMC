@@ -1,4 +1,5 @@
 """Exercise firmware power admission before any userclient dispatch."""
+
 import pathlib
 import shutil
 import subprocess
@@ -17,9 +18,13 @@ class KernelPowerTests(unittest.TestCase):
         vpc = (ROOT / 'ReYogaSMC/ReYogaVPC.cpp').read_text(encoding='utf-8')
         client = (ROOT / 'ReYogaSMC/ReYogaSMCUserClient.cpp').read_text(encoding='utf-8')
         properties = (ROOT / 'ReYogaSMC/ReYogaVPCProperties.cpp').read_text(encoding='utf-8')
-        methods = '\n'.join([function(vpc, 'IOReturn ReYogaVPC::setBacklightPowerState('),
-                             function(client, 'IOReturn ReYogaSMCUserClient::dispatchGated('),
-                             function(properties, 'IOReturn ReYogaVPC::setProperties(')])
+        methods = '\n'.join(
+            [
+                function(vpc, 'IOReturn ReYogaVPC::setBacklightPowerState('),
+                function(client, 'IOReturn ReYogaSMCUserClient::dispatchGated('),
+                function(properties, 'IOReturn ReYogaVPC::setProperties('),
+            ]
+        )
         fixture = r'''#include <cassert>
 #include <cstdint>
 #include <map>
@@ -61,6 +66,8 @@ struct ReYogaVPC:IOService {
     ReYogaVPC(){gate.owner=this;}
     IOReturn setProperties(OSObject*);
     void setPropertiesGated(OSObject*){++propertyCalls;}
+    enum : unsigned { kAutoBacklightSleep=1U<<0, kAutoBacklightConvertible=1U<<1, kAutoBacklightSST=1U<<2,
+                      kAutoBacklightMuteLED=1U<<3, kAutoBacklightMicMuteLED=1U<<4 };
     unsigned automaticBacklightMode=0,backlightTimeout=0,backlightLevel=1,backlightLevelSaved=1;
     Timer *backlightPoller=nullptr;
     bool isInactive(){return inactive;}
@@ -125,9 +132,17 @@ int main(){
             (path / 'main.cpp').write_text(fixture, encoding='utf-8')
             executable = path / ('power.exe' if sys.platform == 'win32' else 'power')
             compiler = shutil.which('g++') or shutil.which('clang++')
-            flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if sys.platform in ('darwin', 'linux') else []
-            build = subprocess.run([compiler, '-std=c++14', '-Wall', '-Werror', *flags, str(path / 'main.cpp'), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=60)
+            flags = (
+                ['-fsanitize=address,undefined', '-fno-omit-frame-pointer']
+                if sys.platform in ('darwin', 'linux')
+                else []
+            )
+            build = subprocess.run(
+                [compiler, '-std=c++14', '-Wall', '-Werror', *flags, str(path / 'main.cpp'), '-o', str(executable)],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

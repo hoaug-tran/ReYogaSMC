@@ -1,13 +1,15 @@
 """Regression tests for retired IdeaVPC raw MMIO fan-curve writes and IdeaVPC BacklightTimeout."""
+
 import pathlib
 import shutil
 import subprocess
 import tempfile
 import unittest
+
 try:
-    from .source_tools import kernel_sources, function
+    from .source_tools import normalized_code, kernel_sources, function
 except ImportError:
-    from source_tools import kernel_sources, function
+    from source_tools import normalized_code, kernel_sources, function
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -25,10 +27,25 @@ class LegionFanRetirementStaticTests(unittest.TestCase):
             'ReYogaSMC/ReYogaFirmwareProfiles.hpp',
         ]
         forbidden = (
-            'IOMemoryDescriptor', 'writeMMIO8', 'readMMIO8', 'readMMIO16', 'mmioBase',
-            'verifiedWrites', 'verified_writes', 'RYVW', 'RYFS', 'RYFA', 'RYFF', 'RYER',
-            '0x52590102', 'FanWritesValidated', 'hasSystemMemoryRegion',
-            'dsdtMMIOVerified', 'ECMMIORegionVerified', 'FirmwareDSDTSHA256', '0xFE00D400',
+            'IOMemoryDescriptor',
+            'writeMMIO8',
+            'readMMIO8',
+            'readMMIO16',
+            'mmioBase',
+            'verifiedWrites',
+            'verified_writes',
+            'RYVW',
+            'RYFS',
+            'RYFA',
+            'RYFF',
+            'RYER',
+            '0x52590102',
+            'FanWritesValidated',
+            'hasSystemMemoryRegion',
+            'dsdtMMIOVerified',
+            'ECMMIORegionVerified',
+            'FirmwareDSDTSHA256',
+            '0xFE00D400',
         )
         for rel in files:
             text = (ROOT / rel).read_text(encoding='utf-8')
@@ -49,9 +66,15 @@ class LegionFanRetirementStaticTests(unittest.TestCase):
         self.assertIn('*control = 0xff;', rpm_fn)
 
         self.assertIn('bridgeID == 0x52590101', identity_src)
-        for cleared in ('ThinkFanProtocolVersion', 'ThinkFanAuthorizationVersion',
-                        'ThinkFanCurveVersion', 'ThinkFanTelemetryVersion',
-                        'CustomFanCurve', 'Dual fan', 'ThinkFanStatus'):
+        for cleared in (
+            'ThinkFanProtocolVersion',
+            'ThinkFanAuthorizationVersion',
+            'ThinkFanCurveVersion',
+            'ThinkFanTelemetryVersion',
+            'CustomFanCurve',
+            'Dual fan',
+            'ThinkFanStatus',
+        ):
             self.assertIn(f'removeProperty("{cleared}")', identity_src)
 
         set_ctrl_fn = function(controls_src, 'IOReturn IdeaVPC::setControl(')
@@ -72,8 +95,16 @@ class LegionFanRetirementStaticTests(unittest.TestCase):
         controls_src = (ROOT / 'ReYogaSMC/Platform/IdeaVPCControls.cpp').read_text(encoding='utf-8')
 
         status_fn = function(telemetry_src, 'void IdeaVPC::updateFeatureStatus(')
-        self.assertIn('const bool backlightAvailable = backlightCap && (kbdBacklightType != 0 || keyboardSetter) && getProperty(backlightPrompt);', status_fn)
-        self.assertIn('const bool backlightTimeoutAvailable = backlightAvailable && backlightPoller && backlightWakeObserved;', status_fn)
+        self.assertIn(
+            normalized_code(
+                'const bool backlightAvailable = backlightCap && (kbdBacklightType != 0 || keyboardSetter) && getProperty(backlightPrompt);'
+            ),
+            normalized_code(status_fn),
+        )
+        self.assertIn(
+            'const bool backlightTimeoutAvailable = backlightAvailable && backlightPoller && backlightWakeObserved;',
+            status_fn,
+        )
         self.assertIn('add(backlightTimeoutPrompt, backlightTimeoutAvailable,', status_fn)
 
         set_ctrl_fn = function(controls_src, 'IOReturn IdeaVPC::setControl(')
@@ -93,20 +124,28 @@ class LegionFanRetirementStaticTests(unittest.TestCase):
 class LegionFanRetirementCompiledTests(unittest.TestCase):
     def test_compiled_ideavpc_fan_and_backlight_timeout_controls(self):
         production = kernel_sources('IdeaVPC')
-        prod_code = '\n'.join([
-            function(production, 'IOReturn IdeaVPC::accessPlatformFan('),
-            function(production, 'IOReturn IdeaVPC::accessPlatformFanCurve('),
-            function(production, 'IOReturn IdeaVPC::readPlatformFanRPM('),
-            function(production, 'bool IdeaVPC::evaluateProfileField('),
-            function(production, 'void IdeaVPC::restorePlatformFans('),
-            function(production, 'bool IdeaVPC::applyFanFullSpeed('),
-            function(production, 'IOReturn IdeaVPC::setControl('),
-            function(production, 'bool IdeaVPC::restorePowerLimits('),
-        ])
+        prod_code = '\n'.join(
+            [
+                function(production, 'IOReturn IdeaVPC::accessPlatformFan('),
+                function(production, 'IOReturn IdeaVPC::accessPlatformFanCurve('),
+                function(production, 'IOReturn IdeaVPC::readPlatformFanRPM('),
+                function(production, 'bool IdeaVPC::evaluateProfileField('),
+                function(production, 'void IdeaVPC::restorePlatformFans('),
+                function(production, 'bool IdeaVPC::applyFanFullSpeed('),
+                function(production, 'IOReturn IdeaVPC::setControl('),
+                function(production, 'bool IdeaVPC::restorePowerLimits('),
+            ]
+        )
 
         telemetry = (ROOT / 'ReYogaSMC/Platform/IdeaVPCTelemetry.cpp').read_text(encoding='utf-8')
-        power_status = telemetry.split('    auto ranges = OSDictionary::withCapacity(2);', 1)[1].split('    add("GPUPowerLimit"', 1)[0]
-        prod_code += '\nvoid IdeaVPC::updatePowerStatus() {\n    auto ranges = OSDictionary::withCapacity(2);\n' + power_status + '\n}\n'
+        power_status = telemetry.split('    auto ranges = OSDictionary::withCapacity(2);', 1)[1].split(
+            '    add("GPUPowerLimit"', 1
+        )[0]
+        prod_code += (
+            '\nvoid IdeaVPC::updatePowerStatus() {\n    auto ranges = OSDictionary::withCapacity(2);\n'
+            + power_status
+            + '\n}\n'
+        )
 
         fixture = r'''
 #include "ReYogaSMC/FirmwareIdentity.hpp"
@@ -724,9 +763,23 @@ int main() {
             source.write_text(fixture, encoding='utf-8')
             executable = pathlib.Path(directory) / 'ideavpc_retirement_test.exe'
             compiler = shutil.which('g++') or shutil.which('clang++')
-            build = subprocess.run([compiler, '-std=c++14', '-Wall', '-Wextra', '-Werror',
-                                    '-I', str(ROOT), str(source), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=30)
+            build = subprocess.run(
+                [
+                    compiler,
+                    '-std=c++14',
+                    '-Wall',
+                    '-Wextra',
+                    '-Werror',
+                    '-I',
+                    str(ROOT),
+                    str(source),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run_result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run_result.returncode, 0, run_result.stdout + run_result.stderr)

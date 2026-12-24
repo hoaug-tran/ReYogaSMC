@@ -1,4 +1,5 @@
 """Check integration boundaries that broke during the app directory migration."""
+
 import json
 import pathlib
 import re
@@ -14,9 +15,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 def project_sources(project, phase_id):
     """Resolve Xcode group paths and build-file references to real source paths."""
-    objects = dict(re.findall(
-        r'^\s*([A-F0-9]{24})(?: /\* [^\n]*? \*/)? = (\{[^\n]*\};|\{\n.*?^[ \t]+\};)',
-        project, re.M | re.S))
+    objects = dict(
+        re.findall(r'^\s*([A-F0-9]{24})(?: /\* [^\n]*? \*/)? = (\{[^\n]*\};|\{\n.*?^[ \t]+\};)', project, re.M | re.S)
+    )
     paths = {}
 
     def visit(identity, parent):
@@ -46,15 +47,22 @@ class ProjectStructureTests(unittest.TestCase):
     def test_each_app_source_is_registered_in_xcode(self):
         project = (ROOT / 'ReYogaSMC.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
         sources = project_sources(project, '6F0A987325343357002F9F65')
-        expected = [path.relative_to(ROOT).as_posix() for path in (ROOT / 'ReYogaSMCApp').rglob('*') if path.suffix in ('.swift', '.m')]
+        expected = [
+            path.relative_to(ROOT).as_posix()
+            for path in (ROOT / 'ReYogaSMCApp').rglob('*')
+            if path.suffix in ('.swift', '.m')
+        ]
         expected.append('ReYogaSMCFanHelper/FanAuthorizationClient.m')
         self.assertCountEqual(sources, expected)
 
     def test_each_kernel_translation_unit_is_registered_in_xcode(self):
         project = (ROOT / 'ReYogaSMC.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
         sources = project_sources(project, '6F08ACE024746B8B00681A63')
-        expected = [path.relative_to(ROOT).as_posix() for path in (ROOT / 'ReYogaSMC').rglob('*')
-                    if path.suffix in ('.cpp', '.c')]
+        expected = [
+            path.relative_to(ROOT).as_posix()
+            for path in (ROOT / 'ReYogaSMC').rglob('*')
+            if path.suffix in ('.cpp', '.c')
+        ]
         self.assertCountEqual(sources, expected)
 
     def test_device_and_view_modules_use_explicit_application_actions(self):
@@ -86,8 +94,17 @@ class ProjectStructureTests(unittest.TestCase):
         for path in (ROOT / 'ReYogaSMCApp/Hardware').rglob('*.swift'):
             source = path.read_text(encoding='utf-8')
             with self.subTest(source=path.relative_to(ROOT)):
-                for dependency in ('NSOpenPanel', 'NSSavePanel', 'NSWorkspace', 'NSColor', 'import SwiftUI',
-                                   'showOSD', 'ReYogaBrand', 'controlValueLabel', 'ControlRiskConfirmation'):
+                for dependency in (
+                    'NSOpenPanel',
+                    'NSSavePanel',
+                    'NSWorkspace',
+                    'NSColor',
+                    'import SwiftUI',
+                    'showOSD',
+                    'ReYogaBrand',
+                    'controlValueLabel',
+                    'ControlRiskConfirmation',
+                ):
                     self.assertNotIn(dependency, source)
 
         for path in (ROOT / 'ReYogaSMCApp/Diagnostics').rglob('*.swift'):
@@ -105,7 +122,9 @@ class ProjectStructureTests(unittest.TestCase):
         self.assertIn('- name: Package\n', build)
         package = build.split('- name: Package\n', 1)[1].split('- name: Upload', 1)[0]
         self.assertNotIn('if:', package)
-        pr_artifact = build.split('- name: Upload PR Debug packages\n', 1)[1].split('- name: Upload release packages', 1)[0]
+        pr_artifact = build.split('- name: Upload PR Debug packages\n', 1)[1].split(
+            '- name: Upload release packages', 1
+        )[0]
         self.assertIn("if: github.event_name == 'pull_request'", pr_artifact)
         self.assertIn('name: ReYogaSMC-DEBUG', pr_artifact)
         self.assertIn('path: build/packages/Debug/*.zip', pr_artifact)
@@ -132,7 +151,10 @@ class ProjectStructureTests(unittest.TestCase):
         self.assertIn('push:\n', events)
         self.assertIn('pull_request:\n', events)
         self.assertIn('workflow_dispatch:', events)
-        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}", workflow)
+        self.assertIn(
+            "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}",
+            workflow,
+        )
 
     def test_brand_generator_updates_shipped_icns(self):
         generator = (ROOT / 'Scripts/render-brand.swift').read_text(encoding='utf-8')

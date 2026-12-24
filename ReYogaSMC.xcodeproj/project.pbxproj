@@ -94,6 +94,7 @@
 		EAF67DBCAC76DF48ABBB775D /* ApplicationReviewHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F0A0D17E5C5B7A73263B1C9 /* ApplicationReviewHarness.swift */; };
 		33E256E2F06C82D2DA4FFA38 /* HardwarePreviewSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B84E7390E12DB5B9696963AD /* HardwarePreviewSnapshot.swift */; };
 		278955B9813A2CF74828A6EB /* ReYogaReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF29495811AF7EFA0EBF8003 /* ReYogaReviewView.swift */; };
+		B42D9E7C8F1440A1B5D38201 /* DiagnosticRedaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = B42D9E7C8F1440A1B5D38202 /* DiagnosticRedaction.swift */; };
 		0DA030A7F7A5C62C5B73DCFE /* DiagnosticCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ABB5F08FED7C2FD0909A955 /* DiagnosticCollector.swift */; };
 		DD04BDC23E9E3A18718C0033 /* DiagnosticLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D90E2B82CE94EE5AC3D47578 /* DiagnosticLog.swift */; };
 		2D4DB0731E8C002822034F70 /* HardwareDiagnosticsExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 699153FC38AB8094CDBD0849 /* HardwareDiagnosticsExporter.swift */; };
@@ -104,6 +105,7 @@
 		959555EE814F786B7472AE41 /* HardwareACPIAnalysis.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1F25E36B7094A4797505AC3 /* HardwareACPIAnalysis.swift */; };
 		A20000000000000000000001 /* ThinkPadACPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* ThinkPadACPI.swift */; };
 		38F66692ADE59BB6B9DE2037 /* HardwareCapabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E926D526CA0B408796F360A /* HardwareCapabilities.swift */; };
+		7685A7C2055C341D1812A090 /* PowerProfileID.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56F960C52B97B0789008DD8C /* PowerProfileID.swift */; };
 		3F3F5AF4C777AF7D29B7B5BB /* HardwareFeatureStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65E505960C1AB48B148FB3A4 /* HardwareFeatureStatus.swift */; };
 		BFE35B7AE0EDED4B5AEC9A37 /* HardwareSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BAD72AE85F1A118CA785A4F /* HardwareSnapshot.swift */; };
 		CFBA2A744748D93555F64FDC /* PowerLimitInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = C584EE1B487B4CC07F265FB4 /* PowerLimitInput.swift */; };
@@ -361,6 +363,7 @@
 		8F0A0D17E5C5B7A73263B1C9 /* ApplicationReviewHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationReviewHarness.swift; sourceTree = "<group>"; };
 		B84E7390E12DB5B9696963AD /* HardwarePreviewSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwarePreviewSnapshot.swift; sourceTree = "<group>"; };
 		BF29495811AF7EFA0EBF8003 /* ReYogaReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReYogaReviewView.swift; sourceTree = "<group>"; };
+		B42D9E7C8F1440A1B5D38202 /* DiagnosticRedaction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticRedaction.swift; sourceTree = "<group>"; };
 		9ABB5F08FED7C2FD0909A955 /* DiagnosticCollector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticCollector.swift; sourceTree = "<group>"; };
 		D90E2B82CE94EE5AC3D47578 /* DiagnosticLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticLog.swift; sourceTree = "<group>"; };
 		699153FC38AB8094CDBD0849 /* HardwareDiagnosticsExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareDiagnosticsExporter.swift; sourceTree = "<group>"; };
@@ -371,6 +374,7 @@
 		F1F25E36B7094A4797505AC3 /* HardwareACPIAnalysis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareACPIAnalysis.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* ThinkPadACPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThinkPadACPI.swift; sourceTree = "<group>"; };
 		6E926D526CA0B408796F360A /* HardwareCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareCapabilities.swift; sourceTree = "<group>"; };
+		56F960C52B97B0789008DD8C /* PowerProfileID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerProfileID.swift; sourceTree = "<group>"; };
 		65E505960C1AB48B148FB3A4 /* HardwareFeatureStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareFeatureStatus.swift; sourceTree = "<group>"; };
 		9BAD72AE85F1A118CA785A4F /* HardwareSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareSnapshot.swift; sourceTree = "<group>"; };
 		C584EE1B487B4CC07F265FB4 /* PowerLimitInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerLimitInput.swift; sourceTree = "<group>"; };
@@ -756,6 +760,7 @@
 			isa = PBXGroup;
 			children = (
 				4E8FB072F5C72E143C65B769 /* SystemMetricsCSV.swift */,
+				B42D9E7C8F1440A1B5D38202 /* DiagnosticRedaction.swift */,
 				9ABB5F08FED7C2FD0909A955 /* DiagnosticCollector.swift */,
 				D90E2B82CE94EE5AC3D47578 /* DiagnosticLog.swift */,
 				094B6583CFD823D7CDC281B4 /* ExportActivity.swift */,
@@ -808,6 +813,7 @@
 			isa = PBXGroup;
 			children = (
 				6E926D526CA0B408796F360A /* HardwareCapabilities.swift */,
+				56F960C52B97B0789008DD8C /* PowerProfileID.swift */,
 				65E505960C1AB48B148FB3A4 /* HardwareFeatureStatus.swift */,
 				9BAD72AE85F1A118CA785A4F /* HardwareSnapshot.swift */,
 				C584EE1B487B4CC07F265FB4 /* PowerLimitInput.swift */,
@@ -1284,6 +1290,7 @@
 				EAF67DBCAC76DF48ABBB775D /* ApplicationReviewHarness.swift in Sources */,
 				33E256E2F06C82D2DA4FFA38 /* HardwarePreviewSnapshot.swift in Sources */,
 				278955B9813A2CF74828A6EB /* ReYogaReviewView.swift in Sources */,
+				B42D9E7C8F1440A1B5D38201 /* DiagnosticRedaction.swift in Sources */,
 				0DA030A7F7A5C62C5B73DCFE /* DiagnosticCollector.swift in Sources */,
 				DD04BDC23E9E3A18718C0033 /* DiagnosticLog.swift in Sources */,
 				7A249454118F67C97BE3ECB1 /* ExportActivity.swift in Sources */,
@@ -1296,6 +1303,7 @@
 				959555EE814F786B7472AE41 /* HardwareACPIAnalysis.swift in Sources */,
 				A20000000000000000000001 /* ThinkPadACPI.swift in Sources */,
 				38F66692ADE59BB6B9DE2037 /* HardwareCapabilities.swift in Sources */,
+				7685A7C2055C341D1812A090 /* PowerProfileID.swift in Sources */,
 				3F3F5AF4C777AF7D29B7B5BB /* HardwareFeatureStatus.swift in Sources */,
 				BFE35B7AE0EDED4B5AEC9A37 /* HardwareSnapshot.swift in Sources */,
 				CFBA2A744748D93555F64FDC /* PowerLimitInput.swift in Sources */,

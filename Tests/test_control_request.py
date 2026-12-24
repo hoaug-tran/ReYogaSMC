@@ -1,10 +1,12 @@
 """Replay production control envelopes/results with owned-reference and fault stubs."""
+
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
 try:
     from .source_tools import function
 except ImportError:
@@ -18,14 +20,23 @@ class ControlRequestTests(unittest.TestCase):
     def test_envelope_readback_and_failure_ownership(self):
         header = (ROOT / 'ReYogaSMC/ControlRequest.hpp').read_text(encoding='utf-8')
         common = (ROOT / 'ReYogaSMC/common.h').read_text(encoding='utf-8')
-        helpers = '\n'.join('template <typename ' + parameters + '>\n' + function(common, signature)
-                            for parameters, signature in (
-                                ('Value, typename Key', 'inline Value *get('),
-                                ('Key', 'inline bool setOwned('),
-                                ('Key', 'inline bool setBoolean('),
-                                ('Key', 'inline bool setNumber(')))
-        production = '\n'.join(function(header, signature) for signature in (
-            'struct ControlEnvelope', 'inline bool parseControlEnvelope(', 'inline OSDictionary *makeControlResult('))
+        helpers = '\n'.join(
+            'template <typename ' + parameters + '>\n' + function(common, signature)
+            for parameters, signature in (
+                ('Value, typename Key', 'inline Value *get('),
+                ('Key', 'inline bool setOwned('),
+                ('Key', 'inline bool setBoolean('),
+                ('Key', 'inline bool setNumber('),
+            )
+        )
+        production = '\n'.join(
+            function(header, signature)
+            for signature in (
+                'struct ControlEnvelope',
+                'inline bool parseControlEnvelope(',
+                'inline OSDictionary *makeControlResult(',
+            )
+        )
         # source_tools.function returns the braced definition; a struct also needs its semicolon.
         production = production.replace('\ninline bool parseControlEnvelope', ';\ninline bool parseControlEnvelope', 1)
         fixture = r'''
@@ -251,9 +262,24 @@ int main() {
             source.write_text(fixture, encoding='utf-8')
             executable = folder / 'control-request.exe'
             sanitizers = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if sys.platform != 'win32' else []
-            build = subprocess.run([shutil.which('g++') or shutil.which('clang++'), '-std=c++14',
-                                    '-Wall', '-Wextra', '-Werror', *sanitizers, '-I', str(ROOT),
-                                    str(source), '-o', str(executable)], capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                [
+                    shutil.which('g++') or shutil.which('clang++'),
+                    '-std=c++14',
+                    '-Wall',
+                    '-Wextra',
+                    '-Werror',
+                    *sanitizers,
+                    '-I',
+                    str(ROOT),
+                    str(source),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

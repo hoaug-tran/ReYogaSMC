@@ -11,6 +11,8 @@ mkdir -p "$destination"
 work=$(mktemp -d "${TMPDIR:-/tmp}/ReYogaPackage.XXXXXXXX")
 [[ "$work" == */ReYogaPackage.* ]] || exit 2
 trap 'rm -rf "$work"' EXIT
+# The archive has one ReYogaSMC-Update root containing the paired app, kext and payload.json.
+# payload.json hashes those exact copied bundles; this script neither signs the manifest nor installs code.
 payload="$work/ReYogaSMC-Update"
 mkdir -p "$payload" "$work/metadata"
 /usr/bin/ditto "$products/ReYogaSMC.app" "$payload/ReYogaSMC.app"

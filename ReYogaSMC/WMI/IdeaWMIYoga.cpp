@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Original work: Copyright (c) 2020 Zhen.
-
 #include "IdeaWMI.hpp"
 
 OSDefineMetaClassAndStructors(IdeaWMIYoga, ReYogaWMI);
@@ -11,13 +10,16 @@ const char *IdeaWMIYoga::registerEvent(OSString *guid, UInt32 id) {
             return nullptr;
         extension = true;
     }
+
     YogaEvent = id;
+
     return feature;
 }
 
 void IdeaWMIYoga::ACPIEvent(UInt32 argument) {
     if (argument != YogaEvent) {
         super::ACPIEvent(argument);
+
         return;
     }
 
@@ -35,20 +37,23 @@ void IdeaWMIYoga::updateYogaMode() {
     UInt32 value;
 
     in = OSNumber::withNumber(0ULL, 32);
+
     if (in == nullptr)
         return;
-    ret = YWMI->evaluateInteger(extension ? GSENSOR_DATA_WMI_METHOD_EXT : GSENSOR_DATA_WMI_METHOD,
-                                0, GSENSOR_DATA_WMI_UASGE_MODE, &value, in, true);
+    ret = YWMI->evaluateInteger(extension ? GSENSOR_DATA_WMI_METHOD_EXT : GSENSOR_DATA_WMI_METHOD, 0,
+                                GSENSOR_DATA_WMI_UASGE_MODE, &value, in, true);
     OSSafeReleaseNULL(in);
 
     if (ret != kIOReturnSuccess) {
         setProperty("YogaMode", false);
         AlwaysLog(updateFailure, "YogaMode");
+
         return;
     }
 
     DebugLog("YogaMode: %d", value);
     bool sync = updateTopCase();
+
     if (YogaMode == value && sync)
         return;
 
@@ -81,8 +86,10 @@ void IdeaWMIYoga::updateYogaMode() {
     default:
         AlwaysLog("Unknown yoga mode: %d", value);
         setProperty("YogaMode", value, 32);
+
         return;
     }
+
     YogaMode = value;
     dispatchMessage(kSMC_YogaEvent, &YogaMode);
 }
@@ -92,12 +99,14 @@ void IdeaWMIYoga::stop(IOService *provider) {
         DebugLog("Re-enabling top case");
         setTopCase(true);
     }
+
     super::stop(provider);
 }
 
 IOReturn IdeaWMIYoga::setPowerState(unsigned long powerStateOrdinal, IOService *whatDevice) {
     if (isInactive())
         return kIOPMAckImplied;
+
     if (super::setPowerState(powerStateOrdinal, whatDevice) != kIOPMAckImplied)
         return kIOReturnInvalid;
 

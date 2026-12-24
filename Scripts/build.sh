@@ -2,7 +2,10 @@
 # Build one configuration as a standard user without requiring sudo.
 set -euo pipefail
 configuration="${1:-Release}"
-case "$configuration" in Debug|Release) ;; *) echo 'Usage: bash Scripts/build.sh [Debug|Release]' >&2; exit 2 ;; esac
+case "$configuration" in Debug | Release) ;; *)
+    echo 'Usage: bash Scripts/build.sh [Debug|Release]' >&2; exit 2
+    ;;
+esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
 if [ "${EUID:-$(id -u)}" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
@@ -14,6 +17,7 @@ if [ "${EUID:-$(id -u)}" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
     exec sudo -u "$SUDO_USER" bash "$0" "$@"
 fi
 
+# BUILD_DIR owns products/source manifests; DERIVED_DATA_PATH and OBJROOT_PATH may isolate intermediates.
 build_dir="${BUILD_DIR:-$root/build}"
 if [ -e "$build_dir" ] && [ ! -w "$build_dir" ]; then
     echo "Error: $build_dir is not writable by $(id -un). Run: sudo chown -R $(id -un) \"$build_dir\"" >&2
@@ -26,6 +30,7 @@ obj_root="${OBJROOT_PATH:-$build_dir/Intermediates}"
 mkdir -p "$build_dir"
 
 cd "$root"
+# Embed the configured update-verification key and prerelease identity; snapshot source before Xcode reads it.
 update_public_key="${REYOGA_UPDATE_PUBLIC_KEY:-$(sed -n 's/^REYOGA_UPDATE_PUBLIC_KEY = //p' "$root/ReYogaSMCApp/Update.xcconfig")}"
 prerelease_tag="${REYOGA_PRERELEASE_TAG:-}"
 python3 Scripts/release.py snapshot --snapshot "$build_dir/$configuration-source.json"

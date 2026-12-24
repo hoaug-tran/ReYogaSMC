@@ -1,4 +1,5 @@
 """Production export state, bounded log reads and optional sensor replay."""
+
 import pathlib
 import shutil
 import subprocess
@@ -16,14 +17,36 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
 class ExperienceSupportTests(unittest.TestCase):
+    def test_diagnostic_archive_filename(self):
+        production = (ROOT / 'ReYogaSMCApp/Diagnostics/DiagnosticLog.swift').read_text(encoding='utf-8')
+        method = (
+            function(production, 'private enum Limits') + '\n' + function(production, 'static func archiveFilename(')
+        )
+        self.run_swift('import Foundation\nenum Diagnostics {\n' + method + '\n}\n' + r'''
+precondition(Diagnostics.archiveFilename(version: "2.2.2-beta.4", model: "ThinkPad X1 Tablet Gen 3") ==
+    "ReYoga-2.2.2-beta.4-diagnostics-ThinkPad-X1-Tablet-Gen-3.zip")
+precondition(Diagnostics.archiveFilename(version: "2.2.2", model: "ThinkPad T14 Gen 1 (Intel)") ==
+    "ReYoga-2.2.2-diagnostics-ThinkPad-T14-Gen-1-Intel.zip")
+precondition(Diagnostics.archiveFilename(version: nil, model: " /\\:\n.. ") ==
+    "ReYoga-unknown-version-diagnostics-unknown-model.zip")
+let bounded = Diagnostics.archiveFilename(version: String(repeating: "v", count: 1000),
+    model: String(repeating: "m", count: 1000))
+precondition(bounded.utf8.count < 200)
+precondition(!Diagnostics.archiveFilename(version: "../beta/3", model: "../T14:Intel").contains("/"))
+''')
+
     def run_swift(self, source):
         with tempfile.TemporaryDirectory() as directory:
             directory = pathlib.Path(directory)
             main = directory / 'main.swift'
             main.write_text(source, encoding='utf-8')
             executable = directory / 'checks'
-            build = subprocess.run(['swiftc', '-swift-version', '5', str(main), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=120)
+            build = subprocess.run(
+                ['swiftc', '-swift-version', '5', str(main), '-o', str(executable)],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -31,7 +54,10 @@ class ExperienceSupportTests(unittest.TestCase):
     def test_export_progress_identity_and_terminal_result(self):
         source = (ROOT / 'ReYogaSMCApp/Diagnostics/ExportActivity.swift').read_text(encoding='utf-8')
         if sys.platform != 'darwin':
-            source = source.replace('import Combine', 'protocol ObservableObject {}\n@propertyWrapper struct Published<Value> { var wrappedValue: Value }')
+            source = source.replace(
+                'import Combine',
+                'protocol ObservableObject {}\n@propertyWrapper struct Published<Value> { var wrappedValue: Value }',
+            )
         self.run_swift(source + r'''
 func drain() {
     var done = false
@@ -64,7 +90,7 @@ precondition(!activity.running && activity.output == nil && activity.status == "
 
     def test_recent_log_limits_utf8_rotation_and_partial_record(self):
         source = (ROOT / 'ReYogaSMCApp/Diagnostics/DiagnosticLog.swift').read_text(encoding='utf-8')
-        method = function(source, 'static func readRecentLog(')
+        method = function(source, 'private enum Limits') + '\n' + function(source, 'static func readRecentLog(')
         self.run_swift('import Foundation\nenum Log {\n' + method + '\n}\n' + r'''
 let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -93,9 +119,15 @@ do { _ = try Log.readRecentLog(file); fatalError("missing file error hidden") } 
 
     def test_additional_sensors_encoding_cache_and_invalidation(self):
         source = (ROOT / 'ReYogaSMCApp/Hardware/Sensors/SMCTemperatureReader.swift').read_text(encoding='utf-8')
-        methods = '\n'.join(function(source, name) for name in (
-            'struct AdditionalReading', 'static func decodeTemperature(',
-            'func additionalTemperatures(', 'func invalidateAdditionalTemperatures('))
+        methods = '\n'.join(
+            function(source, name)
+            for name in (
+                'struct AdditionalReading',
+                'static func decodeTemperature(',
+                'func additionalTemperatures(',
+                'func invalidateAdditionalTemperatures(',
+            )
+        )
         self.run_swift('import Foundation\nfinal class Reader {\n' + methods + r'''
     var connection = 1
     var additionalKeys = AdditionalReading.labels.keys.sorted()
@@ -141,14 +173,21 @@ precondition(Set(Reader.AdditionalReading.labels.keys) == Set(["TM0P", "TM0D", "
     def test_logging_continues_while_export_collection_is_blocked(self):
         source = (ROOT / 'ReYogaSMCApp/Diagnostics/DiagnosticLog.swift').read_text(encoding='utf-8')
         if sys.platform != 'darwin':
-            source = source.replace('import os.log', '''
+            source = source.replace(
+                'import os.log',
+                '''
 struct OSLog {
     enum LogType { case info, error }
     init(subsystem: String, category: String) {}
 }
 func os_log(_ message: String, log: OSLog, type: OSLog.LogType, _ args: CVarArg...) {}
-''')
-        self.run_swift(source + r'''
+''',
+            )
+        redaction = function(
+            (ROOT / 'ReYogaSMCApp/Diagnostics/DiagnosticRedaction.swift').read_text(encoding='utf-8'),
+            'struct DiagnosticRedaction',
+        )
+        self.run_swift(source + '\n' + redaction + r'''
 func localizedMessage(_ value: String) -> String { value }
 enum SupportError: Error { case message(String) }
 enum DiagnosticSnapshot { static func value(_ value: Any) -> Any { value } }

@@ -1,6 +1,8 @@
 import SwiftUI
 import AppKit
 
+/// Presents an export snapshot without owning or restarting the export operation.
+/// Finder access appears only for a completed operation with an output URL.
 struct ExportStatusView: View {
     let running: Bool
     let status: String
@@ -8,24 +10,38 @@ struct ExportStatusView: View {
     var output: URL? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 8) {
-                if running { ProgressView().scaleEffect(0.65).frame(width: 16, height: 16) }
-                else { Image(systemName: output == nil ? "doc.text" : "checkmark.circle").foregroundColor(.secondary) }
-                Text(localizedMessage(status)).font(.system(size: 12, weight: .medium))
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                if running, let startedAt = startedAt { ExportElapsedTime(startedAt: startedAt) }
+        HStack(alignment: .top, spacing: 8) {
+            if running {
+                ProgressView().scaleEffect(0.65).frame(width: 16, height: 16)
+            } else {
+                Image(systemName: output == nil ? "doc.text" : "checkmark.circle")
+                    .foregroundColor(.secondary)
             }
+
+            Text(localizedMessage(status))
+                .font(.system(size: 12, weight: .medium))
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 8)
+
+            if running, let startedAt = startedAt {
+                ExportElapsedTime(startedAt: startedAt)
+            }
+
             if let output = output, !running {
-                Button(localizedMessage("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([output]) }
+                Button(localizedMessage("Show in Finder")) {
+                    NSWorkspace.shared.activateFileViewerSelecting([output])
+                }
+                .fixedSize()
             }
-        }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.035)).cornerRadius(8)
-            .accessibilityElement(children: .contain)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
     }
 }
 
+/// Updates elapsed whole seconds once per second while this progress view is mounted.
+/// Negative wall-clock differences are displayed as zero.
 private struct ExportElapsedTime: View {
     let startedAt: Date
     @State private var now = Date()

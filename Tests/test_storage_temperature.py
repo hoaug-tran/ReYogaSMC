@@ -1,4 +1,5 @@
 """Native, read-only NVMe health-page decoding. No device commands are executed."""
+
 import pathlib
 import shutil
 import subprocess
@@ -15,7 +16,8 @@ class StorageTemperatureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             root = pathlib.Path(name)
             source = root / 'main.m'
-            source.write_text(r'''
+            source.write_text(
+                r'''
 #import "StorageTemperatureReader.h"
 #include <assert.h>
 #include <math.h>
@@ -32,12 +34,33 @@ int main(void) {
     assert(ReYogaNVMeTemperature(page, 512) == -1);
     return 0;
 }
-''', encoding='utf-8')
+''',
+                encoding='utf-8',
+            )
             sensor = ROOT / 'ReYogaSMCApp/Hardware/Sensors'
-            build = subprocess.run(['clang', '-fobjc-arc', '-Wall', '-Wextra', '-Werror', '-Wno-deprecated-declarations',
-                                    '-I', str(sensor), str(sensor / 'StorageTemperatureReader.m'), str(source),
-                                    '-framework', 'Foundation', '-framework', 'IOKit', '-o', str(root / 'test')],
-                                   capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                [
+                    'clang',
+                    '-fobjc-arc',
+                    '-Wall',
+                    '-Wextra',
+                    '-Werror',
+                    '-Wno-deprecated-declarations',
+                    '-I',
+                    str(sensor),
+                    str(sensor / 'StorageTemperatureReader.m'),
+                    str(source),
+                    '-framework',
+                    'Foundation',
+                    '-framework',
+                    'IOKit',
+                    '-o',
+                    str(root / 'test'),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             result = subprocess.run([str(root / 'test')], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

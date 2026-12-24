@@ -8,14 +8,17 @@ from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
+
 def load(name):
     spec = importlib.util.spec_from_file_location(name, ROOT / 'Scripts' / f'{name}.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
+
 support = load('hardware_support')
 release = load('release')
+
 
 class RecoveryInputTests(unittest.TestCase):
     def test_valid_fingerprint_unchanged(self):
@@ -42,14 +45,22 @@ class RecoveryInputTests(unittest.TestCase):
 
     def test_localization_only_plan_publishes(self):
         for path in ['en.lproj/Localizable.strings', 'vi.lproj/Localizable.strings']:
+
             def git(*args):
-                if args[0] == 'tag': return 'v2.1.1'
-                if args[0] == 'rev-parse': return 'current'
-                if args[0] == 'diff': return path
-                if args[0] == 'log': return 'fix: translations'
-                if args[0] == 'ls-files': return path
-                if args[0] == 'rev-list': return 'previous'
+                if args[0] == 'tag':
+                    return 'v2.1.1'
+                if args[0] == 'rev-parse':
+                    return 'current'
+                if args[0] == 'diff':
+                    return path
+                if args[0] == 'log':
+                    return 'fix: translations'
+                if args[0] == 'ls-files':
+                    return path
+                if args[0] == 'rev-list':
+                    return 'previous'
                 raise AssertionError(args)
+
             with patch.object(release, 'git', git):
                 self.assertTrue(release.plan()['publish'])
 

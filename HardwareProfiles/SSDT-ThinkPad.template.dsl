@@ -1,4 +1,5 @@
 // EC thermal offsets are firmware-specific; sensor fields are not added here.
+// Manual bridge template: paths must come from the target namespace; it is not model write authorization.
 DefinitionBlock ("", "SSDT", 2, "hack", "ThinkPad", 0x00000000)
 {
     External ({{ EC_PATH }}, DeviceObj)
@@ -12,6 +13,7 @@ DefinitionBlock ("", "SSDT", 2, "hack", "ThinkPad", 0x00000000)
     External ({{ EC_PATH }}.RECB, MethodObj, BuffObj, {IntObj, IntObj})
     External ({{ EC_PATH }}.WECB, MethodObj, UnknownObj, {IntObj, IntObj, BuffObj})
 
+    // Darwin selects existing firmware OS paths; only names already present are changed.
     If (_OSI ("Darwin"))
     {
         If (CondRefOf (\LNUX))
@@ -29,6 +31,7 @@ DefinitionBlock ("", "SSDT", 2, "hack", "ThinkPad", 0x00000000)
     {
         If (!CondRefOf (CSSI))
         {
+            // Forward ACPI system-status indication only when the firmware exposes _SST.
             Method (CSSI, 1, NotSerialized)
             {
                 If (CondRefOf (\_SI_._SST))
@@ -43,6 +46,7 @@ DefinitionBlock ("", "SSDT", 2, "hack", "ThinkPad", 0x00000000)
     {
         If (!CondRefOf (RE1B))
         {
+            // Read one EC byte at Arg0; Serialized protects this method, not unrelated firmware EC methods.
             Method (RE1B, 1, Serialized)
             {
                 OperationRegion (ERAM, EmbeddedControl, Arg0, One)
@@ -57,6 +61,7 @@ DefinitionBlock ("", "SSDT", 2, "hack", "ThinkPad", 0x00000000)
 
         If (!CondRefOf (WE1B))
         {
+            // Write one EC byte: Arg0 is offset, Arg1 is value. Callers still require verified write policy.
             Method (WE1B, 2, Serialized)
             {
                 OperationRegion (ERAM, EmbeddedControl, Arg0, One)
@@ -71,6 +76,7 @@ DefinitionBlock ("", "SSDT", 2, "hack", "ThinkPad", 0x00000000)
 
         If (!CondRefOf (RECB))
         {
+            // Read Arg1 bits from offset Arg0, rounded up to bytes: (bits + 7) >> 3.
             Method (RECB, 2, Serialized)
             {
                 Local0 = ((Arg1 + 0x07) >> 0x03)
@@ -88,6 +94,7 @@ DefinitionBlock ("", "SSDT", 2, "hack", "ThinkPad", 0x00000000)
 
         If (!CondRefOf (WECB))
         {
+            // Write Arg1 bits from Arg2 at offset Arg0, rounded up to bytes; caller must validate buffer size.
             Method (WECB, 3, Serialized)
             {
                 Local0 = ((Arg1 + 0x07) >> 0x03)

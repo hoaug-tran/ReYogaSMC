@@ -2,13 +2,16 @@ import Foundation
 import CryptoKit
 import Darwin
 
-// Used by the package installer and directory-based recovery tests. No mounting or authorization here.
+/// Performs directory-based update staging and recovery for the package installer.
+/// Authorization and volume mounting belong to the caller; journal phase strings
+/// are persisted recovery states and must remain compatible with interrupted installs.
 enum UpdateTransaction {
     struct Payload: Codable {
         let version: String
         let appHash: String
         let driverHash: String
     }
+
     struct State: Codable {
         var phase: String
         let version: String
@@ -20,23 +23,41 @@ enum UpdateTransaction {
         let driverName: String
 
         var canRestore: Bool {
-            ["prepared", "staging-driver", "replacing-driver", "staging-app", "replacing-app",
-             "restoring", "recovery-required", "installed", "restored"].contains(phase)
+            [
+                "prepared",
+                "staging-driver",
+                "replacing-driver",
+                "staging-app",
+                "replacing-app",
+                "restoring",
+                "recovery-required",
+                "installed",
+                "restored"
+            ].contains(phase)
         }
     }
 
+    /// Ceiling for the update journal written by the installer.
+    static let maximumJournalBytes = 64 * 1024
+
     static func readState(_ file: URL, requireRoot: Bool = true) throws -> State {
         let descriptor = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
-        guard descriptor >= 0 else { throw SupportError.message("No update backup is available.") }
+
+        guard descriptor >= 0 else {
+            throw SupportError.message("No update backup is available.")
+        }
+
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? handle.close() }
         var attributes = stat()
+
         guard fstat(descriptor, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
               !requireRoot || (attributes.st_uid == 0 && attributes.st_mode & 0o022 == 0),
-              attributes.st_size > 0, attributes.st_size <= 65536,
-              let data = try handle.read(upToCount: 65537), data.count == attributes.st_size else {
+              attributes.st_size > 0, attributes.st_size <= maximumJournalBytes,
+              let data = try handle.read(upToCount: maximumJournalBytes + 1), data.count == attributes.st_size else {
             throw SupportError.message("The update backup failed verification.")
         }
+
         return try JSONDecoder().decode(State.self, from: data)
     }
 
@@ -44,7 +65,12 @@ enum UpdateTransaction {
         guard try folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
             throw SupportError.message("The update contains an unsafe file.")
         }
-        guard let resolved = realpath(folder.path, nil) else { throw SupportError.message("The update contains an invalid bundle.") }
+
+        guard let resolved = realpath(folder.path, nil)
+        else {
+            throw SupportError.message("The update contains an invalid bundle.")
+        }
+
         defer { free(resolved) }
         let basePath = String(cString: resolved)
         let folder = URL(fileURLWithPath: basePath, isDirectory: true)
@@ -52,182 +78,353 @@ enum UpdateTransaction {
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]
         let base = try folder.resourceValues(forKeys: keys)
         var enumerationError: Error?
+
         guard base.isDirectory == true, base.isSymbolicLink != true,
-              let iterator = manager.enumerator(at: folder, includingPropertiesForKeys: Array(keys), errorHandler: { _, error in
-                  enumerationError = error; return false
-              }) else {
+              let iterator = manager.enumerator(
+                  at: folder,
+                  includingPropertiesForKeys: Array(keys),
+                  errorHandler: { _, error in
+                      enumerationError = error
+
+                      return false
+                  }
+              ) else {
             throw SupportError.message("The update contains an invalid bundle.")
         }
+
         var files: [URL] = [], total = 0
+
         for case let file as URL in iterator {
             let values = try file.resourceValues(forKeys: keys)
+
             guard values.isSymbolicLink != true, values.isDirectory == true || values.isRegularFile == true else {
                 throw SupportError.message("The update contains an unsafe file.")
             }
+
             if values.isRegularFile == true {
                 let size = values.fileSize ?? 0
-                guard size >= 0, size <= 268435456 - total, files.count < 4096 else {
+
+                guard size >= 0, size <= UpdateManifest.maximumPackageBytes - total, files.count < 4096 else {
                     throw SupportError.message("The update exceeds its size limit.")
                 }
-                total += size; files.append(file)
+
+                total += size
+                files.append(file)
             }
         }
-        if let error = enumerationError { throw error }
-        guard !files.isEmpty else { throw SupportError.message("The update contains an invalid bundle.") }
+
+        if let error = enumerationError {
+            throw error
+        }
+
+        guard !files.isEmpty else {
+            throw SupportError.message("The update contains an invalid bundle.")
+        }
+
         var hash = SHA256()
+
         for file in files.sorted(by: { $0.path < $1.path }) {
-            guard let resolvedFile = realpath(file.path, nil) else { throw SupportError.message("The update contains an unsafe file.") }
+            guard let resolvedFile = realpath(file.path, nil)
+            else {
+                throw SupportError.message("The update contains an unsafe file.")
+            }
+
             let filePath = String(cString: resolvedFile)
             free(resolvedFile)
-            guard filePath.hasPrefix(basePath + "/") else { throw SupportError.message("The update contains an unsafe file.") }
+
+            guard filePath.hasPrefix(basePath + "/")
+            else {
+                throw SupportError.message("The update contains an unsafe file.")
+            }
+
             let relative = String(filePath.dropFirst(basePath.count + 1))
             hash.update(data: Data((relative + "\0").utf8))
             let descriptor = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
-            guard descriptor >= 0 else { throw SupportError.message("The update contains an unsafe file.") }
+
+            guard descriptor >= 0 else {
+                throw SupportError.message("The update contains an unsafe file.")
+            }
+
             let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
             defer { try? handle.close() }
             var attributes = stat()
+
             guard fstat(descriptor, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
-                  attributes.st_size >= 0, attributes.st_size <= 268435456 else { throw SupportError.message("The update contains an unsafe file.") }
+                  attributes.st_size >= 0,
+                  attributes.st_size <= UpdateManifest.maximumPackageBytes
+            else {
+                throw SupportError.message("The update contains an unsafe file.")
+            }
+
             var bytesRead = 0
             var content = SHA256()
+
             while let data = try handle.read(upToCount: 65536), !data.isEmpty {
-                guard data.count <= Int(attributes.st_size) - bytesRead else { throw SupportError.message("The installation changed during update preparation.") }
-                bytesRead += data.count; content.update(data: data)
+                guard data.count <= Int(attributes.st_size) - bytesRead
+                else {
+                    throw SupportError.message("The installation changed during update preparation.")
+                }
+
+                bytesRead += data.count
+                content.update(data: data)
             }
-            guard bytesRead == attributes.st_size else { throw SupportError.message("The installation changed during update preparation.") }
+
+            guard bytesRead == attributes.st_size
+            else {
+                throw SupportError.message("The installation changed during update preparation.")
+            }
+
             hash.update(data: Data(content.finalize()))
         }
+
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    static func apply(payload: Payload, app: URL, driver: URL, installedApp: URL, installedDriver: URL,
-                      stateFolder: URL, partition: String, rollback: Bool = false,
-                      checkpoint: (String) throws -> Void = { _ in }) throws {
+    static func apply(
+        payload: Payload,
+        app: URL,
+        driver: URL,
+        installedApp: URL,
+        installedDriver: URL,
+        stateFolder: URL,
+        partition: String,
+        rollback: Bool = false,
+        checkpoint: (String) throws -> Void = { _ in }
+    ) throws {
         let manager = FileManager.default
         let journal = stateFolder.appendingPathComponent("state.json")
         let appBackup = stateFolder.appendingPathComponent("Previous.app")
         let driverBackup = stateFolder.appendingPathComponent("Previous.kext")
+
         if !rollback {
             guard try digest(app) == payload.appHash, try digest(driver) == payload.driverHash else {
                 throw SupportError.message("The update payload failed verification.")
             }
         }
+
         func save(_ state: State) throws {
             try JSONEncoder().encode(state).write(to: journal, options: .atomic)
             let file = try FileHandle(forWritingTo: journal)
             defer { try? file.close() }
             try file.synchronize()
         }
+
         func restore(_ state: inout State) throws {
             guard try digest(appBackup) == state.oldAppHash, try digest(driverBackup) == state.oldDriverHash else {
                 throw SupportError.message("The update backup failed verification.")
             }
-            state.phase = "restoring"; try save(state)
-            for (backup, destination, expected, replacement) in [(driverBackup, installedDriver, state.oldDriverHash, state.driverHash), (appBackup, installedApp, state.oldAppHash, state.appHash)] {
+
+            state.phase = "restoring"
+            try save(state)
+
+            for (backup, destination, expected, replacement) in [
+                (driverBackup, installedDriver, state.oldDriverHash, state.driverHash),
+                (appBackup, installedApp, state.oldAppHash, state.appHash)
+            ] {
                 if manager.fileExists(atPath: destination.path) {
                     let observed = try digest(destination)
+
                     guard observed == expected || observed == replacement else {
                         throw SupportError.message("The installation changed during update preparation.")
                     }
                 }
-                let temporary = destination.deletingLastPathComponent().appendingPathComponent(".ReYogaSMC-restore-" + UUID().uuidString)
+
+                let temporary = destination.deletingLastPathComponent()
+                    .appendingPathComponent(".ReYogaSMC-restore-" + UUID().uuidString)
                 try manager.copyItem(at: backup, to: temporary)
-                if geteuid() == 0 { try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: temporary.path) }
+
+                if geteuid() ==
+                    0 {
+                    try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: temporary.path)
+                }
+
                 defer { try? manager.removeItem(at: temporary) }
-                guard try digest(temporary) == expected else { throw SupportError.message("The update backup failed verification.") }
-                if manager.fileExists(atPath: destination.path) { try manager.removeItem(at: destination) }
+
+                guard try digest(temporary) == expected
+                else {
+                    throw SupportError.message("The update backup failed verification.")
+                }
+
+                if manager.fileExists(atPath: destination.path) {
+                    try manager.removeItem(at: destination)
+                }
+
                 try manager.moveItem(at: temporary, to: destination)
             }
-            state.phase = "restored"; try save(state)
+
+            state.phase = "restored"
+            try save(state)
         }
+
         if manager.fileExists(atPath: journal.path) {
             var previous = try readState(journal, requireRoot: geteuid() == 0)
-            guard previous.partition == partition else { throw SupportError.message("Select the partition used for the pending update.") }
+
+            guard previous.partition == partition
+            else {
+                throw SupportError.message("Select the partition used for the pending update.")
+            }
+
             guard previous.driverName == installedDriver.lastPathComponent else {
                 throw SupportError.message("The recovery configuration no longer matches the backup.")
             }
+
             if previous.phase == "backing-up" {
-                guard try digest(installedApp) == previous.oldAppHash, try digest(installedDriver) == previous.oldDriverHash else {
+                guard try digest(installedApp) == previous.oldAppHash,
+                      try digest(installedDriver) == previous.oldDriverHash else {
                     throw SupportError.message("The installation changed during update preparation.")
                 }
+
                 try manager.removeItem(at: stateFolder)
             } else {
                 if rollback || !["installed", "restored"].contains(previous.phase) {
                     try restore(&previous)
+
                     return
                 }
+
                 let expectedApp = previous.phase == "installed" ? previous.appHash : previous.oldAppHash
                 let expectedDriver = previous.phase == "installed" ? previous.driverHash : previous.oldDriverHash
+
                 guard try digest(installedApp) == expectedApp, try digest(installedDriver) == expectedDriver else {
                     throw SupportError.message("The installation changed during update preparation.")
                 }
-                let archive = stateFolder.deletingLastPathComponent().appendingPathComponent("History", isDirectory: true)
+
+                let archive = stateFolder.deletingLastPathComponent().appendingPathComponent(
+                    "History",
+                    isDirectory: true
+                )
                 try manager.createDirectory(at: archive, withIntermediateDirectories: true)
-                let existing = try manager.contentsOfDirectory(at: archive, includingPropertiesForKeys: [.creationDateKey]).sorted {
-                    ((try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast) < ((try? $1.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast)
+                let existing = try manager.contentsOfDirectory(
+                    at: archive,
+                    includingPropertiesForKeys: [.creationDateKey]
+                ).sorted {
+                    ((try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast) <
+                        ((try? $1.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast)
                 }
-                for old in existing.prefix(max(0, existing.count - 1)) where UUID(uuidString: old.lastPathComponent) != nil {
+
+                for old in existing.prefix(max(0, existing.count - 1))
+                    where UUID(uuidString: old.lastPathComponent) != nil {
                     try manager.removeItem(at: old)
                 }
+
                 try manager.moveItem(at: stateFolder, to: archive.appendingPathComponent(UUID().uuidString))
             }
         }
-        guard !rollback else { throw SupportError.message("No update backup is available.") }
+
+        guard !rollback else {
+            throw SupportError.message("No update backup is available.")
+        }
+
         let appHash = try digest(installedApp), driverHash = try digest(installedDriver)
-        try manager.createDirectory(at: stateFolder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
-        var state = State(phase: "backing-up", version: payload.version, partition: partition, oldAppHash: appHash,
-                          oldDriverHash: driverHash, appHash: payload.appHash, driverHash: payload.driverHash, driverName: installedDriver.lastPathComponent)
+        try manager.createDirectory(
+            at: stateFolder,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o755]
+        )
+        var state = State(
+            phase: "backing-up",
+            version: payload.version,
+            partition: partition,
+            oldAppHash: appHash,
+            oldDriverHash: driverHash,
+            appHash: payload.appHash,
+            driverHash: payload.driverHash,
+            driverName: installedDriver.lastPathComponent
+        )
         try save(state)
+
         do {
             try manager.copyItem(at: installedApp, to: appBackup)
             try manager.copyItem(at: installedDriver, to: driverBackup)
-        } catch { try? manager.removeItem(at: stateFolder); throw error }
+        } catch {
+            try? manager.removeItem(at: stateFolder)
+            throw error
+        }
+
         if geteuid() == 0 {
             for backup in [appBackup, driverBackup] {
                 let entries = manager.enumerator(at: backup, includingPropertiesForKeys: [.isSymbolicLinkKey])
                 var files = [backup]
-                while let file = entries?.nextObject() as? URL { files.append(file) }
+
+                while let file = entries?.nextObject() as? URL {
+                    files.append(file)
+                }
+
                 for file in files {
-                    guard try file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { throw SupportError.message("The update contains an unsafe file.") }
+                    guard try file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true
+                    else {
+                        throw SupportError.message("The update contains an unsafe file.")
+                    }
+
                     try manager.setAttributes([.ownerAccountID: 0, .groupOwnerAccountID: 0], ofItemAtPath: file.path)
                 }
+
                 try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backup.path)
             }
         }
+
         guard try digest(appBackup) == appHash, try digest(driverBackup) == driverHash else {
             throw SupportError.message("The update backup failed verification.")
         }
-        if geteuid() == 0 { sync() }
+
+        if geteuid() == 0 {
+            sync()
+        }
+
         state.phase = "prepared"
         try save(state)
+
         do {
             for (name, source, destination, original, expected) in [
                 ("driver", driver, installedDriver, driverHash, payload.driverHash),
                 ("app", app, installedApp, appHash, payload.appHash)
             ] {
-                state.phase = "staging-" + name; try save(state); try checkpoint(state.phase)
-                let temporary = destination.deletingLastPathComponent().appendingPathComponent(".ReYogaSMC-stage-" + UUID().uuidString)
+                state.phase = "staging-" + name
+                try save(state)
+                try checkpoint(state.phase)
+                let temporary = destination.deletingLastPathComponent()
+                    .appendingPathComponent(".ReYogaSMC-stage-" + UUID().uuidString)
                 defer { try? manager.removeItem(at: temporary) }
                 try manager.copyItem(at: source, to: temporary)
+
                 guard try digest(temporary) == expected, try digest(destination) == original else {
                     throw SupportError.message("The installation changed during update preparation.")
                 }
-                state.phase = "replacing-" + name; try save(state); try checkpoint(state.phase)
+
+                state.phase = "replacing-" + name
+                try save(state)
+                try checkpoint(state.phase)
                 try manager.removeItem(at: destination)
                 try manager.moveItem(at: temporary, to: destination)
-                guard try digest(destination) == expected else { throw SupportError.message("The installed update failed verification.") }
+
+                guard try digest(destination) == expected
+                else {
+                    throw SupportError.message("The installed update failed verification.")
+                }
+
                 try checkpoint("verified-" + name)
             }
-            if geteuid() == 0 { sync() }
-            state.phase = "installed"; try save(state)
+
+            if geteuid() == 0 {
+                sync()
+            }
+
+            state.phase = "installed"
+            try save(state)
         } catch {
             let original = error
-            do { try restore(&state) }
-            catch {
-                state.phase = "recovery-required"; try? save(state)
-                throw SupportError.message("Update failed and restoration is incomplete. Keep the backup and restore it before restarting.")
+
+            do {
+                try restore(&state)
+            } catch {
+                state.phase = "recovery-required"
+                try? save(state)
+                throw SupportError
+                    .message(
+                        "Update failed and restoration is incomplete. Keep the backup and restore it before restarting."
+                    )
             }
+
             throw original
         }
     }

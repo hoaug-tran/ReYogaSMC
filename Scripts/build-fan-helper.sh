@@ -2,6 +2,7 @@
 # Build the root broker separately; signing happens before the containing app.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
+# LaunchServices executable names are fixed launch-job identities, not localized display names.
 output="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Library/LaunchServices"
 mkdir -p "$output"
 architectures=()

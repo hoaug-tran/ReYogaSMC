@@ -1,4 +1,5 @@
 """Exercise cancellation and privileged handoff without executing system commands."""
+
 import pathlib
 import shutil
 import subprocess
@@ -15,8 +16,16 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 class UpdateLifecycleTests(unittest.TestCase):
     def test_cancelled_work_and_privileged_handoff(self):
         source = (ROOT / 'ReYogaSMCApp/Preferences/Services/UpdateCoordinator.swift').read_text(encoding='utf-8')
-        methods = '\n'.join(function(source, signature) for signature in
-                            ('private func beginOperation(', 'func cancel(', 'private func finish(', 'func restore(', 'func mount('))
+        methods = '\n'.join(
+            function(source, signature)
+            for signature in (
+                'private func beginOperation(',
+                'func cancel(',
+                'private func finish(',
+                'func restore(',
+                'func mount(',
+            )
+        )
         methods = methods.replace('FileManager.default.attributesOfItem(atPath:', 'Fixture.attributes(atPath:')
         methods = methods.replace('Process()', 'FixtureProcess()')
         fixture = r'''import Foundation
@@ -95,8 +104,101 @@ print("PASS queued cancellation, stale handoff, administrator boundary and synch
             path = pathlib.Path(directory)
             (path / 'main.swift').write_text(fixture, encoding='utf-8')
             executable = path / 'lifecycle'
-            build = subprocess.run(['swiftc', '-swift-version', '5', str(ROOT / 'ReYogaSMCApp/Shared/OperationCancellation.swift'),
-                                    str(path / 'main.swift'), '-o', str(executable)], capture_output=True, text=True, timeout=90)
+            build = subprocess.run(
+                [
+                    'swiftc',
+                    '-swift-version',
+                    '5',
+                    str(ROOT / 'ReYogaSMCApp/Shared/OperationCancellation.swift'),
+                    str(path / 'main.swift'),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=90,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=20)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_installer_target_releases_untransferred_mount_on_failure(self):
+        source = (ROOT / 'ReYogaSMCUpdateInstaller/main.swift').read_text(encoding='utf-8')
+        production = function(source, 'func target(')
+        fixture = r'''import Foundation
+
+enum FixtureError: Error, Equatable { case verification, cleanup, mount, directory, validation(String) }
+let manager = FileManager.default
+let stateRoot = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+try manager.createDirectory(at: stateRoot, withIntermediateDirectories: false)
+defer { try? manager.removeItem(at: stateRoot) }
+let device = "disk7s1", uuid = "61431DEE-F5AB-4CD9-85D8-9D07468152D4"
+let mount = stateRoot.appendingPathComponent("EFI-" + uuid)
+var scenario = ""
+var queries = 0
+var calls: [[String]] = []
+func fail(_ message: String) throws -> Never { throw FixtureError.validation(message) }
+func protectedDirectory(_ directory: URL) throws {
+    if scenario == "directory" { throw FixtureError.directory }
+    try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+}
+func run(_ path: String, _ arguments: [String]) throws -> Data {
+    precondition(path == "/usr/sbin/diskutil")
+    calls.append(arguments)
+    if arguments.first == "mount", scenario == "mount" { throw FixtureError.mount }
+    if arguments.first == "unmount", scenario == "cleanup" { throw FixtureError.cleanup }
+    return Data()
+}
+func plist(_ path: String, _ arguments: [String]) throws -> [String: Any] {
+    precondition(path == "/usr/sbin/diskutil" && arguments == ["info", "-plist", device])
+    queries += 1
+    if queries == 1 {
+        var info: [String: Any] = ["DeviceIdentifier": device, "DiskUUID": uuid, "Content": "EFI", "Writable": true]
+        if scenario == "existing" { info["MountPoint"] = "/old" }
+        return info
+    }
+    if scenario == "verification" || scenario == "cleanup" { throw FixtureError.verification }
+    return ["DiskUUID": scenario == "uuid" ? UUID().uuidString : uuid,
+            "MountPoint": scenario == "path" ? "/foreign" : mount.path]
+}
+PRODUCTION_TARGET
+
+for item in ["success", "existing", "verification", "cleanup", "uuid", "path", "mount", "directory"] {
+    scenario = item; queries = 0; calls = []
+    do {
+        let result = try target(device, uuid: uuid)
+        precondition(item == "success" || item == "existing")
+        precondition(result == mount.appendingPathComponent("EFI/OC"))
+        precondition(calls.filter { $0.first == "unmount" } == (item == "existing" ? [["unmount", device]] : []))
+    } catch {
+        let expected: FixtureError
+        switch item {
+        case "mount": expected = .mount
+        case "directory": expected = .directory
+        case "uuid", "path": expected = .validation("The EFI partition could not be confirmed.")
+        default: expected = .verification
+        }
+        precondition(error as? FixtureError == expected)
+        let unmounts = calls.filter { $0.first == "unmount" }
+        precondition(unmounts == (item == "mount" || item == "directory" ? [] : [["unmount", mount.path]]))
+    }
+}
+scenario = "success"; queries = 0; calls = []
+do { _ = try target("disk7", uuid: uuid); preconditionFailure("Whole disk accepted") }
+catch { precondition(queries == 0 && calls.isEmpty) }
+do { _ = try target(device, uuid: "invalid"); preconditionFailure("Invalid UUID accepted") }
+catch { precondition(queries == 0 && calls.isEmpty) }
+print("PASS installer mount ownership and original errors")
+'''
+        fixture = fixture.replace('PRODUCTION_TARGET', production)
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory)
+            main = path / 'main.swift'
+            executable = path / 'installer-target'
+            main.write_text(fixture, encoding='utf-8')
+            build = subprocess.run(
+                ['swiftc', str(main), '-o', str(executable)], capture_output=True, text=True, timeout=60
+            )
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

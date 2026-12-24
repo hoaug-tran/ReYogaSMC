@@ -1,4 +1,5 @@
 """Regression tests for ACPI two-tier disassembly and collision fallback."""
+
 import pathlib
 import shutil
 import subprocess
@@ -46,13 +47,12 @@ class ACPISafetyTests(unittest.TestCase):
             dsdt_file.write_text(dsdt_asl, encoding='utf-8')
             ssdt_file.write_text(ssdt_collision_asl, encoding='utf-8')
 
-            # Compile both to AML
             for src in (dsdt_file, ssdt_file):
-                res = subprocess.run(['iasl', '-p', str(work / src.stem), str(src)],
-                                     capture_output=True, text=True, timeout=15)
+                res = subprocess.run(
+                    ['iasl', '-p', str(work / src.stem), str(src)], capture_output=True, text=True, timeout=15
+                )
                 self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
-            # Remove DSL sources
             dsdt_file.unlink()
             ssdt_file.unlink()
 
@@ -60,15 +60,19 @@ class ACPISafetyTests(unittest.TestCase):
             ssdt_aml = work / 'table-001.aml'
 
             # 1. Independent DSDT disassembly succeeds
-            res_dsdt = subprocess.run(['iasl', '-dl', '-d', str(dsdt_aml)],
-                                      cwd=work, capture_output=True, text=True, timeout=15)
+            res_dsdt = subprocess.run(
+                ['iasl', '-dl', '-d', str(dsdt_aml)], cwd=work, capture_output=True, text=True, timeout=15
+            )
             self.assertTrue(dsdt_file.is_file())
             self.assertGreater(dsdt_file.stat().st_size, 0)
 
             # 2. SSDT with DSDT context encounters namespace collision (AE_ALREADY_EXISTS)
             res_ssdt_context = subprocess.run(
                 ['iasl', '-dl', '-e', str(dsdt_aml), '-d', str(ssdt_aml)],
-                cwd=work, capture_output=True, text=True, timeout=15
+                cwd=work,
+                capture_output=True,
+                text=True,
+                timeout=15,
             )
             collision_detected = (
                 'AE_ALREADY_EXISTS' in (res_ssdt_context.stdout + res_ssdt_context.stderr)
@@ -77,14 +81,12 @@ class ACPISafetyTests(unittest.TestCase):
             )
             self.assertTrue(collision_detected, 'Namespace collision should be triggered or artifact missing')
 
-            # Clean up if partial artifact was generated
             if ssdt_file.is_file():
                 ssdt_file.unlink()
 
             # 3. Fallback independent disassembly succeeds and produces artifact
             res_ssdt_fallback = subprocess.run(
-                ['iasl', '-dl', '-d', str(ssdt_aml)],
-                cwd=work, capture_output=True, text=True, timeout=15
+                ['iasl', '-dl', '-d', str(ssdt_aml)], cwd=work, capture_output=True, text=True, timeout=15
             )
             self.assertTrue(ssdt_file.is_file(), 'Fallback independent disassembly must create dsl artifact')
             self.assertGreater(ssdt_file.stat().st_size, 0)

@@ -92,6 +92,28 @@ Views receive explicit state and actions. Hardware modules must not discover `Ap
 
 Add all user-facing strings to `en.lproj`, `vi.lproj`, and `zh-Hans.lproj`. Existing English message keys may be returned by services and localized at display time. Keep format specifiers, IORegistry keys, ACPI method names, and log identifiers unchanged.
 
+## Source formatting and comments
+
+Use SwiftFormat 0.64.8, clang-format 22.1.7, Black 26.12.0 and shfmt 3.15.0 for source formatting:
+
+```sh
+python3 -B Scripts/format_sources.py --write
+python3 -B Scripts/format_sources.py
+python3 -B Scripts/check_format.py
+```
+
+The formatter uses tracked and unignored untracked source files, `.swiftformat` and `.clang-format`. Generated firmware tables and dependency trees are excluded. `--spacing-only` checks block separation without external tools. The normal command checks files; only `--write` changes them.
+
+Separate independent conditions, loops and the final return from the preceding processing step. Keep early returns with their guard and keep `else`, `catch` and chained calls attached. Separate function declarations in headers, but keep related fields together.
+
+Put firmware commands and limits in the module that owns their contract. Name units explicitly. Equal numeric values do not establish a shared contract. Preserve member layout, virtual declaration order, protocol values and initialization order during cleanup.
+
+Use English comments. Follow the contract-oriented structure used by [VoodooI2C headers](https://github.com/VoodooI2C/VoodooI2C/blob/master/VoodooI2C/VoodooI2C/VoodooI2CController/VoodooI2CController.hpp): explain the operation at its declaration, then document inputs, output/return meaning, ownership, calling context and failure behavior where applicable. Use block comments with `@param` and `@return` for C/C++ APIs whose arguments or results need explanation; use `- Parameters:`, `- Returns:` and `- Throws:` in Swift documentation. Match parameter names to the declaration. State whether output is cleared, unchanged or only valid on success. Keep descriptions next to the declarations they explain; do not repeat inherited contracts on every override unless behavior differs.
+
+Document constants, protocol keys, selectors, masks and numeric policy values individually or in a precise, contiguous group. State meaning, units, valid range, bit encoding, persisted/wire compatibility and source when applicable. Do not infer undocumented firmware semantics from a number or marketing name. A shared group comment must explain every member; an opaque identifier needs its own meaning.
+
+Implementation comments identify invariants, recovery rules, firmware differences, experiments, known limitations and actionable TODOs. A TODO must name the unresolved condition and what evidence or change resolves it. Verify comments against the current implementation and callers. Remove obsolete commented-out code and narration that repeats an identifier without adding a contract. Preserve licenses, attribution, reference provenance, test markers and tool directives.
+
 ## Build and test
 
 Building the app and kext requires macOS with Xcode and its command-line tools. Check [Scripts/dependencies.json](Scripts/dependencies.json) before updating pinned dependencies; `Scripts/bootstrap.sh` rejects modified SDK files and checksum mismatches.

@@ -1,4 +1,5 @@
 """Execute control reply interpretation without a driver or firmware writes."""
+
 import pathlib
 import shutil
 import subprocess
@@ -120,8 +121,12 @@ print("PASS terminal failure, pending confirmation, legacy, malformed replies, c
             swift = folder / 'main.swift'
             swift.write_text(source + '\n' + fixture, encoding='utf-8')
             executable = folder / 'transport'
-            build = subprocess.run(['swiftc', '-swift-version', '5', str(swift), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                ['swiftc', '-swift-version', '5', str(swift), '-o', str(executable)],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

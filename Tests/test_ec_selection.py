@@ -1,9 +1,11 @@
 """Execute production EC selection with real/fake and ambiguous ACPI namespaces."""
+
 import pathlib
 import shutil
 import subprocess
 import tempfile
 import unittest
+
 try:
     from .source_tools import function
 except ImportError:
@@ -66,9 +68,21 @@ int main() {
             path = pathlib.Path(directory) / 'selection.cpp'
             path.write_text(fixture, encoding='utf-8')
             executable = pathlib.Path(directory) / 'selection.exe'
-            result = subprocess.run([shutil.which('g++') or shutil.which('clang++'), '-std=c++14',
-                                     '-Wall', '-Wextra', '-Werror', str(path), '-o', str(executable)],
-                                    capture_output=True, text=True, timeout=30)
+            result = subprocess.run(
+                [
+                    shutil.which('g++') or shutil.which('clang++'),
+                    '-std=c++14',
+                    '-Wall',
+                    '-Wextra',
+                    '-Werror',
+                    str(path),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

@@ -155,7 +155,7 @@
 "DIAGNOSTICS_BRIDGE_DESC" = "ACPI Bridge SSDT cho phép macOS truy cập trực tiếp các thanh ghi nhiệt độ và quạt của thiết bị khi cần.";
 "DIAGNOSTICS_GENERATE_THINKPAD_SSDT" = "Tạo SSDT ThinkPad…";
 "DIAGNOSTICS_THINKPAD_SSDT_DESC" = "Phân tích DSDT, SSDT và helper EC/HKEY đang chạy; dùng iasl để biên dịch phần còn thiếu. Giữ các bản vá EC/pin riêng và xác minh sau khởi động lại.";
-"DIAGNOSTICS_TOOLS_DESC" = "Kiểm tra các giao diện phần cứng đã được driver xác thực, xuất báo cáo chẩn đoán hoặc tạo ACPI Bridge SSDT.";
+"DIAGNOSTICS_TOOLS_DESC" = "Xuất báo cáo chẩn đoán, mở log ứng dụng hoặc tạo và kiểm tra ACPI bridge SSDT. Gói ZIP che serial và thông tin đăng nhập nhận diện được, giữ đường dẫn, boot args và dữ liệu ACPI. File gốc trên máy không đổi.";
 "DIAGNOSTICS_IDENTITY_HEADER" = "Thông tin nhận diện và nguồn dữ liệu";
 "DIAGNOSTICS_FIRMWARE_DEVICE" = "Thiết bị firmware";
 "DIAGNOSTICS_IDENTITY_SOURCE" = "Nguồn nhận diện";
@@ -416,6 +416,9 @@
 "Keyboard Japan" = "Bàn phím Nhật";
 "Keyboard Toggle" = "Bật/tắt bàn phím";
 "Keyboard backlight not advertised" = "Firmware không báo hỗ trợ đèn bàn phím";
+"PrivacyGuard" = "PrivacyGuard";
+"PrivacyGuard state is read-only; use the hardware key to change it" = "Chỉ đọc trạng thái PrivacyGuard; dùng phím trên máy để bật hoặc tắt";
+"PrivacyGuard not advertised by firmware" = "Firmware không báo hỗ trợ PrivacyGuard";
 "Keyboard lighting changed" = "Đã thay đổi đèn bàn phím";
 "LENOVO_LIGHTING_DATA provider unavailable" = "Giao diện LENOVO_LIGHTING_DATA không khả dụng";
 "LID Close" = "Đã đóng nắp";
@@ -1299,3 +1302,5 @@
 "Firmware does not advertise writable WMI fan target for this fan" = "Firmware không cung cấp mục tiêu RPM WMI ghi được cho quạt này";
 "Firmware accepted the fan target; measured RPM is reported separately" = "Firmware đã nhận mức quạt yêu cầu; tốc độ RPM đo được hiển thị riêng";
 "Control is temporarily unavailable; inspect FeatureStatus and pending CPU power profile" = "Điều khiển tạm thời không khả dụng; kiểm tra FeatureStatus và hồ sơ công suất CPU đang chờ khôi phục";
+
+"ACPI tools" = "Công cụ ACPI";

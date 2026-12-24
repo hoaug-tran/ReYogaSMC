@@ -1,21 +1,22 @@
 import Foundation
 #if canImport(AppKit)
-import AppKit
+    import AppKit
 #endif
 #if canImport(ApplicationServices)
-import ApplicationServices
+    import ApplicationServices
 #endif
 #if canImport(IOKit)
-import IOKit
-import IOKit.hid
+    import IOKit
+    import IOKit.hid
 #endif
 #if canImport(Carbon)
-import Carbon
+    import Carbon
 #endif
 
 // Main-thread public API; a dedicated worker CFRunLoop owns the CGEventTap, optional passive
 // IOHIDManager, health timer, and KeyMappingState. Zero preferences I/O, diagnostics, or UI in callbacks.
 final class KeyMappingEngine {
+    /// App-generated CGEvent source tag ("RYK") used to bypass remapping and prevent feedback loops.
     static let syntheticEventTag: Int64 = 0x52594b
 
     var onOutput: ((KeyMappingOutput) -> Void)?
@@ -28,7 +29,9 @@ final class KeyMappingEngine {
     private var currentCaptureToken: UInt64?
     private var activeSession: WorkerSession?
 
-    var isRunning: Bool { runningState }
+    var isRunning: Bool {
+        runningState
+    }
 
     func start(configuration: KeyMappingConfiguration) {
         stop()
@@ -48,7 +51,11 @@ final class KeyMappingEngine {
         generation &+= 1
         currentCaptureToken = nil
         runningState = false
-        guard let session = activeSession else { return }
+
+        guard let session = activeSession else {
+            return
+        }
+
         activeSession = nil
         session.stopAndDrain(timeoutSeconds: 1.0)
     }
@@ -59,52 +66,70 @@ final class KeyMappingEngine {
 
     fileprivate func deliverState(_ running: Bool, message: String, generation: UInt64, cancelCapture: Bool = false) {
         DispatchQueue.main.async { [weak self] in
-            guard let self = self, self.generation == generation else { return }
+            guard let self = self, self.generation == generation else {
+                return
+            }
+
             self.runningState = running
+
             if !running {
                 self.activeSession = nil
             }
+
             if cancelCapture {
                 self.currentCaptureToken = nil
                 self.onCaptureCancellation?()
             }
+
             self.onState?(running, message)
         }
     }
 
     fileprivate func deliverOutput(_ output: KeyMappingOutput, generation: UInt64) {
         DispatchQueue.main.async { [weak self] in
-            guard let self = self, self.generation == generation, self.runningState else { return }
+            guard let self = self, self.generation == generation, self.runningState else {
+                return
+            }
+
             self.onOutput?(output)
         }
     }
 
     fileprivate func deliverCapture(_ trigger: KeyMappingTrigger, token: UInt64?, generation: UInt64) {
         DispatchQueue.main.async { [weak self] in
-            guard let self = self, self.generation == generation, self.runningState else { return }
-            guard token != nil, self.currentCaptureToken == token else { return }
+            guard let self = self, self.generation == generation, self.runningState else {
+                return
+            }
+
+            guard token != nil, self.currentCaptureToken == token else {
+                return
+            }
+
             self.onCapture?(trigger)
         }
     }
 
     static func isSecureInputEnabled() -> Bool {
         #if canImport(Carbon)
-        return IsSecureEventInputEnabled()
+            return IsSecureEventInputEnabled()
         #else
-        return false
+            return false
         #endif
     }
 
     static func effectiveModifiers(eventFlagsRaw: UInt64, physicalFnDown: Bool) -> UInt64 {
         var modifiers = eventFlagsRaw & KeyMappingModifiers.standard
+
         if physicalFnDown {
             modifiers |= KeyMappingModifiers.physicalFn
         }
+
         return modifiers
     }
 }
 
 private final class WorkerSession {
+    /// Carbon keycode 63 is physical Fn; NSEvent type 14/subtype 8 identify NX auxiliary media-button events.
     private static let physicalFnKeyCode: Int64 = 63
     private static let nxSystemDefinedTypeRaw: UInt32 = 14
     private static let nxAuxControlButtonsSubtype: Int16 = 8
@@ -127,12 +152,12 @@ private final class WorkerSession {
     private var secureInputObserved = false
     private var hidActive = false
     #if canImport(ApplicationServices)
-    private var tap: CFMachPort?
-    private var tapSource: CFRunLoopSource?
-    private var healthTimer: CFRunLoopTimer?
+        private var tap: CFMachPort?
+        private var tapSource: CFRunLoopSource?
+        private var healthTimer: CFRunLoopTimer?
     #endif
     #if canImport(IOKit)
-    private var hidManager: IOHIDManager?
+        private var hidManager: IOHIDManager?
     #endif
 
     init(engine: KeyMappingEngine, generation: UInt64, initialConfiguration: KeyMappingConfiguration) {
@@ -145,6 +170,7 @@ private final class WorkerSession {
         let worker = Thread { [self] in
             self.runWorker()
         }
+
         worker.name = "org.reyogasmc.key-mapping"
         worker.qualityOfService = .userInteractive
         self.thread = worker
@@ -163,6 +189,7 @@ private final class WorkerSession {
         if let source = source {
             CFRunLoopSourceSignal(source)
         }
+
         if let runLoop = runLoop {
             CFRunLoopWakeUp(runLoop)
         }
@@ -180,6 +207,7 @@ private final class WorkerSession {
         if let source = source {
             CFRunLoopSourceSignal(source)
         }
+
         if let runLoop = runLoop {
             CFRunLoopWakeUp(runLoop)
             CFRunLoopStop(runLoop)
@@ -193,6 +221,7 @@ private final class WorkerSession {
         stateLock.lock()
         let flag = stopRequested
         stateLock.unlock()
+
         return flag
     }
 
@@ -202,137 +231,204 @@ private final class WorkerSession {
             exitSemaphore.signal()
         }
 
-        guard !isStopRequested() else { return }
+        guard !isStopRequested() else {
+            return
+        }
 
         #if canImport(ApplicationServices) && canImport(IOKit)
-        guard AXIsProcessTrusted() else {
-            engine?.deliverState(false, message: "Enable Accessibility for ReYogaSMC to use Function Key Mapping.", generation: generation)
-            return
-        }
+            guard AXIsProcessTrusted() else {
+                engine?.deliverState(
+                    false,
+                    message: "Enable Accessibility for ReYogaSMC to use Function Key Mapping.",
+                    generation: generation
+                )
 
-        guard let currentRunLoop = CFRunLoopGetCurrent() else {
-            engine?.deliverState(false, message: "Failed to initialize keyboard mapping run loop.", generation: generation)
-            return
-        }
-        let selfPointer = Unmanaged.passUnretained(self).toOpaque()
-
-        var sourceContext = CFRunLoopSourceContext(
-            version: 0,
-            info: selfPointer,
-            retain: nil,
-            release: nil,
-            copyDescription: nil,
-            equal: nil,
-            hash: nil,
-            schedule: nil,
-            cancel: nil,
-            perform: { info in
-                guard let info = info else { return }
-                let session = Unmanaged<WorkerSession>.fromOpaque(info).takeUnretainedValue()
-                session.drainPendingConfiguration()
+                return
             }
-        )
-        guard let wakeup = CFRunLoopSourceCreate(kCFAllocatorDefault, 0, &sourceContext) else {
-            engine?.deliverState(false, message: "Failed to initialize keyboard mapping run loop.", generation: generation)
-            return
-        }
-        CFRunLoopAddSource(currentRunLoop, wakeup, .commonModes)
 
-        stateLock.lock()
-        let alreadyStopped = stopRequested
-        if !alreadyStopped {
-            workerRunLoop = currentRunLoop
-            wakeupSource = wakeup
-        }
-        stateLock.unlock()
+            guard let currentRunLoop = CFRunLoopGetCurrent() else {
+                engine?.deliverState(
+                    false,
+                    message: "Failed to initialize keyboard mapping run loop.",
+                    generation: generation
+                )
 
-        if alreadyStopped {
-            CFRunLoopRemoveSource(currentRunLoop, wakeup, .commonModes)
-            CFRunLoopSourceInvalidate(wakeup)
-            return
-        }
+                return
+            }
 
-        let mask: CGEventMask =
-            (CGEventMask(1) << CGEventType.keyDown.rawValue) |
-            (CGEventMask(1) << CGEventType.keyUp.rawValue) |
-            (CGEventMask(1) << CGEventType.flagsChanged.rawValue) |
-            (CGEventMask(1) << Self.nxSystemDefinedTypeRaw)
+            let selfPointer = Unmanaged.passUnretained(self).toOpaque()
 
-        guard let createdTap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: mask,
-            callback: { _, type, event, info in
-                guard let info = info else { return Unmanaged.passUnretained(event) }
-                let session = Unmanaged<WorkerSession>.fromOpaque(info).takeUnretainedValue()
-                return session.handleEventTap(type: type, event: event)
-            },
-            userInfo: selfPointer
-        ) else {
-            engine?.deliverState(false, message: "macOS denied the keyboard event tap. Check Accessibility permission.", generation: generation)
-            return
-        }
+            var sourceContext = CFRunLoopSourceContext(
+                version: 0,
+                info: selfPointer,
+                retain: nil,
+                release: nil,
+                copyDescription: nil,
+                equal: nil,
+                hash: nil,
+                schedule: nil,
+                cancel: nil,
+                perform: { info in
+                    guard let info = info else {
+                        return
+                    }
 
-        self.tap = createdTap
-        guard let createdTapSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, createdTap, 0) else {
-            engine?.deliverState(false, message: "Failed to initialize keyboard mapping run loop.", generation: generation)
-            return
-        }
-        self.tapSource = createdTapSource
-        CFRunLoopAddSource(currentRunLoop, createdTapSource, .commonModes)
-        CGEvent.tapEnable(tap: createdTap, enable: true)
+                    let session = Unmanaged<WorkerSession>.fromOpaque(info).takeUnretainedValue()
+                    session.drainPendingConfiguration()
+                }
+            )
 
-        // Optional passive HID listener for non-OS-translated consumer usages (no seizure).
-        if CGPreflightListenEventAccess() {
-            let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-            IOHIDManagerSetDeviceMatching(manager, [kIOHIDDeviceUsagePageKey: kHIDPage_Consumer] as CFDictionary)
-            IOHIDManagerRegisterInputValueCallback(manager, { context, result, _, value in
-                guard result == kIOReturnSuccess, let context = context else { return }
-                let session = Unmanaged<WorkerSession>.fromOpaque(context).takeUnretainedValue()
-                session.handleHIDInput(value: value)
-            }, selfPointer)
-            IOHIDManagerScheduleWithRunLoop(manager, currentRunLoop, CFRunLoopMode.commonModes.rawValue)
-            let opened = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
-            if opened == kIOReturnSuccess {
-                self.hidManager = manager
-                self.hidActive = true
+            guard let wakeup = CFRunLoopSourceCreate(kCFAllocatorDefault, 0, &sourceContext) else {
+                engine?.deliverState(
+                    false,
+                    message: "Failed to initialize keyboard mapping run loop.",
+                    generation: generation
+                )
+
+                return
+            }
+
+            CFRunLoopAddSource(currentRunLoop, wakeup, .commonModes)
+
+            stateLock.lock()
+            let alreadyStopped = stopRequested
+
+            if !alreadyStopped {
+                workerRunLoop = currentRunLoop
+                wakeupSource = wakeup
+            }
+
+            stateLock.unlock()
+
+            if alreadyStopped {
+                CFRunLoopRemoveSource(currentRunLoop, wakeup, .commonModes)
+                CFRunLoopSourceInvalidate(wakeup)
+
+                return
+            }
+
+            let mask: CGEventMask =
+                (CGEventMask(1) << CGEventType.keyDown.rawValue) |
+                (CGEventMask(1) << CGEventType.keyUp.rawValue) |
+                (CGEventMask(1) << CGEventType.flagsChanged.rawValue) |
+                (CGEventMask(1) << Self.nxSystemDefinedTypeRaw)
+
+            guard let createdTap = CGEvent.tapCreate(
+                tap: .cgSessionEventTap,
+                place: .headInsertEventTap,
+                options: .defaultTap,
+                eventsOfInterest: mask,
+                callback: { _, type, event, info in
+                    guard let info = info else {
+                        return Unmanaged.passUnretained(event)
+                    }
+
+                    let session = Unmanaged<WorkerSession>.fromOpaque(info).takeUnretainedValue()
+
+                    return session.handleEventTap(type: type, event: event)
+                },
+                userInfo: selfPointer
+            ) else {
+                engine?.deliverState(
+                    false,
+                    message: "macOS denied the keyboard event tap. Check Accessibility permission.",
+                    generation: generation
+                )
+
+                return
+            }
+
+            self.tap = createdTap
+
+            guard let createdTapSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, createdTap, 0) else {
+                engine?.deliverState(
+                    false,
+                    message: "Failed to initialize keyboard mapping run loop.",
+                    generation: generation
+                )
+
+                return
+            }
+
+            self.tapSource = createdTapSource
+            CFRunLoopAddSource(currentRunLoop, createdTapSource, .commonModes)
+            CGEvent.tapEnable(tap: createdTap, enable: true)
+
+            // Optional passive HID listener for non-OS-translated consumer usages (no seizure).
+            if CGPreflightListenEventAccess() {
+                let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+                IOHIDManagerSetDeviceMatching(manager, [kIOHIDDeviceUsagePageKey: kHIDPage_Consumer] as CFDictionary)
+                IOHIDManagerRegisterInputValueCallback(manager, { context, result, _, value in
+                    guard result == kIOReturnSuccess, let context = context else {
+                        return
+                    }
+
+                    let session = Unmanaged<WorkerSession>.fromOpaque(context).takeUnretainedValue()
+                    session.handleHIDInput(value: value)
+                }, selfPointer)
+                IOHIDManagerScheduleWithRunLoop(manager, currentRunLoop, CFRunLoopMode.commonModes.rawValue)
+                let opened = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+
+                if opened == kIOReturnSuccess {
+                    self.hidManager = manager
+                    self.hidActive = true
+                } else {
+                    IOHIDManagerUnscheduleFromRunLoop(manager, currentRunLoop, CFRunLoopMode.commonModes.rawValue)
+                    IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+                    self.hidActive = false
+                }
             } else {
-                IOHIDManagerUnscheduleFromRunLoop(manager, currentRunLoop, CFRunLoopMode.commonModes.rawValue)
-                IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
                 self.hidActive = false
             }
-        } else {
-            self.hidActive = false
-        }
 
-        // Periodic health timer verifies Accessibility, tap health, and Secure Input state.
-        var timerContext = CFRunLoopTimerContext(version: 0, info: selfPointer, retain: nil, release: nil, copyDescription: nil)
-        if let timer = CFRunLoopTimerCreate(
-            kCFAllocatorDefault,
-            CFAbsoluteTimeGetCurrent() + 2.0,
-            2.0,
-            0,
-            0,
-            { _, info in
-                guard let info = info else { return }
-                let session = Unmanaged<WorkerSession>.fromOpaque(info).takeUnretainedValue()
-                session.checkHealth()
-            },
-            &timerContext
-        ) {
-            self.healthTimer = timer
-            CFRunLoopAddTimer(currentRunLoop, timer, .commonModes)
-        }
+            var timerContext = CFRunLoopTimerContext(
+                version: 0,
+                info: selfPointer,
+                retain: nil,
+                release: nil,
+                copyDescription: nil
+            )
 
-        drainPendingConfiguration()
-        if isStopRequested() { return }
+            if let timer = CFRunLoopTimerCreate(
+                kCFAllocatorDefault,
+                CFAbsoluteTimeGetCurrent() + 2.0,
+                2.0,
+                0,
+                0,
+                { _, info in
+                    guard let info = info else {
+                        return
+                    }
 
-        secureInputObserved = KeyMappingEngine.isSecureInputEnabled()
-        engine?.deliverState(true, message: activeStatusMessage(), generation: generation, cancelCapture: secureInputObserved)
-        CFRunLoopRun()
+                    let session = Unmanaged<WorkerSession>.fromOpaque(info).takeUnretainedValue()
+                    session.checkHealth()
+                },
+                &timerContext
+            ) {
+                self.healthTimer = timer
+                CFRunLoopAddTimer(currentRunLoop, timer, .commonModes)
+            }
+
+            drainPendingConfiguration()
+
+            if isStopRequested() {
+                return
+            }
+
+            secureInputObserved = KeyMappingEngine.isSecureInputEnabled()
+            engine?.deliverState(
+                true,
+                message: activeStatusMessage(),
+                generation: generation,
+                cancelCapture: secureInputObserved
+            )
+            CFRunLoopRun()
         #else
-        engine?.deliverState(false, message: "Keyboard event tap is only supported on macOS.", generation: generation)
+            engine?.deliverState(
+                false,
+                message: "Keyboard event tap is only supported on macOS.",
+                generation: generation
+            )
         #endif
     }
 
@@ -349,8 +445,10 @@ private final class WorkerSession {
             if let rl = CFRunLoopGetCurrent() {
                 CFRunLoopStop(rl)
             }
+
             return
         }
+
         if let config = next {
             mappingState.apply(config)
         }
@@ -360,159 +458,221 @@ private final class WorkerSession {
         if secureInputObserved {
             return "Active (paused by macOS Secure Input)."
         }
+
         if hidActive {
             return "Active (Keyboard, Media, and observe-only HID)."
         }
+
         return "Active (Keyboard and Media; grant Input Monitoring for observe-only HID keys)."
     }
 
     #if canImport(ApplicationServices)
-    private func checkHealth() {
-        guard !isStopRequested() else {
-            if let rl = CFRunLoopGetCurrent() { CFRunLoopStop(rl) }
-            return
-        }
-        guard AXIsProcessTrusted() else {
-            stopForFailure("Accessibility permission was revoked. Function Key Mapping stopped.")
-            return
-        }
-        if let tap = tap, !CGEvent.tapIsEnabled(tap: tap) {
-            stopForFailure("macOS disabled the keyboard event tap. Re-enable Function Key Mapping.")
-            return
-        }
-        let secure = KeyMappingEngine.isSecureInputEnabled()
-        if secure != secureInputObserved {
-            secureInputObserved = secure
-            physicalFnDown = false
-            mappingState.reset()
-            engine?.deliverState(true, message: activeStatusMessage(), generation: generation, cancelCapture: secureInputObserved)
-        }
-    }
+        private func checkHealth() {
+            guard !isStopRequested() else {
+                if let rl = CFRunLoopGetCurrent() {
+                    CFRunLoopStop(rl)
+                }
 
-    private func stopForFailure(_ message: String) {
-        stateLock.lock()
-        stopRequested = true
-        stateLock.unlock()
-        engine?.deliverState(false, message: message, generation: generation)
-        if let rl = CFRunLoopGetCurrent() {
-            CFRunLoopStop(rl)
-        }
-    }
+                return
+            }
 
-    private func handleEventTap(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             guard AXIsProcessTrusted() else {
                 stopForFailure("Accessibility permission was revoked. Function Key Mapping stopped.")
-                return Unmanaged.passUnretained(event)
+
+                return
             }
-            if type == .tapDisabledByUserInput {
-                stopForFailure("Keyboard event tap was disabled by macOS. Re-enable Function Key Mapping.")
-                return Unmanaged.passUnretained(event)
+
+            if let tap = tap, !CGEvent.tapIsEnabled(tap: tap) {
+                stopForFailure("macOS disabled the keyboard event tap. Re-enable Function Key Mapping.")
+
+                return
             }
-            if let tap = tap {
+
+            let secure = KeyMappingEngine.isSecureInputEnabled()
+
+            if secure != secureInputObserved {
+                secureInputObserved = secure
                 physicalFnDown = false
                 mappingState.reset()
-                CGEvent.tapEnable(tap: tap, enable: true)
-                if !CGEvent.tapIsEnabled(tap: tap) {
-                    stopForFailure("Keyboard event tap timed out and could not be re-enabled.")
+                engine?.deliverState(
+                    true,
+                    message: activeStatusMessage(),
+                    generation: generation,
+                    cancelCapture: secureInputObserved
+                )
+            }
+        }
+
+        private func stopForFailure(_ message: String) {
+            stateLock.lock()
+            stopRequested = true
+            stateLock.unlock()
+            engine?.deliverState(false, message: message, generation: generation)
+
+            if let rl = CFRunLoopGetCurrent() {
+                CFRunLoopStop(rl)
+            }
+        }
+
+        private func handleEventTap(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                guard AXIsProcessTrusted() else {
+                    stopForFailure("Accessibility permission was revoked. Function Key Mapping stopped.")
+
+                    return Unmanaged.passUnretained(event)
                 }
-            }
-            return Unmanaged.passUnretained(event)
-        }
 
-        guard !isStopRequested() else { return Unmanaged.passUnretained(event) }
-        if KeyMappingEngine.isSecureInputEnabled() {
-            if !secureInputObserved {
-                secureInputObserved = true
+                if type == .tapDisabledByUserInput {
+                    stopForFailure("Keyboard event tap was disabled by macOS. Re-enable Function Key Mapping.")
+
+                    return Unmanaged.passUnretained(event)
+                }
+
+                if let tap = tap {
+                    physicalFnDown = false
+                    mappingState.reset()
+                    CGEvent.tapEnable(tap: tap, enable: true)
+
+                    if !CGEvent.tapIsEnabled(tap: tap) {
+                        stopForFailure("Keyboard event tap timed out and could not be re-enabled.")
+                    }
+                }
+
+                return Unmanaged.passUnretained(event)
+            }
+
+            guard !isStopRequested() else {
+                return Unmanaged.passUnretained(event)
+            }
+
+            if KeyMappingEngine.isSecureInputEnabled() {
+                if !secureInputObserved {
+                    secureInputObserved = true
+                    physicalFnDown = false
+                    mappingState.reset()
+                    engine?.deliverState(
+                        true,
+                        message: activeStatusMessage(),
+                        generation: generation,
+                        cancelCapture: true
+                    )
+                }
+
+                return Unmanaged.passUnretained(event)
+            } else if secureInputObserved {
+                secureInputObserved = false
                 physicalFnDown = false
                 mappingState.reset()
-                engine?.deliverState(true, message: activeStatusMessage(), generation: generation, cancelCapture: true)
+                engine?.deliverState(true, message: activeStatusMessage(), generation: generation)
             }
-            return Unmanaged.passUnretained(event)
-        } else if secureInputObserved {
-            secureInputObserved = false
-            physicalFnDown = false
-            mappingState.reset()
-            engine?.deliverState(true, message: activeStatusMessage(), generation: generation)
-        }
-        let synthetic = event.getIntegerValueField(.eventSourceUserData) == KeyMappingEngine.syntheticEventTag
-        if synthetic {
-            return Unmanaged.passUnretained(event)
-        }
 
-        if type == .flagsChanged {
-            let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
-            if keyCode == Self.physicalFnKeyCode {
-                physicalFnDown = event.flags.contains(.maskSecondaryFn)
-            }
-            return Unmanaged.passUnretained(event)
-        }
+            let synthetic = event.getIntegerValueField(.eventSourceUserData) == KeyMappingEngine.syntheticEventTag
 
-        if type == .keyDown || type == .keyUp {
-            let rawCode = event.getIntegerValueField(.keyboardEventKeycode)
-            guard rawCode >= 0 && rawCode <= 127 else {
+            if synthetic {
                 return Unmanaged.passUnretained(event)
             }
-            let down = (type == .keyDown)
-            let isRepeat = down && (event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
-            let modifiers = KeyMappingEngine.effectiveModifiers(
-                eventFlagsRaw: event.flags.rawValue,
-                physicalFnDown: physicalFnDown
-            )
-            let trigger = KeyMappingTrigger(kind: .key, code: UInt32(rawCode), modifiers: modifiers)
-            let decision = mappingState.process(trigger: trigger, down: down, repeat: isRepeat, synthetic: false)
-            dispatchDecision(decision)
-            return decision.consume ? nil : Unmanaged.passUnretained(event)
-        }
 
-        if type.rawValue == Self.nxSystemDefinedTypeRaw {
-            #if canImport(AppKit)
-            guard let nsEvent = NSEvent(cgEvent: event),
-                  nsEvent.subtype.rawValue == Self.nxAuxControlButtonsSubtype else {
+            if type == .flagsChanged {
+                let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+
+                if keyCode == Self.physicalFnKeyCode {
+                    physicalFnDown = event.flags.contains(.maskSecondaryFn)
+                }
+
                 return Unmanaged.passUnretained(event)
             }
-            let data1 = nsEvent.data1
-            let mediaCode = UInt32((data1 & 0xFFFF_0000) >> 16)
-            let keyFlags = data1 & 0x0000_FFFF
-            let keyState = (keyFlags & 0xFF00) >> 8
-            guard keyState == 0xA || keyState == 0xB else {
-                return Unmanaged.passUnretained(event)
+
+            if type == .keyDown || type == .keyUp {
+                let rawCode = event.getIntegerValueField(.keyboardEventKeycode)
+
+                guard rawCode >= 0 && rawCode <= 127 else {
+                    return Unmanaged.passUnretained(event)
+                }
+
+                let down = (type == .keyDown)
+                let isRepeat = down && (event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
+                let modifiers = KeyMappingEngine.effectiveModifiers(
+                    eventFlagsRaw: event.flags.rawValue,
+                    physicalFnDown: physicalFnDown
+                )
+                let trigger = KeyMappingTrigger(kind: .key, code: UInt32(rawCode), modifiers: modifiers)
+                let decision = mappingState.process(trigger: trigger, down: down, repeat: isRepeat, synthetic: false)
+                dispatchDecision(decision)
+
+                return decision.consume ? nil : Unmanaged.passUnretained(event)
             }
-            let down = (keyState == 0xA)
-            let isRepeat = down && ((keyFlags & 0x1) != 0)
-            let trigger = KeyMappingTrigger(kind: .media, code: mediaCode)
-            let decision = mappingState.process(trigger: trigger, down: down, repeat: isRepeat, synthetic: false)
-            dispatchDecision(decision)
-            return decision.consume ? nil : Unmanaged.passUnretained(event)
-            #else
+
+            if type.rawValue == Self.nxSystemDefinedTypeRaw {
+                #if canImport(AppKit)
+                    guard let nsEvent = NSEvent(cgEvent: event),
+                          nsEvent.subtype.rawValue == Self.nxAuxControlButtonsSubtype else {
+                        return Unmanaged.passUnretained(event)
+                    }
+
+                    let data1 = nsEvent.data1
+                    let mediaCode = UInt32((data1 & 0xFFFF_0000) >> 16)
+                    let keyFlags = data1 & 0x0000_FFFF
+                    let keyState = (keyFlags & 0xFF00) >> 8
+
+                    guard keyState == 0xA || keyState == 0xB else {
+                        return Unmanaged.passUnretained(event)
+                    }
+
+                    let down = (keyState == 0xA)
+                    let isRepeat = down && ((keyFlags & 0x1) != 0)
+                    let trigger = KeyMappingTrigger(kind: .media, code: mediaCode)
+                    let decision = mappingState.process(
+                        trigger: trigger,
+                        down: down,
+                        repeat: isRepeat,
+                        synthetic: false
+                    )
+                    dispatchDecision(decision)
+
+                    return decision.consume ? nil : Unmanaged.passUnretained(event)
+                #else
+                    return Unmanaged.passUnretained(event)
+                #endif
+            }
+
             return Unmanaged.passUnretained(event)
-            #endif
         }
-
-        return Unmanaged.passUnretained(event)
-    }
     #endif
 
     #if canImport(IOKit)
-    private func handleHIDInput(value: IOHIDValue) {
-        guard !isStopRequested(), !KeyMappingEngine.isSecureInputEnabled(), IOHIDValueGetIntegerValue(value) != 0 else { return }
-        let element = IOHIDValueGetElement(value)
-        guard IOHIDElementGetUsagePage(element) == UInt32(kHIDPage_Consumer) else { return }
-        let usage = IOHIDElementGetUsage(element)
-        guard usage >= 1 && usage <= 0xFFFF else { return }
-        // Do not dispatch passive HID for consumer usages already translated to NX_SYSDEFINED media.
-        guard !KeyMappingTrigger.osTranslatedConsumerUsages.contains(usage) else { return }
+        private func handleHIDInput(value: IOHIDValue) {
+            guard !isStopRequested(), !KeyMappingEngine.isSecureInputEnabled(),
+                  IOHIDValueGetIntegerValue(value) != 0 else {
+                return
+            }
 
-        let trigger = KeyMappingTrigger(kind: .hid, code: usage)
-        let decision = mappingState.process(trigger: trigger, down: true, repeat: false, synthetic: false)
-        dispatchDecision(decision)
-    }
+            let element = IOHIDValueGetElement(value)
+
+            guard IOHIDElementGetUsagePage(element) == UInt32(kHIDPage_Consumer) else {
+                return
+            }
+
+            let usage = IOHIDElementGetUsage(element)
+
+            guard usage >= 1 && usage <= 0xFFFF else {
+                return
+            }
+            // Do not dispatch passive HID for consumer usages already translated to NX_SYSDEFINED media.
+            guard !KeyMappingTrigger.osTranslatedConsumerUsages.contains(usage) else {
+                return
+            }
+
+            let trigger = KeyMappingTrigger(kind: .hid, code: usage)
+            let decision = mappingState.process(trigger: trigger, down: true, repeat: false, synthetic: false)
+            dispatchDecision(decision)
+        }
     #endif
 
     private func dispatchDecision(_ decision: KeyMappingDecision) {
         if let captured = decision.captured {
             engine?.deliverCapture(captured, token: decision.captureToken, generation: generation)
         }
+
         if let output = decision.output {
             engine?.deliverOutput(output, generation: generation)
         }
@@ -528,42 +688,49 @@ private final class WorkerSession {
         stateLock.unlock()
 
         #if canImport(ApplicationServices)
-        if let timer = healthTimer {
-            CFRunLoopTimerInvalidate(timer)
-            if let rl = currentRunLoop {
-                CFRunLoopRemoveTimer(rl, timer, .commonModes)
+            if let timer = healthTimer {
+                CFRunLoopTimerInvalidate(timer)
+
+                if let rl = currentRunLoop {
+                    CFRunLoopRemoveTimer(rl, timer, .commonModes)
+                }
+
+                healthTimer = nil
             }
-            healthTimer = nil
-        }
-        if let tap = tap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFMachPortInvalidate(tap)
-            self.tap = nil
-        }
-        if let source = tapSource {
-            if let rl = currentRunLoop {
-                CFRunLoopRemoveSource(rl, source, .commonModes)
+
+            if let tap = tap {
+                CGEvent.tapEnable(tap: tap, enable: false)
+                CFMachPortInvalidate(tap)
+                self.tap = nil
             }
-            CFRunLoopSourceInvalidate(source)
-            self.tapSource = nil
-        }
+
+            if let source = tapSource {
+                if let rl = currentRunLoop {
+                    CFRunLoopRemoveSource(rl, source, .commonModes)
+                }
+
+                CFRunLoopSourceInvalidate(source)
+                self.tapSource = nil
+            }
         #endif
 
         #if canImport(IOKit)
-        if let manager = hidManager {
-            if let rl = currentRunLoop {
-                IOHIDManagerUnscheduleFromRunLoop(manager, rl, CFRunLoopMode.commonModes.rawValue)
+            if let manager = hidManager {
+                if let rl = currentRunLoop {
+                    IOHIDManagerUnscheduleFromRunLoop(manager, rl, CFRunLoopMode.commonModes.rawValue)
+                }
+
+                IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+                self.hidManager = nil
+                self.hidActive = false
             }
-            IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
-            self.hidManager = nil
-            self.hidActive = false
-        }
         #endif
 
         if let wakeup = wakeup {
             if let rl = currentRunLoop {
                 CFRunLoopRemoveSource(rl, wakeup, .commonModes)
             }
+
             CFRunLoopSourceInvalidate(wakeup)
         }
 

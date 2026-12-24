@@ -11,13 +11,19 @@ struct CPUTicks: Equatable {
         let current = [user, system, nice, idle]
         let before = [previous.user, previous.system, previous.nice, previous.idle]
         var values: [UInt64] = []
+
         for (value, old) in zip(current, before) {
             // A counter may wrap; an ordinary reset requires a new baseline.
-            guard value >= old || (old > 0xf0000000 && value < 0x10000000) else { return nil }
+            guard value >= old || (old > 0xf0000000 && value < 0x10000000) else {
+                return nil
+            }
+
             values.append(UInt64(value &- old))
         }
+
         let busy = values[0] + values[1] + values[2]
         let total = busy + values[3]
+
         return total > 0 ? (busy, total) : nil
     }
 }
@@ -30,30 +36,62 @@ struct MemoryMetrics: Equatable {
     let cachedBytes: UInt64
     let swapBytes: UInt64?
 
-    static func make(physical: UInt64, pageSize: UInt64, active: UInt64, inactive: UInt64,
-                     speculative: UInt64, wired: UInt64, compressed: UInt64,
-                     purgeable: UInt64, external: UInt64, swap: UInt64?) -> MemoryMetrics? {
-        guard physical > 0, pageSize > 0 else { return nil }
+    static func make(
+        physical: UInt64,
+        pageSize: UInt64,
+        active: UInt64,
+        inactive: UInt64,
+        speculative: UInt64,
+        wired: UInt64,
+        compressed: UInt64,
+        purgeable: UInt64,
+        external: UInt64,
+        swap: UInt64?
+    ) -> MemoryMetrics? {
+        guard physical > 0, pageSize > 0 else {
+            return nil
+        }
+
         func bytes(_ pages: UInt64) -> UInt64? {
             let result = pages.multipliedReportingOverflow(by: pageSize)
+
             return result.overflow ? nil : result.partialValue
         }
+
         guard let activeBytes = bytes(active), let inactiveBytes = bytes(inactive),
               let speculativeBytes = bytes(speculative), let wiredBytes = bytes(wired),
               let compressedBytes = bytes(compressed), let purgeableBytes = bytes(purgeable),
-              let externalBytes = bytes(external) else { return nil }
+              let externalBytes = bytes(external) else {
+            return nil
+        }
+
         var resident: UInt64 = 0
+
         for value in [activeBytes, inactiveBytes, speculativeBytes, wiredBytes, compressedBytes] {
             let result = resident.addingReportingOverflow(value)
-            guard !result.overflow else { return nil }
+
+            guard !result.overflow else {
+                return nil
+            }
+
             resident = result.partialValue
         }
+
         let cache = purgeableBytes.addingReportingOverflow(externalBytes)
+
         guard !cache.overflow, resident >= cache.partialValue,
-              resident - cache.partialValue <= physical else { return nil }
-        return MemoryMetrics(physicalBytes: physical, usedBytes: resident - cache.partialValue,
-                             wiredBytes: wiredBytes, compressedBytes: compressedBytes,
-                             cachedBytes: cache.partialValue, swapBytes: swap)
+              resident - cache.partialValue <= physical else {
+            return nil
+        }
+
+        return MemoryMetrics(
+            physicalBytes: physical,
+            usedBytes: resident - cache.partialValue,
+            wiredBytes: wiredBytes,
+            compressedBytes: compressedBytes,
+            cachedBytes: cache.partialValue,
+            swapBytes: swap
+        )
     }
 }
 
@@ -66,13 +104,21 @@ struct GraphicsMetrics: Equatable, Identifiable {
     static func make(id: String, driver: String, statistics: [String: Any]) -> GraphicsMetrics? {
         func number(_ key: String) -> NSNumber? {
             guard let number = statistics[key] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
-                  number.doubleValue.isFinite, number.doubleValue >= 0 else { return nil }
+                  number.doubleValue.isFinite, number.doubleValue >= 0 else {
+                return nil
+            }
+
             return number
         }
+
         let raw = number("Device Utilization %") ?? number("GPU Activity(%)")
         let utilization = raw.flatMap { $0.doubleValue <= 100 ? $0.doubleValue : nil }
         let memory = number("In use system memory").flatMap { UInt64($0.stringValue) }
-        guard utilization != nil || memory != nil else { return nil }
+
+        guard utilization != nil || memory != nil else {
+            return nil
+        }
+
         return GraphicsMetrics(id: id, driver: driver, utilizationPercent: utilization, systemMemoryBytes: memory)
     }
 }
@@ -165,58 +211,110 @@ struct SystemSample: Identifiable {
 }
 
 struct SystemMetricsHistory {
+    /// Retain a 60-second chart window with at most 61 points, including both ends at the normal 1 Hz cadence.
     static let duration: TimeInterval = 60
     static let maximumSamples = 61
     private(set) var samples: [SystemSample] = []
     private var previous: SystemCounters?
     private var continuity: UInt64 = 0
 
-    mutating func resetBaseline() { previous = nil; continuity &+= 1 }
+    mutating func resetBaseline() {
+        previous = nil
+        continuity &+= 1
+    }
 
     mutating func append(_ counters: SystemCounters, thermal: [ThermalReading], profile: Int?) {
-        guard counters.uptime.isFinite, samples.last.map({ counters.uptime > $0.id }) ?? true else { return }
+        guard counters.uptime.isFinite, samples.last.map({ counters.uptime > $0.id }) ?? true else {
+            return
+        }
+
         let elapsed = previous.map { counters.uptime - $0.uptime } ?? 0
         let continuous = elapsed > 0 && elapsed <= 3
         var logical: [Double?] = []
+
         if let cpu = counters.cpu {
             logical = [Double?](repeating: nil, count: cpu.count)
+
             if continuous, let before = previous?.cpu, before.count == cpu.count, !cpu.isEmpty {
                 for index in cpu.indices {
-                    guard let delta = cpu[index].difference(from: before[index]) else { continue }
+                    guard let delta = cpu[index].difference(from: before[index]) else {
+                        continue
+                    }
+
                     logical[index] = Double(delta.busy) * 100 / Double(delta.total)
                 }
             }
         }
+
         let overall: Double?
+
         if continuous, let current = counters.overallCPU, let before = previous?.overallCPU,
            let delta = current.difference(from: before) {
             overall = Double(delta.busy) * 100 / Double(delta.total)
-        } else { overall = nil }
+        } else {
+            overall = nil
+        }
+
         func rates(_ devices: [DeviceCounters], before: [DeviceCounters]) -> [DeviceRate] {
             devices.map { device in
                 let old = continuous ? before.first { $0.id == device.id } : nil
+
                 guard let old = old, device.counterEpoch == old.counterEpoch,
                       device.received >= old.received, device.sent >= old.sent else {
-                    return DeviceRate(id: device.id, name: device.name, receivedBytesPerSecond: nil, sentBytesPerSecond: nil, isVirtual: device.isVirtual, details: device.details)
+                    return DeviceRate(
+                        id: device.id,
+                        name: device.name,
+                        receivedBytesPerSecond: nil,
+                        sentBytesPerSecond: nil,
+                        isVirtual: device.isVirtual,
+                        details: device.details
+                    )
                 }
-                return DeviceRate(id: device.id, name: device.name,
+
+                return DeviceRate(
+                    id: device.id,
+                    name: device.name,
                     receivedBytesPerSecond: Double(device.received - old.received) / elapsed,
-                    sentBytesPerSecond: Double(device.sent - old.sent) / elapsed, isVirtual: device.isVirtual, details: device.details)
+                    sentBytesPerSecond: Double(device.sent - old.sent) / elapsed,
+                    isVirtual: device.isVirtual,
+                    details: device.details
+                )
             }
         }
-        let sample = SystemSample(id: counters.uptime,
+
+        let sample = SystemSample(
+            id: counters.uptime,
             cpuPercent: overall,
-            logicalCPUPercent: logical, memory: counters.memory,
+            logicalCPUPercent: logical,
+            memory: counters.memory,
             networks: rates(counters.networks, before: previous?.networks ?? []),
-            disks: rates(counters.disks, before: previous?.disks ?? []), volumes: counters.volumes,
+            disks: rates(counters.disks, before: previous?.disks ?? []),
+            volumes: counters.volumes,
             thermal: thermal.filter { reading in
-                let maximumAge: TimeInterval = reading.id.hasPrefix("storage:") ? 31 : reading.id.hasPrefix("smc:") ? 6 : 3
-                return reading.value.isFinite && reading.value >= 0 && (reading.sampledAt.map { time in counters.uptime >= time && counters.uptime - time <= maximumAge } ?? true)
-            }, profile: profile, errors: counters.errors,
-            physicalCores: counters.physicalCores, continuity: continuity, processorDetails: counters.processorDetails, processCount: counters.processCount, graphics: counters.graphics)
+                let maximumAge: TimeInterval = reading.id.hasPrefix("storage:") ? 31 : reading.id
+                    .hasPrefix("smc:") ? 6 : 3
+
+                return reading.value.isFinite && reading
+                    .value >= 0 &&
+                    (reading.sampledAt.map { time in
+                        counters.uptime >= time && counters.uptime - time <= maximumAge
+                    } ?? true)
+            },
+            profile: profile,
+            errors: counters.errors,
+            physicalCores: counters.physicalCores,
+            continuity: continuity,
+            processorDetails: counters.processorDetails,
+            processCount: counters.processCount,
+            graphics: counters.graphics
+        )
         samples.append(sample)
         samples.removeAll { counters.uptime - $0.id > Self.duration }
-        if samples.count > Self.maximumSamples { samples.removeFirst(samples.count - Self.maximumSamples) }
+
+        if samples.count > Self.maximumSamples {
+            samples.removeFirst(samples.count - Self.maximumSamples)
+        }
+
         previous = counters
     }
 }

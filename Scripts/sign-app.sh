@@ -17,6 +17,7 @@ fi
 sign_entitlements="$(mktemp -t ReYogaEntitlements.XXXXXXXX)"
 trap 'rm -f "$sign_entitlements"' EXIT
 plutil -convert xml1 -o "$sign_entitlements" "$sign_root/ReYogaSMCApp/ReYogaSMCApp.entitlements"
+# Ad-hoc development signatures omit timestamps; distribution identities enable hardened runtime and timestamps.
 sign_options=(--timestamp=none)
 if [ "$sign_identity" != "-" ]; then sign_options=(--options runtime --timestamp); fi
 while IFS= read -r -d '' library; do

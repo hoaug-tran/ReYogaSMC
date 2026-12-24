@@ -1,4 +1,5 @@
 """Run the actual Swift analyzer, then compile and execute its generated AML."""
+
 import base64
 import json
 import pathlib
@@ -34,12 +35,21 @@ class ThinkPadAnalysisTests(unittest.TestCase):
         cls.work = tempfile.TemporaryDirectory()
         cls.folder = pathlib.Path(cls.work.name)
         main = cls.folder / 'main.swift'
-        main.write_text((ROOT / 'ReYogaSMCApp/Shared/LocalizedKey.swift').read_text(encoding='utf-8') + '\n' +
-                        (ROOT / 'ReYogaSMCApp/Hardware/ACPI/ThinkPadACPI.swift').read_text(encoding='utf-8') + '\n' +
-                        (ROOT / 'Tests/thinkpad_acpi.swift').read_text(encoding='utf-8'), encoding='utf-8')
+        main.write_text(
+            (ROOT / 'ReYogaSMCApp/Shared/LocalizedKey.swift').read_text(encoding='utf-8')
+            + '\n'
+            + (ROOT / 'ReYogaSMCApp/Hardware/ACPI/ThinkPadACPI.swift').read_text(encoding='utf-8')
+            + '\n'
+            + (ROOT / 'Tests/thinkpad_acpi.swift').read_text(encoding='utf-8'),
+            encoding='utf-8',
+        )
         cls.runner = cls.folder / 'analyze'
-        result = subprocess.run(['swiftc', '-swift-version', '5', str(main), '-o', str(cls.runner)],
-                                capture_output=True, text=True, timeout=60)
+        result = subprocess.run(
+            ['swiftc', '-swift-version', '5', str(main), '-o', str(cls.runner)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         if result.returncode:
             cls.work.cleanup()
             raise AssertionError(result.stdout + result.stderr)
@@ -49,15 +59,20 @@ class ThinkPadAnalysisTests(unittest.TestCase):
         cls.work.cleanup()
 
     def analyze(self, source=None, ec='EC', live=None, extra=()):
-        request = dict(ec=rf'\_SB.PCI0.LPCB.{ec}', hkey=rf'\_SB.PCI0.LPCB.{ec}.HKEY',
-                       protocolLayout=dict(FanControlOffset=0x2f, FanRPMOffset=0x84),
-                       live=live or {key: False for key in HELPERS},
-                       template=(ROOT / 'HardwareProfiles/SSDT-ThinkPad.template.dsl').read_text(encoding='utf-8'),
-                       tables=[dict(name='DSDT.aml', source=source or dsdt(ec))] + list(extra))
+        request = dict(
+            ec=rf'\_SB.PCI0.LPCB.{ec}',
+            hkey=rf'\_SB.PCI0.LPCB.{ec}.HKEY',
+            protocolLayout=dict(FanControlOffset=0x2F, FanRPMOffset=0x84),
+            live=live or {key: False for key in HELPERS},
+            template=(ROOT / 'HardwareProfiles/SSDT-ThinkPad.template.dsl').read_text(encoding='utf-8'),
+            tables=[dict(name='DSDT.aml', source=source or dsdt(ec))] + list(extra),
+        )
         return self.request(request)
 
     def request(self, request):
-        result = subprocess.run([str(self.runner)], input=json.dumps(request), capture_output=True, text=True, timeout=15)
+        result = subprocess.run(
+            [str(self.runner)], input=json.dumps(request), capture_output=True, text=True, timeout=15
+        )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
@@ -80,9 +95,13 @@ class ThinkPadAnalysisTests(unittest.TestCase):
         self.assertGreater(evidence['definitions'][0]['line'], 0)
 
     def test_reject_wrong_arity_field_collision_inactive_and_duplicates(self):
-        for methods in ['Method (RE1B, 2) {}', 'Name (RE1B, One)',
-                        'Field (ECOR, ByteAcc, NoLock, Preserve) { RE1B, 8 }',
-                        'Method (RE1B, 1) {}', 'Method (RE1B, 1) {} Method (RE1B, 1) {}']:
+        for methods in [
+            'Method (RE1B, 2) {}',
+            'Name (RE1B, One)',
+            'Field (ECOR, ByteAcc, NoLock, Preserve) { RE1B, 8 }',
+            'Method (RE1B, 1) {}',
+            'Method (RE1B, 1) {} Method (RE1B, 1) {}',
+        ]:
             with self.subTest(methods=methods):
                 self.assertIn('error', self.analyze(dsdt(methods=methods)))
 
@@ -105,23 +124,32 @@ class ThinkPadAnalysisTests(unittest.TestCase):
         Scope (\_SB.PCI0.LPCB.EC.HKEY) { Method (CSSI, 1) {} }
         Method (XOSI, 1) { Return (Zero) }
         }'''
-        result = self.analyze(live={key: key == 'CSSI' for key in HELPERS},
-                              extra=[dict(name='existing.aml', source=patch)])
+        result = self.analyze(
+            live={key: key == 'CSSI' for key in HELPERS}, extra=[dict(name='existing.aml', source=patch)]
+        )
         self.assertEqual(result['report']['preserved'], ['CSSI'])
         self.assertTrue(result['report']['warnings'])
 
     def test_fan_layout_must_be_statically_proven_before_adding_ec_writes(self):
-        for source in [dsdt().replace('HFSP, 8', 'HFSP, 16'), dsdt().replace('Offset (0x2F)', 'Offset (0x3F)'),
-                       dsdt().replace('HFSP, 8', 'HFSP, SIZE'), dsdt().replace('EmbeddedControl', 'SystemMemory'),
-                       dsdt().replace('HSPD, 16', 'HSPD, 8'), dsdt().replace('Offset (0x84)', 'Offset (0x85)'),
-                       dsdt().replace('Offset (0x84)', 'Offset (DYN0)'), dsdt().replace('Zero, 0x100', 'One, 0xFF')]:
+        for source in [
+            dsdt().replace('HFSP, 8', 'HFSP, 16'),
+            dsdt().replace('Offset (0x2F)', 'Offset (0x3F)'),
+            dsdt().replace('HFSP, 8', 'HFSP, SIZE'),
+            dsdt().replace('EmbeddedControl', 'SystemMemory'),
+            dsdt().replace('HSPD, 16', 'HSPD, 8'),
+            dsdt().replace('Offset (0x84)', 'Offset (0x85)'),
+            dsdt().replace('Offset (0x84)', 'Offset (DYN0)'),
+            dsdt().replace('Zero, 0x100', 'One, 0xFF'),
+        ]:
             self.assertIn('do not match', self.analyze(source)['error'])
         source = dsdt().replace('Offset (0x2F)', 'DYN0, SIZE, Offset (0x2F)')
         self.assertTrue(self.analyze(source)['report']['fanLayout']['verified'])
 
     def test_amd_thinkpad_system_memory_ec_layout(self):
-        source = dsdt().replace('OperationRegion (ECOR, EmbeddedControl, Zero, 0x100)',
-                                'OperationRegion (ECOR, SystemMemory, 0xFE00DA00, 0xFF)')
+        source = dsdt().replace(
+            'OperationRegion (ECOR, EmbeddedControl, Zero, 0x100)',
+            'OperationRegion (ECOR, SystemMemory, 0xFE00DA00, 0xFF)',
+        )
         result = self.analyze(source)
         self.assertEqual(set(result['report']['added']), set(HELPERS))
         self.assertTrue(result['report']['fanLayout']['verified'])
@@ -137,7 +165,7 @@ class ThinkPadAnalysisTests(unittest.TestCase):
             'OperationRegion (ECOR, SystemMemory, 0x8000, 0xFF)',
             'OperationRegion (ECOR, SystemMemory, Zero, 0x100)',
             'OperationRegion (ECOR, SystemMemory, 0xFE00DA01, 0xFF)',
-            'OperationRegion (ECOR, SystemMemory, 0xFE00DA00, 0x20)'
+            'OperationRegion (ECOR, SystemMemory, 0xFE00DA00, 0x20)',
         ]:
             with self.subTest(region=bad_region):
                 source = dsdt().replace('OperationRegion (ECOR, EmbeddedControl, Zero, 0x100)', bad_region)
@@ -151,8 +179,10 @@ class ThinkPadAnalysisTests(unittest.TestCase):
         self.assertIn('Conflicting', self.analyze(dsdt(methods='Alias (HSPD, RE1B)'))['error'])
 
     def test_all_present_is_no_patch_needed(self):
-        source = dsdt(methods=' '.join(f'Method ({key}, {argc}) {{}}' for key, argc in HELPERS.items() if key != 'CSSI'),
-                      hkey_methods='Method (CSSI, 1) {}')
+        source = dsdt(
+            methods=' '.join(f'Method ({key}, {argc}) {{}}' for key, argc in HELPERS.items() if key != 'CSSI'),
+            hkey_methods='Method (CSSI, 1) {}',
+        )
         self.assertIn('no SSDT is needed', self.analyze(source, live={key: True for key in HELPERS})['error'])
 
     def test_table_checksum_size_and_signature(self):
@@ -162,6 +192,7 @@ class ThinkPadAnalysisTests(unittest.TestCase):
             data[4:8] = len(data).to_bytes(4, 'little')
             data[9] = -sum(data) & 255
             return data
+
         dsdt_table, ssdt_table = table('DSDT'), table('SSDT')
         encode = lambda tables: dict(aml=[base64.b64encode(x).decode() for x in tables])
         self.assertTrue(self.request(encode([dsdt_table, ssdt_table]))['valid'])
@@ -175,21 +206,33 @@ class ThinkPadAnalysisTests(unittest.TestCase):
         live['ECCapability'] = 'RW'
         request = dict(expected='fingerprint', loaded=['fingerprint'], live=live)
         self.assertTrue(self.request(dict(verify=request))['valid'])
-        for change in [dict(expected=None), dict(loaded=[]), dict(live={**live, 'RE1B': False}), dict(live={**live, 'ECCapability': 'RO'})]:
+        for change in [
+            dict(expected=None),
+            dict(loaded=[]),
+            dict(live={**live, 'RE1B': False}),
+            dict(live={**live, 'ECCapability': 'RO'}),
+        ]:
             self.assertIn('error', self.request(dict(verify={**request, **change})))
 
     def test_installed_aml_normalizes_only_osi_rename_and_checksum(self):
         original = bytearray(36) + b'_OSI'
         renamed = bytearray(original)
-        renamed[-4:] = b'XOSI'; renamed[9] = 44
-        changed = bytearray(renamed); changed[-1] = ord('X')
-        response = self.request(dict(normalize=[base64.b64encode(x).decode() for x in [original, renamed, changed]]))['normalized']
+        renamed[-4:] = b'XOSI'
+        renamed[9] = 44
+        changed = bytearray(renamed)
+        changed[-1] = ord('X')
+        response = self.request(dict(normalize=[base64.b64encode(x).decode() for x in [original, renamed, changed]]))[
+            'normalized'
+        ]
         self.assertEqual(response[0], response[1])
         self.assertNotEqual(response[0], response[2])
 
     def test_real_localization_renders_vietnamese_and_preserves_namespace(self):
-        for key, phrase in [('Conflicting object or method argument count at %@', 'Xung đột'),
-                            ('Full Speed', 'Tốc độ tối đa'), ('BIOS Auto', 'BIOS')]:
+        for key, phrase in [
+            ('Conflicting object or method argument count at %@', 'Xung đột'),
+            ('Full Speed', 'Tốc độ tối đa'),
+            ('BIOS Auto', 'BIOS'),
+        ]:
             translated = self.request(dict(localize=dict(bundle=str(ROOT / 'vi.lproj'), key=key)))['text']
             self.assertIn(phrase, translated)
             if '%@' in key:
@@ -204,15 +247,21 @@ class ThinkPadAnalysisTests(unittest.TestCase):
             for name, source in [('base', dsdt()), ('generated', result['source'])]:
                 path = directory / (name + '.dsl')
                 path.write_text(source, encoding='utf-8')
-                compile_result = subprocess.run(['iasl', '-p', str(directory / name), str(path)],
-                                                capture_output=True, text=True, timeout=15)
+                compile_result = subprocess.run(
+                    ['iasl', '-p', str(directory / name), str(path)], capture_output=True, text=True, timeout=15
+                )
                 self.assertEqual(compile_result.returncode, 0, compile_result.stdout + compile_result.stderr)
             path = directory / 'generated.aml'
             data = bytearray(path.read_bytes().replace(b'_OSI', b'XOSI'))
             data[9] = (data[9] - sum(data)) & 255
             path.write_bytes(data)
-            runtime = subprocess.run(['acpiexec', '-b', 'osi install Darwin; load generated.aml; execute CHEK', 'base.aml'],
-                                     cwd=directory, capture_output=True, text=True, timeout=15)
+            runtime = subprocess.run(
+                ['acpiexec', '-b', 'osi install Darwin; load generated.aml; execute CHEK', 'base.aml'],
+                cwd=directory,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
             self.assertIn('[Integer] = FFFFFFFFFFFFFFFE', runtime.stdout + runtime.stderr)
             self.assertNotIn('AE_ALREADY_EXISTS', runtime.stdout + runtime.stderr)
 

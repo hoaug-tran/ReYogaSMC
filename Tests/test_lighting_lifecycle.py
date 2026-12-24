@@ -1,9 +1,11 @@
 """Replay production RGB discovery/shutdown ordering without AppKit or hardware."""
+
 import pathlib
 import shutil
 import subprocess
 import tempfile
 import unittest
+
 try:
     from .source_tools import function
 except ImportError:
@@ -16,9 +18,17 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 class LightingLifecycleTests(unittest.TestCase):
     def test_discovery_retry_and_shutdown(self):
         source = (ROOT / 'ReYogaSMCApp/Hardware/Lighting/HardwareLightingManager.swift').read_text(encoding='utf-8')
-        methods = '\n'.join(function(source, signature) for signature in (
-            'func detect(', 'func beginShutdown(', 'private func publish(', 'func shutdownOnHardwareQueue(',
-            'func prepareForSleep(', 'func restoreAfterWake('))
+        methods = '\n'.join(
+            function(source, signature)
+            for signature in (
+                'func detect(',
+                'func beginShutdown(',
+                'private func publish(',
+                'func shutdownOnHardwareQueue(',
+                'func prepareForSleep(',
+                'func restoreAfterWake(',
+            )
+        )
         fixture = r'''
 import Foundation
 import Dispatch
@@ -195,11 +205,25 @@ print("PASS RGB lifecycle: queued completion, retry ordering, publication guards
         with tempfile.TemporaryDirectory() as folder:
             folder = pathlib.Path(folder)
             main = folder / 'main.swift'
-            main.write_text((ROOT / 'ReYogaSMCApp/Hardware/HardwareFeedback.swift').read_text(encoding='utf-8') + '\n' + fixture, encoding='utf-8')
+            main.write_text(
+                (ROOT / 'ReYogaSMCApp/Hardware/HardwareFeedback.swift').read_text(encoding='utf-8') + '\n' + fixture,
+                encoding='utf-8',
+            )
             executable = folder / 'lighting-lifecycle.exe'
-            build = subprocess.run([shutil.which('swiftc'), '-swift-version', '5',
-                                    str(ROOT / 'ReYogaSMCApp/Shared/OperationCancellation.swift'), str(main), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                [
+                    shutil.which('swiftc'),
+                    '-swift-version',
+                    '5',
+                    str(ROOT / 'ReYogaSMCApp/Shared/OperationCancellation.swift'),
+                    str(main),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

@@ -5,8 +5,11 @@ struct SidebarMaterial: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
-        if reduceTransparency || contrast == .increased { Color(NSColor.controlBackgroundColor) }
-        else { SidebarVisualEffect() }
+        if reduceTransparency || contrast == .increased {
+            Color(NSColor.controlBackgroundColor)
+        } else {
+            SidebarVisualEffect()
+        }
     }
 }
 
@@ -16,8 +19,10 @@ private struct SidebarVisualEffect: NSViewRepresentable {
         view.material = .sidebar
         view.blendingMode = .behindWindow
         view.state = .followsWindowActiveState
+
         return view
     }
+
     func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
@@ -33,7 +38,10 @@ struct StateAnimation<Value: Equatable>: ViewModifier {
     }
 }
 
-private struct SymbolPressedKey: EnvironmentKey { static let defaultValue = false }
+private struct SymbolPressedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 private extension EnvironmentValues {
     var symbolPressed: Bool {
         get { self[SymbolPressedKey.self] }
@@ -47,7 +55,10 @@ struct AnimatedSymbol: View {
     @Environment(\.symbolPressed) private var pressed
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    init(_ name: String) { self.name = name }
+    init(_ name: String) {
+        self.name = name
+    }
+
     var body: some View {
         Image(systemName: name)
             .scaleEffect(reduceMotion || !enabled ? 1 : pressed ? 0.90 : hovering ? 1.10 : 1)
@@ -61,15 +72,23 @@ struct AnimatedSymbol: View {
 struct SymbolLabel: View {
     let title: String
     let icon: String
-    init(_ title: String, systemImage: String) { self.title = title; icon = systemImage }
+    init(_ title: String, systemImage: String) {
+        self.title = title
+        icon = systemImage
+    }
+
     var body: some View {
-        HStack(spacing: 6) { AnimatedSymbol(icon); Text(localizedMessage(title)) }
-            .accessibilityElement(children: .combine)
+        HStack(spacing: 6) { AnimatedSymbol(icon)
+            Text(localizedMessage(title))
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
 struct FeedbackButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { FeedbackButtonBody(configuration: configuration) }
+    func makeBody(configuration: Configuration) -> some View {
+        FeedbackButtonBody(configuration: configuration)
+    }
 }
 
 struct NavigationButtonStyle: ButtonStyle {
@@ -113,19 +132,31 @@ struct ControlSection<Content: View>: View {
     let fillsRow: Bool
     let help: String?
     init(_ title: String, help: String? = nil, fillsRow: Bool = false, @ViewBuilder content: () -> Content) {
-        self.title = title; self.help = help; self.fillsRow = fillsRow; self.content = content()
+        self.title = title
+        self.help = help
+        self.fillsRow = fillsRow
+        self.content = content()
     }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
-                Text(localizedMessage(title)).font(.system(size: 12, weight: .semibold)).foregroundColor(.secondary).accessibilityAddTraits(.isHeader)
-                if let help = help { ContextHelp(title: title, message: help) }
+                Text(localizedMessage(title)).font(.system(size: 12, weight: .semibold)).foregroundColor(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+
+                if let help = help {
+                    ContextHelp(title: title, message: help)
+                }
             }
+
             VStack(alignment: .leading, spacing: 0) { content }
                 .frame(maxWidth: .infinity, maxHeight: fillsRow ? .infinity : nil, alignment: .topLeading)
                 .padding(10).background(AppTheme.surface)
                 .cornerRadius(12)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(contrast == .increased ? 0.4 : 0.045), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(
+                    Color.primary.opacity(contrast == .increased ? 0.4 : 0.045),
+                    lineWidth: 1
+                ))
         }.frame(maxWidth: .infinity, maxHeight: fillsRow ? .infinity : nil, alignment: .topLeading)
     }
 }
@@ -155,7 +186,10 @@ private struct FeatureRow: View {
     let available: Bool
     let reason: String
     let action: () -> Void
-    private var color: Color { AppTheme.feature(icon) }
+    private var color: Color {
+        AppTheme.feature(icon)
+    }
+
     var body: some View {
         HStack(spacing: 8) {
             Group {
@@ -178,9 +212,19 @@ private struct FeatureRow: View {
                     .stroke(available && isOn ? color.opacity(0.24) : Color.primary.opacity(0.08), lineWidth: 0.5)
             )
             VStack(alignment: .leading, spacing: 4) {
-                Text(localizedMessage(title)).font(.system(size: 12, weight: .medium)).fixedSize(horizontal: false, vertical: true)
-                if !available { Text(localizedMessage(reason)).font(.system(size: 11)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true) }
+                Text(localizedMessage(title)).font(.system(size: 12, weight: .medium)).fixedSize(
+                    horizontal: false,
+                    vertical: true
+                )
+
+                if !available {
+                    Text(localizedMessage(reason)).font(.system(size: 11)).foregroundColor(.secondary).fixedSize(
+                        horizontal: false,
+                        vertical: true
+                    )
+                }
             }
+
             Spacer(minLength: 8)
             Text(localizedMessage(available ? (isOn ? loc(.commonOn) : loc(.commonOff)) : loc(.commonUnavailable)))
                 .font(.system(size: 11, weight: isOn && available ? .semibold : .regular))
@@ -189,7 +233,8 @@ private struct FeatureRow: View {
                 .background(isOn && available ? color.opacity(0.10) : Color.clear).cornerRadius(5)
             Toggle(title, isOn: Binding(get: { isOn }, set: { _ in action() }))
                 .labelsHidden().toggleStyle(SwitchToggleStyle()).accentColor(color).disabled(!available)
-                .accessibilityLabel(localizedMessage(title)).accessibilityHint(localizedMessage(available ? "" : reason))
+                .accessibilityLabel(localizedMessage(title))
+                .accessibilityHint(localizedMessage(available ? "" : reason))
         }.padding(.vertical, 5).frame(minHeight: 40)
     }
 }
@@ -203,14 +248,33 @@ struct ControlFeatureRow: View {
     let available: Bool
     let action: () -> Void
 
-    init(_ manager: HardwareManager, _ titleKey: LocalizedKey, _ key: String, _ icon: String,
-         _ state: Bool, _ available: Bool, action: @escaping () -> Void) {
-        self.manager = manager; self.titleKey = titleKey; self.key = key; self.icon = icon
-        self.state = state; self.available = available; self.action = action
+    init(
+        _ manager: HardwareManager,
+        _ titleKey: LocalizedKey,
+        _ key: String,
+        _ icon: String,
+        _ state: Bool,
+        _ available: Bool,
+        action: @escaping () -> Void
+    ) {
+        self.manager = manager
+        self.titleKey = titleKey
+        self.key = key
+        self.icon = icon
+        self.state = state
+        self.available = available
+        self.action = action
     }
+
     var body: some View {
-        FeatureRow(title: loc(titleKey), icon: icon, isOn: state, available: available,
-                   reason: manager.featureStatus[key]?.reason ?? "No verified interface on this device", action: action)
-            .disabled(manager.applyingControl == key)
+        FeatureRow(
+            title: loc(titleKey),
+            icon: icon,
+            isOn: state,
+            available: available,
+            reason: manager.featureStatus[key]?.reason ?? "No verified interface on this device",
+            action: action
+        )
+        .disabled(manager.applyingControl == key)
     }
 }

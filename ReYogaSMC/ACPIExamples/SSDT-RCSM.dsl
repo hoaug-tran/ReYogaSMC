@@ -1,3 +1,8 @@
+/* Manual lid-event interception example. XQ0D must be the renamed original
+ * lid-open query on the target firmware; do not apply a generic binary rename.
+ * GCSM returns the local suppression flag; SCSM stores a Boolean policy.
+ * This suppresses one firmware query path, not the physical lid sensor itself.
+ */
 /*
  * Sample SSDT to disable lid open
  */

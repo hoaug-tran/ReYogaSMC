@@ -1,14 +1,10 @@
 """Automated validation of all hardware profile JSON files in HardwareProfiles/"""
+
 import json
 import pathlib
 import unittest
 
-REQUIRED_KEYS_COMMON = {
-    "schema_version",
-    "kind",
-    "id",
-    "name"
-}
+REQUIRED_KEYS_COMMON = {"schema_version", "kind", "id", "name"}
 
 REQUIRED_KEYS_ACPI = {
     "machine_types",
@@ -17,7 +13,7 @@ REQUIRED_KEYS_ACPI = {
     "rpm_scale",
     "battery_conservation_mask",
     "battery_rapidcharge_mask",
-    "native_telemetry"
+    "native_telemetry",
 }
 
 RETIRED_KEYS_MMIO_WRITES = {
