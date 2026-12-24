@@ -224,6 +224,11 @@ struct ReYogaVPC {
     UInt32 activeThermalProfile = 2;
     OSDictionary version, published, lastMutation, lastReadback, lastGet, lastWakeRecovery;
     OSDictionary *DYTCVersion = &version;
+
+    ~ReYogaVPC() {
+        if (DYTCVersion != &version)
+            DYTCVersion->release();
+    }
     const char *setThermalControl = "DYTC";
     int evaluateIntegerParam(const char *, UInt32 *out, unsigned raw) {
         return firmware.command(raw, out);
