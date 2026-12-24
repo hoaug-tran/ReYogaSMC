@@ -169,9 +169,9 @@ struct ContextHelp: View {
     @State private var presented = false
     var body: some View {
         Button(action: { presented.toggle() }) {
-            Image(systemName: isWarning ? "exclamationmark.circle.fill" : "questionmark.circle")
-                .font(.system(size: isWarning ? 14 : 12))
-                .foregroundColor(isWarning ? .yellow : .secondary).frame(width: 18, height: 18).contentShape(Rectangle())
+            Image(systemName: isWarning ? "exclamationmark.circle" : "questionmark.circle")
+                .font(.system(size: isWarning ? 14 : 12, weight: isWarning ? .semibold : .regular))
+                .foregroundColor(isWarning ? AppTheme.warning : .secondary).frame(width: 18, height: 18).contentShape(Rectangle())
         }.buttonStyle(PlainButtonStyle())
             .help(localizedMessage(message))
             .accessibilityLabel(localizedMessage("Help for %@", localizedMessage(title)))

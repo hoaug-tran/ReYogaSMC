@@ -14,7 +14,7 @@ struct OverviewPage: View {
                     if manager.modelNeedsOEMNames {
                         ContextHelp(
                             title: manager.modelName,
-                            message: "The exact laptop model could not be detected.\n\n1. Open EFI/OC/config.plist and find Misc > Security > ExposeSensitiveData.\n2. Add 0x08 to the value: 0x06 becomes 0x0E. ProperTree shows plain numbers, so 6 becomes 14.\n3. Save and restart.",
+                            message: "The exact laptop model could not be detected because OpenCore is hiding the firmware product name.\n\nFollow these steps so the app can show the correct model:\n\n1. Open EFI/OC/config.plist and find Misc > Security > ExposeSensitiveData.\n2. Add 0x08 to the current value. For example, 0x06 becomes 0x0E. ProperTree shows plain numbers, so 6 becomes 14.\n3. Save the file and restart the computer.",
                             isWarning: true
                         )
                     }

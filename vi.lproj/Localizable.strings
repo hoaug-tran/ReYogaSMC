@@ -492,7 +492,7 @@
 "Original machine type or BIOS family unavailable; generic ACPI/WMI interfaces remain available" = "Không có mã máy gốc hoặc họ BIOS; các giao diện ACPI/WMI chung vẫn khả dụng";
 "PCI subsystem ID" = "ID subsystem PCI";
 "Shared PCI subsystem ID" = "ID subsystem PCI dùng chung cho nhiều model";
-"The exact laptop model could not be detected.\n\n1. Open EFI/OC/config.plist and find Misc > Security > ExposeSensitiveData.\n2. Add 0x08 to the value: 0x06 becomes 0x0E. ProperTree shows plain numbers, so 6 becomes 14.\n3. Save and restart." = "Chưa nhận diện được chính xác model máy.\n\n1. Mở EFI/OC/config.plist và tìm Misc > Security > ExposeSensitiveData.\n2. Cộng thêm 0x08 vào giá trị: 0x06 thành 0x0E. ProperTree hiện số thường, nên 6 thành 14.\n3. Lưu lại rồi khởi động lại máy.";
+"The exact laptop model could not be detected because OpenCore is hiding the firmware product name.\n\nFollow these steps so the app can show the correct model:\n\n1. Open EFI/OC/config.plist and find Misc > Security > ExposeSensitiveData.\n2. Add 0x08 to the current value. For example, 0x06 becomes 0x0E. ProperTree shows plain numbers, so 6 becomes 14.\n3. Save the file and restart the computer." = "Chưa nhận diện được chính xác model máy vì OpenCore đang ẩn tên sản phẩm trong firmware.\n\nHãy làm theo các bước sau để ứng dụng hiển thị đúng tên máy:\n\n1. Mở EFI/OC/config.plist và tìm Misc > Security > ExposeSensitiveData.\n2. Cộng thêm 0x08 vào giá trị hiện tại. Ví dụ, 0x06 sẽ thành 0x0E. ProperTree hiển thị số thường, nên 6 sẽ thành 14.\n3. Lưu tệp rồi khởi động lại máy.";
 "Palm Detected" = "Phát hiện lòng bàn tay";
 "Palm Undetected" = "Không còn phát hiện lòng bàn tay";
 "Per-key" = "Từng phím";
