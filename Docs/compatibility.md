@@ -34,13 +34,13 @@ App profile IDs and firmware mode codes are separate contracts:
 | Balanced | `2` | `0x0f` with enable clear | `5` | `3` |
 | Performance | `3` | `0x02` | `7` | `4` |
 
-On revision 4, an explicit `MODE_INVALID` (`0x0a`) rejection of MMC Quiet `0x03` permits one retry using `0x01`. Accepted legacy mode is cached for subsequent selections and readback. The supplied ThinkPad T480 BIOS 1.51 DSDT uses this encoding; its beta.3 capture reports Quiet successfully. This fallback was introduced in beta.3.
+On revision 4, an explicit `MODE_INVALID` (`0x0a`) rejection of MMC Quiet `0x03` permits one retry using `0x01`. Accepted legacy mode is cached for subsequent selections and readback. The ThinkPad T480 BIOS 1.51 DSDT uses this encoding.
 
-An explicit `DPTF_UNAVAILABLE` (`0x06`) response blocks profile controls even if `FCAP` advertises the function. Captured ThinkPad X1 Tablet Gen 3 BIOS 1.51 exposes revision 4.2 and `FCAP = 0x3c15`; its DSDT gates dependent profile commands on `DPTE`. This is a firmware condition, not evidence that the supplied X1 log contains a rejected profile request. ReYogaSMC never forces `DPTE = 1`. After rejection on an FCAP interface, recovery requires both a successful status read and the firmware-owned dependency ready bit. Missing or clear dependency status keeps controls blocked; polling does not issue profile SET commands to test recovery.
+An explicit `DPTF_UNAVAILABLE` (`0x06`) response blocks profile controls even if `FCAP` advertises the function. For example, ThinkPad X1 Tablet Gen 3 BIOS 1.51 reports revision 4.2 and `FCAP = 0x3c15`, and its DSDT gates dependent profile commands on `DPTE`. ReYogaSMC never sets `DPTE`. After rejection on an FCAP interface, recovery requires both a successful status read and the firmware-owned dependency ready bit. Missing or clear dependency status keeps controls blocked; polling does not issue profile SET commands to test recovery.
 
 Polling preserves CQL, and wake attempts to restore the active profile when eligible. If CQL masks PSC readback and the named ACPI field is unreadable, the driver retains the configured profile. STP and CQL remain separate from the selected power profile.
 
-DYTC diagnostics distinguish transport status from firmware status: `FirmwareStatus = 1` (`DYTC_SUCCESS`) means success, paired with `FirmwareSuccess = true`. The beta.2 `FirmwareError` field used the same status byte despite its misleading name; beta.3 renamed it. Captured fixtures and command replays verify software behavior, not physical power or clock changes on every BIOS.
+DYTC diagnostics distinguish transport status from firmware status: `FirmwareStatus = 1` (`DYTC_SUCCESS`) means success, paired with `FirmwareSuccess = true`.
 
 ## IdeaPad, Yoga, Legion, and LOQ
 

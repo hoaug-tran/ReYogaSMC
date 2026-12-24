@@ -32,7 +32,7 @@ Clicking the menu bar icon displays the identified model, active sensor readings
 
 ## Diagnostics export and live log
 
-**Support tools** groups diagnostic export and the local log folder above the ACPI generation and verification actions. The section's **?** button explains collection, redaction and ACPI requirements. Verification output appears below the actions, followed by the saved export and **Show in Finder**. Current driver state remains available; the connection-history panel has been removed.
+**Support tools** groups diagnostic export and the local log folder above the ACPI generation and verification actions. The section's **?** button explains collection, redaction and ACPI requirements. Verification output appears below the actions, followed by the saved export and **Show in Finder**.
 
 Click **Diagnostics -> Export diagnostics** to save a ZIP named with the installed app version and detected firmware model, for example `ReYoga-2.2.2-beta.4-diagnostics-ThinkPad-T14-Gen-1-Intel.zip`. You can edit the suggested name. Unavailable identity uses `unknown-version` or `unknown-model`; filename components are sanitized and bounded. `report.plist` retains the app version, build, Git revision, model and model source even if the archive is renamed. App source code and binaries are not bundled.
 
