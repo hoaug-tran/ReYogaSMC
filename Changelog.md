@@ -2,6 +2,11 @@
 
 ## 2.2.2-beta.4
 
+This release mainly focuses on code cleanup, internal refactoring, diagnostic improvements, and a few remaining fixes before the stable release.
+
+> [!NOTE]
+> This will be the final beta of v2.2.2, provided that all previous issues are resolved and no new issues arise with the newly added features.
+
 ### Added
 
 - Include the installed app version and detected model in suggested diagnostic ZIP names, and retain app build and Git revision in `report.plist` for renamed archives.
