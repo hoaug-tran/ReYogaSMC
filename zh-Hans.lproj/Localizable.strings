@@ -396,6 +396,9 @@
 "Keyboard Japan" = "日文键盘";
 "Keyboard Toggle" = "键盘切换";
 "Keyboard backlight not advertised" = "未声明键盘背光";
+"PrivacyGuard" = "PrivacyGuard 防窥屏";
+"PrivacyGuard state is read-only; use the hardware key to change it" = "PrivacyGuard 状态为只读；请使用机身按键切换";
+"PrivacyGuard not advertised by firmware" = "固件未声明 PrivacyGuard";
 "Keyboard lighting changed" = "键盘灯光已更改";
 "LENOVO_LIGHTING_DATA provider unavailable" = "LENOVO_LIGHTING_DATA 提供方不可用";
 "LID Close" = "合盖";

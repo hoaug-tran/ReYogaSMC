@@ -605,7 +605,7 @@ OSObject *MOF::parse_bmf() {
     if (nbuf[0] != 0x424D4F46)
         errors("header mismatch");
 
-    if (nbuf[2] != 1 | nbuf[3] != 1)
+    if (nbuf[2] != 1 || nbuf[3] != 1)
         errors("pattern mismatch");
 
     if (!parsed)

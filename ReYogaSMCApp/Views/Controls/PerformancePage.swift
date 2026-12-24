@@ -195,7 +195,8 @@ struct PerformancePage: View {
 
             return (
                 manager.monitoringReadings,
-                manager.powerProfilesReady && (1 ... 3).contains(manager.powerProfile) ? manager.powerProfile : nil
+                manager.powerProfilesReady && PowerProfileID.standard.contains(manager.powerProfile) ? manager
+                    .powerProfile : nil
             )
         }
     }

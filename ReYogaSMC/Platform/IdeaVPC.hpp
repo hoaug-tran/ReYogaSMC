@@ -168,7 +168,10 @@ enum {
     VPCCMD_W_BL_POWER = 0x33,
 } VPCCMD;
 
+// VPCR/VPCW handshake bounds, matching ideapad-laptop: wait up to IDEAPAD_EC_TIMEOUT
+// for VPCR(1) to clear, polling inside its 150-300 us window.
 #define IDEAPAD_EC_TIMEOUT (200) /* in ms */
+#define IDEAPAD_EC_POLL_US (250) /* in us */
 
 // KBLC keyboard backlight protocol (from linux/drivers/platform/x86/lenovo/ideapad-laptop.c)
 enum {
@@ -234,6 +237,8 @@ private:
     bool telemetryAwake{true};
     bool safeMode{false};
     bool firmwareTrace{false};
+    // -reytrace covers only the first refreshes and telemetry samples after start.
+    static constexpr UInt32 kTracedFirmwareRefreshes = 4;
     UInt32 firmwareRefreshTraces{0};
     bool bridgeDisabled{false};
     bool detailedTelemetry{false};

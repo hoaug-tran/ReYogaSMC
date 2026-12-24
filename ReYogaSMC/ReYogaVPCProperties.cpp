@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Original work: Copyright (c) 2020 Zhen.
 #include "ReYogaVPC.hpp"
+#include "FirmwareIdentity.hpp"
 
 void ReYogaVPC::setPropertiesGated(OSObject *props) {
     auto dict = OSDynamicCast(OSDictionary, props);
@@ -78,7 +79,7 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
 
         const OSData *table = vpc ? vpc->getACPITableData("DSDT", 0) : nullptr;
 
-        if (table && table->getLength() >= 36 && table->getLength() <= 1024 * 1024) {
+        if (table && ReYogaFirmware::validACPITableLength(table->getLength())) {
             setProperty("ExportedDSDT", const_cast<OSData *>(table));
             setProperty("ACPIExportStatus", static_cast<UInt32>(kIOReturnSuccess), 32);
             AlwaysLog("ACPI DSDT export size=%u", table->getLength());
@@ -137,7 +138,7 @@ void ReYogaVPC::setPropertyGated(const char *key, OSObject *rawValue) {
             return;
         }
 
-        if (value->unsigned64BitValue() > 0x1f) {
+        if (value->unsigned64BitValue() > kAutoBacklightAllBits) {
             AlwaysLog(valueInvalid, autoBacklightPrompt);
         } else if (value->unsigned8BitValue() == automaticBacklightMode) {
             DebugLog(valueMatched, autoBacklightPrompt, automaticBacklightMode);
@@ -426,7 +427,7 @@ bool ReYogaVPC::dumpECOffset(UInt32 value) {
     if (size) {
         UInt32 offset = value & 0xff;
 
-        if (offset + size > 0x100) {
+        if (!ReYogaControl::validECSpan(offset, size)) {
             AlwaysLog("read %d bytes @ 0x%02x exceeded", size, offset);
         } else {
             OSData *result = nullptr;
@@ -435,25 +436,28 @@ bool ReYogaVPC::dumpECOffset(UInt32 value) {
                 const UInt8 *data = reinterpret_cast<const UInt8 *>(result->getBytesNoCopy());
 
                 if (data != nullptr) {
-                    int len = 0x10;
-                    char buf[0x10 * 3 + 1]{};
+                    // Each byte prints as "xx "; the trailing space of a line is replaced by NUL.
+                    constexpr UInt32 kBytesPerLine = 16;
+                    constexpr UInt32 kSingleLineBytes = 8;
+                    char buf[kBytesPerLine * 3 + 1]{};
 
-                    if (size > 8) {
-                        AlwaysLog("%d bytes @ 0x%02x", size, offset);
+                    if (size > kSingleLineBytes) {
+                        AlwaysLog("%u bytes @ 0x%02x", size, offset);
 
-                        for (int i = 0; i < size; i += len) {
-                            memset(buf, 0, len * 3);
+                        for (UInt32 i = 0; i < size; i += kBytesPerLine) {
+                            const UInt32 count = size - i < kBytesPerLine ? size - i : kBytesPerLine;
+                            memset(buf, 0, sizeof(buf));
 
-                            for (int j = 0; j < (len < size - i ? len : size - i); j++)
+                            for (UInt32 j = 0; j < count; j++)
                                 snprintf(buf + 3 * j, 4, "%02x ", data[i + j]);
-                            buf[len * 3 - 1] = '\0';
+                            buf[count * 3 - 1] = '\0';
                             AlwaysLog("0x%02x: %s", offset + i, buf);
                         }
                     } else {
-                        for (int j = 0; j < size; j++)
+                        for (UInt32 j = 0; j < size; j++)
                             snprintf(buf + 3 * j, 4, "%02x ", data[j]);
                         buf[size * 3 - 1] = '\0';
-                        AlwaysLog("%d bytes @ 0x%02x: %s", size, offset, buf);
+                        AlwaysLog("%u bytes @ 0x%02x: %s", size, offset, buf);
                     }
 
                     ret = true;

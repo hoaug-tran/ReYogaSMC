@@ -40,10 +40,14 @@ final class MenuBarControls: NSObject {
         menu.addItem(.separator())
 
         if manager.hasPowerProfiles {
-            var modes = [(1, "leaf.fill"), (2, "speedometer"), (3, "flame.fill")]
+            var modes = [
+                (PowerProfileID.quiet, "leaf.fill"),
+                (PowerProfileID.balanced, "speedometer"),
+                (PowerProfileID.performance, "flame.fill")
+            ]
 
             if manager.supportsCustomThermalMode {
-                modes.append((0xFF, "slider.horizontal.3"))
+                modes.append((PowerProfileID.custom, "slider.horizontal.3"))
             }
 
             for (mode, symbol) in modes {

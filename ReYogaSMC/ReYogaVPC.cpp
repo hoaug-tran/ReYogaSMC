@@ -457,7 +457,7 @@ IOReturn ReYogaVPC::setBacklightPowerState(unsigned long powerStateOrdinal, IOSe
     if (!backlightCap)
         return kIOPMAckImplied;
 
-    if (automaticBacklightMode & BIT(0) || backlightTimeout != 0) {
+    if (automaticBacklightMode & kAutoBacklightSleep || backlightTimeout != 0) {
         updateBacklight();
 
         if (powerStateOrdinal == 0) {
@@ -696,7 +696,7 @@ bool ReYogaVPC::collectFirmwareIdentity(ReYogaFirmware::Identity &identity, bool
     bool validDSDT = false;
     const auto table = vpc ? vpc->getACPITableData("DSDT", 0) : nullptr;
 
-    if (table && table->getLength() >= 36 && table->getLength() <= 1024 * 1024) {
+    if (table && ReYogaFirmware::validACPITableLength(table->getLength())) {
         const auto bytes = static_cast<const UInt8 *>(table->getBytesNoCopy());
         const UInt32 length = bytes[4] | UInt32(bytes[5]) << 8 | UInt32(bytes[6]) << 16 | UInt32(bytes[7]) << 24;
         UInt8 checksum = 0;

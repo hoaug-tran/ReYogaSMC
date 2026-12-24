@@ -69,6 +69,7 @@ class DeviceFlowTests(unittest.TestCase):
             'Hardware/Controls/HardwareFeatureStatus.swift',
             'Hardware/Controls/HardwareSnapshot.swift',
             'Hardware/Controls/HardwareCapabilities.swift',
+            'Hardware/Controls/PowerProfileID.swift',
             'Hardware/Controls/SavedHardwareSettings.swift',
             'Hardware/Controls/PowerLimitInput.swift',
             'Hardware/Profiles/HardwareProfiles.swift',

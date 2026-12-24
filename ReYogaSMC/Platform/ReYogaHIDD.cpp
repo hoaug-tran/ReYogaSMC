@@ -72,10 +72,14 @@ bool ReYogaHIDD::initVPC() {
         return false;
     }
 
+    // HEBC event capability bits for the 5-button array or v2 power button, as tested by
+    // Linux intel-hid button_array_present(); v1 firmware reports only the array bit.
+    constexpr UInt64 kHEBCV2ButtonArrayMask = 0x60000;
+    constexpr UInt64 kHEBCV1ButtonArrayMask = 0x20000;
     UInt64 cap = 0;
 
-    if ((kIOReturnSuccess == evaluateHIDD(INTEL_HID_DSM_HEBC_V2_FN, &cap) && (cap & 0x60000)) ||
-        (kIOReturnSuccess == evaluateHIDD(INTEL_HID_DSM_HEBC_V1_FN, &cap) && (cap & 0x20000))) {
+    if ((kIOReturnSuccess == evaluateHIDD(INTEL_HID_DSM_HEBC_V2_FN, &cap) && (cap & kHEBCV2ButtonArrayMask)) ||
+        (kIOReturnSuccess == evaluateHIDD(INTEL_HID_DSM_HEBC_V1_FN, &cap) && (cap & kHEBCV1ButtonArrayMask))) {
         DebugLog("5 button array or v2 power button is supported");
         initButtonArray();
     }

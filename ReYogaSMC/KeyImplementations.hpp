@@ -164,7 +164,8 @@ typedef struct fanTypeDescStruct {
 } FanTypeDescStruct;
 
 /* Borrow a provider-owned atomic Celsius sample and encode it as SMC sp.
- * readAccess rejects zero and values >=128; producer must outlive key callbacks.
+ * readAccess rejects zero (no sample) and values >= 128, which sp78 cannot represent.
+ * The producer must outlive key callbacks.
  */
 class atomicSpKey : public VirtualSMCValue {
     _Atomic(uint32_t) *currentSensor;

@@ -10,6 +10,19 @@ let stateRoot = URL(fileURLWithPath: "/Library/Application Support/ReYogaSMC/Upd
 /// Payload location for recovery; verified installs replace it with a private extraction path.
 var payloadRoot = URL(fileURLWithPath: "/Library/Application Support/ReYogaSMC/UpdatePayload")
 
+/// Size and timing bounds for root-owned work; exceeding a bound aborts the operation.
+enum InstallerLimits {
+    /// Merged stdout/stderr ceiling for one helper command.
+    static let commandOutputBytes = 1024 * 1024
+    /// Default ceiling for update metadata files.
+    static let metadataBytes = 64 * 1024
+    /// OpenCore config.plist ceiling.
+    static let configurationBytes = 1024 * 1024
+    /// Helper liveness and output polling period, and the grace period after SIGTERM.
+    static let pollMicroseconds: useconds_t = 50_000
+    static let terminationGraceMicroseconds: useconds_t = 100_000
+}
+
 /// Abort the current operation by throwing SupportError.message; the entry point prints it and exits 1.
 func fail(_ message: String) throws -> Never {
     throw SupportError.message(message)
@@ -49,10 +62,10 @@ func run(_ path: String, _ arguments: [String], timeout: TimeInterval = 60) thro
     while process.isRunning {
         let bytes = (try manager.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue ?? 0
 
-        if ProcessInfo.processInfo.systemUptime >= deadline || bytes > 1048576 {
-            // Allow 100 ms for termination, then kill and reap before releasing output resources.
+        if ProcessInfo.processInfo.systemUptime >= deadline || bytes > InstallerLimits.commandOutputBytes {
+            // Allow the grace period for termination, then kill and reap before releasing output resources.
             process.terminate()
-            usleep(100000)
+            usleep(InstallerLimits.terminationGraceMicroseconds)
 
             if process.isRunning {
                 kill(process.processIdentifier, SIGKILL)
@@ -62,8 +75,8 @@ func run(_ path: String, _ arguments: [String], timeout: TimeInterval = 60) thro
             try fail("The installer command exceeded its limit.")
         }
 
-        // Poll process liveness/output every 50 ms without blocking the child on a pipe.
-        usleep(50000)
+        // Poll liveness and output size without blocking the child on a pipe.
+        usleep(InstallerLimits.pollMicroseconds)
     }
 
     process.waitUntilExit()
@@ -88,7 +101,7 @@ func plist(_ path: String, _ arguments: [String]) throws -> [String: Any] {
 
 /// Read a nonempty regular file through a no-follow descriptor; limit is bytes (64 KiB by default).
 /// Reject a symlink at the final path component, oversized files and byte counts that disagree with fstat.
-func read(_ file: URL, limit: Int = 65536) throws -> Data {
+func read(_ file: URL, limit: Int = InstallerLimits.metadataBytes) throws -> Data {
     let descriptor = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
 
     guard descriptor >= 0 else {
@@ -228,7 +241,7 @@ func checkedDriver(_ oc: URL, restoring: Bool = false) throws -> URL {
 
         // OpenCore config.plist may exceed the default metadata limit; allow at most 1 MiB.
         let configuration = try PropertyListSerialization.propertyList(
-            from: read(configuration, limit: 1048576),
+            from: read(configuration, limit: InstallerLimits.configurationBytes),
             format: nil
         ) as? [String: Any]
         let entries = (configuration?["Kernel"] as? [String: Any])?["Add"] as? [[String: Any]] ?? []
@@ -265,7 +278,7 @@ func verifiedArchive(_ stage: URL, key: Data) throws -> (manifest: UpdateManifes
         signature: read(stage.appendingPathComponent("update.sig")),
         publicKey: key
     )
-    let archive = try read(stage.appendingPathComponent(manifest.package), limit: 268435456)
+    let archive = try read(stage.appendingPathComponent(manifest.package), limit: UpdateManifest.maximumPackageBytes)
 
     guard archive.count == manifest.bytes,
           SHA256.hash(data: archive).map({ String(format: "%02x", $0) }).joined() == manifest.sha256 else {
@@ -433,11 +446,14 @@ do {
         defer { _ = try? run("/usr/sbin/diskutil", ["unmount", device]) }
         let driver = try checkedDriver(oc, restoring: true)
         // Bind the root operation to the exact config.plist confirmed by the app.
-        let configHash = SHA256.hash(data: try read(oc.appendingPathComponent("config.plist"), limit: 1048576))
-            .map { String(
-                format: "%02x",
-                $0
-            ) }.joined()
+        let configHash = SHA256.hash(data: try read(
+            oc.appendingPathComponent("config.plist"),
+            limit: InstallerLimits.configurationBytes
+        ))
+        .map { String(
+            format: "%02x",
+            $0
+        ) }.joined()
 
         guard request["configurationHash"] == configHash
         else {

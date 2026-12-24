@@ -59,6 +59,15 @@ struct __attribute__((packed)) WMI_DATA {
 
 extern "C" int ds_dec(void *pin, int lin, void *pout, int lout, int flg);
 
+// Compressed BMOF container (pali/bmfdec): little-endian words "FOMB", version 1,
+// compressed payload length and decompressed length, followed by DS-01 data.
+static constexpr uint32_t kBMOFSignature = 0x424D4F46;
+static constexpr uint32_t kBMOFVersion = 1;
+static constexpr uint32_t kBMOFHeaderBytes = 16;
+// The decoded image starts with five header words; larger images are diagnostic only.
+static constexpr uint32_t kBMOFMinimumDecodedBytes = 20;
+static constexpr uint32_t kBMOFMaximumDecodedBytes = 1024 * 1024;
+
 void le_uuid_dec(uuid_t *in, uuid_t *out) {
     auto source = reinterpret_cast<const UInt8 *>(in);
     auto destination = reinterpret_cast<UInt8 *>(out);
@@ -105,9 +114,9 @@ bool WMI::traceFirmwareCall() {
         return false;
     UInt32 calls = firmwareTraceCalls;
 
-    while (calls < 128) {
+    while (calls < kFirmwareTraceCallLimit) {
         if (OSCompareAndSwap(calls, calls + 1, &firmwareTraceCalls)) {
-            if (calls == 127)
+            if (calls + 1 == kFirmwareTraceCallLimit)
                 AlwaysLog("Firmware trace limit reached; suppressing subsequent calls");
 
             return true;
@@ -431,7 +440,7 @@ bool WMI::parseBMF() {
 
     uint32_t len = data->getLength();
 
-    if (len <= 16) {
+    if (len <= kBMOFHeaderBytes) {
         AlwaysLog("BMF too short");
         data->release();
 
@@ -440,7 +449,7 @@ bool WMI::parseBMF() {
 
     uint32_t *pin = (uint32_t *)(data->getBytesNoCopy());
 
-    if (pin[0] != 0x424D4F46 || pin[1] != 0x01 || pin[2] != len - 16) {
+    if (pin[0] != kBMOFSignature || pin[1] != kBMOFVersion || pin[2] != len - kBMOFHeaderBytes) {
         AlwaysLog("BMF format invalid");
         data->release();
 
@@ -452,7 +461,7 @@ bool WMI::parseBMF() {
 #endif
     uint32_t size = pin[3];
     // Bounded diagnostic metadata cannot exhaust kernel memory on malformed firmware.
-    if (size < 20 || size > 1024 * 1024) {
+    if (size < kBMOFMinimumDecodedBytes || size > kBMOFMaximumDecodedBytes) {
         AlwaysLog("BMF decoded size rejected: %u", size);
         data->release();
 
@@ -467,7 +476,7 @@ bool WMI::parseBMF() {
         return false;
     }
 
-    if (ds_dec((char *)pin + 16, len - 16, pout, size, 0) != size) {
+    if (ds_dec((char *)pin + kBMOFHeaderBytes, len - kBMOFHeaderBytes, pout, size, 0) != size) {
         AlwaysLog("BMF Decompress failed");
         delete[] pout;
         data->release();

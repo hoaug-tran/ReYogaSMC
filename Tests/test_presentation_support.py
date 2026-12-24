@@ -148,6 +148,7 @@ print("PASS nonempty native sensor tiles at both supported widths")
             [
                 'ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift',
                 'ReYogaSMCApp/Views/Components/TelemetryLayout.swift',
+                'ReYogaSMCApp/Hardware/Controls/PowerProfileID.swift',
                 'ReYogaSMCApp/Views/Components/AppTheme.swift',
                 'ReYogaSMCApp/Views/Components/TelemetrySummary.swift',
             ],
@@ -190,6 +191,7 @@ print("PASS line geometry, independent fill regions, invalid sizes and missing-d
 ''',
             [
                 'ReYogaSMCApp/Hardware/Sensors/SystemMetrics.swift',
+                'ReYogaSMCApp/Hardware/Controls/PowerProfileID.swift',
                 'ReYogaSMCApp/Views/Components/AppTheme.swift',
                 'ReYogaSMCApp/Views/Components/MetricCurve.swift',
                 'ReYogaSMCApp/Views/Components/MetricHistoryChart.swift',
@@ -232,7 +234,7 @@ for name in [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, 
 }
 print("PASS chart and large battery digits meet 3:1 against maximum tint in all appearances")
 ''',
-            ['ReYogaSMCApp/Views/Components/AppTheme.swift'],
+            ['ReYogaSMCApp/Hardware/Controls/PowerProfileID.swift', 'ReYogaSMCApp/Views/Components/AppTheme.swift'],
         )
 
     @unittest.skipUnless(sys.platform == 'darwin', 'AppKit requires macOS')
@@ -292,6 +294,7 @@ print("PASS battery boundaries, charging, Low Power Mode, absent battery and all
             [
                 'ReYogaSMCApp/Shared/LocalizedKey.swift',
                 'ReYogaSMCApp/Hardware/Sensors/BatterySnapshot.swift',
+                'ReYogaSMCApp/Hardware/Controls/PowerProfileID.swift',
                 'ReYogaSMCApp/Views/Components/AppTheme.swift',
                 'ReYogaSMCApp/Views/Components/BatterySummary.swift',
             ],

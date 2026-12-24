@@ -91,13 +91,13 @@ struct ProfileSelector: View {
     @Environment(\.colorSchemeContrast) private var contrast
     private var modes: [(Int, String, String)] {
         var items: [(Int, String, String)] = [
-            (1, loc(.profileQuiet), "leaf.fill"),
-            (2, loc(.profileBalanced), "speedometer"),
-            (3, loc(.profilePerformance), "flame.fill")
+            (PowerProfileID.quiet, loc(.profileQuiet), "leaf.fill"),
+            (PowerProfileID.balanced, loc(.profileBalanced), "speedometer"),
+            (PowerProfileID.performance, loc(.profilePerformance), "flame.fill")
         ]
 
         if manager.supportsCustomThermalMode {
-            items.append((0xFF, localizedMessage("Custom"), "slider.horizontal.3"))
+            items.append((PowerProfileID.custom, localizedMessage("Custom"), "slider.horizontal.3"))
         }
 
         return items

@@ -154,7 +154,11 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                     return url
                 }
 
-                let data = try self.fetch(asset("update.json"), limit: 65536, cancellation: cancellation)
+                let data = try self.fetch(
+                    asset("update.json"),
+                    limit: UpdateManifest.maximumManifestBytes,
+                    cancellation: cancellation
+                )
                 let signature = try self.fetch(asset("update.sig"), limit: 64, cancellation: cancellation)
                 let manifest = try UpdateManifest.verified(data, signature: signature, publicKey: key)
                 let current = ReleaseService.installedVersion() ?? "0"

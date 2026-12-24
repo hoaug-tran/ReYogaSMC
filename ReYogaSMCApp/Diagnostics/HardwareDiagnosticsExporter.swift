@@ -169,6 +169,7 @@ enum HardwareDiagnosticsExporter {
                 "LightingCommandStage",
                 "CameraEnabled",
                 "CameraShutterActive",
+                "PrivacyGuardActive",
                 "YogaMode",
                 "YogaModeWMI",
                 "MuteLEDSupport",

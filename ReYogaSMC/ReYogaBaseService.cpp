@@ -5,6 +5,9 @@
 
 OSDefineMetaClassAndStructors(ReYogaBaseService, IOService);
 
+// Matching-notification priority, not a timeout: higher values run earlier. Same value as upstream YogaSMC.
+static constexpr SInt32 kNotificationPriority = 10000;
+
 bool ReYogaBaseService::init(OSDictionary *dictionary) {
     if (!super::init(dictionary))
         return false;
@@ -57,10 +60,10 @@ bool ReYogaBaseService::start(IOService *provider) {
         IOServiceMatchingNotificationHandler notificationHandler =
             OSMemberFunctionCast(IOServiceMatchingNotificationHandler, this, &ReYogaBaseService::notificationHandler);
         _publishNotify = addMatchingNotification(gIOFirstPublishNotification, propertyMatch, notificationHandler, this,
-                                                 &_publishNotify, 10000);
+                                                 &_publishNotify, kNotificationPriority);
 
         _terminateNotify = addMatchingNotification(gIOTerminatedNotification, propertyMatch, notificationHandler, this,
-                                                   &_terminateNotify, 10000);
+                                                   &_terminateNotify, kNotificationPriority);
 
         propertyMatch->release();
     }
@@ -284,7 +287,7 @@ IOReturn ReYogaBaseService::method_re1b(UInt32 offset, UInt8 *result, bool logFa
     if (!ec || !(ECAccessCap & ECReadCap))
         return kIOReturnUnsupported;
 
-    if (!result || offset >= 0x100)
+    if (!result || offset >= ReYogaControl::kECAddressSpaceBytes)
         return kIOReturnBadArgument;
     UInt32 raw = 0;
     OSObject *params[1] = {OSNumber::withNumber(offset, 32)};
@@ -313,7 +316,7 @@ IOReturn ReYogaBaseService::method_recb(UInt32 offset, UInt32 size, OSData **dat
     *data = nullptr;
 
     if (ec->validateObject(readECBytes) != kIOReturnSuccess) {
-        UInt8 bytes[0x100];
+        UInt8 bytes[ReYogaControl::kECAddressSpaceBytes];
 
         for (UInt32 i = 0; i < size; ++i) {
             IOReturn status = method_re1b(offset + i, &bytes[i]);
@@ -367,7 +370,7 @@ IOReturn ReYogaBaseService::method_we1b(UInt32 offset, UInt8 value, bool logFail
     if (!ec || !(ECAccessCap & ECWriteCap))
         return kIOReturnUnsupported;
 
-    if (offset >= 0x100)
+    if (offset >= ReYogaControl::kECAddressSpaceBytes)
         return kIOReturnBadArgument;
     OSObject *params[2] = {OSNumber::withNumber(offset, 32), OSNumber::withNumber(value, 8)};
 

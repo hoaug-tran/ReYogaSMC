@@ -12,6 +12,7 @@ void ThinkVPC::updateAll() {
     updateMuteLEDStatus();
     updateMicMuteLEDStatus();
     updateKBDLocale();
+    updatePrivacyGuard();
     updateVPC();
     updateYogaMode();
     updateFans();
@@ -64,21 +65,9 @@ bool ThinkVPC::initVPC() {
         break;
     }
 
-    if (hotkey_all_mask) {
-        for (UInt32 i = 0; i < 0x20; i++) {
-            if ((hotkey_all_mask & BIT(i)) && !setNotificationMask(i, hotkey_all_mask, DHKN_MASK_offset))
-                break;
-        }
-    } else {
+    if (!hotkey_all_mask)
         AlwaysLog("Failed to acquire hotkey_all_mask");
-    }
-
-    if (hotkey_alter_all_mask) {
-        for (UInt32 i = 0; i < 0x20; i++) {
-            if ((hotkey_alter_all_mask & BIT(i)) && !setNotificationMask(i, hotkey_alter_all_mask, DHKF_MASK_offset))
-                break;
-        }
-    }
+    enableNotificationMasks();
 
     setProperty("HKEY Property", KBDProperty);
     KBDProperty->release();
@@ -268,6 +257,8 @@ UInt32 ThinkVPC::updateYogaMode() {
         }
     }
 
+    // GMMS low word is the current posture (1 laptop, 2 flat, 3 tablet, 4 stand, 5 tent);
+    // the high word is the multi-mode type decoded above.
     UInt32 data = mode & 0xf;
 
     switch (data) {
@@ -324,7 +315,10 @@ void ThinkVPC::updateVPC(UInt32 event) {
     UInt32 data = 0;
     UInt64 time = 0;
 
-    switch (result >> 0xC) {
+    // HKEY event codes carry their class in bits 15-12, as in thinkpad-acpi: 0x1xxx hotkeys,
+    // 0x2xxx wake reasons, 0x3xxx bay, 0x4xxx dock and keyboard cover, 0x5xxx lid, tablet and
+    // pen, 0x6xxx key, thermal, AC and palm events, 0x7xxx rfkill. Other classes are logged.
+    switch (result >> 12) {
     case 1:
         switch (result) {
         case TP_HKEY_EV_KBD_LIGHT:
@@ -350,6 +344,15 @@ void ThinkVPC::updateVPC(UInt32 event) {
             toggleKeyboard();
             data = Keyboardenabled;
             break;
+
+        case TP_HKEY_EV_PRIVACYGUARD_TOGGLE: {
+            const bool wasSupported = privacyGuardSupported;
+            updatePrivacyGuard(true);
+
+            if (privacyGuardSupported != wasSupported)
+                updateControlStatus();
+            break;
+        }
 
         case TP_HKEY_EV_AMT_TOGGLE:
         case TP_HKEY_EV_PROFILE_TOGGLE_2024:
@@ -543,17 +546,17 @@ IOReturn ThinkVPC::setPowerStateGated(unsigned long powerStateOrdinal, IOService
     if (powerStateOrdinal == 0) {
         restoreThinkFans();
 
-        if (automaticBacklightMode & BIT(2))
+        if (automaticBacklightMode & kAutoBacklightSST)
             setSSTStatus(3);
 
-        if ((automaticBacklightMode & BIT(3))) {
+        if ((automaticBacklightMode & kAutoBacklightMuteLED)) {
             muteLEDstateSaved = muteLEDstate;
 
             if (muteLEDstate)
                 setMuteLEDStatus(false);
         }
 
-        if ((automaticBacklightMode & BIT(4)) && micMuteLEDSupport) {
+        if ((automaticBacklightMode & kAutoBacklightMicMuteLED) && micMuteLEDSupport) {
             micMuteLEDstateSaved = micMuteLEDstate;
 
             if (micMuteLEDstate)
@@ -561,27 +564,16 @@ IOReturn ThinkVPC::setPowerStateGated(unsigned long powerStateOrdinal, IOService
         }
     } else {
         setHotkeyStatus(true);
+        enableNotificationMasks();
+        updatePrivacyGuard();
 
-        for (UInt32 i = 0; i < 32; ++i) {
-            if ((hotkey_all_mask & BIT(i)) && !setNotificationMask(i, hotkey_all_mask, DHKN_MASK_offset))
-                break;
-        }
-
-        if (hotkey_alter_all_mask) {
-            for (UInt32 i = 0; i < 32; ++i) {
-                if ((hotkey_alter_all_mask & BIT(i)) &&
-                    !setNotificationMask(i, hotkey_alter_all_mask, DHKF_MASK_offset))
-                    break;
-            }
-        }
-
-        if (automaticBacklightMode & BIT(2))
+        if (automaticBacklightMode & kAutoBacklightSST)
             setSSTStatus(1);
 
-        if ((automaticBacklightMode & BIT(3)) && muteLEDstateSaved)
+        if ((automaticBacklightMode & kAutoBacklightMuteLED) && muteLEDstateSaved)
             setMuteLEDStatus(true);
 
-        if ((automaticBacklightMode & BIT(4)) && micMuteLEDSupport && micMuteLEDstateSaved)
+        if ((automaticBacklightMode & kAutoBacklightMicMuteLED) && micMuteLEDSupport && micMuteLEDstateSaved)
             setMicMuteLEDStatus(micMuteLEDstateSaved);
         restoreThermalOnWake();
     }

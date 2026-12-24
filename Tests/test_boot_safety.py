@@ -73,12 +73,14 @@ class BootSafetyTests(unittest.TestCase):
 
     def test_successful_firmware_trace_is_bounded(self):
         wmi = source('ReYogaSMC/WMI.cpp')
-        self.assertIn('while (calls < 128)', wmi)
+        self.assertIn('static constexpr UInt32 kFirmwareTraceCallLimit = 128;', source('ReYogaSMC/WMI.h'))
+        self.assertIn('while (calls < kFirmwareTraceCallLimit)', wmi)
         self.assertIn('OSCompareAndSwap(calls, calls + 1', wmi)
         self.assertNotIn('GUID %s matched, verifying flag', wmi)
         idea = source('ReYogaSMC/Platform/IdeaVPC.cpp')
-        self.assertIn('firmwareTrace && sampleSequence < 4', idea)
-        self.assertIn('firmwareRefreshTraces < 4', idea)
+        self.assertIn('static constexpr UInt32 kTracedFirmwareRefreshes = 4;', source('ReYogaSMC/Platform/IdeaVPC.hpp'))
+        self.assertIn('firmwareTrace && sampleSequence < kTracedFirmwareRefreshes', idea)
+        self.assertIn('firmwareRefreshTraces < kTracedFirmwareRefreshes', idea)
         self.assertIn('sampleSequence % (detailedTelemetry ? 4 : 20)', idea)
         self.assertNotIn('0x113f sync found', source('ReYogaSMC/bmfdec.c'))
 
@@ -203,8 +205,10 @@ class BootSafetyTests(unittest.TestCase):
         self.assertIn('self->setPowerStateGated(', power_body)
         wake_branch = function(think, 'IOReturn ThinkVPC::setPowerStateGated(').split('} else {', 1)[1]
         self.assertIn('restoreThermalOnWake()', wake_branch)
-        self.assertIn('DHKF_MASK_offset', wake_branch)
-        self.assertIn('hotkey_alter_all_mask', wake_branch)
+        self.assertIn('enableNotificationMasks();', wake_branch)
+        masks = function(think, 'void ThinkVPC::enableNotificationMasks(')
+        for bank in ('hotkey_all_mask', 'DHKN_MASK_offset', 'hotkey_alter_all_mask', 'DHKF_MASK_offset'):
+            self.assertIn(bank, masks)
 
         vpc = source('ReYogaSMC/ReYogaVPC.cpp')
         clear_body = function(vpc, 'bool ReYogaVPC::clearSTP(')

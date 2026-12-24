@@ -24,7 +24,6 @@ const char *IdeaWMIGameZone::registerEvent(OSString *guid, UInt32 id) {
     else if (guid->isEqualTo(GAME_ZONE_CHARGE_EVENT))
         chargeEvent = id;
     else
-
         return nullptr;
 
     return feature;

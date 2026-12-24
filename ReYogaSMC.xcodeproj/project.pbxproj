@@ -105,6 +105,7 @@
 		959555EE814F786B7472AE41 /* HardwareACPIAnalysis.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1F25E36B7094A4797505AC3 /* HardwareACPIAnalysis.swift */; };
 		A20000000000000000000001 /* ThinkPadACPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* ThinkPadACPI.swift */; };
 		38F66692ADE59BB6B9DE2037 /* HardwareCapabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E926D526CA0B408796F360A /* HardwareCapabilities.swift */; };
+		7685A7C2055C341D1812A090 /* PowerProfileID.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56F960C52B97B0789008DD8C /* PowerProfileID.swift */; };
 		3F3F5AF4C777AF7D29B7B5BB /* HardwareFeatureStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65E505960C1AB48B148FB3A4 /* HardwareFeatureStatus.swift */; };
 		BFE35B7AE0EDED4B5AEC9A37 /* HardwareSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BAD72AE85F1A118CA785A4F /* HardwareSnapshot.swift */; };
 		CFBA2A744748D93555F64FDC /* PowerLimitInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = C584EE1B487B4CC07F265FB4 /* PowerLimitInput.swift */; };
@@ -373,6 +374,7 @@
 		F1F25E36B7094A4797505AC3 /* HardwareACPIAnalysis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareACPIAnalysis.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* ThinkPadACPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThinkPadACPI.swift; sourceTree = "<group>"; };
 		6E926D526CA0B408796F360A /* HardwareCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareCapabilities.swift; sourceTree = "<group>"; };
+		56F960C52B97B0789008DD8C /* PowerProfileID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerProfileID.swift; sourceTree = "<group>"; };
 		65E505960C1AB48B148FB3A4 /* HardwareFeatureStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareFeatureStatus.swift; sourceTree = "<group>"; };
 		9BAD72AE85F1A118CA785A4F /* HardwareSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareSnapshot.swift; sourceTree = "<group>"; };
 		C584EE1B487B4CC07F265FB4 /* PowerLimitInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerLimitInput.swift; sourceTree = "<group>"; };
@@ -811,6 +813,7 @@
 			isa = PBXGroup;
 			children = (
 				6E926D526CA0B408796F360A /* HardwareCapabilities.swift */,
+				56F960C52B97B0789008DD8C /* PowerProfileID.swift */,
 				65E505960C1AB48B148FB3A4 /* HardwareFeatureStatus.swift */,
 				9BAD72AE85F1A118CA785A4F /* HardwareSnapshot.swift */,
 				C584EE1B487B4CC07F265FB4 /* PowerLimitInput.swift */,
@@ -1300,6 +1303,7 @@
 				959555EE814F786B7472AE41 /* HardwareACPIAnalysis.swift in Sources */,
 				A20000000000000000000001 /* ThinkPadACPI.swift in Sources */,
 				38F66692ADE59BB6B9DE2037 /* HardwareCapabilities.swift in Sources */,
+				7685A7C2055C341D1812A090 /* PowerProfileID.swift in Sources */,
 				3F3F5AF4C777AF7D29B7B5BB /* HardwareFeatureStatus.swift in Sources */,
 				BFE35B7AE0EDED4B5AEC9A37 /* HardwareSnapshot.swift in Sources */,
 				CFBA2A744748D93555F64FDC /* PowerLimitInput.swift in Sources */,

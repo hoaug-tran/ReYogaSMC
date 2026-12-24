@@ -37,6 +37,9 @@ enum UpdateTransaction {
         }
     }
 
+    /// Ceiling for the update journal written by the installer.
+    static let maximumJournalBytes = 64 * 1024
+
     static func readState(_ file: URL, requireRoot: Bool = true) throws -> State {
         let descriptor = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
 
@@ -50,8 +53,8 @@ enum UpdateTransaction {
 
         guard fstat(descriptor, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
               !requireRoot || (attributes.st_uid == 0 && attributes.st_mode & 0o022 == 0),
-              attributes.st_size > 0, attributes.st_size <= 65536,
-              let data = try handle.read(upToCount: 65537), data.count == attributes.st_size else {
+              attributes.st_size > 0, attributes.st_size <= maximumJournalBytes,
+              let data = try handle.read(upToCount: maximumJournalBytes + 1), data.count == attributes.st_size else {
             throw SupportError.message("The update backup failed verification.")
         }
 
@@ -101,7 +104,7 @@ enum UpdateTransaction {
             if values.isRegularFile == true {
                 let size = values.fileSize ?? 0
 
-                guard size >= 0, size <= 268435456 - total, files.count < 4096 else {
+                guard size >= 0, size <= UpdateManifest.maximumPackageBytes - total, files.count < 4096 else {
                     throw SupportError.message("The update exceeds its size limit.")
                 }
 
@@ -148,7 +151,7 @@ enum UpdateTransaction {
 
             guard fstat(descriptor, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
                   attributes.st_size >= 0,
-                  attributes.st_size <= 268435456
+                  attributes.st_size <= UpdateManifest.maximumPackageBytes
             else {
                 throw SupportError.message("The update contains an unsafe file.")
             }

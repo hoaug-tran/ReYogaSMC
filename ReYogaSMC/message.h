@@ -44,6 +44,7 @@ static IOPMPowerState IOPMPowerStates[kIOPMNumberPowerStates] = {
 #define DYTCPSCPrompt "DYTCPSCMode"
 #define ECLockPrompt "ECLock"
 #define FnKeyPrompt "FnlockMode"
+#define privacyGuardPrompt "PrivacyGuardActive"
 #define fanControlPrompt "FanControl"
 #define fanSpeedPrompt "FanSpeed"
 #define keyboardPrompt "KeyboardMode"

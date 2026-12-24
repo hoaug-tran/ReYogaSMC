@@ -5,6 +5,11 @@
 #include <IOKit/IODeviceTreeSupport.h>
 
 bool IdeaVPC::initEC() {
+    // One readiness budget is shared by all probes: ECAV/OKEC polling stops after five
+    // attempts in total, and the VPC fallback continues until ten (about one second).
+    constexpr UInt32 kReadinessPollMS = 100;
+    constexpr UInt32 kRegionAttempts = 5;
+    constexpr UInt32 kTotalAttempts = 10;
     UInt32 state, attempts = 0;
 
     // _REG records region availability in ECAV, or OKEC on older firmware.
@@ -17,8 +22,8 @@ bool IdeaVPC::initEC() {
                 return true;
             }
 
-            IOSleep(100);
-        } while (++attempts < 5);
+            IOSleep(kReadinessPollMS);
+        } while (++attempts < kRegionAttempts);
         AlwaysLog(updateFailure, getECStatus);
     }
 
@@ -31,8 +36,8 @@ bool IdeaVPC::initEC() {
                 return true;
             }
 
-            IOSleep(100);
-        } while (++attempts < 5);
+            IOSleep(kReadinessPollMS);
+        } while (++attempts < kRegionAttempts);
         AlwaysLog(updateFailure, getECStatusLegacy);
     }
 
@@ -45,8 +50,8 @@ bool IdeaVPC::initEC() {
             return true;
         }
 
-        IOSleep(100);
-    } while (++attempts < 10);
+        IOSleep(kReadinessPollMS);
+    } while (++attempts < kTotalAttempts);
     AlwaysLog(initFailure, getBatteryMode);
 
     return false;
@@ -181,7 +186,7 @@ void IdeaVPC::initNativeProfile() {
 
     const OSData *table = vpc->getACPITableData("DSDT", 0);
 
-    if (!table || table->getLength() < 36 || table->getLength() > 1024 * 1024) {
+    if (!table || !ReYogaFirmware::validACPITableLength(table->getLength())) {
         setProperty("ProfileMatchStage", "dsdt_unavailable");
         setProperty("ProfileMatchReason", "DSDT unavailable or outside the validated size range");
         AlwaysLog("Profile match failed: DSDT unavailable or invalid size (%u)", table ? table->getLength() : 0);

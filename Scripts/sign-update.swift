@@ -47,7 +47,7 @@ guard version.range(of: "^[0-9]{1,8}\\.[0-9]{1,8}\\.[0-9]{1,8}$", options: .regu
 let key = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(contentsOf: URL(fileURLWithPath: arguments[1])))
 let data = try Data(contentsOf: package, options: .mappedIfSafe)
 
-// Updater transport accepts nonempty packages up to 256 MiB; reject before producing signed metadata.
+// Matches UpdateManifest.maximumPackageBytes: nonempty packages up to 256 MiB; reject before signing.
 guard (1 ... 268435456).contains(data.count) else {
     exit(2)
 }

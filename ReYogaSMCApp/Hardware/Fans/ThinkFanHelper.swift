@@ -7,6 +7,28 @@ import CoreFoundation
     import IOKit
 #endif
 
+/// HFSP fan control byte (EC 0x2f) as documented by thinkpad-acpi; mirrors ReYogaControl in
+/// ControlValidation.hpp. Bit 7 selects firmware Auto, bit 6 selects disengaged full speed and
+/// bits 2-0 hold the manual level.
+enum ThinkFanLevel {
+    static let autoBit: UInt8 = 0x80
+    static let fullSpeedBit: UInt8 = 0x40
+    static let manual = 1 ... 7
+    /// Full speed is requested as the full-speed bit plus manual level 7 (0x47).
+    static let fullSpeed = Int(kRYSMCFanCurveFullSpeed)
+    static let auto = 0x80
+    /// Auto value read back in captured X1 Tablet Gen 3 and T480 diagnostics; used to restore Auto.
+    static let autoRestore = 0x84
+    /// Out-of-byte-range request that samples RPM and the control byte without writing.
+    static let queryRPM = UInt64(kRYSMCFanQueryRPM)
+    /// Tachometer value firmware reports when the fan speed is unavailable.
+    static let rpmUnavailable = 0xffff
+
+    static func isAuto(_ level: Int) -> Bool {
+        level == auto || level == autoRestore
+    }
+}
+
 struct ThinkFanReading {
     let rpm: Int?
     let control: UInt8?
@@ -21,12 +43,16 @@ struct ThinkFanReading {
             return value.intValue
         }
 
-        rpm = number("RPM").flatMap { (0 ..< 0xffff).contains($0) ? $0 : nil }
+        rpm = number("RPM").flatMap { (0 ..< ThinkFanLevel.rpmUnavailable).contains($0) ? $0 : nil }
         control = number("Control").flatMap { Self.validControl($0) ? UInt8($0) : nil }
     }
 
+    /// Accept a manual level, or one mode bit with a level; bits 5-3 must be clear.
     static func validControl(_ raw: Int) -> Bool {
-        (0 ... 7).contains(raw) || (0x40 ... 0x47).contains(raw) || (0x80 ... 0x87).contains(raw)
+        let level = raw & 0x07
+
+        return raw == level || raw == Int(ThinkFanLevel.fullSpeedBit) | level || raw == Int(ThinkFanLevel.autoBit) |
+            level
     }
 }
 
@@ -69,19 +95,12 @@ struct ThinkFanCurvePolicy {
             return true
         }
 
-        if let features = properties["FeatureStatus"] as? [String: Any],
-           let curve = features["CustomFanCurve"] as? [String: Any],
-           curve["Available"] as? Bool == true {
-            return true
+        guard let features = properties["FeatureStatus"] as? NSDictionary,
+              let curve = features["CustomFanCurve"] as? NSDictionary else {
+            return false
         }
 
-        if let features = properties["FeatureStatus"] as? NSDictionary,
-           let curve = features["CustomFanCurve"] as? NSDictionary,
-           curve["Available"] as? Bool == true {
-            return true
-        }
-
-        return false
+        return curve["Available"] as? Bool == true
     }
 
     static func unavailableReason(_ properties: NSDictionary) -> String? {
@@ -120,13 +139,24 @@ struct ThinkFanCurvePolicy {
         return nil
     }
 
-    /// Default editable ThinkPad draft: Celsius thresholds and encoded levels; 0x47 requests firmware full speed.
+    /// Curve temperatures are whole degrees Celsius; at or above fullSpeedCelsius the curve forces full speed.
+    static let temperatureRange = 30 ... 95
+    static let fullSpeedCelsius = 95
+    static let pointCount = 2 ... 10
+    /// A lower level is applied only after the temperature stays this far below the current
+    /// point for downshiftDelay seconds, which keeps the fan from oscillating at a threshold.
+    static let downshiftHysteresisCelsius = 3
+    static let downshiftDelay: TimeInterval = 10
+    /// Readings outside this range are treated as sensor faults, not curve input.
+    static let plausibleCelsius = 0.0 ..< 125.0
+
+    /// Default editable ThinkPad draft: Celsius thresholds and encoded levels; the last point requests full speed.
     /// This is an app policy, not a calibration or a claim of support for another model.
     static let defaults = [
         ThinkFanCurvePoint(temperature: 50, level: 4),
         ThinkFanCurvePoint(temperature: 70, level: 5),
         ThinkFanCurvePoint(temperature: 80, level: 7),
-        ThinkFanCurvePoint(temperature: 88, level: 0x47)
+        ThinkFanCurvePoint(temperature: 88, level: ThinkFanLevel.fullSpeed)
     ]
     /// Alternative editable draft for an explicitly advertised IdeaVPC curve backend.
     /// The presence of these points alone never enables firmware writes.
@@ -140,16 +170,16 @@ struct ThinkFanCurvePolicy {
         ThinkFanCurvePoint(temperature: 82, level: 6),
         ThinkFanCurvePoint(temperature: 88, level: 7),
         ThinkFanCurvePoint(temperature: 92, level: 7),
-        ThinkFanCurvePoint(temperature: 95, level: 0x47)
+        ThinkFanCurvePoint(temperature: 95, level: ThinkFanLevel.fullSpeed)
     ]
     static func valid(_ points: [ThinkFanCurvePoint]) -> Bool {
-        guard (2 ... 10).contains(points.count), points.last?.level == 0x47 else {
+        guard pointCount.contains(points.count), points.last?.level == ThinkFanLevel.fullSpeed else {
             return false
         }
 
         for (index, point) in points.enumerated() {
-            guard (30 ... 95).contains(point.temperature),
-                  (1 ... 7).contains(point.level) || point.level == 0x47 else {
+            guard temperatureRange.contains(point.temperature),
+                  ThinkFanLevel.manual.contains(point.level) || point.level == ThinkFanLevel.fullSpeed else {
                 return false
             }
 
@@ -171,12 +201,13 @@ struct ThinkFanCurvePolicy {
     }
 
     mutating func sample(_ temperature: Double, now: TimeInterval, points: [ThinkFanCurvePoint]) -> Int? {
-        guard Self.valid(points), temperature.isFinite, temperature > 0, temperature < 125 else {
+        guard Self.valid(points), temperature.isFinite, temperature > 0,
+              Self.plausibleCelsius.contains(temperature) else {
             return nil
         }
 
-        let desired = temperature >= 95 ? 0x47 : points.last(where: { temperature >= Double($0.temperature) })?
-            .level ?? points[0].level
+        let desired = temperature >= Double(Self.fullSpeedCelsius) ? ThinkFanLevel.fullSpeed
+            : points.last(where: { temperature >= Double($0.temperature) })?.level ?? points[0].level
 
         guard let current = target else {
             target = desired
@@ -191,9 +222,9 @@ struct ThinkFanCurvePolicy {
             return desired
         }
 
-        let threshold = points.first(where: { $0.level == current })?.temperature ?? 95
+        let threshold = points.first(where: { $0.level == current })?.temperature ?? Self.fullSpeedCelsius
 
-        guard temperature < Double(threshold - 3) else {
+        guard temperature < Double(threshold - Self.downshiftHysteresisCelsius) else {
             lowerSince = nil
 
             return current
@@ -203,7 +234,7 @@ struct ThinkFanCurvePolicy {
             lowerSince = now
         }
 
-        if now - (lowerSince ?? now) >= 10 {
+        if now - (lowerSince ?? now) >= Self.downshiftDelay {
             if let currentIndex = points.firstIndex(where: { $0.level == current }), currentIndex > 0 {
                 let desiredIndex = points.lastIndex(where: { temperature >= Double($0.temperature) }) ?? 0
                 let nextIndex = max(desiredIndex, currentIndex - 1)
@@ -271,27 +302,26 @@ class ThinkFanHelper: ObservableObject {
         defaults.bool(forKey: "AllowFanStop") ? 0 : 1
     }
 
-    /// ThinkFan wire requests: 0x84 restores BIOS Auto, 0x47 requests full speed and 0x100 reads RPM.
     /// Recovery retries at most five times, one second apart; opted-in curve resume expires after five seconds.
-    private static let automaticLevel: UInt8 = 0x84
+    private static let automaticLevel = UInt8(ThinkFanLevel.autoRestore)
     private static let maximumWakeRecoveryAttempts = 5
     private static let wakeRecoveryInterval: TimeInterval = 1
     private static let curveResumeTimeout: TimeInterval = 5
-    private static let fullSpeedLevel: UInt8 = 0x40 | 7
-    private static let queryRPMLevel: UInt64 = 0x100
+    private static let fullSpeedLevel = UInt8(ThinkFanLevel.fullSpeed)
+    private static let queryRPMLevel = ThinkFanLevel.queryRPM
 
-    @Published private(set) var savedLevel: UInt8 = 0x80
+    @Published private(set) var savedLevel = UInt8(ThinkFanLevel.auto)
     private var startupLevel: UInt8?
     var persistedLevel: UInt8 {
         curveEnabled || curveRecoveryPending ? Self.automaticLevel : startupLevel ?? savedLevel
     }
 
     var isAutomatic: Bool {
-        savedLevel & 0x80 != 0
+        savedLevel & ThinkFanLevel.autoBit != 0
     }
 
     var isFullSpeed: Bool {
-        savedLevel & 0x40 != 0
+        savedLevel & ThinkFanLevel.fullSpeedBit != 0
     }
 
     private let feedback: (HardwareFeedback) -> Void
@@ -411,9 +441,19 @@ class ThinkFanHelper: ObservableObject {
         let (status, size, output) = result
         let raw = output[2]
         let validMode = ThinkFanReading.validControl(Int(raw))
-        let automatic = requested == 0x80 || requested == 0x84
-        let matched = requested == Self.queryRPMLevel ||
-            (automatic ? raw & 0x80 != 0 : requested == 0x47 ? raw & 0x40 != 0 : UInt64(raw) == requested)
+        let automatic = requested <= UInt64(UInt8.max) && ThinkFanLevel.isAuto(Int(requested))
+        let matched: Bool
+
+        if requested == Self.queryRPMLevel {
+            matched = true
+        } else if automatic {
+            matched = raw & ThinkFanLevel.autoBit != 0
+        } else if requested == UInt64(Self.fullSpeedLevel) {
+            matched = raw & ThinkFanLevel.fullSpeedBit != 0
+        } else {
+            matched = UInt64(raw) == requested
+        }
+
         let confirmed = status == kIOReturnSuccess && size == 3 && validMode && matched
 
         if requested != Self.queryRPMLevel || enable != confirmed {
@@ -438,7 +478,7 @@ class ThinkFanHelper: ObservableObject {
 
         enable = true
         let measuredRPM = Int(output[0]) | Int(output[1]) << 8
-        rpm = measuredRPM == 0xffff ? nil : measuredRPM
+        rpm = measuredRPM == ThinkFanLevel.rpmUnavailable ? nil : measuredRPM
 
         return output
     }
@@ -450,12 +490,12 @@ class ThinkFanHelper: ObservableObject {
 
         let target = requested ?? savedLevel
 
-        guard enable || target == 0x80 || target == Self.automaticLevel else {
+        guard enable || ThinkFanLevel.isAuto(Int(target)) else {
             return
         }
 
-        guard (1 ... 7).contains(target) || target == 0x47 || target == 0x80 || target == 0x84 ||
-            (target == 0 && defaults.bool(forKey: "AllowFanStop")) else {
+        guard ThinkFanLevel.manual.contains(Int(target)) || target == Self.fullSpeedLevel ||
+            ThinkFanLevel.isAuto(Int(target)) || (target == 0 && defaults.bool(forKey: "AllowFanStop")) else {
             feedback(.invalidFanLevel)
 
             return
@@ -472,7 +512,7 @@ class ThinkFanHelper: ObservableObject {
         curveStopReason = ""
 
         if !curveStatus.isEmpty {
-            curveStatus = target & 0x80 != 0 ? "BIOS Auto" : ""
+            curveStatus = target & ThinkFanLevel.autoBit != 0 ? "BIOS Auto" : ""
         }
 
         savedLevel = target
@@ -562,7 +602,7 @@ class ThinkFanHelper: ObservableObject {
     }
 
     func switchPowerProfile(_ newProfile: Int, temperature: Double, supported: Bool) {
-        guard (1 ... 3).contains(newProfile) else {
+        guard PowerProfileID.standard.contains(newProfile) else {
             return
         }
 
@@ -843,24 +883,24 @@ class ThinkFanHelper: ObservableObject {
         acceptLevel(sample[2])
         lastCurveTarget = target
         curveWriteTime = ProcessInfo.processInfo.systemUptime
-        curveStatus = target == 0x47 ? localizedMessage("Full Speed") : String(
+        curveStatus = target == ThinkFanLevel.fullSpeed ? localizedMessage("Full Speed") : String(
             format: localizedMessage("Level %d"),
             target
         )
     }
 
     private func acceptLevel(_ raw: UInt8) {
-        if curveRecoveryPending && raw & 0x80 != 0 {
+        if curveRecoveryPending && raw & ThinkFanLevel.autoBit != 0 {
             curveRecoveryPending = false
             curveStatus = "BIOS Auto"
             ReYogaDiagnostics.shared.record("think_fan_curve_recovered", ["fan": main ? 0 : 1, "raw": raw])
         }
 
-        if raw & 0x40 != 0 {
+        if raw & ThinkFanLevel.fullSpeedBit != 0 {
             if savedLevel != Self.fullSpeedLevel {
                 savedLevel = Self.fullSpeedLevel
             }
-        } else if raw & 0x80 != 0 {
+        } else if raw & ThinkFanLevel.autoBit != 0 {
             if savedLevel != Self.automaticLevel {
                 savedLevel = Self.automaticLevel
             }

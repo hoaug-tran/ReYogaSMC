@@ -19,9 +19,22 @@ class ThinkFanTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
     def test_curve_plot_coordinates_resize_and_sparse_drafts(self):
         source = (ROOT / 'ReYogaSMCApp/Views/Controls/CoolingControlsPage.swift').read_text(encoding='utf-8')
-        geometry = function(source, 'struct CurvePlotGeometry')
+        helper = (ROOT / 'ReYogaSMCApp/Hardware/Fans/ThinkFanHelper.swift').read_text(encoding='utf-8')
+        # Production limits only; the rest of ThinkFanCurvePolicy needs app services.
+        temperature_range = next(
+            line for line in helper.splitlines() if line.strip().startswith('static let temperatureRange =')
+        )
+        geometry = '\n'.join(
+            [
+                function(helper, 'enum ThinkFanLevel'),
+                'enum ThinkFanCurvePolicy {\n' + temperature_range + '\n}',
+                function(source, 'private enum CurveLimits'),
+                function(source, 'struct CurvePlotGeometry'),
+            ]
+        )
         fixture = r'''
 import Foundation
+let kRYSMCFanQueryRPM: UInt32 = 0x100, kRYSMCFanCurveFullSpeed: UInt32 = 0x47
 GEOMETRY
 for width: CGFloat in [160, 280, 490, 900] {
     for temperatures in [[50, 95], [50, 55, 62, 95], Array(stride(from: 30, through: 93, by: 7))] {
@@ -96,6 +109,8 @@ print("PASS plot domain, nonuniform spacing, inverse transforms, levels and resi
             synchronization = synchronization.replace('// PROFILE_IMPLEMENTATION', profile_state)
             source.write_text(
                 (ROOT / 'ReYogaSMCApp/Hardware/HardwareFeedback.swift').read_text(encoding='utf-8')
+                + '\n'
+                + (ROOT / 'ReYogaSMCApp/Hardware/Controls/PowerProfileID.swift').read_text(encoding='utf-8')
                 + '\n'
                 + helper.replace('import AppKit', '')
                 + '\n'

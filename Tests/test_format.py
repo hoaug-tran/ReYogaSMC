@@ -55,6 +55,19 @@ class BlockSpacingTests(unittest.TestCase):
         expected = source.replace('    return true;', '\n    return true;')
         self.assertEqual(block_spacing(source), expected)
 
+    def test_unbraced_else_keeps_its_body_attached(self):
+        from Scripts.format_sources import block_spacing
+
+        expected = (
+            'bool digit(char c) {\n    if (c == 0)\n        return true;\n    else if (c == 1)\n        return true;\n'
+            '    else\n        return false;\n}\n'
+        )
+        detached = expected.replace('    else\n        return false;', '    else\n\n        return false;').replace(
+            '    else if (c == 1)\n        return true;', '    else if (c == 1)\n\n        return true;'
+        )
+        self.assertEqual(block_spacing(expected), expected)
+        self.assertEqual(block_spacing(detached), expected)
+
     def test_header_methods_are_separated_without_splitting_fields(self):
         from Scripts.format_sources import block_spacing
 

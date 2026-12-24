@@ -176,6 +176,10 @@ void ThinkVPC::updateControlStatus() {
 
     add(FnKeyPrompt, getProperty(FnKeyPrompt) && vpc->validateObject(setMediaKeyStatus) == kIOReturnSuccess,
         "Fn Lock getter/setter unavailable");
+    add("PrivacyGuard", false,
+        privacyGuardSupported ? "PrivacyGuard state is read-only; use the hardware key to change it"
+                              : "PrivacyGuard not advertised by firmware",
+        privacyGuardSupported ? ReYogaControl::CapabilityState::readOnly : ReYogaControl::CapabilityState::unsupported);
     const bool backlightAvailable = backlightCap && vpc->validateObject(setKBDBacklightLevel) == kIOReturnSuccess;
     add(backlightPrompt, backlightAvailable, "Keyboard backlight not advertised");
     const bool backlightTimeoutHardware = backlightAvailable && backlightPoller && getProperty(backlightPrompt);
@@ -314,6 +318,7 @@ void ThinkVPC::controlRequest(OSDictionary *request) {
                     OSDynamicCast(OSNumber, getProperty(start ? "ChargeStopThreshold" : "ChargeStartThreshold"));
 
                 if (other && ReYogaControl::validThresholdTarget(target, start, other->unsigned32BitValue())) {
+                    // Firmware encodes a 100% stop threshold as 0 (thinkpad-acpi tpacpi_battery_store).
                     const UInt8 encoded = !start && target == 100 ? 0 : target;
                     status =
                         setConservation(start ? setCMstart : setCMstop, encoded) ? kIOReturnSuccess : kIOReturnIOError;
@@ -578,8 +583,10 @@ void ThinkVPC::setPropertiesGated(OSObject *props) {
 
                 UInt8 speed = value->unsigned8BitValue();
 
-                if (speed > 7) {
-                    speed = speed < 0x80 ? 0x47 : 0x84;
+                // Legacy FanSpeed: values above the manual range mean full speed below 0x80, Auto otherwise.
+                if (speed > ReYogaControl::kThinkFanMaximumLevel) {
+                    speed = speed < ReYogaControl::kThinkFanAutoBit ? ReYogaControl::kThinkFanLevelFullSpeed
+                                                                    : ReYogaControl::kThinkFanLevelAutoRestore;
                 }
 
                 UInt8 sample[3]{};
@@ -752,6 +759,26 @@ bool ThinkVPC::setMicMuteLEDStatus(UInt32 status) {
     return true;
 }
 
+void ThinkVPC::updatePrivacyGuard(bool logChanges) {
+    UInt32 result = 0;
+
+    if (vpc->validateObject(getPrivacyGuardState) != kIOReturnSuccess ||
+        evaluateIntegerParam(getPrivacyGuardState, &result, 0) != kIOReturnSuccess ||
+        !(result & ReYogaControl::kPrivacyGuardSupportedBit)) {
+        privacyGuardSupported = false;
+        removeProperty(privacyGuardPrompt);
+
+        return;
+    }
+
+    const bool active = result & ReYogaControl::kPrivacyGuardActiveBit;
+    privacyGuardSupported = true;
+    setProperty(privacyGuardPrompt, active);
+
+    if (logChanges)
+        DebugLog("%s %s (GSSS 0x%x)", privacyGuardPrompt, active ? "on" : "off", result);
+}
+
 bool ThinkVPC::updateFnLock(bool logChanges) {
     UInt32 result;
 
@@ -870,25 +897,28 @@ bool ThinkVPC::setSSTStatus(UInt32 value) {
         return true;
     bool status = true;
 
+    /* LED command byte = state | index, as in thinkpad-acpi led_set_status():
+     * state 0x00 off, 0x80 on, 0xc0 blink; index 0 power, 7 standby, 10 lid logo dot.
+     */
+    constexpr UInt8 off = 0x00, on = 0x80, blink = 0xc0;
+    constexpr UInt8 power = 0, standby = 7, logoDot = 10;
+
     switch (value) {
     case 0:
-        status = setLEDStatus(0x00) && setLEDStatus(0x0A) && setLEDStatus(0x07);
+        status = setLEDStatus(off | power) && setLEDStatus(off | logoDot) && setLEDStatus(off | standby);
         break;
 
     case 1:
-        status = setLEDStatus(0x80) && setLEDStatus(0x8A) && setLEDStatus(0x07);
+        status = setLEDStatus(on | power) && setLEDStatus(on | logoDot) && setLEDStatus(off | standby);
         break;
 
     case 2:
-        status = setLEDStatus(0xC0) && setLEDStatus(0xCA) && setLEDStatus(0xC7);
+        status = setLEDStatus(blink | power) && setLEDStatus(blink | logoDot) && setLEDStatus(blink | standby);
         break;
 
     case 3:
-        status = setLEDStatus(0xC7) && setLEDStatus(0xC0) && setLEDStatus(0xCA);
-        break;
-
     case 4:
-        status = setLEDStatus(0xC7) && setLEDStatus(0xC0) && setLEDStatus(0xCA);
+        status = setLEDStatus(blink | standby) && setLEDStatus(blink | power) && setLEDStatus(blink | logoDot);
         break;
 
     default:

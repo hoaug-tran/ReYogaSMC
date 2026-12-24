@@ -9,7 +9,7 @@ void ThinkVPC::updateFans() {
 
     for (unsigned fan = 0; fan < count; ++fan) {
         UInt32 rpm = 0;
-        UInt8 control = 0xff;
+        UInt8 control = ReYogaControl::kThinkFanControlUnavailable;
         const char *property = fan == 0 ? "Fan1RPM" : "Fan2RPM";
         const IOReturn status = readThinkFanRPM(fan, rpm, &control);
         const bool validRPM = status == kIOReturnSuccess;
@@ -27,7 +27,7 @@ void ThinkVPC::updateFans() {
             if (validRPM)
                 ReYogaProperty::setNumber(reading, "RPM", rpm, 32);
 
-            if (control != 0xff)
+            if (control != ReYogaControl::kThinkFanControlUnavailable)
                 ReYogaProperty::setNumber(reading, "Control", control, 8);
             telemetry->setObject(fan == 0 ? "Fan1" : "Fan2", reading);
             reading->release();
@@ -81,7 +81,7 @@ void ThinkVPC::exitPlatformControls() {
 }
 
 IOReturn ThinkVPC::accessPlatformFanCurve(UInt32 fan, UInt32 requested, UInt8 output[3]) {
-    if (!output || fan > 1 || !((requested >= 1 && requested <= 7) || requested == 0x47))
+    if (!output || fan > 1 || !ReYogaControl::validThinkFanCurveLevel(requested))
         return kIOReturnBadArgument;
 
     if (!thinkFanWatchdog || !getProperty("ThinkFanCurveVersion") || getProperty("SafeMode") == kOSBooleanTrue)
@@ -112,7 +112,7 @@ IOReturn ThinkVPC::accessPlatformFanCurve(UInt32 fan, UInt32 requested, UInt8 ou
             self->thinkFanLease.renew(request->fan, ReYogaVPC::uptimeMilliseconds());
 
             if (!running) {
-                const IOReturn armed = self->thinkFanWatchdog->setTimeoutMS(1000);
+                const IOReturn armed = self->thinkFanWatchdog->setTimeoutMS(ReYogaControl::kThinkFanWatchdogPeriodMS);
 
                 if (armed != kIOReturnSuccess) {
                     self->thinkFanLease.cancel(request->fan);
@@ -143,7 +143,7 @@ void ThinkVPC::expireThinkFanCurve(OSObject *, IOTimerEventSource *) {
                 continue;
             UInt8 output[3]{};
 
-            if (self->accessThinkFanGated(fan, 0x84, output) == kIOReturnSuccess) {
+            if (self->accessThinkFanGated(fan, ReYogaControl::kThinkFanLevelAutoRestore, output) == kIOReturnSuccess) {
                 self->thinkFanLease.cancel(fan);
                 self->setProperty("ThinkFanCurveStatus", "Watchdog confirmed BIOS Auto");
             } else {
@@ -151,7 +151,8 @@ void ThinkVPC::expireThinkFanCurve(OSObject *, IOTimerEventSource *) {
             }
         }
 
-        if (self->thinkFanLease.active() && self->thinkFanWatchdog->setTimeoutMS(1000) != kIOReturnSuccess) {
+        if (self->thinkFanLease.active() &&
+            self->thinkFanWatchdog->setTimeoutMS(ReYogaControl::kThinkFanWatchdogPeriodMS) != kIOReturnSuccess) {
             self->removeProperty("ThinkFanCurveVersion");
             self->setProperty("ThinkFanCurveStatus",
                               "Watchdog timer unavailable; curve writes disabled until driver restart");
@@ -162,7 +163,8 @@ void ThinkVPC::expireThinkFanCurve(OSObject *, IOTimerEventSource *) {
                     continue;
                 UInt8 output[3]{};
 
-                if (self->accessThinkFanGated(fan, 0x84, output) == kIOReturnSuccess)
+                if (self->accessThinkFanGated(fan, ReYogaControl::kThinkFanLevelAutoRestore, output) ==
+                    kIOReturnSuccess)
                     self->thinkFanLease.cancel(fan);
                 else
                     restored = false;
@@ -282,7 +284,7 @@ IOReturn ThinkVPC::accessThinkFanGated(UInt32 fan, UInt32 requested, UInt8 outpu
 
 IOReturn ThinkVPC::readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control) {
     if (control)
-        *control = 0xff;
+        *control = ReYogaControl::kThinkFanControlUnavailable;
     UInt8 sample[3]{};
     const IOReturn status = accessThinkFan(fan, ReYogaControl::kThinkFanQueryRPM, sample);
 
@@ -291,7 +293,7 @@ IOReturn ThinkVPC::readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control) {
             *control = sample[2];
         rpm = ReYogaControl::thinkFanRPM(sample[0], sample[1]);
 
-        return rpm != 0xffff ? kIOReturnSuccess : kIOReturnUnderrun;
+        return rpm != ReYogaControl::kThinkFanRPMUnavailable ? kIOReturnSuccess : kIOReturnUnderrun;
     }
 
     if (fan != 0 || !commandGate)
@@ -313,7 +315,7 @@ IOReturn ThinkVPC::readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control) {
             if (result != kIOReturnSuccess)
                 return result;
 
-            if (raw >= 0xffff)
+            if (raw >= ReYogaControl::kThinkFanRPMUnavailable)
                 return kIOReturnUnderrun;
             *static_cast<UInt32 *>(context) = raw;
 
@@ -346,7 +348,7 @@ void ThinkVPC::restorePlatformFans() {
                 continue;
             UInt8 output[3]{};
             // Cleanup also runs during stop(), after normal client access ends.
-            if (self->accessThinkFanGated(fan, 0x84, output) != kIOReturnSuccess) {
+            if (self->accessThinkFanGated(fan, ReYogaControl::kThinkFanLevelAutoRestore, output) != kIOReturnSuccess) {
                 status = kIOReturnIOError;
             } else {
                 self->thinkFanLease.cancel(fan);

@@ -16,7 +16,7 @@ enum UpdateArchive {
 
             guard fields.count == 10, fields[0].count == 10,
                   fields[0].first == "-" || fields[0].first == "d", let size = Int(fields[3]),
-                  size >= 0, size <= 268435456 - bytes, entries < 8192 else {
+                  size >= 0, size <= UpdateManifest.maximumPackageBytes - bytes, entries < 8192 else {
                 throw SupportError.message("The update archive is unsafe or exceeds its limit.")
             }
 

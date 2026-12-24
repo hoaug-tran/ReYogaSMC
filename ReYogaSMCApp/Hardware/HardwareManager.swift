@@ -681,7 +681,7 @@ extension HardwareManager {
                                         .storageKey(self.preferenceIdentity) + ".ThinkFanCurve.\(index)"
                                 )
 
-                            if (1 ... 3).contains(self.powerProfile) {
+                            if PowerProfileID.standard.contains(self.powerProfile) {
                                 fan.switchPowerProfile(
                                     self.powerProfile,
                                     temperature: self.cpuTemp,
@@ -927,13 +927,13 @@ extension HardwareManager {
         publish(\.fan1MaxRPM, max(number("Fan1MaxRPM"), 0))
         publish(\.fan2MaxRPM, max(number("Fan2MaxRPM"), 0))
         let mode = number("SmartFanMode")
-        let validModes: Set<Int> = supportsCustomThermalMode ? [1, 2, 3, 0xE0, 0xFF] : [1, 2, 3, 0xE0]
+        let readable = PowerProfileID.isReadable(mode, customSupported: supportsCustomThermalMode)
 
-        if !validModes.contains(mode) {
+        if !readable {
             publish(\.powerProfile, 0)
         }
 
-        if validModes.contains(mode) && mode != powerProfile {
+        if readable && mode != powerProfile {
             let previous = powerProfile
             publish(\.powerProfile, mode)
 
@@ -941,12 +941,12 @@ extension HardwareManager {
                 feedback(.powerProfile(mode))
 
                 if previous != 0 && controlsRestoreAttempted && restoringControls.isEmpty &&
-                    ((1 ... 3).contains(mode) || (supportsCustomThermalMode && mode == 0xFF)) {
+                    PowerProfileID.isSelectable(mode, customSupported: supportsCustomThermalMode) {
                     saveHardwareSetting("SmartFanMode", target: mode, boolean: false)
                 }
             }
 
-            if (1 ... 3).contains(mode) {
+            if PowerProfileID.standard.contains(mode) {
                 for fan in [fanHelper, fanHelper2] {
                     fan?.switchPowerProfile(mode, temperature: cpuTemp, supported: thinkFanCurveSupported)
                 }
@@ -1582,7 +1582,7 @@ extension HardwareManager {
     }
 
     public func setPowerProfile(_ mode: Int) {
-        guard (1 ... 3).contains(mode) || (supportsCustomThermalMode && mode == 0xFF) else {
+        guard PowerProfileID.isSelectable(mode, customSupported: supportsCustomThermalMode) else {
             return
         }
 

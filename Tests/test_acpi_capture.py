@@ -24,6 +24,7 @@ class ACPICaptureTests(unittest.TestCase):
         export = function(think, 'void ThinkVPC::exportACPITables(')
         fixture = r'''
 #include "ReYogaSMC/ControlValidation.hpp"
+#include "ReYogaSMC/FirmwareIdentity.hpp"
 #include <cassert>
 #include <cstring>
 #include <map>

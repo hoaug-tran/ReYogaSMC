@@ -9,7 +9,7 @@ OSDefineMetaClassAndStructors(IdeaVPC, ReYogaVPC);
 void IdeaVPC::updateAll() {
     if (safeMode)
         return;
-    const bool trace = firmwareTrace && firmwareRefreshTraces < 4;
+    const bool trace = firmwareTrace && firmwareRefreshTraces < kTracedFirmwareRefreshes;
 
     if (trace)
         ++firmwareRefreshTraces;
@@ -125,7 +125,7 @@ bool IdeaVPC::initVPC() {
     }
 
     setProperty("FirmwareTraceEnabled", firmwareTrace);
-    setProperty("FirmwareTraceCallLimit", 128, 32);
+    setProperty("FirmwareTraceCallLimit", WMI::kFirmwareTraceCallLimit, 32);
     setProperty("WMIProbeDisabled", !vendorWMISupport);
     setProperty("ACPIBridgeDisabled", bridgeDisabled);
     AlwaysLog("Boot stage: checking EC readiness");
@@ -341,7 +341,7 @@ IOReturn IdeaVPC::messageGated(UInt32 type, IOService *provider, void *argument)
 
         notifyClient(0x10, mode); // Since vpc_bit is less than 16
 
-        if (backlightCap && automaticBacklightMode & BIT(1)) {
+        if (backlightCap && automaticBacklightMode & kAutoBacklightConvertible) {
             updateKeyboard();
 
             if (mode != 1) {
@@ -624,7 +624,7 @@ bool IdeaVPC::read_ec_data(UInt32 cmd, UInt32 *result, UInt32 *retries) {
         if (*result == 0)
             return method_vpcr(0, result);
         *retries = *retries + 1;
-        IODelay(250);
+        IODelay(IDEAPAD_EC_POLL_US);
         clock_get_uptime(&now_abs);
     }
 
@@ -653,7 +653,7 @@ bool IdeaVPC::write_ec_data(UInt32 cmd, UInt32 value, UInt32 *retries) {
         if (result == 0)
             return true;
         *retries = *retries + 1;
-        IODelay(250);
+        IODelay(IDEAPAD_EC_POLL_US);
         clock_get_uptime(&now_abs);
     }
 
@@ -721,14 +721,14 @@ IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
         if (brightnessPoller)
             brightnessPoller->cancelTimeout();
 
-        if ((automaticBacklightMode & BIT(3)) && muteLEDSupport) {
+        if ((automaticBacklightMode & kAutoBacklightMuteLED) && muteLEDSupport) {
             muteLEDStateSaved = muteLEDState;
 
             if (muteLEDState)
                 setMuteLED(false);
         }
 
-        if ((automaticBacklightMode & BIT(4)) && micMuteLEDSupport) {
+        if ((automaticBacklightMode & kAutoBacklightMicMuteLED) && micMuteLEDSupport) {
             micMuteLEDStateSaved = micMuteLEDState;
 
             if (micMuteLEDState)
@@ -758,10 +758,10 @@ IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
             }
         }
 
-        if ((automaticBacklightMode & BIT(3)) && muteLEDSupport && muteLEDStateSaved)
+        if ((automaticBacklightMode & kAutoBacklightMuteLED) && muteLEDSupport && muteLEDStateSaved)
             setMuteLED(true);
 
-        if ((automaticBacklightMode & BIT(4)) && micMuteLEDSupport && micMuteLEDStateSaved)
+        if ((automaticBacklightMode & kAutoBacklightMicMuteLED) && micMuteLEDSupport && micMuteLEDStateSaved)
             setMicMuteLED(true);
         updateFeatureStatus();
         updateTelemetry();

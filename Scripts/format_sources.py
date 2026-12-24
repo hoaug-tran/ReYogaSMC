@@ -29,15 +29,21 @@ def block_spacing(source, header=False):
     result = []
     condition_depth = 0
     controlled_next = False
+    previous = ''
     for index, line in enumerate(lines):
         current = code[index].strip()
-        previous = code[index - 1].strip() if index else ''
         controlled = controlled_next
         controlled_next = False
-        if condition_depth or re.match(r'(?:if|for|while|switch)\s*\(', current):
+        # A blank line between an unbraced C-family clause and its single statement is never intended.
+        if controlled and not line.strip():
+            controlled_next = True
+            continue
+        if condition_depth or re.match(r'(?:else\s+)?(?:if|for|while|switch)\s*\(', current):
             condition_depth += current.count('(') - current.count(')')
             controlled_next = condition_depth <= 0 and '{' not in current and not current.endswith(';')
             condition_depth = max(0, condition_depth)
+        elif current == 'else':
+            controlled_next = True
         declaration = re.match(
             r'(?:(?:static|virtual|inline|constexpr|extern|friend)\s+)*[A-Za-z_][\w:<>,*& ]*\s+[~A-Za-z_]\w*\s*\(',
             current,
@@ -63,6 +69,7 @@ def block_spacing(source, header=False):
         ):
             result.append('\n')
         result.append(line)
+        previous = current
     return ''.join(result)
 
 

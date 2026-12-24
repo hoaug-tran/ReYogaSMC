@@ -153,6 +153,7 @@ int main(){
         implementation = '\n'.join(function((kernel / path).read_text(), signature) for path, signature in methods)
         fixture = (
             r"""
+#include "ReYogaSMC/ControlValidation.hpp"
 #include <atomic>
 #include <cassert>
 #include <cstdint>
@@ -457,6 +458,8 @@ int main() {
                     shutil.which('g++') or shutil.which('clang++'),
                     '-std=c++14',
                     *sanitizers,
+                    '-I',
+                    str(ROOT),
                     str(cpp),
                     '-o',
                     str(executable),

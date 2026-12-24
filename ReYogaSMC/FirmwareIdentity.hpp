@@ -9,6 +9,25 @@
 #include "SensorDescriptors.hpp"
 
 namespace ReYogaFirmware {
+// PCI-SIG vendor ID assigned to Lenovo; subsystem evidence from other vendors is ignored.
+constexpr uint32_t kLenovoPCIVendorID = 0x17aa;
+// Distinct Lenovo subsystem IDs retained per identity; later IDs are dropped.
+constexpr unsigned kMaximumPCISubsystems = 32;
+// Standard ACPI table header: signature, length, revision, checksum, OEM and creator fields.
+constexpr size_t kACPITableHeaderBytes = 36;
+// Largest single DSDT/SSDT accepted from firmware; shipping tables are far smaller.
+constexpr size_t kMaximumACPITableBytes = 1024 * 1024;
+// Largest raw SMBIOS structure table parsed for identity evidence.
+constexpr size_t kMaximumSMBIOSBytes = 1024 * 1024;
+// AML encoding prefixes (ACPI specification, section 20.2.3).
+constexpr uint8_t kAMLDWordPrefix = 0x0c;
+constexpr uint8_t kAMLStringPrefix = 0x0d;
+
+/* Whether a firmware table length covers the header and stays within the accepted bound. */
+constexpr bool validACPITableLength(size_t length) {
+    return length >= kACPITableHeaderBytes && length <= kMaximumACPITableBytes;
+}
+
 /* Return a borrowed suffix after the last ACPI path dot, or nullptr for null. */
 inline const char *leafName(const char *path) {
     if (!path)
@@ -33,20 +52,37 @@ inline bool alphanumeric(char c) {
     return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
 }
 
+/* Append one case-insensitive hexadecimal digit to value.
+ * @return false for any other character; value is then unchanged.
+ */
+inline bool appendHexDigit(char c, uint32_t &value) {
+    c = upper(c);
+
+    if (c >= '0' && c <= '9')
+        value = value << 4 | static_cast<uint32_t>(c - '0');
+    else if (c >= 'A' && c <= 'F')
+        value = value << 4 | static_cast<uint32_t>(c - 'A' + 10);
+    else
+        return false;
+
+    return true;
+}
+
 /* Accumulated Lenovo identity evidence, not write authorization.
  * machine/bios hold four ASCII characters plus NUL. Conflicting family codes
- * latch conflict; PCI subsystem evidence is deduplicated and bounded to 32 IDs.
+ * latch conflict; PCI subsystem evidence is deduplicated and bounded by
+ * kMaximumPCISubsystems.
  */
 struct Identity {
     char machine[5]{};
     char bios[5]{};
     bool conflict{false};
-    uint32_t pciSubsystems[32]{};
+    uint32_t pciSubsystems[kMaximumPCISubsystems]{};
     unsigned pciCount{0};
 
-    /* Add Lenovo vendor 0x17aa and a 16-bit subsystem device; ignore others/full set. */
+    /* Add a Lenovo vendor ID and 16-bit subsystem device; ignore other vendors and a full set. */
     void addPCI(uint32_t vendor, uint32_t device) {
-        if (vendor != 0x17aa || device > 0xffff)
+        if (vendor != kLenovoPCIVendorID || device > 0xffff)
             return;
         const uint32_t value = vendor << 16 | device;
 
@@ -54,16 +90,21 @@ struct Identity {
             if (pciSubsystems[i] == value)
                 return;
 
-        if (pciCount < 32)
+        if (pciCount < kMaximumPCISubsystems)
             pciSubsystems[pciCount++] = value;
     }
 
-    /* Accept either vendor/device word order; normalize to vendor in high word. */
+    /* Accept a packed subsystem in either word order; values without the Lenovo
+     * vendor ID in one half are ignored. Stored values keep the vendor in the high word.
+     */
     void addEncodedLenovoSubsystem(uint32_t value) {
-        if ((value & 0xffff) == 0x17aa)
-            addPCI(0x17aa, (value >> 16) & 0xffff);
-        else if (((value >> 16) & 0xffff) == 0x17aa)
-            addPCI(0x17aa, value & 0xffff);
+        const uint32_t low = value & 0xffff;
+        const uint32_t high = value >> 16;
+
+        if (low == kLenovoPCIVendorID)
+            addPCI(kLenovoPCIVendorID, high);
+        else if (high == kLenovoPCIVendorID)
+            addPCI(kLenovoPCIVendorID, low);
     }
 
     /* Parse bounded ASCII VVVVDDDD or VVVV:DDDD, trimming surrounding whitespace. */
@@ -90,26 +131,7 @@ struct Identity {
             return;
 
         for (unsigned i = 0; i < 4; ++i) {
-            const char c = upper(text[i]);
-
-            if (c >= '0' && c <= '9')
-                vendor = (vendor << 4) | (c - '0');
-            else if (c >= 'A' && c <= 'F')
-                vendor = (vendor << 4) | (c - 'A' + 10);
-            else
-
-                return;
-        }
-
-        for (unsigned i = 0; i < 4; ++i) {
-            const char c = upper(text[devOffset + i]);
-
-            if (c >= '0' && c <= '9')
-                device = (device << 4) | (c - '0');
-            else if (c >= 'A' && c <= 'F')
-                device = (device << 4) | (c - 'A' + 10);
-            else
-
+            if (!appendHexDigit(text[i], vendor) || !appendHexDigit(text[devOffset + i], device))
                 return;
         }
 
@@ -128,16 +150,8 @@ struct Identity {
             bool valid = length == 9 && ids[4] == ':';
 
             for (size_t i = 0; valid && i < length; ++i) {
-                if (i == 4)
-                    continue;
-                const char c = upper(ids[i]);
-
-                if (c >= '0' && c <= '9')
-                    value = value << 4 | (c - '0');
-                else if (c >= 'A' && c <= 'F')
-                    value = value << 4 | (c - 'A' + 10);
-                else
-                    valid = false;
+                if (i != 4)
+                    valid = appendHexDigit(ids[i], value);
             }
 
             for (unsigned i = 0; valid && i < pciCount; ++i)
@@ -217,7 +231,17 @@ struct Identity {
  * @param identity Existing evidence to merge; conflicts remain latched.
  */
 inline bool readSMBIOS(const uint8_t *bytes, size_t size, Identity &identity) {
-    if (!bytes || size < 6 || size > 1024 * 1024)
+    // SMBIOS 3.x structure layout: type, formatted length, handle, then string-set.
+    constexpr unsigned kBIOSInformationType = 0;
+    constexpr unsigned kSystemInformationType = 1;
+    constexpr unsigned kEndOfTableType = 127;
+    // Type 0/1 string index of the manufacturer, and type 0 BIOS version.
+    constexpr unsigned kManufacturerOffset = 0x04;
+    constexpr unsigned kBIOSVersionOffset = 0x05;
+    // Type 1 product name, version and SKU number, searched in this order.
+    constexpr unsigned kSystemStringOffsets[] = {0x05, 0x06, 0x19};
+
+    if (!bytes || size < 6 || size > kMaximumSMBIOSBytes)
         return false;
     Identity parsed;
     size_t offset = 0;
@@ -237,9 +261,8 @@ inline bool readSMBIOS(const uint8_t *bytes, size_t size, Identity &identity) {
         if (end + 1 >= size)
             return false;
         const unsigned type = bytes[offset];
-        constexpr unsigned indexOffset = 5;
 
-        if ((type == 0 || type == 1) && length > indexOffset) {
+        if ((type == kBIOSInformationType || type == kSystemInformationType) && length > kBIOSVersionOffset) {
             auto stringAt = [&](unsigned wanted, size_t &stringLength) -> const char * {
                 size_t start = offset + length;
 
@@ -262,23 +285,21 @@ inline bool readSMBIOS(const uint8_t *bytes, size_t size, Identity &identity) {
             };
 
             size_t vendorLength = 0;
-            const char *vendor = stringAt(bytes[offset + 4], vendorLength);
+            const char *vendor = stringAt(bytes[offset + kManufacturerOffset], vendorLength);
             bool lenovo = vendor && vendorLength == 6;
 
             for (unsigned i = 0; lenovo && i < 6; ++i)
                 lenovo = upper(vendor[i]) == "LENOVO"[i];
 
             if (lenovo) {
-                if (type == 0) {
+                if (type == kBIOSInformationType) {
                     size_t stringLength = 0;
-                    const char *text = stringAt(bytes[offset + indexOffset], stringLength);
+                    const char *text = stringAt(bytes[offset + kBIOSVersionOffset], stringLength);
 
                     if (text)
                         parsed.add(text, stringLength, true);
-                } else if (type == 1) {
-                    constexpr unsigned offsets[] = {0x05, 0x06, 0x19};
-
-                    for (unsigned off : offsets) {
+                } else {
+                    for (unsigned off : kSystemStringOffsets) {
                         if (length > off && !parsed.machine[0]) {
                             size_t stringLength = 0;
                             const char *text = stringAt(bytes[offset + off], stringLength);
@@ -306,7 +327,7 @@ inline bool readSMBIOS(const uint8_t *bytes, size_t size, Identity &identity) {
 
         offset = end + 2;
 
-        if (type == 127)
+        if (type == kEndOfTableType)
             break;
     }
 
@@ -325,20 +346,23 @@ inline bool readSMBIOS(const uint8_t *bytes, size_t size, Identity &identity) {
     return true;
 }
 
-/* Heuristically inspect at most 4 MiB of DSDT bytes for Lenovo _SUB evidence.
- * This bounded byte scan is not an AML evaluator or firmware integrity check;
- * matching evidence never grants hardware writes.
+/* Heuristically inspect a DSDT for Lenovo _SUB evidence within 256 bytes of each
+ * _SUB name. Tables outside validACPITableLength() are ignored. This bounded byte
+ * scan is not an AML evaluator or firmware integrity check; matching evidence
+ * never grants hardware writes.
  */
 inline void readDSDT(const uint8_t *bytes, size_t size, Identity &identity) {
-    if (!bytes || size < 36 || size > 4 * 1024 * 1024)
+    constexpr size_t kSubsystemSearchBytes = 256;
+
+    if (!bytes || !validACPITableLength(size))
         return;
 
-    for (size_t i = 36; i + 4 <= size; ++i) {
+    for (size_t i = kACPITableHeaderBytes; i + 4 <= size; ++i) {
         if (bytes[i] == '_' && bytes[i + 1] == 'S' && bytes[i + 2] == 'U' && bytes[i + 3] == 'B') {
-            const size_t limit = (i + 256 < size) ? (i + 256) : size;
+            const size_t limit = (i + kSubsystemSearchBytes < size) ? (i + kSubsystemSearchBytes) : size;
 
             for (size_t j = i + 4; j < limit; ++j) {
-                if (bytes[j] == 0x0D && j + 1 < limit) {
+                if (bytes[j] == kAMLStringPrefix && j + 1 < limit) {
                     const char *str = reinterpret_cast<const char *>(bytes + j + 1);
                     size_t len = 0;
 
@@ -352,15 +376,12 @@ inline void readDSDT(const uint8_t *bytes, size_t size, Identity &identity) {
                     }
                 }
 
-                if (bytes[j] == 0x0C && j + 5 <= limit) {
+                if (bytes[j] == kAMLDWordPrefix && j + 5 <= limit) {
                     const uint32_t val =
                         static_cast<uint32_t>(bytes[j + 1]) | static_cast<uint32_t>(bytes[j + 2]) << 8 |
                         static_cast<uint32_t>(bytes[j + 3]) << 16 | static_cast<uint32_t>(bytes[j + 4]) << 24;
 
-                    if ((val & 0xffff) == 0x17aa)
-                        identity.addPCI(0x17aa, (val >> 16) & 0xffff);
-                    else if (((val >> 16) & 0xffff) == 0x17aa)
-                        identity.addPCI(0x17aa, val & 0xffff);
+                    identity.addEncodedLenovoSubsystem(val);
                     j += 4;
                 }
             }

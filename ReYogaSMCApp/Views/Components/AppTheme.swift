@@ -93,11 +93,11 @@ public enum AppTheme {
 
         public static func profile(_ mode: Int) -> Color {
             switch mode {
-            case 1:
+            case PowerProfileID.quiet:
                 return Color(red: 0.06, green: 0.46, blue: 0.42)
-            case 2:
+            case PowerProfileID.balanced:
                 return Color(red: 0.24, green: 0.38, blue: 0.72)
-            case 0xFF:
+            case PowerProfileID.custom:
                 return Color(red: 0.48, green: 0.32, blue: 0.70)
             default:
                 return Color(red: 0.79, green: 0.20, blue: 0.18)

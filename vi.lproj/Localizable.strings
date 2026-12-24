@@ -416,6 +416,9 @@
 "Keyboard Japan" = "Bàn phím Nhật";
 "Keyboard Toggle" = "Bật/tắt bàn phím";
 "Keyboard backlight not advertised" = "Firmware không báo hỗ trợ đèn bàn phím";
+"PrivacyGuard" = "PrivacyGuard";
+"PrivacyGuard state is read-only; use the hardware key to change it" = "Chỉ đọc trạng thái PrivacyGuard; dùng phím trên máy để bật hoặc tắt";
+"PrivacyGuard not advertised by firmware" = "Firmware không báo hỗ trợ PrivacyGuard";
 "Keyboard lighting changed" = "Đã thay đổi đèn bàn phím";
 "LENOVO_LIGHTING_DATA provider unavailable" = "Giao diện LENOVO_LIGHTING_DATA không khả dụng";
 "LID Close" = "Đã đóng nắp";

@@ -14,6 +14,10 @@
 #include <mach/task.h>
 #include <mach/task_info.h>
 
+// The wire protocol and the EC transaction layer must agree on the shared request values.
+static_assert(kRYSMCFanQueryRPM == ReYogaControl::kThinkFanQueryRPM, "Fan query sentinel mismatch");
+static_assert(kRYSMCFanCurveFullSpeed == ReYogaControl::kThinkFanLevelFullSpeed, "Full-speed level mismatch");
+
 OSDefineMetaClassAndStructors(ReYogaSMCUserClient, IOUserClient)
 
 IOExternalMethodDispatch ReYogaSMCUserClient::kMethods[kRYSMCUCNumMethods] = {
@@ -287,7 +291,7 @@ IOReturn ReYogaSMCUserClient::thinkFanGated(UInt64 fan, UInt64 request, UInt8 *o
     }
 
     if (mode == FanRequestMode::Watchdog) {
-        if (!((request >= 1 && request <= 7) || request == kRYSMCFanCurveFullSpeed)) {
+        if (!ReYogaControl::validThinkFanCurveLevel(static_cast<UInt32>(request))) {
             return kIOReturnBadArgument;
         }
     } else if (request != kRYSMCFanQueryRPM && !ReYogaControl::validThinkFanLevel(static_cast<UInt32>(request))) {

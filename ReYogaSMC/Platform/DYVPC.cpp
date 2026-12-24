@@ -36,9 +36,13 @@ bool DYVPC::probeVPC(IOService *provider) {
 }
 
 bool DYVPC::initEC() {
+    // Poll the region flag for up to five attempts, 100 ms apart. A region that never
+    // reports ready is logged and initialization continues.
+    constexpr UInt32 kReadinessPollMS = 100;
+    constexpr UInt32 kRegionAttempts = 5;
     UInt32 state, attempts = 0;
 
-    // _REG will write Arg1 to ECRG to connect / disconnect the region
+    // _REG writes Arg1 to ECRG to connect or disconnect the EC region.
     if (ec->validateObject("ECRG") == kIOReturnSuccess) {
         do {
             if (ec->evaluateInteger("ECRG", &state) == kIOReturnSuccess && state != 0) {
@@ -48,8 +52,8 @@ bool DYVPC::initEC() {
                 return true;
             }
 
-            IOSleep(100);
-        } while (++attempts < 5);
+            IOSleep(kReadinessPollMS);
+        } while (++attempts < kRegionAttempts);
         AlwaysLog(updateFailure, "ECRG");
     }
 

@@ -5,8 +5,13 @@
 #include <libkern/libkern.h>
 #include "../WMI/IdeaWMI.hpp"
 
+namespace {
+// GBID reports a missing cycle count or battery ID as all ones in the low 16 bits.
+constexpr UInt16 kBatteryFieldUnavailable = 0xffff;
+
+/* Read a 16-bit cycle count from an integer or a little-endian buffer element. */
 UInt16 extractBatteryCycle(OSObject *raw) {
-    UInt16 ret = 0xffff;
+    UInt16 ret = kBatteryFieldUnavailable;
     OSNumber *number;
     OSData *data;
 
@@ -19,8 +24,9 @@ UInt16 extractBatteryCycle(OSObject *raw) {
     return ret;
 }
 
+/* Read a 64-bit battery ID from an integer or a little-endian buffer element. */
 UInt64 extractBatteryID(OSObject *raw) {
-    UInt64 ret = 0xffff;
+    UInt64 ret = kBatteryFieldUnavailable;
     OSNumber *number;
     OSData *data;
 
@@ -32,6 +38,7 @@ UInt64 extractBatteryID(OSObject *raw) {
 
     return ret;
 }
+} // namespace
 
 bool IdeaVPC::updateBatteryID(OSDictionary *bat0, OSDictionary *bat1) {
     OSObject *result = nullptr;
@@ -54,51 +61,40 @@ bool IdeaVPC::updateBatteryID(OSDictionary *bat0, OSDictionary *bat1) {
         return false;
     }
 
+    // GBID package: elements 0-1 are the cycle counts of batteries 0 and 1, elements 2-3 their IDs.
+    // A missing primary battery field is logged; a missing secondary battery is normal.
+    OSDictionary *batteries[] = {bat0, bat1};
     char batString[20];
 
-    UInt16 cycle;
-    cycle = extractBatteryCycle(data->getObject(0));
+    for (unsigned index = 0; index < 2; ++index) {
+        const UInt16 cycle = extractBatteryCycle(data->getObject(index));
 
-    if (cycle != 0xffff) {
-        snprintf(batString, sizeof(batString), "%u", cycle);
-        ReYogaProperty::setString(bat0, "Cycle count", batString);
-        DebugLog("Battery 0 cycle count %d", cycle);
-    } else {
-        AlwaysLog("Battery 0 cycle not exist");
+        if (cycle != kBatteryFieldUnavailable) {
+            snprintf(batString, sizeof(batString), "%u", cycle);
+            ReYogaProperty::setString(batteries[index], "Cycle count", batString);
+            DebugLog("Battery %u cycle count %u", index, cycle);
+        } else if (index == 0) {
+            AlwaysLog("Battery 0 cycle not exist");
+        } else {
+            DebugLog("Battery %u cycle not exist", index);
+        }
     }
 
-    cycle = extractBatteryCycle(data->getObject(1));
+    for (unsigned index = 0; index < 2; ++index) {
+        const UInt64 id = extractBatteryID(data->getObject(2 + index));
 
-    if (cycle != 0xffff) {
-        snprintf(batString, sizeof(batString), "%u", cycle);
-        ReYogaProperty::setString(bat1, "Cycle count", batString);
-        DebugLog("Battery 1 cycle count %d", cycle);
-    } else {
-        DebugLog("Battery 1 cycle not exist");
-    }
-
-    UInt64 id;
-    UInt16 *idPtr;
-    id = extractBatteryID(data->getObject(2));
-
-    if ((id & 0xffff) != 0xffff) {
-        idPtr = reinterpret_cast<UInt16 *>(&id);
-        snprintf(batString, 20, "%04x %04x %04x %04x", idPtr[0], idPtr[1], idPtr[2], idPtr[3]);
-        ReYogaProperty::setString(bat0, "ID", batString);
-        DebugLog("Battery 0 ID %s", batString);
-    } else {
-        AlwaysLog("Battery 0 ID not exist");
-    }
-
-    id = extractBatteryID(data->getObject(3));
-
-    if ((id & 0xffff) != 0xffff) {
-        idPtr = reinterpret_cast<UInt16 *>(&id);
-        snprintf(batString, 20, "%04x %04x %04x %04x", idPtr[0], idPtr[1], idPtr[2], idPtr[3]);
-        ReYogaProperty::setString(bat1, "ID", batString);
-        DebugLog("Battery 1 ID %s", batString);
-    } else {
-        DebugLog("Battery 1 ID not exist");
+        if ((id & 0xffff) != kBatteryFieldUnavailable) {
+            // Print the four 16-bit words from least to most significant.
+            snprintf(batString, sizeof(batString), "%04x %04x %04x %04x", static_cast<unsigned>(id & 0xffff),
+                     static_cast<unsigned>((id >> 16) & 0xffff), static_cast<unsigned>((id >> 32) & 0xffff),
+                     static_cast<unsigned>(id >> 48));
+            ReYogaProperty::setString(batteries[index], "ID", batString);
+            DebugLog("Battery %u ID %s", index, batString);
+        } else if (index == 0) {
+            AlwaysLog("Battery 0 ID not exist");
+        } else {
+            DebugLog("Battery %u ID not exist", index);
+        }
     }
 
     data->release();
@@ -869,7 +865,7 @@ bool IdeaVPC::evaluateProfileField(unsigned sensorIndex, UInt32 &value) {
 void IdeaVPC::updateTelemetry() {
     if (!telemetryAwake)
         return;
-    const bool trace = firmwareTrace && sampleSequence < 4;
+    const bool trace = firmwareTrace && sampleSequence < kTracedFirmwareRefreshes;
 
     if (trace)
         AlwaysLog("Firmware begin: telemetry source=%s", legionBridge    ? "ACPI bridge"

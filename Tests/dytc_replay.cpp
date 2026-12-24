@@ -110,7 +110,6 @@ struct Firmware {
         else if (!strcmp(name, "\\SPSC") || !strcmp(name, "SPSC") || !strcmp(name, "^SPSC"))
             *out = pscMode;
         else
-
             return kIOReturnUnsupported;
 
         return kIOReturnSuccess;

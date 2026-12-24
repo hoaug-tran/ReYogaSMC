@@ -130,6 +130,9 @@ private:
     static constexpr const char *getKBDLang = "GSKL";
     static constexpr const char *setKBDLang = "SSKL";
 
+    // GSSS reads PrivacyGuard state; the SSSS setter is intentionally not used (read-only support).
+    static constexpr const char *getPrivacyGuardState = "GSSS";
+
     /* State below is protected by commandGate. The watchdog belongs to this service. */
     ReYogaControl::ThinkFanState thinkFans{};
     ReYogaControl::ThinkFanLease thinkFanLease{};
@@ -168,6 +171,8 @@ private:
 
     bool yogaModeSupport{false};
     UInt32 validModes{0};
+
+    bool privacyGuardSupported{false}; // GSSS advertised kPrivacyGuardSupportedBit at the last read.
 
     /* Execute a ThinkPad fan operation with commandGate already held.
      * Failed writes retain pending selector/Auto recovery state; watchdog callers own lease renewal.
@@ -211,12 +216,16 @@ private:
 
     /* Set one HKEY event-mask bit through MHKM.
      * @param i Zero-based bit index in the selected 32-bit notification bank.
-     * @param all_mask Legacy caller context; not used by this per-bit transaction.
      * @param offset Bank start bit, from DHKN_MASK_offset, DHKE_MASK_offset or DHKF_MASK_offset.
      * @param enable Requested bit state; MHKM receives the one-based index i + offset + 1.
      * @return false on allocation or ACPI evaluation failure; no readback is performed here.
      */
-    bool setNotificationMask(UInt32 i, UInt32 all_mask, UInt32 offset, bool enable = true);
+    bool setNotificationMask(UInt32 i, UInt32 offset, bool enable = true);
+
+    /* Enable every event advertised in hotkey_all_mask (DHKN bank) and hotkey_alter_all_mask
+     * (DHKF bank). Each bank stops at its first failed MHKM call; used at start and on wake.
+     */
+    void enableNotificationMasks();
 
     /* Read one HKEY mask bank into borrowed KBDPresent dictionary. */
     void getNotificationMask(UInt32 index, OSDictionary *KBDPresent);
@@ -264,6 +273,11 @@ private:
 
     /* Set supported MLCS brightness and refresh confirmed state. */
     bool setBacklight(UInt32 level) APPLE_KEXT_OVERRIDE;
+
+    /* Read GSSS and publish PrivacyGuardActive while the panel is advertised; otherwise remove it.
+     * Called from updateAll(), on the PrivacyGuard hotkey and on wake. Never writes firmware state.
+     */
+    void updatePrivacyGuard(bool logChanges = false);
 
     /* Refresh GMKS Fn/media policy; logChanges controls change diagnostics. */
     bool updateFnLock(bool logChanges = false) APPLE_KEXT_OVERRIDE;

@@ -122,7 +122,13 @@ func powerDraftStorageKey(
 func controlValueLabel(_ key: String, target: Int) -> String {
     switch key {
     case "SmartFanMode":
-        return [1: "Quiet", 2: "Balanced", 3: "Performance", 0xE0: "Extreme", 0xFF: "Custom"][
+        return [
+            PowerProfileID.quiet: "Quiet",
+            PowerProfileID.balanced: "Balanced",
+            PowerProfileID.performance: "Performance",
+            PowerProfileID.extreme: "Extreme",
+            PowerProfileID.custom: "Custom"
+        ][
             target
         ] ??
             localizedMessage(

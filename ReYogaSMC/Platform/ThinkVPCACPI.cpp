@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Original work: Copyright (c) 2020 Zhen.
 #include "ThinkVPC.hpp"
+#include "../FirmwareIdentity.hpp"
 
 void ThinkVPC::updateNotificationMask() {
     if (hotkey_legacy) {
@@ -51,7 +52,22 @@ void ThinkVPC::getNotificationMask(UInt32 index, OSDictionary *KBDPresent) {
     }
 }
 
-bool ThinkVPC::setNotificationMask(UInt32 i, UInt32 all_mask, UInt32 offset, bool enable) {
+void ThinkVPC::enableNotificationMasks() {
+    // MHKA reports one bit per HKEY event in each 32-bit bank. Stop a bank at its first failure.
+    constexpr UInt32 kHotkeyMaskBits = 32;
+
+    for (UInt32 i = 0; i < kHotkeyMaskBits; ++i) {
+        if ((hotkey_all_mask & BIT(i)) && !setNotificationMask(i, DHKN_MASK_offset))
+            break;
+    }
+
+    for (UInt32 i = 0; i < kHotkeyMaskBits; ++i) {
+        if ((hotkey_alter_all_mask & BIT(i)) && !setNotificationMask(i, DHKF_MASK_offset))
+            break;
+    }
+}
+
+bool ThinkVPC::setNotificationMask(UInt32 i, UInt32 offset, bool enable) {
     OSObject *params[] = {
         OSNumber::withNumber(i + offset + 1, 32),
         OSNumber::withNumber(enable, 32),
@@ -80,6 +96,10 @@ bool ThinkVPC::setNotificationMask(UInt32 i, UInt32 all_mask, UInt32 offset, boo
 }
 
 void ThinkVPC::exportACPITables() {
+    // DSDT plus up to 255 SSDTs; a 257th table marks the export incomplete.
+    constexpr unsigned kMaximumExportedTables = 256;
+    // Combined export bound so a malformed table set cannot pin unbounded registry memory.
+    constexpr unsigned kMaximumExportedBytes = 16 * 1024 * 1024;
     auto tables = OSArray::withCapacity(16);
     auto evidence = OSDictionary::withCapacity(10);
     bool complete = tables && evidence && vpc && ec && getProperty("SafeMode") != kOSBooleanTrue;
@@ -93,7 +113,7 @@ void ThinkVPC::exportACPITables() {
     }
 
     if (complete) {
-        for (unsigned index = 0; index <= 256; ++index) {
+        for (unsigned index = 0; index <= kMaximumExportedTables; ++index) {
             const OSData *table = vpc->getACPITableData(index ? "SSDT" : "DSDT", index ? index - 1 : 0);
 
             if (!table) {
@@ -102,8 +122,8 @@ void ThinkVPC::exportACPITables() {
                 break;
             }
 
-            if (index == 256 || table->getLength() < 36 || table->getLength() > 1024 * 1024 ||
-                total + table->getLength() > 16 * 1024 * 1024) {
+            if (index == kMaximumExportedTables || !ReYogaFirmware::validACPITableLength(table->getLength()) ||
+                total + table->getLength() > kMaximumExportedBytes) {
                 complete = false;
                 break;
             }
@@ -118,12 +138,14 @@ void ThinkVPC::exportACPITables() {
     }
 
     if (complete) {
-        const char *helpers[]{"CSSI", "RE1B", "WE1B", "RECB", "WECB"};
+        // CSSI belongs to HKEY; the byte/buffer EC helpers belong to the EC device.
+        evidence->setObject("CSSI", vpc->validateObject("CSSI") == kIOReturnSuccess ? kOSBooleanTrue : kOSBooleanFalse);
 
-        for (unsigned i = 0; i < 5; ++i)
-            evidence->setObject(helpers[i], (i ? ec : vpc)->validateObject(helpers[i]) == kIOReturnSuccess
-                                                ? kOSBooleanTrue
-                                                : kOSBooleanFalse);
+        static constexpr const char *ecHelpers[]{"RE1B", "WE1B", "RECB", "WECB"};
+
+        for (const char *helper : ecHelpers)
+            evidence->setObject(helper,
+                                ec->validateObject(helper) == kIOReturnSuccess ? kOSBooleanTrue : kOSBooleanFalse);
         evidence->setObject("ECPath", getProperty("ACPIECPath"));
         evidence->setObject("HKEYPath", getProperty("ACPIHKEYPath"));
 

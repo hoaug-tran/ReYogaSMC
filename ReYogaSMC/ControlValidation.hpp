@@ -39,6 +39,8 @@ constexpr const char *capabilityStateName(CapabilityState state) {
 constexpr unsigned kMaximumControlIdentifierBytes = 64;
 // Manual curve lease in monotonic milliseconds; driver restores Auto on expiry.
 constexpr unsigned long long kThinkFanLeaseDurationMS = 6000;
+// Watchdog check period; Auto restoration is attempted within one period of lease expiry.
+constexpr unsigned kThinkFanWatchdogPeriodMS = 1000;
 
 /* Validate identifier size only; field existence/type is checked by the parser. */
 constexpr bool validControlEnvelopeLengths(unsigned propertyLength, unsigned requestIDLength) {
@@ -54,6 +56,21 @@ constexpr unsigned kMaxValidFanRPM = 20000;
 constexpr unsigned kThinkFanControlOffset = 0x2f;
 constexpr unsigned kThinkFanRPMOffset = 0x84;
 constexpr unsigned kThinkFanSelectorOffset = 0x31;
+
+/* HFSP control byte (EC 0x2f), as documented by thinkpad-acpi: bit 7 selects
+ * firmware Auto, bit 6 selects disengaged full speed, bits 2-0 hold the manual
+ * level. transactThinkFan() rejects readback with any of bits 5-3 set or with
+ * both mode bits set.
+ */
+constexpr unsigned kThinkFanAutoBit = 0x80;
+constexpr unsigned kThinkFanFullSpeedBit = 0x40;
+constexpr unsigned kThinkFanUnusedLevelMask = 0x38;
+constexpr unsigned kThinkFanMaximumLevel = 7;
+// Full speed is requested as the full-speed bit plus manual level 7 (0x47).
+constexpr unsigned kThinkFanLevelFullSpeed = kThinkFanFullSpeedBit | kThinkFanMaximumLevel;
+constexpr unsigned kThinkFanLevelAuto = kThinkFanAutoBit;
+// Auto restore value; captured X1 Tablet Gen 3 and T480 diagnostics read 0x84 in BIOS Auto.
+constexpr unsigned kThinkFanLevelAutoRestore = kThinkFanAutoBit | 4;
 // Curve writes expire independently of the user process and temperature reader.
 struct ThinkFanLease {
     unsigned long long deadline[2]{};
@@ -79,7 +96,12 @@ struct ThinkFanLease {
     }
 };
 
-/* Decode the two tachometer bytes; 0xffff remains the unavailable sentinel. */
+// Tachometer value firmware reports when the fan speed is unavailable.
+constexpr unsigned kThinkFanRPMUnavailable = 0xffff;
+// Control placeholder for telemetry; both mode bits set never passes readback.
+constexpr unsigned char kThinkFanControlUnavailable = 0xff;
+
+/* Decode the two little-endian tachometer bytes; see kThinkFanRPMUnavailable. */
 constexpr unsigned thinkFanRPM(unsigned char low, unsigned char high) {
     return static_cast<unsigned>(low) | static_cast<unsigned>(high) << 8;
 }
@@ -206,11 +228,22 @@ inline bool decodeHPSensor(unsigned reading, int modifier, unsigned type, unsign
     return true;
 }
 
-/* Legacy fan byte: 0..7 manual levels, 0x47 disengaged/full speed,
- * 0x80 or 0x84 firmware Auto. Acceptance here does not authorize EC access.
+/* Accepted HFSP request bytes: manual levels 0-7, full speed, or one of the two
+ * firmware Auto encodings. Acceptance here does not authorize EC access.
  */
+constexpr bool isThinkFanAutoLevel(unsigned value) {
+    return value == kThinkFanLevelAuto || value == kThinkFanLevelAutoRestore;
+}
+
 constexpr bool validThinkFanLevel(unsigned value) {
-    return value <= 7 || value == 0x47 || value == 0x80 || value == 0x84;
+    return value <= kThinkFanMaximumLevel || value == kThinkFanLevelFullSpeed || isThinkFanAutoLevel(value);
+}
+
+/* Watchdog-owned curve requests: manual levels 1-7 or full speed. Stop and Auto are
+ * excluded because the curve lease, not the caller, owns recovery to Auto.
+ */
+constexpr bool validThinkFanCurveLevel(unsigned value) {
+    return (value >= 1 && value <= kThinkFanMaximumLevel) || value == kThinkFanLevelFullSpeed;
 }
 
 // Transaction outcomes distinguish invalid inputs, I/O, selector recovery,
@@ -280,7 +313,7 @@ ThinkFanResult transactThinkFan(unsigned fan, unsigned target, unsigned char out
                                 ThinkFanState &state, Read read, Write write) {
     if (!output || fan > 1 || (fan && !hasSelector) || (target != kThinkFanQueryRPM && !validThinkFanLevel(target)))
         return ThinkFanResult::invalid;
-    const bool automatic = target == 0x80 || target == 0x84;
+    const bool automatic = isThinkFanAutoLevel(target);
 
     if (state.selectorRestorePending && (!automatic || !restoreThinkFanSelector(state, read, write)))
         return ThinkFanResult::restoreFailed;
@@ -324,14 +357,16 @@ ThinkFanResult transactThinkFan(unsigned fan, unsigned target, unsigned char out
 
     if (!valid)
         return ThinkFanResult::transportFailed;
-    // 0xffff means unavailable RPM, not an unsuccessful control transaction.
-    if ((sample[2] & 0x38) || (sample[2] & 0xc0) == 0xc0)
+    // kThinkFanRPMUnavailable is a valid sample, not a failed control transaction.
+    const unsigned modeBits = kThinkFanAutoBit | kThinkFanFullSpeedBit;
+
+    if ((sample[2] & kThinkFanUnusedLevelMask) || (sample[2] & modeBits) == modeBits)
         return ThinkFanResult::readbackMismatch;
 
     if (target != kThinkFanQueryRPM) {
-        const bool confirmed = target == 0x47                       ? (sample[2] & 0x40) != 0
-                               : (target == 0x80 || target == 0x84) ? (sample[2] & 0x80) != 0
-                                                                    : sample[2] == target;
+        const bool confirmed = target == kThinkFanLevelFullSpeed ? (sample[2] & kThinkFanFullSpeedBit) != 0
+                               : automatic                       ? (sample[2] & kThinkFanAutoBit) != 0
+                                                                 : sample[2] == target;
 
         if (!confirmed)
             return ThinkFanResult::readbackMismatch;
@@ -346,9 +381,18 @@ ThinkFanResult transactThinkFan(unsigned fan, unsigned target, unsigned char out
     return ThinkFanResult::ok;
 }
 
-/* Require a nonempty span wholly within the 256-byte legacy EC address space. */
+/* GSSS(0) reply, decoded as thinkpad-acpi lcdshadow does: bit 16 advertises the
+ * PrivacyGuard (ePrivacy) panel, bit 0 reports whether it is on. Other bits are ignored.
+ */
+constexpr unsigned kPrivacyGuardSupportedBit = 1U << 16;
+constexpr unsigned kPrivacyGuardActiveBit = 1U << 0;
+
+// Legacy ACPI EC address space reachable through the RE1B/WE1B/RECB/WECB helpers.
+constexpr unsigned kECAddressSpaceBytes = 0x100;
+
+/* Require a nonempty span wholly within the legacy EC address space. */
 constexpr bool validECSpan(unsigned long long offset, unsigned long long size) {
-    return offset < 0x100 && size != 0 && size <= 0x100 - offset;
+    return offset < kECAddressSpaceBytes && size != 0 && size <= kECAddressSpaceBytes - offset;
 }
 
 /* ThinkPad battery reply low byte: stop threshold zero encodes 100 percent. */

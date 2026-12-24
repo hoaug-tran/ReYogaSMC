@@ -34,6 +34,7 @@ typealias io_connect_t = UInt32
 let kIOReturnSuccess: Int32 = 0
 let kIOReturnIOError = Int32(bitPattern: 0xe00002ca)
 let kRYSMCUCThinkFan = 5, kRYSMCUCThinkFanCurve = 6
+let kRYSMCFanQueryRPM: UInt32 = 0x100, kRYSMCFanCurveFullSpeed: UInt32 = 0x47
 func localizedMessage(_ key: String, _ arguments: CVarArg...) -> String {
     String(format: key, arguments: arguments)
 }

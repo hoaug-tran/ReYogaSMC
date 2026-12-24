@@ -3,6 +3,9 @@ import AppKit
 import Carbon
 
 struct KeyboardSettingsControls: View {
+    /// Idle timeout presets in seconds; Off (0) is listed separately and any other driver value is
+    /// shown as an extra choice so the current setting stays visible.
+    private static let idleTimeoutChoices = [15, 30, 60, 120, 300, 600, 3600]
     @ObservedObject var manager: HardwareManager
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -47,12 +50,12 @@ struct KeyboardSettingsControls: View {
                                 set: { manager.setKeyboardBacklightTimeout($0) }
                             )) {
                                 Text(loc(.commonOff)).tag(0)
-                                ForEach([15, 30, 60, 120, 300, 600, 3600], id: \.self) { seconds in
+                                ForEach(Self.idleTimeoutChoices, id: \.self) { seconds in
                                     Text(localizedMessage("%@ seconds", String(seconds))).tag(seconds)
                                 }
 
-                                if ![0, 15, 30, 60, 120, 300, 600, 3600]
-                                    .contains(manager.keyboardBacklightTimeout) {
+                                if manager.keyboardBacklightTimeout != 0,
+                                   !Self.idleTimeoutChoices.contains(manager.keyboardBacklightTimeout) {
                                     Text(localizedMessage("%@ seconds", String(manager.keyboardBacklightTimeout)))
                                         .tag(manager.keyboardBacklightTimeout)
                                 }

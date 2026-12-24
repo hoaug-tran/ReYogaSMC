@@ -66,6 +66,8 @@ struct ReYogaVPC:IOService {
     ReYogaVPC(){gate.owner=this;}
     IOReturn setProperties(OSObject*);
     void setPropertiesGated(OSObject*){++propertyCalls;}
+    enum : unsigned { kAutoBacklightSleep=1U<<0, kAutoBacklightConvertible=1U<<1, kAutoBacklightSST=1U<<2,
+                      kAutoBacklightMuteLED=1U<<3, kAutoBacklightMicMuteLED=1U<<4 };
     unsigned automaticBacklightMode=0,backlightTimeout=0,backlightLevel=1,backlightLevelSaved=1;
     Timer *backlightPoller=nullptr;
     bool isInactive(){return inactive;}

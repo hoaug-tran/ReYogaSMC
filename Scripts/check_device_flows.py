@@ -19,7 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 # Stable report-area IDs map to owning unittest modules; labels do not imply hardware verification.
 AREAS = {
     'identity_and_profiles': ['test_firmware_identity', 'test_firmware_profiles', 'test_profile_schemas'],
-    'controls_readback_restore': ['test_device_flows', 'test_control_request', 'test_recovery_inputs'],
+    'controls_readback_restore': ['test_device_flows', 'test_control_request', 'test_recovery_inputs', 'test_privacy_guard'],
     'lenovo_wmi_capabilities_and_recovery': ['test_lenovo_contracts', 'test_legion_fan_curve'],
     'dytc_profiles': ['test_dytc_replay'],
     'thinkpad_fan_curve_watchdog': ['test_think_fan', 'test_curve_watchdog', 'test_fan_authorization'],

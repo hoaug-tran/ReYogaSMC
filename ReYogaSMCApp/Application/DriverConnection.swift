@@ -564,6 +564,10 @@ final class DriverConnection: NSObject {
 
     // MARK: - Saved settings
 
+    /// Driver AutoBacklight policy bitmask (bits 0-4, see ReYogaVPC.hpp), saved and restored as-is.
+    private static let autoBacklightKey = "AutoBacklight"
+    private static let autoBacklightRange = 0 ... 0x1f
+
     private func loadConfig() {
         if defaults.object(forKey: "StartAtLogin") == nil {
             os_log("First launch", type: .info)
@@ -574,12 +578,10 @@ final class DriverConnection: NSObject {
             showOSD("MoveApp")
         }
 
-        for (key, upperBound) in [("AutoBacklight", 0x1f)] {
-            guard defaults.object(forKey: key) != nil else {
-                continue
-            }
+        let key = Self.autoBacklightKey
 
-            if let value = defaults.object(forKey: key) as? Int, (0 ... upperBound).contains(value) {
+        if defaults.object(forKey: key) != nil {
+            if let value = defaults.object(forKey: key) as? Int, Self.autoBacklightRange.contains(value) {
                 _ = sendNumber(key, value, context.service)
             } else {
                 defaults.removeObject(forKey: key)
@@ -616,12 +618,10 @@ final class DriverConnection: NSObject {
             saveEvents(context.events)
         }
 
-        for (key, upperBound) in [("AutoBacklight", 0x1f)] {
-            let value = getNumber(key, context.service)
+        let value = getNumber(Self.autoBacklightKey, context.service)
 
-            if (0 ... upperBound).contains(value) {
-                defaults.set(value, forKey: key)
-            }
+        if Self.autoBacklightRange.contains(value) {
+            defaults.set(value, forKey: Self.autoBacklightKey)
         }
     }
 

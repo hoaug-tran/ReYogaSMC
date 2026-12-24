@@ -31,19 +31,27 @@ struct ThinkPadACPI {
     private(set) var objects: [Object] = []
     private(set) var warnings: [String] = []
 
+    /// Standard ACPI table header length and the offset of its checksum byte.
+    private static let tableHeaderBytes = 36
+    private static let checksumOffset = 9
+    /// OpenCore's common `_OSI` to `XOSI` rename, undone before comparing an installed table.
+    private static let renamedOSI = Array("XOSI".utf8)
+    private static let originalOSI = Array("_OSI".utf8)
+
+    /// Normalize an AML table for digest comparison: clear the checksum, which changes whenever
+    /// the bootloader patches the table, and undo only the known `XOSI` rename.
     static func normalizedAML(_ table: Data) -> Data {
         var bytes = [UInt8](table)
 
-        guard bytes.count >= 36 else {
+        guard bytes.count >= tableHeaderBytes else {
             return table
         }
 
-        bytes[9] = 0
-        // Permit only the known OpenCore OSI rename when recognizing our installed table.
-        for index in 0 ... (bytes.count - 4)
-            where bytes[index] == 0x58 && bytes[index + 1] == 0x4f && bytes[index + 2] == 0x53 && bytes[index + 3] ==
-            0x49 {
-            bytes[index] = 0x5f
+        bytes[checksumOffset] = 0
+
+        for index in 0 ... (bytes.count - renamedOSI.count)
+            where bytes[index ..< index + renamedOSI.count].elementsEqual(renamedOSI) {
+            bytes.replaceSubrange(index ..< index + originalOSI.count, with: originalOSI)
         }
 
         return Data(bytes)

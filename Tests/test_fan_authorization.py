@@ -31,7 +31,7 @@ class FanAuthorizationTests(unittest.TestCase):
 using UInt64 = uint64_t; using UInt32 = uint32_t; using UInt8 = uint8_t;
 using IOByteCount = unsigned long; using IOReturn = int;
 constexpr int kIOReturnSuccess=0, kIOReturnNotPermitted=-1, kIOReturnNotOpen=-2, kIOReturnBadArgument=-3;
-constexpr unsigned kRYSMCMaxFanIndex=1, kRYSMCFanCurveFullSpeed=0x47, kRYSMCFanQueryRPM=0x100;
+constexpr unsigned kRYSMCMaxFanIndex=1, kRYSMCFanQueryRPM=0x100;
 struct OSObject { virtual ~OSObject()=default; };
 struct IOExternalMethodArguments {
     const void *structureInput=nullptr; unsigned structureInputSize=0;

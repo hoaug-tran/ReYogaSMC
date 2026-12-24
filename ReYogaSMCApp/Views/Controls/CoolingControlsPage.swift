@@ -304,11 +304,17 @@ private struct ThinkPadFanControl: View {
         if curveDraft.count == 1 {
             let only = curveDraft[0]
 
-            if only.temperature > 30 {
-                let newTemp = max(30, only.temperature - 5)
-                curveDraft.insert(ThinkFanCurvePoint(temperature: newTemp, level: min(only.level, 7)), at: 0)
+            if only.temperature > CurveLimits.minimumCelsius {
+                let newTemp = max(CurveLimits.minimumCelsius, only.temperature - 5)
+                curveDraft.insert(
+                    ThinkFanCurvePoint(temperature: newTemp, level: min(only.level, CurveLimits.maximumManualLevel)),
+                    at: 0
+                )
             } else {
-                curveDraft.append(ThinkFanCurvePoint(temperature: 95, level: 0x47))
+                curveDraft.append(ThinkFanCurvePoint(
+                    temperature: CurveLimits.maximumCelsius,
+                    level: ThinkFanLevel.fullSpeed
+                ))
             }
 
             return
@@ -329,17 +335,27 @@ private struct ThinkPadFanControl: View {
         if bestIndex >= 0 {
             let prev = curveDraft[bestIndex]
             let next = curveDraft[bestIndex + 1]
-            let newTemp = min(94, max(30, (prev.temperature + next.temperature) / 2))
-            let newLevel = prev.level == 0x47 ? 0x47 : min(max(prev.level, 1), min(next.level, 7))
+            let newTemp = min(
+                CurveLimits.maximumCelsius - 1,
+                max(CurveLimits.minimumCelsius, (prev.temperature + next.temperature) / 2)
+            )
+            let newLevel = prev.level == ThinkFanLevel.fullSpeed ? ThinkFanLevel.fullSpeed : min(
+                max(prev.level, 1),
+                min(next.level, CurveLimits.maximumManualLevel)
+            )
             curveDraft.insert(ThinkFanCurvePoint(temperature: newTemp, level: newLevel), at: bestIndex + 1)
 
             return
         }
-        // No internal gap >= 2°C: insert before the first point if > 30°C, else shift the last point up if < 95°C.
-        if curveDraft[0].temperature > 30 {
+        // No internal gap of 2 °C or more: insert below the first point when it is above the minimum
+        // temperature, otherwise move the last point up while it is below the maximum.
+        if curveDraft[0].temperature > CurveLimits.minimumCelsius {
             let first = curveDraft[0]
-            let newTemp = max(30, first.temperature - 5)
-            curveDraft.insert(ThinkFanCurvePoint(temperature: newTemp, level: min(first.level, 7)), at: 0)
+            let newTemp = max(CurveLimits.minimumCelsius, first.temperature - 5)
+            curveDraft.insert(
+                ThinkFanCurvePoint(temperature: newTemp, level: min(first.level, CurveLimits.maximumManualLevel)),
+                at: 0
+            )
 
             return
         }
@@ -348,10 +364,13 @@ private struct ThinkPadFanControl: View {
         let prev = curveDraft[lastIndex - 1]
         let last = curveDraft[lastIndex]
 
-        if last.temperature < 95 && last.temperature > prev.temperature {
+        if last.temperature < CurveLimits.maximumCelsius && last.temperature > prev.temperature {
             let insertedTemp = last.temperature
-            curveDraft[lastIndex].temperature = min(95, last.temperature + 1)
-            let insertedLevel = prev.level == 0x47 ? 0x47 : min(max(prev.level, 1), 7)
+            curveDraft[lastIndex].temperature = min(CurveLimits.maximumCelsius, last.temperature + 1)
+            let insertedLevel = prev.level == ThinkFanLevel.fullSpeed ? ThinkFanLevel.fullSpeed : min(
+                max(prev.level, 1),
+                CurveLimits.maximumManualLevel
+            )
             curveDraft.insert(ThinkFanCurvePoint(temperature: insertedTemp, level: insertedLevel), at: lastIndex)
         }
     }
@@ -442,8 +461,9 @@ private struct ThinkPadFanControl: View {
 
                     if curveDraft.indices.contains(selectedPointIndex) {
                         let index = selectedPointIndex
-                        let lower = index == 0 ? 30 : curveDraft[index - 1].temperature + 1
-                        let upper = index == curveDraft.count - 1 ? 95 : curveDraft[index + 1].temperature - 1
+                        let lower = index == 0 ? CurveLimits.minimumCelsius : curveDraft[index - 1].temperature + 1
+                        let upper = index == curveDraft.count - 1 ? CurveLimits.maximumCelsius : curveDraft[index + 1]
+                            .temperature - 1
                         HStack(spacing: 10) {
                             HStack(spacing: 6) {
                                 Button(action: { selectedPointIndex = max(0, selectedPointIndex - 1) }) {
@@ -486,7 +506,7 @@ private struct ThinkPadFanControl: View {
                                     Text(String(format: loc(.fanLevelFormat), value)).tag(value)
                                 }
 
-                                Text(loc(.fanFullSpeed)).tag(0x47)
+                                Text(loc(.fanFullSpeed)).tag(ThinkFanLevel.fullSpeed)
                             }
                             .labelsHidden()
                             .accessibilityLabel(localizedMessage("Fan level"))
@@ -949,20 +969,41 @@ struct CurvePlotGeometry {
     }
 
     func y(_ level: Int) -> CGFloat {
-        baseline - CGFloat(level == 0x47 ? 8 : min(7, max(1, level))) / 8 * plotHeight
+        baseline - CGFloat(level == ThinkFanLevel.fullSpeed ? CurveLimits.levelRows : min(
+            CurveLimits.maximumManualLevel,
+            max(1, level)
+        )) / CGFloat(CurveLimits.levelRows) * plotHeight
     }
 
     func temperature(at x: CGFloat) -> Int {
         let fraction = Double((x - inset) / plotWidth)
 
-        return min(95, max(30, Int((domain.lowerBound + fraction * (domain.upperBound - domain.lowerBound)).rounded())))
+        return min(
+            CurveLimits.maximumCelsius,
+            max(
+                CurveLimits.minimumCelsius,
+                Int((domain.lowerBound + fraction * (domain.upperBound - domain.lowerBound)).rounded())
+            )
+        )
     }
 
     func level(at y: CGFloat) -> Int {
-        let level = min(8, max(1, Int(((baseline - y) / plotHeight * 8).rounded())))
+        let level = min(
+            CurveLimits.levelRows,
+            max(1, Int(((baseline - y) / plotHeight * CGFloat(CurveLimits.levelRows)).rounded()))
+        )
 
-        return level == 8 ? 0x47 : level
+        return level == CurveLimits.levelRows ? ThinkFanLevel.fullSpeed : level
     }
+}
+
+/// Editing and plotting bounds shared with ThinkFanCurvePolicy validation. The graph draws manual
+/// levels on rows 1-7 and full speed on the row above them.
+private enum CurveLimits {
+    static let minimumCelsius = ThinkFanCurvePolicy.temperatureRange.lowerBound
+    static let maximumCelsius = ThinkFanCurvePolicy.temperatureRange.upperBound
+    static let maximumManualLevel = ThinkFanLevel.manual.upperBound
+    static let levelRows = maximumManualLevel + 1
 }
 
 private struct CurveGraphView: View {
@@ -977,17 +1018,17 @@ private struct CurveGraphView: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     private var domain: ClosedRange<Double> {
-        let first = Double(points.first?.temperature ?? 30)
+        let first = Double(points.first?.temperature ?? CurveLimits.minimumCelsius)
 
-        return first ... max(first + 1, Double(points.last?.temperature ?? 95))
+        return first ... max(first + 1, Double(points.last?.temperature ?? CurveLimits.maximumCelsius))
     }
 
     var body: some View {
         GeometryReader { geo in
             let plot = CurvePlotGeometry(size: geo.size, domain: dragDomain ?? domain)
             ZStack(alignment: .topLeading) {
-                ForEach([1, 4, 7, 0x47], id: \.self) { level in
-                    Text(level == 0x47 ? localizedMessage("MAX") : String(level))
+                ForEach([1, 4, 7, ThinkFanLevel.fullSpeed], id: \.self) { level in
+                    Text(level == ThinkFanLevel.fullSpeed ? localizedMessage("MAX") : String(level))
                         .font(.system(size: 9)).foregroundColor(.secondary)
                         .frame(width: plot.inset - 8, alignment: .trailing)
                         .position(x: (plot.inset - 8) / 2, y: plot.y(level))
@@ -1096,8 +1137,9 @@ private struct CurveGraphView: View {
                             return
                         }
 
-                        let lower = index == 0 ? 30 : points[index - 1].temperature + 1
-                        let upper = index == points.count - 1 ? 95 : points[index + 1].temperature - 1
+                        let lower = index == 0 ? CurveLimits.minimumCelsius : points[index - 1].temperature + 1
+                        let upper = index == points.count - 1 ? CurveLimits.maximumCelsius : points[index + 1]
+                            .temperature - 1
 
                         guard lower <= upper else {
                             return
@@ -1131,7 +1173,10 @@ private struct CurveGraphView: View {
         .accessibilityLabel(localizedMessage("Fan curve"))
         .accessibilityAddTraits(.isImage)
         .accessibilityValue(points.map { point in
-            let level = point.level == 0x47 ? loc(.fanFullSpeed) : String(format: loc(.fanLevelFormat), point.level)
+            let level = point.level == ThinkFanLevel.fullSpeed ? loc(.fanFullSpeed) : String(
+                format: loc(.fanLevelFormat),
+                point.level
+            )
 
             return "\(point.temperature) °C, \(level)"
         }.joined(separator: ". "))

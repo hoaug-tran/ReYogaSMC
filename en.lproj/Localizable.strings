@@ -414,6 +414,9 @@
 "Keyboard Japan" = "Keyboard japan";
 "Keyboard Toggle" = "Keyboard toggle";
 "Keyboard backlight not advertised" = "Keyboard backlight not advertised";
+"PrivacyGuard" = "PrivacyGuard";
+"PrivacyGuard state is read-only; use the hardware key to change it" = "PrivacyGuard state is read-only; use the hardware key to change it";
+"PrivacyGuard not advertised by firmware" = "PrivacyGuard not advertised by firmware";
 "Keyboard lighting changed" = "Keyboard lighting changed";
 "LENOVO_LIGHTING_DATA provider unavailable" = "LENOVO_LIGHTING_DATA provider unavailable";
 "LID Close" = "LID close";

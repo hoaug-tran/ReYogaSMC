@@ -4,6 +4,7 @@ let kIOReturnSuccess: Int32 = 0
 let kIOReturnIOError = Int32(bitPattern: 0xe00002ca)
 let kRYSMCUCThinkFan = 5
 let kRYSMCUCThinkFanCurve = 6
+let kRYSMCFanQueryRPM: UInt32 = 0x100, kRYSMCFanCurveFullSpeed: UInt32 = 0x47
 let notReady = Int32(bitPattern: 0xe00002d8)
 enum ReYogaConstants {
     static let isRendering = false

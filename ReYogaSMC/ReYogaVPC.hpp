@@ -232,8 +232,18 @@ protected:
      */
     bool collectFirmwareIdentity(ReYogaFirmware::Identity &identity, bool scanSubsystems, bool publishDSDTProperties);
 
-    // Policy bits: sleep backlight, convertible backlight, _SST, mute, mic mute.
-    UInt32 automaticBacklightMode{0x17};
+    // AutoBacklight policy bits (registry "AutoBacklight"), shared with the app.
+    enum : UInt32 {
+        kAutoBacklightSleep = BIT(0),       // Turn the keyboard backlight off across sleep.
+        kAutoBacklightConvertible = BIT(1), // Follow convertible posture changes.
+        kAutoBacklightSST = BIT(2),         // Drive the _SST system status indicator.
+        kAutoBacklightMuteLED = BIT(3),     // Sync the speaker mute LED.
+        kAutoBacklightMicMuteLED = BIT(4),  // Sync the microphone mute LED.
+        kAutoBacklightAllBits = 0x1f
+    };
+    // Default: sleep, convertible, _SST and mic mute; speaker mute LED sync is opt-in.
+    UInt32 automaticBacklightMode{kAutoBacklightSleep | kAutoBacklightConvertible | kAutoBacklightSST |
+                                  kAutoBacklightMicMuteLED};
     bool backlightCap{false};
     UInt32 backlightLevel{0};
     UInt32 backlightLevelSaved{0};

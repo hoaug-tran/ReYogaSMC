@@ -59,10 +59,13 @@ class WMI {
     bool firmwareTrace{false};
     volatile UInt32 firmwareTraceCalls{0};
 
-    /* Atomically claim one of 128 trace slots; no firmware transaction occurs. */
+    /* Atomically claim one of kFirmwareTraceCallLimit trace slots; no firmware transaction occurs. */
     bool traceFirmwareCall();
 
 public:
+    // -reytrace logs at most this many firmware calls per WMI instance, then stays quiet.
+    static constexpr UInt32 kFirmwareTraceCallLimit = 128;
+
     /* Borrow an ACPI provider; initialize() rejects a failed dynamic cast. */
     WMI(IOService *provider) : mDevice(OSDynamicCast(IOACPIPlatformDevice, provider)) {};
 

@@ -5,6 +5,7 @@
 ### Added
 
 - Include the installed app version and detected model in suggested diagnostic ZIP names, and retain app build and Git revision in `report.plist` for renamed archives.
+- Show ThinkPad PrivacyGuard state in Diagnostics as read-only when firmware advertises it through `GSSS` bit 16, and refresh it on the PrivacyGuard key (`0x130F`) and on wake. The `SSSS` setter is not used.
 
 ### Changed
 
@@ -13,6 +14,10 @@
 - Remove the connection-history panel while retaining current driver state and diagnostic events.
 - Standardize source formatting and block spacing, group connection lifecycle operations, and document API ownership, firmware values, and recovery contracts.
 - Centralize diagnostic limits and transaction timing values, and reuse the event timestamp formatter on the diagnostic log queue.
+- Name firmware values that were inline literals: ThinkPad `HFSP` fan control bits and levels, sleep-indicator LED commands, the EC address space, ACPI table and SMBIOS bounds, BMOF container fields, Intel HID button-array capability bits, `AutoBacklight` policy bits, and the app's power-profile IDs. The kernel checks at compile time that user-client fan request values match the EC transaction values.
+- Share ACPI table size checks across the kernel, cap DSDT identity scans at the 1 MiB table bound already applied by callers, and share update package, manifest, journal and installer limits between the app, the root installer and the release signer.
+- Consolidate duplicated ThinkPad HKEY notification-mask setup, IdeaPad battery cycle/ID parsing, curve-level validation and PCI subsystem decoding.
+- Pin `actions/cache` to v6.1.0 (Node.js 24) and record the release tag of every pinned action.
 
 ### Fixed
 
