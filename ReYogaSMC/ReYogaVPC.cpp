@@ -760,7 +760,9 @@ bool ReYogaVPC::collectFirmwareIdentity(ReYogaFirmware::Identity &identity, bool
                 suffix = colon + 1;
             const bool bios = !strcmp(suffix, "OEMBIOSVersion");
 
-            if (!bios && strcmp(suffix, "OEMProduct"))
+            // OpenCore publishes the real SMBIOS names as oem-product and oem-board when
+            // ExposeSensitiveData includes 0x08.
+            if (!bios && strcmp(suffix, "OEMProduct") && strcmp(suffix, "oem-product") && strcmp(suffix, "oem-board"))
                 continue;
             auto object = properties->getObject(key);
 

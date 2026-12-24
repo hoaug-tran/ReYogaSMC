@@ -471,6 +471,8 @@
 "On" = "开启";
 "Original machine type or BIOS family unavailable; generic ACPI/WMI interfaces remain available" = "原始机器类型或 BIOS 系列不可用，通用 ACPI/WMI 接口仍可用";
 "PCI subsystem ID" = "PCI 子系统 ID";
+"Shared PCI subsystem ID" = "多个机型共用的 PCI 子系统 ID";
+"The exact laptop model could not be detected.\n\n1. Open EFI/OC/config.plist and find Misc > Security > ExposeSensitiveData.\n2. Add 0x08 to the value: 0x06 becomes 0x0E. ProperTree shows plain numbers, so 6 becomes 14.\n3. Save and restart." = "无法识别确切的笔记本机型。\n\n1. 打开 EFI/OC/config.plist，找到 Misc > Security > ExposeSensitiveData。\n2. 将该值加上 0x08：0x06 变为 0x0E。ProperTree 显示普通数字，即 6 变为 14。\n3. 保存并重新启动。";
 "Palm Detected" = "检测到手掌";
 "Palm Undetected" = "未检测到手掌";
 "Per-key" = "逐键";

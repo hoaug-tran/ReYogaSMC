@@ -872,7 +872,7 @@ check(Fixture.requests.isEmpty && !sleepingControls.isApplying, "Suspended sessi
 let catalogURL = HardwareProfiles.directory!.appendingPathComponent("catalogs/models.json")
 let catalog = try JSONSerialization.jsonObject(with: Data(contentsOf: catalogURL)) as! [String: Any]
 let machines = catalog["machine_types"] as! [String: String]
-let pcis = catalog["pci_subsystems"] as! [String: String]
+let pcis = catalog["pci_subsystems"] as! [String: [String]]
 
 for (code, name) in machines {
     check(
@@ -881,9 +881,10 @@ for (code, name) in machines {
     )
 }
 
-for (pci, name) in pcis {
+for (pci, names) in pcis {
+    let identity = LaptopIdentity.resolve(strings: [], pciIDs: [pci], lenovo: true, profiles: [])
     check(
-        LaptopIdentity.resolve(strings: [], pciIDs: [pci], lenovo: true, profiles: []).name == name,
+        names.count == 1 ? identity.name == names[0] : identity.candidates == names,
         "Catalog PCI \(pci)"
     )
 }
@@ -893,7 +894,8 @@ var profileRows: [[String: Any]] = []
 for profile in HardwareProfiles.all() {
     for machine in (profile["machine_types"] as? [String]) ?? [] {
         check(
-            LaptopIdentity.resolve(strings: [machine], pciIDs: [], lenovo: true).name == profile["name"] as? String,
+            LaptopIdentity.resolve(strings: [machine], pciIDs: [], lenovo: true).name ==
+                machines[machine] ?? (profile["name"] as? String),
             "Profile identity \(profile["id"]!) / \(machine)"
         )
     }

@@ -32,6 +32,16 @@ Each sample emits rows for `cpu` (`total` and logical indices), `memory` (`used`
 
 Clicking the menu bar icon displays the identified model, active sensor readings (with source tooltips), Quiet/Balanced/Performance power profile switches when ready, and shortcuts to open Monitoring or the main window. With **Start with macOS** and **Hide window when logging in** enabled in Settings, login launches stay in the menu bar while manual opens still display the window.
 
+## Show the exact laptop model
+
+OpenCore replaces the firmware product name with a Mac model, so the app may only have the mainboard's PCI subsystem ID. Laptops such as the ThinkPad T490 and T590 share that ID. The app then shows only the part of the name they have in common, such as **ThinkPad**, and puts a yellow **!** next to it on Overview. Click it for these steps:
+
+1. Open `EFI/OC/config.plist` and find `Misc > Security > ExposeSensitiveData`.
+2. Add `0x08` to the current value. The OpenCore default `0x06` becomes `0x0E`. Editors that show plain numbers, such as ProperTree, display this as `6` and `14`. Leave the value unchanged if it already includes `0x08` (`0x08` to `0x0F`, or `8` to `15`).
+3. Save, restart, and check that the full model name appears on Overview.
+
+Bit `0x08` makes OpenCore publish the original vendor, product and board names as NVRAM variables (`oem-vendor`, `oem-product`, `oem-board`). It does not change the Mac model or serial number that macOS uses, and it does not enable any hardware control.
+
 ## Diagnostics export and live log
 
 **Support tools** groups diagnostic export and the local log folder above the ACPI generation and verification actions. The section's **?** button explains collection, redaction and ACPI requirements. Verification output appears below the actions, followed by the saved export and **Show in Finder**.
@@ -44,6 +54,7 @@ Click **Diagnostics > Export diagnostics** to save a ZIP named with the installe
 
 `driver-log.txt` is the log kept by the driver itself. The kernel message buffer behind `dmesg` is a small ring shared by every driver, so Wi-Fi or audio messages can overwrite the boot lines within minutes, and the unified log can contain no lines from a kext injected by OpenCore. The driver therefore keeps the first 16 KiB and the latest 48 KiB of its own log lines in memory. Each line starts with the uptime in seconds, and a marker shows where older lines were discarded. A kext without this feature produces no `driver-log.txt`.
 
+`identityEvidence` in `report.plist` lists the firmware strings and Lenovo PCI subsystem IDs used to name the laptop, plus the possible models when several share an ID. See [Show the exact laptop model](#show-the-exact-laptop-model) if the model is missing or approximate.
 
 Every command runs with fixed arguments, timeouts (15 s unprivileged, 180 s privileged), and stream caps (4 MiB / 8 MiB), recorded in `collection-manifest.plist`.
 

@@ -202,7 +202,7 @@ func testLaptopIdentity() {
         "Yoga brand name extraction failed"
     )
     require(
-        LaptopIdentity.resolve(strings: [], pciIDs: ["17aa:2292"], lenovo: false).name == "ThinkPad X1 Carbon Gen 7",
+        LaptopIdentity.resolve(strings: [], pciIDs: ["17aa:2244"], lenovo: false).name == "ThinkPad X1 Tablet Gen 3",
         "PCI catalog lookup failed"
     )
     require(
@@ -221,84 +221,51 @@ func testLaptopIdentity() {
         LaptopIdentity.resolve(strings: ["82WK0046US"], pciIDs: [], lenovo: false).name == "Lenovo Legion Pro 5 16IRX8",
         "Legion machine type lookup failed"
     )
+    let sampledMismatch = LaptopIdentity.resolve(strings: ["20R2CTO1WW"], pciIDs: ["17aa:224d"], lenovo: true)
     require(
-        LaptopIdentity.resolve(strings: ["20R2CTO1WW"], pciIDs: ["17aa:2250"], lenovo: true).name == "Lenovo Laptop",
-        "Conflicting catalog machine and PCI identities selected a model"
+        sampledMismatch.name == "ThinkPad X1 Carbon Gen 7" && sampledMismatch.source == "Machine type",
+        "Sampled PCI evidence overrode the firmware machine type"
     )
     require(
-        LaptopIdentity.resolve(strings: [], pciIDs: ["17aa:2250", "17aa:2292"], lenovo: true).name == "Lenovo Laptop",
+        LaptopIdentity.resolve(strings: ["82JQCTO1WW"], pciIDs: ["17aa:3a58"], lenovo: true).name == "Lenovo Laptop",
+        "Conflict between the machine type and a reviewed profile selected a model"
+    )
+    require(
+        LaptopIdentity.resolve(strings: [], pciIDs: ["17aa:224d", "17aa:2292"], lenovo: true).name == "Lenovo Laptop",
         "Conflicting PCI identities selected an arbitrary model"
     )
     require(
         LaptopIdentity.resolve(strings: ["20L5CTO1WW", "20R2CTO1WW"], pciIDs: [], lenovo: true).name == "Lenovo Laptop",
         "Conflicting machine identities selected the first model"
     )
+    let convergent = LaptopIdentity.resolve(strings: ["20R2CTO1WW"], pciIDs: ["17AA:2292"], lenovo: true)
     require(
-        LaptopIdentity.resolve(strings: ["20R2CTO1WW"], pciIDs: ["17AA:2292"], lenovo: true)
-            .name == "ThinkPad X1 Carbon Gen 7",
+        convergent.name == "ThinkPad X1 Carbon Gen 7" && !convergent.isApproximate && convergent.source == "Machine type + PCI subsystem ID",
         "Matching catalog evidence did not converge"
     )
+    let shared = LaptopIdentity.resolve(strings: ["MacBookPro16,3"], pciIDs: ["17aa:2292"], lenovo: false)
     require(
-        LaptopIdentity.resolve(strings: ["82N6CTO1WW"], pciIDs: ["17aa:2250"], lenovo: true).name == "Lenovo Laptop",
-        "Catalog conflict was hidden by a reviewed profile"
+        shared.name == "ThinkPad X1" && shared.isApproximate &&
+            shared.candidates == ["ThinkPad X1 Carbon Gen 7", "ThinkPad X1 Yoga Gen 4"],
+        "Shared PCI subsystem ID selected one model"
     )
     require(
-        LaptopIdentity.resolve(strings: [], pciIDs: ["17aa:22b1"], lenovo: false).name == "ThinkPad T14 Gen 1 (Intel)",
-        "ThinkPad T14 Gen 1 Intel PCI lookup failed"
+        LaptopIdentity.resolve(strings: ["ThinkPad X1 Yoga 4th"], pciIDs: ["17aa:2292"], lenovo: false)
+            .name == "ThinkPad X1 Yoga 4th",
+        "Shared PCI subsystem ID hid the firmware name"
     )
     require(
-        LaptopIdentity.resolve(strings: [], pciIDs: ["17aa:22b2"], lenovo: false).name == "ThinkPad T14 Gen 1 (Intel)",
-        "ThinkPad T14 Gen 1 Intel dGPU PCI lookup failed"
+        LaptopIdentity.resolve(strings: ["Mac-20L5B448E656EC26"], pciIDs: [], lenovo: false).name == "Unknown Laptop",
+        "Apple board ID was read as a machine type"
     )
     require(
-        LaptopIdentity.resolve(strings: ["20S0CTO1WW"], pciIDs: ["17aa:22b1"], lenovo: true)
-            .name == "ThinkPad T14 Gen 1 (Intel)",
-        "ThinkPad T14 Gen 1 Intel machine type + PCI lookup failed"
-    )
-    require(
-        LaptopIdentity.resolve(strings: ["MacBookPro16,3"], pciIDs: ["17aa:22b1"], lenovo: false)
-            .name == "ThinkPad T14 Gen 1 (Intel)",
-        "Spoofed SMBIOS with Intel PCI lookup failed"
-    )
-    require(
-        LaptopIdentity.resolve(strings: [], pciIDs: ["17aa:22b5"], lenovo: false).name == "ThinkPad T15 Gen 1",
-        "ThinkPad T15 Gen 1 PCI lookup failed"
-    )
-    require(
-        LaptopIdentity.resolve(strings: [], pciIDs: ["17aa:22d7"], lenovo: false).name == "ThinkPad T15 Gen 2",
-        "ThinkPad T15 Gen 2 PCI lookup failed"
-    )
-    require(
-        LaptopIdentity.resolve(strings: [], pciIDs: ["17aa:22d9"], lenovo: false).name == "ThinkPad P15 Gen 2",
-        "ThinkPad P15 Gen 2 PCI lookup failed"
-    )
-    require(
-        LaptopIdentity.resolve(strings: [], pciIDs: ["17aa:5081"], lenovo: false).name == "ThinkPad T14 Gen 1 (AMD)",
-        "ThinkPad T14 Gen 1 AMD PCI lookup failed"
-    )
-    require(
-        LaptopIdentity.resolve(strings: [], pciIDs: ["17aa:5082"], lenovo: false).name == "ThinkPad T14 Gen 1 (AMD)",
-        "ThinkPad T14 Gen 1 AMD audio PCI lookup failed"
-    )
-    require(
-        LaptopIdentity
-            .resolve(
-                strings: [],
-                pciIDs: ["17aa:5081"],
-                lenovo: false,
-                cpuBrand: "Intel(R) Core(TM) i5-10310U CPU @ 1.70GHz"
-            ).name == "ThinkPad T14 Gen 1 (Intel)",
-        "Intel CPU did not reconcile AMD model variant"
-    )
-    require(
-        LaptopIdentity
-            .resolve(
-                strings: [],
-                pciIDs: ["17aa:22b1"],
-                lenovo: false,
-                cpuBrand: "AMD Ryzen 7 PRO 4750U with Radeon Graphics"
-            ).name == "ThinkPad T14 Gen 1 (AMD)",
-        "AMD CPU did not reconcile Intel model variant"
+        LaptopIdentity.resolve(
+            strings: [],
+            pciIDs: ["17aa:5081"],
+            lenovo: false,
+            cpuBrand: "Intel(R) Core(TM) i5-10310U CPU @ 1.70GHz"
+        ).name == "Lenovo Laptop",
+        "Intel CPU accepted AMD-only PCI candidates"
     )
     require(
         LaptopIdentity

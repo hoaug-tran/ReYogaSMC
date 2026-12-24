@@ -223,6 +223,19 @@ enum HardwareDiagnosticsExporter {
             }
 
             var report = metadata
+            let identity = LaptopIdentity.readEvidence()
+            let candidates = LaptopIdentity.resolve(
+                strings: identity.strings,
+                pciIDs: identity.pciIDs,
+                lenovo: false,
+                cpuBrand: metadata["cpu"] as? String
+            ).candidates
+            report["identityEvidence"] = [
+                "firmwareStrings": Array(Set(identity.strings)).sorted(),
+                "possibleModels": candidates,
+                "openCoreOEMNamesPublished": identity.oemNamesPublished,
+                "lenovoPCISubsystemIDs": identity.pciIDs.filter { $0.hasPrefix("17aa:") }.sorted()
+            ]
             report["driver"] = driver
             report["diagnosticSchemaVersion"] = 2
             report["captureTime"] = ISO8601DateFormatter().string(from: Date())

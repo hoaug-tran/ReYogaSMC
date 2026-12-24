@@ -64,7 +64,7 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 
 **Diagnostics and updates**
 
-- Diagnostic ZIP export with serial numbers and credentials redacted.
+- Diagnostic ZIP export with serial numbers, credentials, MAC addresses and Wi-Fi names redacted.
 - ThinkPad SSDT generation and verification for missing EC helpers.
 - Signed app and kext updates with verified backups and rollback.
 
@@ -158,8 +158,9 @@ ReYogaSMC needs macOS 11 or later on `x86_64` with OpenCore, [Lilu](https://gith
    ReYogaSMC.kext
    ```
 
-4. Move `ReYogaSMC.app` to `/Applications` and delete old `YogaSMCNC.app`, `ReYogaSMCNC.app` or `YogaSMCPane.prefPane` copies.
-5. Reboot, open the app and check Diagnostics for the loaded driver version, profile match and sensor sources.
+4. In the same `config.plist`, add `0x08` to `Misc > Security > ExposeSensitiveData` (the default `0x06` becomes `0x0E`, shown as `6` and `14` in ProperTree) so the app can read the [exact laptop model](Docs/monitoring-and-diagnostics.md#show-the-exact-laptop-model). Skip this if the value already includes `0x08`.
+5. Move `ReYogaSMC.app` to `/Applications` and delete old `YogaSMCNC.app`, `ReYogaSMCNC.app` or `YogaSMCPane.prefPane` copies.
+6. Reboot, open the app and check Diagnostics for the loaded driver version, profile match and sensor sources.
 
 The kext is unsigned and the app is ad-hoc signed. Installing the app does not install or load the kext. After replacing an ad-hoc signed build, macOS may ask for permissions again.
 
@@ -179,6 +180,13 @@ The kext is unsigned and the app is ad-hoc signed. Installing the app does not i
 <summary>The driver shows as missing after reboot</summary>
 
 Check `Kernel > Add` in `config.plist` and the load order (Lilu, then VirtualSMC, then ReYogaSMC). Make sure the app and kext come from the same release, and look for `RYSMC` lines in the kernel log.
+
+</details>
+
+<details>
+<summary>A yellow ! appears next to the laptop model</summary>
+
+The exact model is unknown because OpenCore hides the firmware product name by default. Add `0x08` to `Misc > Security > ExposeSensitiveData` (`0x06` becomes `0x0E`, or `6` becomes `14` in ProperTree) and restart. See [Show the exact laptop model](Docs/monitoring-and-diagnostics.md#show-the-exact-laptop-model).
 
 </details>
 
@@ -211,7 +219,7 @@ Keep `ReYogaSMC.app` in `/Applications`, check System Settings > General > Login
 </details>
 
 > [!TIP]
-> Before opening an [issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose), turn on **Detailed logging** in Settings, reproduce the problem once, then use **Diagnostics > Export diagnostics**. The export masks serial numbers and recognized credentials but keeps logs, paths, boot arguments and ACPI data, so look through anything unfamiliar before uploading. [Diagnostic export](Docs/monitoring-and-diagnostics.md#diagnostics-export-and-live-log) lists what is included.
+> Before opening an [issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose), turn on **Detailed logging** in Settings, reproduce the problem once, then use **Diagnostics > Export diagnostics**. The export masks serial numbers, recognized credentials, MAC addresses and Wi-Fi names but keeps logs, paths, boot arguments and ACPI data, so look through anything unfamiliar before uploading. [Diagnostic export](Docs/monitoring-and-diagnostics.md#diagnostics-export-and-live-log) lists what is included.
 
 > [!CAUTION]
 > Stop testing at once if a control causes an unexpected shutdown or loss of cooling. Report security issues privately as described in [SECURITY.md](SECURITY.md).

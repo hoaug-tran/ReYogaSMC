@@ -127,6 +127,7 @@
                 "diagnostics-full",
                 "settings-full",
                 "overview-cpu-two-fans",
+                "overview-model-unknown",
                 "performance-full",
                 "performance-logical-full",
                 "performance-memory-full",
@@ -342,6 +343,10 @@
                                     .joined(separator: ","),
                                 forKey: "PinnedSensorKeys"
                             )
+                        }
+
+                        if mode == "overview-model-unknown" {
+                            manager.loadUnknownModelPreview()
                         }
 
                         if mode == "overview-cpu-two-fans" {

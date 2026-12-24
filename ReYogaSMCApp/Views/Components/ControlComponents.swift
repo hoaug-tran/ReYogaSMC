@@ -164,11 +164,14 @@ struct ControlSection<Content: View>: View {
 struct ContextHelp: View {
     let title: String
     let message: String
+    /// Marks a problem the user can fix instead of optional help.
+    var isWarning = false
     @State private var presented = false
     var body: some View {
         Button(action: { presented.toggle() }) {
-            Image(systemName: "questionmark.circle").font(.system(size: 12))
-                .foregroundColor(.secondary).frame(width: 18, height: 18).contentShape(Rectangle())
+            Image(systemName: isWarning ? "exclamationmark.circle.fill" : "questionmark.circle")
+                .font(.system(size: isWarning ? 14 : 12))
+                .foregroundColor(isWarning ? .yellow : .secondary).frame(width: 18, height: 18).contentShape(Rectangle())
         }.buttonStyle(PlainButtonStyle())
             .help(localizedMessage(message))
             .accessibilityLabel(localizedMessage("Help for %@", localizedMessage(title)))

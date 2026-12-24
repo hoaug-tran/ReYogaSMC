@@ -8,7 +8,18 @@ struct OverviewPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: manager.localizedModelName).font(.system(size: 18, weight: .semibold))
+                HStack(spacing: 5) {
+                    Text(verbatim: manager.localizedModelName).font(.system(size: 18, weight: .semibold))
+
+                    if manager.modelNeedsOEMNames {
+                        ContextHelp(
+                            title: manager.modelName,
+                            message: "The exact laptop model could not be detected.\n\n1. Open EFI/OC/config.plist and find Misc > Security > ExposeSensitiveData.\n2. Add 0x08 to the value: 0x06 becomes 0x0E. ProperTree shows plain numbers, so 6 becomes 14.\n3. Save and restart.",
+                            isWarning: true
+                        )
+                    }
+                }
+
                 Text(localizedMessage(manager.cpuBrand)).font(.system(size: 11)).foregroundColor(.secondary)
 
                 if !manager.modelWarning.isEmpty {

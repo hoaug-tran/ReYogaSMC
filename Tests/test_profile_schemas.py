@@ -91,6 +91,33 @@ class TestProfileSchemas(unittest.TestCase):
         self.assertTrue(hotkeys)
         self.assertEqual(len({item['id'] for item in hotkeys}), len(hotkeys))
 
+    def test_model_catalog(self):
+        path = ROOT / 'HardwareProfiles/catalogs/models.json'
+        catalog = json.loads(path.read_text(encoding='utf-8'))
+        self.assertEqual(catalog['schema_version'], 2)
+        machines, subsystems = catalog['machine_types'], catalog['pci_subsystems']
+        self.assertEqual(list(machines), sorted(machines))
+        self.assertEqual(list(subsystems), sorted(subsystems))
+
+        for code, name in machines.items():
+            self.assertRegex(code, r'^[0-9][0-9A-Z]{3}$')
+            self.assertRegex(name, r'^(Lenovo|ThinkPad|ThinkBook) \S')
+            self.assertEqual(name, ' '.join(name.split()), code)
+            self.assertEqual(name.count('('), name.count(')'), code)
+
+        for subsystem, names in subsystems.items():
+            self.assertRegex(subsystem, r'^17aa:[0-9a-f]{4}$')
+            self.assertEqual(names, sorted(set(names)), subsystem)
+            # More candidates than this say nothing useful about the machine.
+            self.assertIn(len(names), range(1, 5), subsystem)
+            self.assertLessEqual(set(names), set(machines.values()), subsystem)
+
+        # Hardware reports for these machines disagreed with earlier guesses.
+        self.assertEqual(machines['20KJ'], 'ThinkPad X1 Tablet Gen 3')
+        self.assertEqual(subsystems['17aa:2244'], ['ThinkPad X1 Tablet Gen 3'])
+        self.assertIn('ThinkPad T14 Gen 1 (Intel)', subsystems['17aa:22b1'])
+        self.assertEqual(subsystems['17aa:225d'], ['ThinkPad T480'])
+
 
 if __name__ == "__main__":
     unittest.main()

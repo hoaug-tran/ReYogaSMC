@@ -35,6 +35,7 @@ New version adds a Monitoring page, signed in-app updates, function key mapping 
 - Lenovo Legion Y7000 2025 profile (`83LY`/`83DG`, BIOS `PTCN`) (#17).
 - Diagnostic archive names include the app version and the detected model.
 - The driver keeps its own boot and recent log lines, and exports contain them as `driver-log.txt`. The shared kernel buffer read by `dmesg` can lose them within minutes, and the unified log can be empty for a kext injected by OpenCore.
+- `report.plist` lists the firmware strings and Lenovo PCI subsystem IDs used to name the laptop.
 
 ### Changed
 
@@ -44,6 +45,7 @@ New version adds a Monitoring page, signed in-app updates, function key mapping 
 - Shortcuts use a compact function key grid instead of a long table, and privacy controls are collected in Settings.
 - Native profiles match by machine type, BIOS family, OEM table ID, PCI/ACPI subsystem IDs and required ACPI declarations instead of DSDT hashes. Ambiguous OEM-only matches are rejected, and saved settings are keyed by hardware and protocol identity.
 - Diagnostics groups support actions by task with contextual help. Exports redact serial numbers, recognized credentials, MAC addresses and Wi-Fi names across the whole ZIP and stop if a file cannot be cleaned. The connection history panel is removed.
+- The model catalog covers 2,161 machine types and 267 PCI subsystem IDs. When several models share a subsystem ID, the app shows the common part of the name, lists the candidates in the diagnostic export and shows a yellow **!** on Overview that explains the OpenCore setting for the exact model.
 - Detailed logging records only the driver values that changed after the first complete snapshot, so the log covers a longer period.
 - Provider priority is `ThinkVPC`, `IdeaVPC`, `ReYogaVPC`, then `DYVPC`.
 - Kernel sensor and telemetry timers allow a 10% delivery leeway so macOS can batch wakeups, and IdeaPad and Legion sensor status is republished only when it changes. The fan watchdog keeps exact timing.
@@ -61,6 +63,8 @@ New version adds a Monitoring page, signed in-app updates, function key mapping 
 - Per-fan Auto recovery stays pending after a failed WMI response, and ThinkPad curve writes are refused when the watchdog cannot be scheduled.
 - CPU power limits are restored per changed attribute through the original provider. A failed change falls back to a bounded reset to the driver's baseline and keeps the original error.
 - ThinkPad and HP identity is read from `/efi/platform` and `IOPlatformExpertDevice`, so saved settings and fan curves survive spoofed SMBIOS.
+- Wrong names in the model catalog: 80 machine types were corrected, 42 without a source were removed, and the PCI subsystem table was rebuilt from hardware reports (`17aa:2250` was listed as the T480, for example).
+- The driver and app read the machine type from OpenCore's `oem-product` and `oem-board` variables, and Apple board IDs are no longer read as Lenovo machine types.
 - Named ACPI sensor and fan fields resolve without a Lilu string helper, including alternate bridge paths.
 - IdeaPad 3-level `KBLC` keyboard backlight, Always-On USB bit 15 gating and `VPCR`/`VPCW` touchpad lock fallback. IdeaSMC fallback reads are serialized, and valid DYTC profiles stay available after one mode is rejected.
 - `IdeaVPC` teardown and wake restore manual fans before power limits and before releasing WMI.

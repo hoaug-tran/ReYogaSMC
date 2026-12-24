@@ -184,6 +184,7 @@ UI_IMAGES = {
         'hud-export-success',
         'hud-export-error',
         'overview-cpu-two-fans',
+        'overview-model-unknown',
         'performance-full',
         'performance-logical-full',
         'performance-memory-full',

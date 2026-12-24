@@ -18,6 +18,8 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var smbiosModel: String = ""
     @Published public private(set) var modelSource: String = "SMBIOS"
     @Published public private(set) var modelWarning: String = ""
+    /// The exact model is unknown and OpenCore does not publish the firmware product names yet.
+    @Published public private(set) var modelNeedsOEMNames = false
     @Published public private(set) var cpuBrand: String = ""
     @Published public private(set) var driverVersion = "Unavailable"
     @Published public private(set) var profileMatchState = "Unavailable"
@@ -477,6 +479,8 @@ public final class HardwareManager: ObservableObject {
         modelName = detectedIdentity.name
         modelSource = detectedIdentity.source
         modelWarning = ""
+        modelNeedsOEMNames = detectedIdentity.isApproximate && !detectedIdentity.oemNamesPublished &&
+            detectedIdentity.name != "Unknown Laptop"
     }
 }
 
@@ -839,9 +843,11 @@ extension HardwareManager {
 
         if let driverModelName = props["HardwareProfileName"] as? String, !driverModelName.isEmpty,
            ["exact", "identity_matched", "pci_matched"].contains(matchState) {
-            publish(\.modelName, driverModelName)
+            // One reviewed profile can cover several models; the machine type names the exact one.
+            publish(\.modelName, firmwareIdentity.source == "Machine type" ? firmwareIdentity.name : driverModelName)
             publish(\.modelSource, matchState == "pci_matched" ? "PCI subsystem ID" : "Lenovo firmware identity")
             publish(\.modelWarning, "")
+            publish(\.modelNeedsOEMNames, false)
         } else {
             let lenovo = ["IdeaVPC", "ThinkVPC", "ReYogaVPC"].contains((props["IOClass"] as? String) ?? "")
             let isThinkPad = props["IOClass"] as? String == "ThinkVPC"
@@ -851,6 +857,10 @@ extension HardwareManager {
                 fallbackName : displayIdentity.name
             publish(\.modelName, name)
             publish(\.modelSource, displayIdentity.source)
+            publish(
+                \.modelNeedsOEMNames,
+                displayIdentity.isApproximate && !detectedIdentity.oemNamesPublished && name != "Unknown Laptop"
+            )
             let reason = (props["ProfileMatchReason"] as? String) ?? "Not reported"
             publish(\.modelWarning, ["conflict", "ambiguous"].contains(matchState) ? localizedMessage(reason) : "")
         }
@@ -1948,6 +1958,11 @@ extension HardwareManager {
 
             liveBattery = preview.liveBattery
             batteryDetails = preview.batteryDetails
+        }
+
+        func loadUnknownModelPreview() {
+            modelName = "ThinkPad"
+            modelNeedsOEMNames = true
         }
 
         func loadMissingDriverPreview() {

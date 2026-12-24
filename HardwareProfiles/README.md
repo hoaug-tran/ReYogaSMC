@@ -16,7 +16,7 @@ The table lists reviewed profile identity metadata, not a guarantee across every
 | [legion-pro5-gen8-irx](legion-pro5-gen8-irx.json) | Lenovo Legion Pro 5 16IRX8 | 82WK, 82WL | KWCN |
 | [legion-pro5-gen9-irx](legion-pro5-gen9-irx.json) | Lenovo Legion Pro 5 16IRX9 | 83DF | N2CN |
 | [legion-pro7-gen8-irx](legion-pro7-gen8-irx.json) | Lenovo Legion Pro 7 16IRX8H | 82WQ, 82WR | KWCN |
-| [legion-pro7-gen9-irx](legion-pro7-gen9-irx.json) | Lenovo Legion Pro 7 16IRX9 | 83FD | NSCN |
+| [legion-pro7-gen9-irx](legion-pro7-gen9-irx.json) | Lenovo Legion 7 16IRX9 | 83FD | NSCN |
 | [legion-y7000-2025-rpl](legion-y7000-2025-rpl.json) | Lenovo Legion Y7000 2025 | 83LY, 83DG | PTCN |
 | [legion5-gen5-ach](legion5-gen5-ach.json) | Lenovo Legion 5 15ARH05 | 82B5, 82B1, 82GN | EUCN, FSCN |
 | [legion5-gen5-imh](legion5-gen5-imh.json) | Lenovo Legion 5 15IMH05 | 81Y6, 82AU, 82B3, 81Y8 | EFCN, E9CN |
@@ -64,7 +64,12 @@ Numeric LED IDs are stable. Legacy name aliases remain accepted when importing c
 
 ## Model-name catalog
 
-[catalogs/models.json](catalogs/models.json) maps Lenovo machine types and PCI subsystem IDs to display names. Adding a display name never enables a firmware backend or control.
+[catalogs/models.json](catalogs/models.json) supplies display names. It never enables a firmware backend or control.
+
+- `machine_types` maps the first four characters of the machine type to one model name. Names come from Lenovo's published machine-type lists (Commercial Deployment Readiness Team, the vendor model list and the support catalog) and from firmware product names in hardware reports.
+- `pci_subsystems` lists the models seen with a subsystem ID on their host bridge, chipset or graphics device in [linuxhw/LsPCI](https://github.com/linuxhw/LsPCI) reports (CC BY 4.0). Models that share a mainboard share an ID, so an entry can name up to four models and the app shows the shared part of the name and lists the candidates in the diagnostic export unless other evidence picks one. IDs seen on more models, Wi-Fi cards or drives are left out.
+
+A firmware machine type takes priority over the subsystem list, because the reports cover only a sample of machines. Add an entry only from one of these sources or from a diagnostic export of that laptop, not from a similar model.
 
 ## Regenerate and validate profiles
 

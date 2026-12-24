@@ -9,12 +9,28 @@ import IOKit
 struct LaptopIdentity {
     let name: String
     let source: String
+    /// Models that share the detected mainboard ID; empty when the name is exact or nothing matched.
+    var candidates: [String] = []
+    /// OpenCore already publishes the firmware product names, so asking for them would not help.
+    var oemNamesPublished = false
 
-    /// Reviewed machine-type and PCI-subsystem names loaded once. These tables describe identity, not writable
-    /// capabilities.
-    private static let catalog: (machineTypes: [String: String], pciSubsystems: [String: String]) = loadCatalog()
+    /// The name is a family or a generic label instead of one model.
+    var isApproximate: Bool {
+        ["Hardware identity", "Shared PCI subsystem ID"].contains(source)
+    }
 
-    private static func loadCatalog() -> (machineTypes: [String: String], pciSubsystems: [String: String]) {
+    /// Firmware strings and Lenovo subsystem IDs a name was resolved from; never contains serial numbers.
+    struct Evidence {
+        var strings: [String] = []
+        var pciIDs = Set<String>()
+        var oemNamesPublished = false
+    }
+
+    /// Reviewed machine-type names and the models observed for each PCI subsystem ID, loaded once. These tables
+    /// describe identity, not writable capabilities.
+    private static let catalog: (machineTypes: [String: String], pciSubsystems: [String: [String]]) = loadCatalog()
+
+    private static func loadCatalog() -> (machineTypes: [String: String], pciSubsystems: [String: [String]]) {
         let directory = HardwareProfiles.directory ?? URL(fileURLWithPath: "HardwareProfiles")
         let url = directory.appendingPathComponent("catalogs").appendingPathComponent("models.json")
 
@@ -24,7 +40,7 @@ struct LaptopIdentity {
         }
 
         let machines = (json["machine_types"] as? [String: String]) ?? [:]
-        let pcis = (json["pci_subsystems"] as? [String: String]) ?? [:]
+        let pcis = (json["pci_subsystems"] as? [String: [String]]) ?? [:]
 
         return (machines, pcis)
     }
@@ -36,168 +52,116 @@ struct LaptopIdentity {
         profiles: [[String: Any]] = HardwareProfiles.all(),
         cpuBrand: String? = nil
     ) -> LaptopIdentity {
-        let evidence = strings.map { $0.uppercased() }
+        // Board IDs such as Mac-827FB448E656EC26 can start with a valid Lenovo machine type.
+        let spoofedPrefixes = ["MACBOOK", "IMAC", "MACMINI", "MACPRO", "MAC-", "APPLE"]
+        let strings = strings.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { value in
+            !value.isEmpty && !spoofedPrefixes.contains { value.uppercased().hasPrefix($0) }
+        }
         let machineTypes = Set(
-            evidence.flatMap { $0.components(separatedBy: CharacterSet.alphanumerics.inverted) }
+            strings.flatMap { $0.uppercased().components(separatedBy: CharacterSet.alphanumerics.inverted) }
                 .filter { $0.count >= 4 }.map { String($0.prefix(4)) }
         )
         let pciIDs = Set(pciIDs.map { $0.lowercased() })
-        let models = profiles.filter { $0["kind"] as? String == "acpi" }
-        let machineMatches = models.filter { profile in
-            ((profile["machine_types"] as? [String]) ?? []).contains { machineTypes.contains($0.uppercased()) }
+        let unresolved = LaptopIdentity(name: "Lenovo Laptop", source: "Hardware identity")
+        let brand = (cpuBrand ?? "").uppercased()
+        let isIntelCPU = brand.contains("INTEL") || brand.contains("CORE(TM)") || brand.contains("XEON")
+        let isAMDCPU = brand.contains("AMD") || brand.contains("RYZEN")
+
+        func contradictsCPU(_ name: String) -> Bool {
+            (isIntelCPU && !isAMDCPU && name.contains("(AMD)")) || (isAMDCPU && !isIntelCPU && name.contains("(Intel)"))
         }
 
-        let pciMatches = models.filter { profile in
+        func types(of profile: [String: Any]) -> Set<String> {
+            Set(((profile["machine_types"] as? [String]) ?? []).map { $0.uppercased() })
+        }
+
+        let models = profiles.filter { $0["kind"] as? String == "acpi" }
+        let pciProfiles = models.filter { profile in
             ((profile["pci_subsystem_ids"] as? [String]) ?? []).contains { pciIDs.contains($0.lowercased()) }
         }
+        var namesByType: [String: String] = [:]
 
-        var machineNames = Set(machineMatches.compactMap { $0["name"] as? String })
-        var pciNames = Set(pciMatches.compactMap { $0["name"] as? String })
-        let profiledTypes = Set(
-            machineMatches.flatMap { ($0["machine_types"] as? [String]) ?? [] }
-                .map { $0.uppercased() }
-        )
-        let profiledPCI = Set(
-            pciMatches.flatMap { ($0["pci_subsystem_ids"] as? [String]) ?? [] }
-                .map { $0.lowercased() }
-        )
-
-        for type in machineTypes.subtracting(profiledTypes) {
-            if let name = catalog.machineTypes[type] {
-                machineNames.insert(name)
-            }
+        for type in machineTypes {
+            // A profile can cover several models, so its name is only used for types the catalog does not list.
+            namesByType[type] = catalog.machineTypes[type] ??
+                (models.first(where: { types(of: $0).contains(type) })?["name"] as? String)
         }
 
-        for pci in pciIDs.subtracting(profiledPCI) {
-            if let name = catalog.pciSubsystems[pci] {
-                pciNames.insert(name)
+        let candidates = pciIDs.compactMap { catalog.pciSubsystems[$0] }
+        let machineNames = Set(namesByType.values)
+
+        if let name = machineNames.first {
+            let knownTypes = Set(namesByType.keys)
+            let conflict = pciProfiles.contains { profile in
+                let expected = types(of: profile)
+
+                return !expected.isEmpty && expected.isDisjoint(with: knownTypes)
             }
+
+            guard machineNames.count == 1, !conflict, !contradictsCPU(name) else {
+                return unresolved
+            }
+
+            // The catalog lists only sampled machines, so a missing name does not contradict the machine type.
+            let confirmed = !pciProfiles.isEmpty || candidates.contains { $0.contains(name) }
+
+            return LaptopIdentity(name: name, source: confirmed ? "Machine type + PCI subsystem ID" : "Machine type")
         }
 
-        let hasIntel = cpuBrand.map { brand in
-            let b = brand.uppercased()
+        var pciNames = Set(pciProfiles.compactMap { $0["name"] as? String })
 
-            return b.contains("INTEL") || b.contains("CORE(TM)") || b.contains("XEON")
-        } ?? false
-        let hasAMD = cpuBrand.map { brand in
-            let b = brand.uppercased()
+        if pciNames.count > 1 {
+            return unresolved
+        }
 
-            return b.contains("AMD") || b.contains("RYZEN")
-        } ?? false
-        let isIntelCPU = hasIntel && !hasAMD
-        let isAMDCPU = hasAMD && !hasIntel
+        if pciNames.isEmpty, let first = candidates.first {
+            pciNames = candidates.dropFirst().reduce(Set(first)) { $0.intersection($1) }
+                .filter { !contradictsCPU($0) }
+        }
 
-        func reconcilePlatform(_ name: String) -> String {
-            if isIntelCPU && name.contains("(AMD)") {
-                let candidate = name.replacingOccurrences(of: "(AMD)", with: "(Intel)")
+        if pciNames.count == 1, let name = pciNames.first {
+            return LaptopIdentity(name: name, source: "PCI subsystem ID")
+        }
 
-                if catalog.machineTypes.values.contains(candidate) || catalog.pciSubsystems.values.contains(candidate) {
-                    return candidate
+        let families = ["THINKPAD", "LEGION", "IDEAPAD", "YOGA", "THINKBOOK", "LOQ", "XIAOXIN"]
+
+        if let name = strings.first(where: { value in
+            families.contains { value.uppercased().contains($0) } && !contradictsCPU(value)
+        }) {
+            return LaptopIdentity(name: name, source: "Firmware identity")
+        }
+
+        for (pattern, family) in [("2[0-2]", "ThinkPad"), ("8[0-4]", "Lenovo")] {
+            for value in strings.map({ $0.uppercased() }) {
+                if let match = value.range(
+                    of: "(?<![A-Z0-9])\(pattern)[A-Z0-9]{2}[A-Z0-9]*(?![A-Z0-9])",
+                    options: .regularExpression
+                ) {
+                    return LaptopIdentity(name: "\(family) (\(value[match].prefix(4)))", source: "Machine type")
                 }
-            } else if isAMDCPU && name.contains("(Intel)") {
-                let candidate = name.replacingOccurrences(of: "(Intel)", with: "(AMD)")
-
-                if catalog.machineTypes.values.contains(candidate) || catalog.pciSubsystems.values.contains(candidate) {
-                    return candidate
-                }
-            }
-
-            return name
-        }
-
-        machineNames = Set(machineNames.map(reconcilePlatform))
-        pciNames = Set(pciNames.map(reconcilePlatform))
-
-        if isIntelCPU {
-            machineNames = machineNames.filter { !$0.contains("(AMD)") }
-            pciNames = pciNames.filter { !$0.contains("(AMD)") }
-        } else if isAMDCPU {
-            machineNames = machineNames.filter { !$0.contains("(Intel)") }
-            pciNames = pciNames.filter { !$0.contains("(Intel)") }
-        }
-
-        let names = machineNames.union(pciNames)
-
-        if names.count == 1, let name = names.first {
-            let source = machineNames.isEmpty ? "PCI subsystem ID" : pciNames.isEmpty ? "Machine type" : "Machine type + PCI subsystem ID"
-
-            return LaptopIdentity(name: name, source: source)
-        }
-
-        if names.count > 1 {
-            return LaptopIdentity(name: "Lenovo Laptop", source: "Hardware identity")
-        }
-
-        let ignoredPrefixes = ["MACBOOK", "IMAC", "MACMINI", "MACPRO", "APPLE"]
-        let ignoredExact: Set<String> = [
-            "DEFAULT STRING",
-            "NONE",
-            "TO BE FILLED BY O.E.M.",
-            "SYSTEM PRODUCT NAME",
-            "SYSTEM MANUFACTURER",
-            "LENOVO",
-            "UNKNOWN"
-        ]
-        let validCandidates = strings.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { str in
-            let upper = str.uppercased()
-
-            if upper.isEmpty || ignoredExact.contains(upper) {
-                return false
-            }
-
-            if ignoredPrefixes.contains(where: { upper.hasPrefix($0) }) {
-                return false
-            }
-
-            return true
-        }
-
-        for str in validCandidates {
-            let upper = str.uppercased()
-
-            if upper.contains("THINKPAD") || upper.contains("LEGION") || upper.contains("IDEAPAD") ||
-                upper.contains("YOGA") || upper.contains("THINKBOOK") || upper.contains("LOQ") || upper
-                .contains("XIAOXIN") {
-                let reconciled = reconcilePlatform(str)
-
-                if (isIntelCPU && reconciled.contains("(AMD)")) || (isAMDCPU && reconciled.contains("(Intel)")) {
-                    continue
-                }
-
-                return LaptopIdentity(name: reconciled, source: "Firmware identity")
             }
         }
 
-        for str in validCandidates {
-            let upper = str.uppercased()
+        if !pciNames.isEmpty {
+            let names = pciNames.sorted()
 
-            if let match = upper.range(
-                of: "(?<![A-Z0-9])(2[01][A-Z0-9]{2})[A-Z0-9]*(?![A-Z0-9])",
-                options: .regularExpression
-            ) {
-                let code = String(upper[match].prefix(4))
-
-                return LaptopIdentity(name: "ThinkPad (\(code))", source: "Machine type")
-            }
-
-            if let match = upper.range(
-                of: "(?<![A-Z0-9])(8[0-4][A-Z0-9]{2})[A-Z0-9]*(?![A-Z0-9])",
-                options: .regularExpression
-            ) {
-                let code = String(upper[match].prefix(4))
-
-                return LaptopIdentity(name: "Lenovo (\(code))", source: "Machine type")
-            }
+            return LaptopIdentity(name: sharedName(names), source: "Shared PCI subsystem ID", candidates: names)
         }
 
-        let isLenovo = lenovo || !machineNames.isEmpty || pciIDs.contains { $0.hasPrefix("17aa:") } ||
-            evidence.contains { $0.contains("LENOVO") }
+        let isLenovo = lenovo || pciIDs.contains { $0.hasPrefix("17aa:") } ||
+            strings.contains { $0.uppercased().contains("LENOVO") }
 
-        if isLenovo {
-            return LaptopIdentity(name: "Lenovo Laptop", source: "Hardware identity")
-        }
+        return isLenovo ? unresolved : LaptopIdentity(name: "Unknown Laptop", source: "Hardware identity")
+    }
 
-        return LaptopIdentity(name: "Unknown Laptop", source: "Hardware identity")
+    /// Keep the leading words shared by all candidates, such as "ThinkPad X1", so the title stays short and true.
+    private static func sharedName(_ names: [String]) -> String {
+        let words = names.map { $0.split(separator: " ") }
+        let shared = words.dropFirst().reduce(words.first ?? []) { common, next in
+            zip(common, next).prefix { $0.0 == $0.1 }.map { $0.0 }
+        }.joined(separator: " ")
+
+        return ["", "Lenovo"].contains(shared) ? "Lenovo Laptop" : shared
     }
 
     static func text(_ value: Any?) -> String? {
@@ -296,8 +260,23 @@ struct LaptopIdentity {
     }
 
     static func read(cpuBrand: String? = nil) -> LaptopIdentity {
+        let evidence = readEvidence()
+
+        var identity = resolve(
+            strings: evidence.strings,
+            pciIDs: evidence.pciIDs,
+            lenovo: false,
+            cpuBrand: cpuBrand ?? cpuBrandString()
+        )
+        identity.oemNamesPublished = evidence.oemNamesPublished
+
+        return identity
+    }
+
+    static func readEvidence() -> Evidence {
         var strings: [String] = []
         var pciIDs = Set<String>()
+        var oemNamesPublished = false
         func collect(_ entry: io_registry_entry_t) {
             for key in [
                 "product-name",
@@ -335,10 +314,13 @@ struct LaptopIdentity {
 
             if IORegistryEntryCreateCFProperties(options, &properties, kCFAllocatorDefault, 0) == KERN_SUCCESS,
                let props = properties?.takeRetainedValue() as? [String: Any] {
-                for (key, value) in props
-                    where ["OEMProduct", "OEMVendor"].contains(String(key.split(separator: ":").last ?? "")) {
+                // OpenCore publishes the oem-* names when ExposeSensitiveData includes OEM information.
+                let oemKeys = ["oem-product", "oem-board", "oem-vendor", "OEMProduct", "OEMVendor"]
+
+                for (key, value) in props where oemKeys.contains(String(key.split(separator: ":").last ?? "")) {
                     if let string = text(value) {
                         strings.append(string)
+                        oemNamesPublished = true
                     }
                 }
             }
@@ -445,7 +427,7 @@ struct LaptopIdentity {
             }
         }
 
-        return resolve(strings: strings, pciIDs: pciIDs, lenovo: false, cpuBrand: cpuBrand ?? cpuBrandString())
+        return Evidence(strings: strings, pciIDs: pciIDs, oemNamesPublished: oemNamesPublished)
     }
 
     static func cpuBrandString() -> String? {

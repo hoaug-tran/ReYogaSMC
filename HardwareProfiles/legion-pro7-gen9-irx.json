@@ -2,7 +2,7 @@
   "schema_version": 1,
   "kind": "acpi",
   "id": "legion-pro7-gen9-irx",
-  "name": "Lenovo Legion Pro 7 16IRX9",
+  "name": "Lenovo Legion 7 16IRX9",
   "machine_types": [
     "83FD"
   ],
