@@ -60,6 +60,10 @@ public struct HardwareControlsView: View {
     /// Wide enough for the window buttons, which sit over the sidebar.
     private static let collapsedSidebarWidth: CGFloat = 72
     private static let sidebarInset: CGFloat = 10
+    private static let headerPadding: CGFloat = 16
+    private static let sidebarDividerWidth: CGFloat = 1
+    /// Window x of the page title while the sidebar is collapsed.
+    static let collapsedPageTitleX = collapsedSidebarWidth + sidebarDividerWidth + headerPadding
 
     private var sidebar: some View {
         VStack(alignment: sidebarCollapsed ? .center : .leading, spacing: 4) {
@@ -214,7 +218,7 @@ public struct HardwareControlsView: View {
                         }.buttonStyle(FeedbackButtonStyle())
                     }
                 }.modifier(StateAnimation(value: manager.isApplying))
-                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .padding(.horizontal, Self.headerPadding).padding(.vertical, 12)
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -278,32 +282,110 @@ public struct HardwareControlsView: View {
     }
 }
 
-/// Sidebar and About buttons in the title bar next to the window buttons. They keep one position whether the
-/// sidebar is expanded or collapsed; the leading inset lines the sidebar symbol up with the page title when the
-/// sidebar is collapsed.
+/// Hosts the title bar controls and keeps the sidebar symbol at the page title's x while the sidebar is
+/// collapsed, in both sidebar states. AppKit places a leading title bar accessory after the window buttons, and
+/// that x is not the same in every window, so the offset is measured after layout instead of fixed.
+final class TitlebarControlsView: NSView {
+    /// Room for the offset; the window buttons end well within this distance of the page title.
+    private static let maximumOffset: CGFloat = 40
+    private let content: NSHostingView<TitlebarControls>
+
+    init(showAbout: @escaping () -> Void) {
+        content = NSHostingView(rootView: TitlebarControls(showAbout: showAbout))
+        super.init(frame: NSRect(
+            x: 0,
+            y: 0,
+            width: TitlebarControls.width + Self.maximumOffset,
+            height: TitlebarControls.height
+        ))
+        addSubview(content)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        let windowX = convert(NSPoint.zero, to: nil).x
+        let target = HardwareControlsView.collapsedPageTitleX - TitlebarControls.sidebarSymbolInset
+        let offset = min(max(0, target - windowX), Self.maximumOffset)
+        content.frame = NSRect(x: offset, y: 0, width: TitlebarControls.width, height: bounds.height)
+    }
+}
+
+/// Sidebar and About buttons in the title bar next to the window buttons.
 struct TitlebarControls: View {
-    static let leadingInset: CGFloat = 2
-    static let width: CGFloat = 66 + leadingInset
+    private static let buttonWidth: CGFloat = 28
+    private static let buttonSpacing: CGFloat = 2
+    /// Exactly the two buttons, so the hosting view does not center them inside spare width.
+    static let width = buttonWidth * 2 + buttonSpacing
+    static let height: CGFloat = 28
+    private static let symbolPointSize: CGFloat = 14
+    private static let sidebarSymbol = "sidebar.left"
+    /// Space between the sidebar button's left edge and the first drawn column of its symbol. The symbol is
+    /// centered in the button, and its image has blank margins, so the drawn edge is found in a bitmap.
+    static let sidebarSymbolInset: CGFloat = {
+        let configuration = NSImage.SymbolConfiguration(pointSize: symbolPointSize, weight: .regular)
+        guard let symbol = NSImage(systemSymbolName: sidebarSymbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(configuration) else {
+            return 0
+        }
+
+        let scale = 2
+        let width = Int(symbol.size.width.rounded(.up)) * scale
+        let height = Int(symbol.size.height.rounded(.up)) * scale
+        var drawnColumn = 0
+        if let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: width,
+            pixelsHigh: height,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ), let context = NSGraphicsContext(bitmapImageRep: bitmap) {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            symbol.draw(in: NSRect(x: 0, y: 0, width: width, height: height))
+            NSGraphicsContext.restoreGraphicsState()
+            drawnColumn = (0 ..< width).first { x in
+                (0 ..< height).contains { y in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 }
+            } ?? 0
+        }
+
+        return (buttonWidth - symbol.size.width) / 2 + CGFloat(drawnColumn) / CGFloat(scale)
+    }()
+
     let showAbout: () -> Void
     @AppStorage("SidebarCollapsed") private var sidebarCollapsed = false
 
     var body: some View {
         let label = loc(sidebarCollapsed ? .sidebarShowLabels : .sidebarHideLabels)
 
-        HStack(spacing: 2) {
+        HStack(spacing: Self.buttonSpacing) {
             Button(action: { sidebarCollapsed.toggle() }) {
-                Image(systemName: "sidebar.left").font(.system(size: 14))
-                    .frame(width: 28, height: 24).contentShape(Rectangle())
+                Image(systemName: Self.sidebarSymbol).font(.system(size: Self.symbolPointSize))
+                    .frame(width: Self.buttonWidth, height: 24).contentShape(Rectangle())
             }.buttonStyle(FeedbackButtonStyle())
                 .keyboardShortcut("s", modifiers: [.command, .control])
                 .help(label).accessibilityLabel(label)
 
             Button(action: showAbout) {
-                Image(systemName: "info.circle").font(.system(size: 14))
-                    .frame(width: 28, height: 24).contentShape(Rectangle())
+                Image(systemName: "info.circle").font(.system(size: Self.symbolPointSize))
+                    .frame(width: Self.buttonWidth, height: 24).contentShape(Rectangle())
             }.buttonStyle(FeedbackButtonStyle())
                 .help(loc(.sidebarAboutApp)).accessibilityLabel(loc(.sidebarAboutApp))
-        }.padding(.leading, Self.leadingInset).foregroundColor(.secondary)
+        }.foregroundColor(.secondary)
     }
 }
 

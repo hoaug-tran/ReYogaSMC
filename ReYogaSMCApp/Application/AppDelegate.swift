@@ -325,8 +325,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.titlebarSeparatorStyle = .none
         let titlebarControls = NSTitlebarAccessoryViewController()
         titlebarControls.layoutAttribute = .leading
-        titlebarControls.view = NSHostingView(rootView: TitlebarControls(showAbout: showAbout))
-        titlebarControls.view.frame = NSRect(x: 0, y: 0, width: TitlebarControls.width, height: 28)
+        titlebarControls.view = TitlebarControlsView(showAbout: showAbout)
         window.addTitlebarAccessoryViewController(titlebarControls)
 
         return window
