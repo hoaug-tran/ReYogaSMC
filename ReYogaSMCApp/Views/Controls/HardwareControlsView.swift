@@ -279,8 +279,11 @@ public struct HardwareControlsView: View {
 }
 
 /// Sidebar and About buttons in the title bar next to the window buttons. They keep one position whether the
-/// sidebar is expanded or collapsed.
+/// sidebar is expanded or collapsed; the leading inset lines the sidebar symbol up with the page title when the
+/// sidebar is collapsed.
 struct TitlebarControls: View {
+    static let leadingInset: CGFloat = 2
+    static let width: CGFloat = 66 + leadingInset
     let showAbout: () -> Void
     @AppStorage("SidebarCollapsed") private var sidebarCollapsed = false
 
@@ -300,7 +303,7 @@ struct TitlebarControls: View {
                     .frame(width: 28, height: 24).contentShape(Rectangle())
             }.buttonStyle(FeedbackButtonStyle())
                 .help(loc(.sidebarAboutApp)).accessibilityLabel(loc(.sidebarAboutApp))
-        }.foregroundColor(.secondary)
+        }.padding(.leading, Self.leadingInset).foregroundColor(.secondary)
     }
 }
 

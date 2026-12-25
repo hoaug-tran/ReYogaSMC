@@ -8,9 +8,9 @@ import tempfile
 import unittest
 
 try:
-    from .source_tools import function, kernel_sources
+    from .source_tools import function, game_zone_constants, kernel_sources
 except ImportError:
-    from source_tools import function, kernel_sources
+    from source_tools import function, game_zone_constants, kernel_sources
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -448,6 +448,7 @@ struct WMI {{
     }}
 }};
 
+{game_zone_constants()}
 namespace {{
 {constants}
 {le_read_fn}
@@ -720,7 +721,9 @@ int main() {{
 #include <cstdint>
 #include <map>
 
+using UInt8 = uint8_t;
 using UInt32 = uint32_t;
+{game_zone_constants()}
 constexpr UInt32 GAME_ZONE_WMI_GET_SMARTFAN_MODE = 0x2D;
 constexpr UInt32 GAME_ZONE_WMI_GET_THERMAL_MODE = 0x37;
 

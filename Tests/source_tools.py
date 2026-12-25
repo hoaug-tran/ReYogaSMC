@@ -85,3 +85,11 @@ def published_variables(source):
             end = following
         result.append((match[1], declaration))
     return result
+
+
+def game_zone_constants():
+    """Thermal mode, CPU power limit and AI Engine constants from IdeaWMI.hpp, for compiled harnesses."""
+    header = (ROOT / 'ReYogaSMC/WMI/IdeaWMI.hpp').read_text(encoding='utf-8')
+    start = header.index('// Game Zone Smart Fan thermal modes')
+    last = 'static constexpr UInt32 kGameZoneAIEngineOn = 1;'
+    return header[start:header.index(last) + len(last)]

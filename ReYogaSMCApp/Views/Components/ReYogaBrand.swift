@@ -38,6 +38,7 @@ enum ReYogaBrand {
             "AlwaysOnUSBState": "powerplug",
             "FnlockMode": "fn",
             "DisplayOverDrive": "display",
+            "AIEngine": "sparkles",
             "TouchpadLock": "hand.point.up",
             "YLogoStatus": "lightbulb",
             "PortLighting": "powerplug",

@@ -147,6 +147,10 @@ struct ThinkFanCurvePolicy {
     /// point for downshiftDelay seconds, which keeps the fan from oscillating at a threshold.
     static let downshiftHysteresisCelsius = 3
     static let downshiftDelay: TimeInterval = 10
+    /// The curve stops when CPU temperature is older than this. It stays below the driver's
+    /// 6 s lease (kThinkFanLeaseDurationMS) so a stalled app never outlives the driver watchdog,
+    /// while a short main-thread stall does not end the curve.
+    static let temperatureTimeout: TimeInterval = 5
     /// Readings outside this range are treated as sensor faults, not curve input.
     static let plausibleCelsius = 0.0 ..< 125.0
 
@@ -349,7 +353,7 @@ class ThinkFanHelper: ObservableObject {
             }
 
             self.rpm = rpm
-            currentPowerProfile = PowerProfileID.standard.contains(powerProfile) ? powerProfile : 0
+            currentPowerProfile = PowerProfileID.hasOwnFanCurve(powerProfile) ? powerProfile : 0
             enable = true
             curveEnabled = curve
             savedLevel = curve ? 5 : Self.automaticLevel
@@ -603,7 +607,7 @@ class ThinkFanHelper: ObservableObject {
     }
 
     func switchPowerProfile(_ newProfile: Int, temperature: Double, supported: Bool) {
-        guard PowerProfileID.standard.contains(newProfile) else {
+        guard PowerProfileID.hasOwnFanCurve(newProfile) else {
             return
         }
 
@@ -784,9 +788,25 @@ class ThinkFanHelper: ObservableObject {
     }
 
     func checkCurveFreshness(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        if curveEnabled && now - curveSampleTime > 3 {
-            stopCurve(reason: .temperatureTimeout)
+        if curveEnabled && now - curveSampleTime > ThinkFanCurvePolicy.temperatureTimeout {
+            pauseCurveForStaleTemperature()
         }
+    }
+
+    /// Stale temperature returns the fans to BIOS Auto. A main-thread stall, for example while a
+    /// system file dialog loads, is temporary, so the curve resumes once readings are fresh again.
+    private func pauseCurveForStaleTemperature() {
+        stopCurve(reason: .temperatureTimeout)
+
+        guard !curveRecoveryPending else {
+            return
+        }
+
+        requestCurveResume()
+        ReYogaDiagnostics.shared.record("think_fan_curve_resume_requested", [
+            "fan": main ? 0 : 1,
+            "reason": CurveStopReason.temperatureTimeout.rawValue
+        ])
     }
 
     func updateCurve(temperature: Double) {
@@ -796,8 +816,8 @@ class ThinkFanHelper: ObservableObject {
 
         let now = ProcessInfo.processInfo.systemUptime
 
-        guard now - curveSampleTime <= 3 else {
-            stopCurve(reason: .temperatureTimeout)
+        guard now - curveSampleTime <= ThinkFanCurvePolicy.temperatureTimeout else {
+            pauseCurveForStaleTemperature()
 
             return
         }

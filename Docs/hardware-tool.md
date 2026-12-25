@@ -20,19 +20,19 @@ CLI exports retain their raw evidence. The app's [diagnostic ZIP redaction](moni
 
 ## Options
 
-| Option | Purpose |
-| --- | --- |
-| `--acpi PATH` | Read a table directory or one AML, DAT, or DSL file |
-| `--dsdt PATH` | Alias for one DSDT input |
-| `--model LABEL` | Set the SSDT filename label (up to 32 characters) |
-| `--output PATH` | Write to a new export directory |
-| `--iasl PATH` | Use a specific `iasl` binary |
-| `--offline` | Disable downloads |
-| `--source-only` | Generate `.dsl` without compiling `.aml` |
-| `--compile` | Prepare `iasl` for DSL source input too |
-| `--windows-live` | Collect reviewed Windows getter probes and errors |
-| `--windows-report PATH` | Merge an existing Windows JSON report |
-| `--ec-read` | Read the standard 256-byte EC space on Windows or Linux |
+| Option                  | Purpose                                                 |
+| ----------------------- | ------------------------------------------------------- |
+| `--acpi PATH`           | Read a table directory or one AML, DAT, or DSL file     |
+| `--dsdt PATH`           | Alias for one DSDT input                                |
+| `--model LABEL`         | Set the SSDT filename label (up to 32 characters)       |
+| `--output PATH`         | Write to a new export directory                         |
+| `--iasl PATH`           | Use a specific `iasl` binary                            |
+| `--offline`             | Disable downloads                                       |
+| `--source-only`         | Generate `.dsl` without compiling `.aml`                |
+| `--compile`             | Prepare `iasl` for DSL source input too                 |
+| `--windows-live`        | Collect reviewed Windows getter probes and errors       |
+| `--windows-report PATH` | Merge an existing Windows JSON report                   |
+| `--ec-read`             | Read the standard 256-byte EC space on Windows or Linux |
 
 An installed `iasl` on `PATH` is used first. Otherwise (unless `--offline` is set), Windows downloads the pinned ACPICA binary, macOS downloads the pinned Acidanthera/MaciASL binary, and Linux builds pinned ACPICA source with the system C compiler and `make`. Every download is verified against SHA-256 values in [Scripts/acpica.json](../Scripts/acpica.json) and cached under `~/.cache/reyoga/acpica`. Corrupt cached binaries are reported rather than silently replaced.
 

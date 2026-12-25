@@ -17,7 +17,7 @@ ThinkPad controls talk to HKEY and EC methods directly and do not require a JSON
 - Manual and Full Speed fan modes need ThinkPad fan protocol v1, EC read/write helpers, root fan authorization, and confirmed mode readback. Level 0 requires both the app's fan-stop preference and `-reyfanstop`.
 - Custom Curve also requires the driver watchdog (`ThinkFanCurveVersion = 1`) and fresh CPU temperature data while the app stays open. Stale readings, app exit, disconnect, or sleep stop the curve and request BIOS Auto, and the watchdog falls back to Auto if updates stop.
 
-Enabling **Restore fan mode at startup** restores confirmed Auto, Manual, or Full Speed selections for the same firmware identity. Saved curve drafts are stored per firmware, fan and standard power profile, and Cooling can edit another profile's curve without switching to it; with startup restore enabled, a saved Custom Curve waits for fresh temperature data before resuming.
+Enabling **Restore fan mode at startup** restores confirmed Auto, Manual, or Full Speed selections for the same firmware identity. Saved curve drafts are stored per firmware, fan and power profile (Quiet, Balanced, Performance and, where supported, Custom), and Cooling can edit another profile's curve without switching to it; with startup restore enabled, a saved Custom Curve waits for fresh temperature data before resuming.
 
 > [!TIP]
 > Firmware skin temperature protection (STP) and lap mode (CQL) stay active by default. On desk setups affected by sticky 600 MHz (STP) or 14 W (CQL) throttling after boot or wake, add `-reynolap` or `-reynostp` to request clearing those states on supported firmware.
@@ -28,11 +28,11 @@ Firmware exposing `FCAP` supplies its function bitmap, also published in Release
 
 App profile IDs and firmware mode codes are separate contracts:
 
-| Profile | App ID | MMC mode | PSC mode, revision <9 | PSC mode, revision 9+ |
-| --- | --- | --- | --- | --- |
-| Quiet | `1` | `0x03`; legacy revision 4 may use `0x01` | `3` | `1` |
-| Balanced | `2` | `0x0f` with enable clear | `5` | `3` |
-| Performance | `3` | `0x02` | `7` | `4` |
+| Profile     | App ID | MMC mode                                 | PSC mode, revision <9 | PSC mode, revision 9+ |
+| ----------- | ------ | ---------------------------------------- | --------------------- | --------------------- |
+| Quiet       | `1`    | `0x03`; legacy revision 4 may use `0x01` | `3`                   | `1`                   |
+| Balanced    | `2`    | `0x0f` with enable clear                 | `5`                   | `3`                   |
+| Performance | `3`    | `0x02`                                   | `7`                   | `4`                   |
 
 On revision 4, an explicit `MODE_INVALID` (`0x0a`) rejection of MMC Quiet `0x03` permits one retry using `0x01`. Accepted legacy mode is cached for subsequent selections and readback. The ThinkPad T480 BIOS 1.51 DSDT uses this encoding.
 
@@ -54,15 +54,16 @@ Native ACPI sensors use [HardwareProfiles](../HardwareProfiles/README.md). Match
 
 On Legion Game Zone WMI firmware:
 
-- Full Speed requires firmware capability and confirmed readback; a zero transport return alone does not confirm activation.
+- Full Speed requires firmware capability and confirmed readback; a zero transport return alone does not confirm activation. A hardware profile can list the power profiles in which firmware runs it (`fan_full_speed`); in the others the switch is unavailable.
 - Power profiles, Display Overdrive, Touchpad Lock, Y-Logo lighting, and rear port lighting are exposed when firmware advertises capability and readable state.
+- The AI Engine switch appears when `GetLearningProfileCount` (`0x3D`) reports at least two sub-modes. It writes `SetIntelligentSubMode` (`0x39`) as 1 (on) or 0 (off) only in Balanced, reads `GetIntelligentSubMode` (`0x3A`) back, and reports a value firmware did not keep as a failure. On the Legion 7 16ACHg6 the on sub-mode makes the EC and AMD ALIB use the firmware's higher power table in Balanced, and the EC clears it on any thermal mode change. Lenovo's Windows software also picks workload tiers (sub-modes 2 and above); ReYogaSMC does not. `0x39` returns no value on `GKCN`, so only the transport status and the readback are checked. The on sub-mode also notifies the NVIDIA platform controller (`NPCF`, `0xC0`) for Dynamic Boost, which no macOS driver handles; see [shutdowns during testing](legion-fan-control.md#hardware-results).
 - CPU power limits come from native `CapData01` + `OtherMode` when present, otherwise from the legacy `LENOVO_CPU_METHOD` (`14AFD777`). Some legacy firmware initializes its cached limits inside the getters, as it does under Windows. Writes stay within the reported range and step and are read back. Saved limits stay bound to the edited power profile.
 - Shared cooling loops, offline dGPUs, and EC policies vary by model and BIOS; an offline GPU sensor never changes thermal policy or unlocks writes.
 
 Custom Curve uses WMI Other Mode fan targets, the WMI fan table (`Fan_Set_Table`) or, on Legion Gen 6, the EC fan table, in that order. Levels only raise the firmware's own table, every write is read back, and firmware control returns when the app stops renewing the curve, on sleep, on quit and on unload.
 
 > [!WARNING]
-> The Legion Gen 6 EC fan table is not verified on hardware yet and needs `-reyecfan`. It also requires the profile's `ERAX` region in the DSDT and an unlocked, plausible firmware table. See [Legion fan control contracts](Legion-Custom-Fan-Curve-Research.md).
+> The Legion Gen 6 EC fan table is verified only on the Legion 7 16ACHg6 (`GKCN`); other Gen 6 models need `-reyecfan`. It also requires the profile's `ERAX` region in the DSDT and an unlocked, plausible firmware table. See [Legion fan control contracts](legion-fan-control.md).
 
 ## HP WMI and Intel HID
 
@@ -97,19 +98,19 @@ Check device paths, offsets, and existing methods against your DSDT before loadi
 
 Add only what your setup needs under `NVRAM > Add > 7C436110-AB2A-4BBB-A880-FE41995C9F82 > boot-args`:
 
-| Argument | Scope | Effect |
-| --- | --- | --- |
-| `-reysafe` | All VPC drivers | Skip ACPI/WMI hardware probes and block firmware writes |
-| `-reynolap` | ThinkPad DYTC | Request clearing lap mode (CQL) on boot, wake, and polls |
-| `-reynostp` | ThinkPad DYTC | Request clearing skin temperature protection (STP) on boot, wake, and polls |
-| `-reynobridge` | IdeaVPC | Disable native profile matching and `RYID` bridge discovery; keep generic ACPI |
-| `-reynowmi` | IdeaVPC, DYVPC | Disable vendor WMI probing |
-| `-reyecfan` | IdeaVPC | Test the unverified Legion Gen 6 EC fan table for Custom Curve |
-| `-reyfanstop` | ThinkPad | Allow fan level 0 when the app's fan-stop option is also enabled |
-| `-reynosmc` | IdeaSMC | Skip publishing IdeaPad/Legion fan and temperature keys to VirtualSMC |
-| `-reynosensors` | IdeaSMC | Same as `-reynosmc`; disables IdeaSMC sensor key publication |
-| `-ideabr` | IdeaVPC | Enable the IdeaPad/Legion display brightness polling timer |
-| `-reytrace` | IdeaVPC, WMI | Log firmware call entry/exit (128 calls per WMI instance, initial IdeaVPC refreshes) |
+| Argument        | Scope           | Effect                                                                               |
+| --------------- | --------------- | ------------------------------------------------------------------------------------ |
+| `-reysafe`      | All VPC drivers | Skip ACPI/WMI hardware probes and block firmware writes                              |
+| `-reynolap`     | ThinkPad DYTC   | Request clearing lap mode (CQL) on boot, wake, and polls                             |
+| `-reynostp`     | ThinkPad DYTC   | Request clearing skin temperature protection (STP) on boot, wake, and polls          |
+| `-reynobridge`  | IdeaVPC         | Disable native profile matching and `RYID` bridge discovery; keep generic ACPI       |
+| `-reynowmi`     | IdeaVPC, DYVPC  | Disable vendor WMI probing                                                           |
+| `-reyecfan`     | IdeaVPC         | Test the unverified Legion Gen 6 EC fan table for Custom Curve                       |
+| `-reyfanstop`   | ThinkPad        | Allow fan level 0 when the app's fan-stop option is also enabled                     |
+| `-reynosmc`     | IdeaSMC         | Skip publishing IdeaPad/Legion fan and temperature keys to VirtualSMC                |
+| `-reynosensors` | IdeaSMC         | Same as `-reynosmc`; disables IdeaSMC sensor key publication                         |
+| `-ideabr`       | IdeaVPC         | Enable the IdeaPad/Legion display brightness polling timer                           |
+| `-reytrace`     | IdeaVPC, WMI    | Log firmware call entry/exit (128 calls per WMI instance, initial IdeaVPC refreshes) |
 
 Remove `-reytrace` after collecting logs. A user-space timeout cannot abort an ACPI method stuck inside firmware.
 

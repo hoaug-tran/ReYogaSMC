@@ -64,6 +64,22 @@ bool IdeaWMIGameZone::setGameZoneData(UInt32 query, UInt32 value) {
     return (ret == kIOReturnSuccess);
 }
 
+bool IdeaWMIGameZone::runGameZoneCommand(UInt32 query, UInt32 value) {
+    OSObject *result = nullptr;
+    OSNumber *in = OSNumber::withNumber(static_cast<uint64_t>(value), 32);
+
+    if (in == nullptr)
+        return false;
+    const IOReturn ret = YWMI->evaluateMethod(GAME_ZONE_DATA_WMI_METHOD, 0, query, &result, in, true);
+    OSSafeReleaseNULL(in);
+    OSSafeReleaseNULL(result);
+
+    if (ret != kIOReturnSuccess)
+        AlwaysLog("Command query %d evaluation failed", query);
+
+    return ret == kIOReturnSuccess;
+}
+
 bool IdeaWMIGameZone::getFanSpeed(UInt32 fanId, UInt32 *result) {
     if (!hasFanMethod)
         return getOtherModeFanSpeed(fanId, result);
@@ -168,7 +184,9 @@ bool IdeaWMIGameZone::getThermalMode(UInt32 *result) {
     if (!result)
         return false;
     auto isValidThermalMode = [](UInt32 mode) {
-        return mode == 1U || mode == 2U || mode == 3U || mode == 0xE0U || mode == 0xFFU;
+        return mode == kGameZoneThermalModeQuiet || mode == kGameZoneThermalModeBalanced ||
+               mode == kGameZoneThermalModePerformance || mode == kGameZoneThermalModeExtreme ||
+               mode == kGameZoneThermalModeCustom;
     };
 
     UInt32 mode = 0;
@@ -244,7 +262,7 @@ bool IdeaWMIGameZone::getOtherModeFanFullSpeed(bool *enabled) {
     return true;
 }
 
-bool IdeaWMIGameZone::setFanFullSpeed(bool enable) {
+bool IdeaWMIGameZone::setFanFullSpeed(bool enable, bool gameZoneCooling) {
     IOReturn ret = kIOReturnUnsupported;
     OSObject *result = nullptr;
     OSNumber *in = OSNumber::withNumber(enable ? 1ULL : 0ULL, 32);
@@ -257,7 +275,7 @@ bool IdeaWMIGameZone::setFanFullSpeed(bool enable) {
         ret = YWMI->evaluateMethod(LENOVO_FAN_METHOD, 0, 2, &result, in, true);
     }
 
-    if (ret != kIOReturnSuccess && YWMI->hasMethod(GAME_ZONE_DATA_WMI_METHOD)) {
+    if (ret != kIOReturnSuccess && gameZoneCooling && YWMI->hasMethod(GAME_ZONE_DATA_WMI_METHOD)) {
         OSSafeReleaseNULL(result);
         // On Legion WMAA (GAME_ZONE_DATA_WMI_METHOD): Method 0x0D is SET full speed
         ret = YWMI->evaluateMethod(GAME_ZONE_DATA_WMI_METHOD, 0, GAME_ZONE_WMI_SET_FAN_COOLING, &result, in, true);
@@ -272,7 +290,7 @@ bool IdeaWMIGameZone::setFanFullSpeed(bool enable) {
     return setLenovoOtherModeFanFullSpeed(YWMI, enable, otherModeCache);
 }
 
-bool IdeaWMIGameZone::getFanFullSpeed(bool *enabled) {
+bool IdeaWMIGameZone::getFanFullSpeed(bool *enabled, bool gameZoneCooling) {
     removeProperty("FanFullSpeedRaw");
 
     if (!enabled)
@@ -285,7 +303,7 @@ bool IdeaWMIGameZone::getFanFullSpeed(bool *enabled) {
         ret = YWMI->evaluateInteger(LENOVO_FAN_METHOD, 0, 1, &result, nullptr, true);
     }
 
-    if (ret != kIOReturnSuccess && YWMI->hasMethod(GAME_ZONE_DATA_WMI_METHOD)) {
+    if (ret != kIOReturnSuccess && gameZoneCooling && YWMI->hasMethod(GAME_ZONE_DATA_WMI_METHOD)) {
         // On Legion WMAA (GAME_ZONE_DATA_WMI_METHOD): Method 0x14 is GET full speed
         ret = YWMI->evaluateInteger(GAME_ZONE_DATA_WMI_METHOD, 0, GAME_ZONE_WMI_GET_FAN_STA, &result, nullptr, true);
     }
@@ -599,7 +617,7 @@ void IdeaWMIGameZone::ACPIEvent(UInt32 argument) {
 }
 
 bool IdeaWMIGameZone::getPowerLimit(UInt32 query, UInt32 range[4]) {
-    if ((query != 3 && query != 5) || !range)
+    if ((query != kCPUMethodGetBoost && query != kCPUMethodGetSustained) || !range)
         return false;
 
     if (!YWMI->hasMethod(LENOVO_CPU_METHOD))
@@ -629,7 +647,7 @@ bool IdeaWMIGameZone::getPowerLimit(UInt32 query, UInt32 range[4]) {
 }
 
 bool IdeaWMIGameZone::setPowerLimit(UInt32 query, UInt32 watts) {
-    if ((query != 4 && query != 6) || !YWMI->hasMethod(LENOVO_CPU_METHOD))
+    if ((query != kCPUMethodSetBoost && query != kCPUMethodSetSustained) || !YWMI->hasMethod(LENOVO_CPU_METHOD))
         return false;
     OSObject *result = nullptr;
     auto input = OSNumber::withNumber(watts, 32);

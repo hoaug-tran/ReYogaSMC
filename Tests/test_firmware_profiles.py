@@ -106,13 +106,15 @@ class FirmwareProfilesTests(unittest.TestCase):
         self.assertIn("17aa:3a58", rendered)
         for token in ("verifiedWrites", "ecBase", "ecSize", "curvePointsMax"):
             self.assertNotIn(token, rendered)
-        self.assertIn('"17aa:3a58", 1, 0xFE00D400, false},', rendered)
+        self.assertIn('"17aa:3a58", 1, 0xFE00D400, true, 0x10},', rendered)
 
-    def test_ec_fan_curve_is_optional_and_never_verified_by_default(self):
+    def test_ec_fan_curve_is_optional_and_verified_only_with_hardware_evidence(self):
         plain = copy.deepcopy(self.profile)
         plain.pop("ec_fan_curve")
-        self.assertIn('"17aa:3a58", 0, 0x00000000, false},', generator.render([plain]))
-        self.assertFalse(self.profile["ec_fan_curve"]["verified_writes"])
+        self.assertIn('"17aa:3a58", 0, 0x00000000, false, 0x10},', generator.render([plain]))
+        curve = self.profile["ec_fan_curve"]
+        self.assertTrue(curve["verified_writes"])
+        self.assertIn("Docs/legion-fan-control.md#hardware-results", curve["sources"])
 
     def test_malformed_ec_fan_curve_is_rejected(self):
         cases = [
@@ -140,3 +142,30 @@ class FirmwareProfilesTests(unittest.TestCase):
         not_object["ec_fan_curve"] = "legion-gen6"
         with self.assertRaisesRegex(ValueError, "ec_fan_curve"):
             generator.render([not_object])
+
+    def test_fan_full_speed_modes_render_as_a_mask(self):
+        self.assertEqual(self.profile["fan_full_speed"]["thermal_modes"], ["custom"])
+        both = copy.deepcopy(self.profile)
+        both["fan_full_speed"]["thermal_modes"] = ["performance", "custom"]
+        self.assertIn('true, 0x14},', generator.render([both]))
+        plain = copy.deepcopy(self.profile)
+        plain.pop("fan_full_speed")
+        self.assertIn('true, 0x00},', generator.render([plain]))
+        self.assertIn("kFullSpeedModeCustom = 0x10,", generator.render([plain]))
+        cases = [
+            {"thermal_modes": []},
+            {"thermal_modes": ["turbo"]},
+            {"thermal_modes": ["custom", "custom"]},
+            {"thermal_modes": "custom"},
+            {"sources": []},
+        ]
+        for change in cases:
+            with self.subTest(change=change):
+                bad = copy.deepcopy(self.profile)
+                bad["fan_full_speed"].update(change)
+                with self.assertRaisesRegex(ValueError, "fan_full_speed"):
+                    generator.render([bad])
+        extra = copy.deepcopy(self.profile)
+        extra["fan_full_speed"]["verified"] = True
+        with self.assertRaisesRegex(ValueError, "fan_full_speed"):
+            generator.render([extra])

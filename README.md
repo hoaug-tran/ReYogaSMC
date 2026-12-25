@@ -73,15 +73,24 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 
 ## Supported laptops
 
-| Family | Driver | Notes |
-| --- | --- | --- |
-| ThinkPad | `ThinkVPC` | HKEY and EC methods; no hardware profile needed. Fan control needs EC read/write helpers. |
-| IdeaPad, Yoga, Legion, LOQ | `IdeaVPC` | ACPI VPC and Lenovo WMI. Native sensor reads on models listed in [hardware profiles](HardwareProfiles/README.md). |
-| Lenovo `VPC0000` devices | `ReYogaVPC` | DYTC power profiles and keyboard backlight. |
-| HP | `DYVPC` | WMI hotkey events, temperature and fan sensors. |
-| Intel HID | `ReYogaHIDD` | Hotkey events from `INT33D5` through `INTC10F2`. |
+| Family                     | Driver       | Notes                                                                                                             |
+| -------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------- |
+| ThinkPad                   | `ThinkVPC`   | HKEY and EC methods; no hardware profile needed. Fan control needs EC read/write helpers.                         |
+| IdeaPad, Yoga, Legion, LOQ | `IdeaVPC`    | ACPI VPC and Lenovo WMI. Native sensor reads on models listed in [hardware profiles](HardwareProfiles/README.md). |
+| Lenovo `VPC0000` devices   | `ReYogaVPC`  | DYTC power profiles and keyboard backlight.                                                                       |
+| HP                         | `DYVPC`      | WMI hotkey events, temperature and fan sensors.                                                                   |
+| Intel HID                  | `ReYogaHIDD` | Hotkey events from `INT33D5` through `INTC10F2`.                                                                  |
 
 [Compatibility](Docs/compatibility.md) lists firmware requirements, power profile encodings and every boot argument.
+
+### Fan and CPU power control
+
+Custom Curve, Full Speed and CPU power limits are verified on the Lenovo Legion 7 16ACHg6 (82N6, BIOS `GKCN65WW`) and need no boot arguments there. On that model the firmware runs Full Speed only in the Custom power profile, so the switch is unavailable in the other profiles.
+
+Other models get only the controls their firmware reports, and writes that are not verified stay off. To add a model, [open an issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose) with a diagnostic export; support is added after its fan table and power limits are checked. To test the Legion Gen 6 EC fan table on another Gen 6 model before then, boot with `-reyecfan`.
+
+> [!CAUTION]
+> Fan, CPU power and AI Engine changes on models that are not verified are made at your own risk. Firmware can cut power without a kernel panic when CPU or GPU power rises past what the laptop allows. If the laptop shuts down immediately, stop using the control, remove the boot argument, restore the firmware defaults and open an issue with a diagnostic export.
 
 ## Screenshots
 
@@ -207,7 +216,7 @@ Diagnostics shows which source each sensor uses. When firmware does not report C
 <details>
 <summary>Fan controls are locked</summary>
 
-Cooling shows the exact reason. On ThinkPad, check that EC read/write helpers are loaded and that `-reysafe` is not set. On Legion, manual fan target RPM appears only when firmware provides WMI Other Mode, `CapData00` with `VALID`, `GET` and `SET`, and `FanTestData` RPM limits. Custom Curve also accepts a working WMI fan table, or on Legion Gen 6 the EC fan table with `-reyecfan`.
+Cooling shows the exact reason. On ThinkPad, check that EC read/write helpers are loaded and that `-reysafe` is not set. On Legion, manual fan target RPM appears only when firmware provides WMI Other Mode, `CapData00` with `VALID`, `GET` and `SET`, and `FanTestData` RPM limits. Custom Curve also accepts a working WMI fan table, or the Legion Gen 6 EC fan table, which needs `-reyecfan` on models other than the Legion 7 16ACHg6.
 
 </details>
 
@@ -233,16 +242,16 @@ Keep `ReYogaSMC.app` in `/Applications`, check System Settings > General > Login
 
 ## Documentation
 
-| Guide | Covers |
-| --- | --- |
-| [Compatibility](Docs/compatibility.md) | Firmware rules for ThinkPad, Legion, IdeaPad and HP, optional SMC kexts, ACPI examples and boot arguments |
-| [Monitoring and diagnostics](Docs/monitoring-and-diagnostics.md) | Monitoring metrics, CSV export, menu bar, diagnostic export and live log |
-| [Updates and EFI recovery](Docs/updates-and-recovery.md) | Release checks, signed updates, OpenCore inspection, Vault limits and rollback |
-| [Hardware report tool](Docs/hardware-tool.md) | Collecting ACPI dumps, Windows probes and EC snapshots for support requests |
-| [Hardware profiles](HardwareProfiles/README.md) | Shipped ACPI and USB RGB profiles and the profile schema |
-| [Legion fan control](Docs/Legion-Custom-Fan-Curve-Research.md) | Custom Curve backends on Legion and IdeaPad and the Gen 6 EC fan table |
-| [Contributing](CONTRIBUTING.md) | Code layout, building, testing, signing, packaging and CI |
-| [Security policy](SECURITY.md) | Reporting vulnerabilities, fan helper limits and helper removal |
+| Guide                                                            | Covers                                                                                                    |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| [Compatibility](Docs/compatibility.md)                           | Firmware rules for ThinkPad, Legion, IdeaPad and HP, optional SMC kexts, ACPI examples and boot arguments |
+| [Monitoring and diagnostics](Docs/monitoring-and-diagnostics.md) | Monitoring metrics, CSV export, menu bar, diagnostic export and live log                                  |
+| [Updates and EFI recovery](Docs/updates-and-recovery.md)         | Release checks, signed updates, OpenCore inspection, Vault limits and rollback                            |
+| [Hardware report tool](Docs/hardware-tool.md)                    | Collecting ACPI dumps, Windows probes and EC snapshots for support requests                               |
+| [Hardware profiles](HardwareProfiles/README.md)                  | Shipped ACPI and USB RGB profiles and the profile schema                                                  |
+| [Legion fan control](Docs/legion-fan-control.md)                 | Custom Curve backends on Legion and IdeaPad and the Gen 6 EC fan table                                    |
+| [Contributing](CONTRIBUTING.md)                                  | Code layout, building, testing, signing, packaging and CI                                                 |
+| [Security policy](SECURITY.md)                                   | Reporting vulnerabilities, fan helper limits and helper removal                                           |
 
 ## Build from source
 

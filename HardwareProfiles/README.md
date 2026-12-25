@@ -48,6 +48,7 @@ Every profile requires `schema_version: 1`, a unique `id`, a display `name`, a `
 | `ec_path` | Absolute ACPI path to the Embedded Controller |
 | `native_telemetry` | Named ACPI sensor fields and scales |
 | `ec_fan_curve` | Optional EC fan-table layout for Custom Curve: `layout` (`legion-gen6`), `ram_base` of the DSDT `ERAX` region, `verified_writes` and `sources`. Writes need `verified_writes: true` or the `-reyecfan` test boot argument |
+| `fan_full_speed` | Optional thermal modes in which firmware runs Full Speed (`quiet`, `balanced`, `performance`, `extreme`, `custom`) and `sources`. Other modes show Full Speed as unavailable |
 | `rpm_scale` | Fan reading multiplier (`1` or `100`) |
 | `required_patterns` | Optional ACPI declarations required to export the read-only named-field SSDT |
 | `hotkeys` | Optional reviewed keyboard hotkey mappings for the laptop profile |

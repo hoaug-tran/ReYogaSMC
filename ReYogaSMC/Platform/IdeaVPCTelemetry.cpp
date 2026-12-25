@@ -470,6 +470,33 @@ void IdeaVPC::updateFeatureStatus() {
         removeProperty(smartFanPrompt);
     }
 
+    if (wmig && !gzAIEngineProbed) {
+        UInt32 subModeCount = 0;
+        const bool countRead = wmig->getGameZoneData(GAME_ZONE_WMI_GET_LEARNING_PROFILE_COUNT, &subModeCount);
+        gzAIEngineCap = gzSmartFan && countRead && subModeCount >= 2;
+        gzAIEngineProbed = true;
+        AlwaysLog("AI Engine sub-modes: %s count=%u, %s", countRead ? "read" : "unread", subModeCount,
+                  gzAIEngineCap ? "available" : "unavailable");
+    }
+
+    UInt32 aiSubMode = 0;
+    const bool aiReadable =
+        wmig && gzAIEngineCap && wmig->getGameZoneData(GAME_ZONE_WMI_GET_INTELLIGENT_SUB_MODE, &aiSubMode);
+    const bool balanced = smartFanActual == kGameZoneThermalModeBalanced;
+
+    if (!gzAIEngineCap) {
+        add(aiEnginePrompt, false, "Firmware has no AI Engine sub-modes", "WMI Game Zone");
+        removeProperty(aiEnginePrompt);
+    } else if (!aiReadable) {
+        add(aiEnginePrompt, false, "WMI state getter failed; inspect the kernel WMI status", "WMI Game Zone",
+            ReYogaControl::CapabilityState::temporarilyUnavailable);
+        removeProperty(aiEnginePrompt);
+    } else {
+        add(aiEnginePrompt, balanced, balanced ? "" : "Firmware applies the AI Engine only in Balanced",
+            "WMI Game Zone", ReYogaControl::CapabilityState::temporarilyUnavailable);
+        setProperty(aiEnginePrompt, aiSubMode != 0 ? 1U : 0U, 32);
+    }
+
     wmi(overDrivePrompt, GAME_ZONE_WMI_CAP_OVER_DRIVE, GAME_ZONE_WMI_GET_OVER_DRIVE);
     UInt32 tpCap = 0, tpActual = 0;
     const bool gzTouchpad = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_TOUCHPAD, &tpCap) && tpCap &&
@@ -505,23 +532,37 @@ void IdeaVPC::updateFeatureStatus() {
         setProperty("FanCoolingCapability", coolingCapability, 32);
     else
         removeProperty("FanCoolingCapability");
-    const bool gzBlocked = coolingCapabilityRead && coolingCapability == 0;
-    const bool gzCooling = !gzBlocked && wmig && wmig->supportsFanFullSpeed();
+    // The capability covers only WMAA SetFanCooling; LENOVO_FAN_METHOD full speed (WMB2 1/2)
+    // is a separate interface and is confirmed by its own getter below.
+    const bool gameZoneCooling = !(coolingCapabilityRead && coolingCapability == 0);
+    const bool gzCooling = wmig && (wmig->hasFanMethod || (gameZoneCooling && wmig->supportsFanFullSpeed()));
     const bool omCooling =
         !gzCooling && ((wmig && wmig->supportsOtherModeFanFullSpeed()) || (wmio && wmio->supportsFanFullSpeed()));
     const bool wmiCoolingSupported = gzCooling || omCooling;
     bool ok = false;
 
     if (gzCooling)
-        ok = wmig->getFanFullSpeed(&state);
+        ok = wmig->getFanFullSpeed(&state, gameZoneCooling);
     else if (omCooling)
         ok = (wmig && wmig->getOtherModeFanFullSpeed(&state)) || (wmio && wmio->getFanFullSpeed(&state));
     const bool coolingAvailable = ok && wmiCoolingSupported;
-    add(fullFanPrompt, coolingAvailable,
-        !wmiCoolingSupported ? "Firmware does not advertise fan cooling control"
-        : ok                 ? ""
-                             : "Fan full-speed getter failed or interface missing",
-        gzCooling ? "WMI Fan" : "WMI Other Mode");
+    // A profile that lists the modes firmware runs Full Speed in makes it wait for one of them;
+    // Full Speed that is still on stays available so it can be turned off.
+    const bool modeRestricted = nativeProfile && nativeProfile->fullSpeedModeMask;
+    const bool modeAllowed = !modeRestricted || (gzSmartFan && fullSpeedAllowedInMode(smartFanActual));
+
+    if (coolingAvailable && !modeAllowed && !state)
+        add(fullFanPrompt, false,
+            nativeProfile->fullSpeedModeMask == kFullSpeedModeCustom
+                ? "Firmware runs Full Speed only in Custom on this model"
+                : "Firmware does not run Full Speed in this power profile",
+            gzCooling ? "WMI Fan" : "WMI Other Mode", ReYogaControl::CapabilityState::temporarilyUnavailable);
+    else
+        add(fullFanPrompt, coolingAvailable,
+            !wmiCoolingSupported ? "Firmware does not advertise fan cooling control"
+            : ok                 ? ""
+                                 : "Fan full-speed getter failed or interface missing",
+            gzCooling ? "WMI Fan" : "WMI Other Mode");
 
     if (coolingAvailable && ok)
         setProperty(fullFanPrompt, state);
@@ -663,7 +704,7 @@ void IdeaVPC::updateFeatureStatus() {
         UInt32 nativeRange[4] = {};
         bool nativeWritable = false;
         bool customModeOnly = false;
-        const UInt8 featureId = i == 0 ? 0x01U : 0x02U;
+        const UInt8 featureId = otherModeCPUPowerFeature(i);
         // A bound journal keeps its provider; otherwise Game Zone is asked before Other Mode.
         const bool askGameZone = !legacyBound && wmig && (!nativeBound || !powerLimitUsesWMIO[i]);
         const bool askOtherMode = !legacyBound && wmio && (!nativeBound || powerLimitUsesWMIO[i]);
@@ -677,8 +718,8 @@ void IdeaVPC::updateFeatureStatus() {
         if (hasNative && !thermalModeKnown)
             nativeWritable = false;
         UInt32 legacyRange[4] = {};
-        const bool hasLegacy =
-            !(hasNative && nativeWritable) && !nativeBound && wmig && wmig->getPowerLimit(i == 0 ? 3 : 5, legacyRange);
+        const bool hasLegacy = !(hasNative && nativeWritable) && !nativeBound && wmig &&
+                               wmig->getPowerLimit(cpuPowerGetter(i), legacyRange);
 
         if (hasLegacy) {
             powerSupported[i] = true;
@@ -965,7 +1006,8 @@ void IdeaVPC::updateTelemetry() {
     UInt32 profile = 0;
 
     if (wmig && wmig->getThermalMode(&profile) &&
-        ((profile >= 1 && profile <= 3) || (gzCustomThermalCap && profile == 0xFFU) || profile == 0xE0U)) {
+        ((profile >= kGameZoneThermalModeQuiet && profile <= kGameZoneThermalModePerformance) ||
+         (gzCustomThermalCap && profile == kGameZoneThermalModeCustom) || profile == kGameZoneThermalModeExtreme)) {
         auto previous = OSDynamicCast(OSNumber, getProperty(smartFanPrompt));
         const bool changed = previous == nullptr || previous->unsigned32BitValue() != profile;
         setProperty(smartFanPrompt, profile, 32);

@@ -74,22 +74,22 @@ Before marking any writable control verified, test range and step limits, firmwa
 
 Name files after their primary type or responsibility. Preserve stable identifiers, persisted preference keys, ABI selectors, wire formats, licenses, and upstream attribution when refactoring.
 
-| Directory | Responsibility |
-| --- | --- |
-| `ReYogaSMC/` | Shared kernel services, the app user client, control validation and kernel helpers |
-| `ReYogaSMC/Platform/` | Firmware backends, lifecycle, telemetry, and controls |
-| `ReYogaSMC/SMC/`, `ReYogaSMC/WMI/` | VirtualSMC key contracts and WMI personalities |
-| `ReYogaSMC/ACPIExamples/` | Reference ACPI samples for manual review |
-| `ReYogaSMCApp/Application/` | App startup, windows, menu bar, system monitor, and driver connection ownership |
-| `ReYogaSMCApp/Hardware/` | Device state, capability checks, sensors, lighting, input, ACPI, and hardware transactions |
-| `ReYogaSMCApp/Views/` | SwiftUI pages, reusable components, dialogs, formatting, and status HUD |
-| `ReYogaSMCApp/Events/`, `Preferences/`, `Diagnostics/`, `System/` | Event mappings, preferences, release/update services, report collection, and macOS actions |
-| `ReYogaSMCApp/Shared/` | Shared types, error definitions, configuration constants, and localization helpers |
-| `ReYogaSMCFanHelper/` | Root fan-authorization broker and XPC client (no firmware commands) |
-| `ReYogaSMCHelper/` | Legacy login item helper for macOS 11 and 12 |
-| `ReYogaSMCUpdateInstaller/` | One-shot privileged installer and recovery executable for signed updates |
-| `HardwareProfiles/` | Model identity, named sensor fields and the generator input for `ReYogaFirmwareProfiles.hpp` |
-| `Scripts/`, `Tests/` | Build, packaging and release tooling, and the tests that cover them |
+| Directory                                                         | Responsibility                                                                               |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `ReYogaSMC/`                                                      | Shared kernel services, the app user client, control validation and kernel helpers           |
+| `ReYogaSMC/Platform/`                                             | Firmware backends, lifecycle, telemetry, and controls                                        |
+| `ReYogaSMC/SMC/`, `ReYogaSMC/WMI/`                                | VirtualSMC key contracts and WMI personalities                                               |
+| `ReYogaSMC/ACPIExamples/`                                         | Reference ACPI samples for manual review                                                     |
+| `ReYogaSMCApp/Application/`                                       | App startup, windows, menu bar, system monitor, and driver connection ownership              |
+| `ReYogaSMCApp/Hardware/`                                          | Device state, capability checks, sensors, lighting, input, ACPI, and hardware transactions   |
+| `ReYogaSMCApp/Views/`                                             | SwiftUI pages, reusable components, dialogs, formatting, and status HUD                      |
+| `ReYogaSMCApp/Events/`, `Preferences/`, `Diagnostics/`, `System/` | Event mappings, preferences, release/update services, report collection, and macOS actions   |
+| `ReYogaSMCApp/Shared/`                                            | Shared types, error definitions, configuration constants, and localization helpers           |
+| `ReYogaSMCFanHelper/`                                             | Root fan-authorization broker and XPC client (no firmware commands)                          |
+| `ReYogaSMCHelper/`                                                | Legacy login item helper for macOS 11 and 12                                                 |
+| `ReYogaSMCUpdateInstaller/`                                       | One-shot privileged installer and recovery executable for signed updates                     |
+| `HardwareProfiles/`                                               | Model identity, named sensor fields and the generator input for `ReYogaFirmwareProfiles.hpp` |
+| `Scripts/`, `Tests/`                                              | Build, packaging and release tooling, and the tests that cover them                          |
 
 Views receive explicit state and actions. Hardware modules must not discover `AppDelegate` or present dialogs. Maintain one owner for each connection, queue, and mutable state. When adding, moving, or renaming source files, update physical Xcode groups and target membership in `ReYogaSMC.xcodeproj/project.pbxproj`, `Scripts/test-support.sh`, and affected tests.
 

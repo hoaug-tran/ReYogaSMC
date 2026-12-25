@@ -659,7 +659,7 @@ IOReturn ReYogaVPC::accessPlatformFanCurve(UInt32, UInt32, UInt8[3]) {
 
 IOReturn ReYogaVPC::readPlatformFanRPM(UInt32, UInt32 &, UInt8 *control) {
     if (control)
-        *control = 0xff;
+        *control = ReYogaControl::kThinkFanControlUnavailable;
 
     return kIOReturnUnsupported;
 }

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 final class ReYogaDiagnostics {
@@ -1952,6 +1953,57 @@ for unsafe in ["OperationRegion", "RYFS", "RYFA", "RYFF", "NCMD"] {
 var invalidReadOnly = reviewedLegion
 invalidReadOnly["verified_writes"] = 1
 rejects("read-only write validation") { _ = try HardwareProfiles.render(invalidReadOnly) }
+
+do {
+    func quitEvent(reason: AEKeyword?) -> NSAppleEventDescriptor {
+        let event = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass),
+            eventID: AEEventID(kAEQuitApplication),
+            targetDescriptor: nil,
+            returnID: AEReturnID(kAutoGenerateReturnID),
+            transactionID: AETransactionID(kAnyTransactionID)
+        )
+
+        if let reason = reason {
+            event.setParam(NSAppleEventDescriptor(enumCode: reason), forKeyword: PrivacyRelaunch.quitReasonKeyword)
+        }
+
+        return event
+    }
+
+    let openEvent = NSAppleEventDescriptor(
+        eventClass: AEEventClass(kCoreEventClass),
+        eventID: AEEventID(kAEOpenApplication),
+        targetDescriptor: nil,
+        returnID: AEReturnID(kAutoGenerateReturnID),
+        transactionID: AETransactionID(kAnyTransactionID)
+    )
+    require(
+        PrivacyRelaunch.isPermissionQuit(quitEvent(reason: nil), permissionMissingAtLaunch: true),
+        "Privacy quit without a reason must relaunch"
+    )
+    require(
+        !PrivacyRelaunch.isPermissionQuit(quitEvent(reason: nil), permissionMissingAtLaunch: false),
+        "Quit with every permission granted must not relaunch"
+    )
+    require(
+        !PrivacyRelaunch.isPermissionQuit(quitEvent(reason: AEKeyword(kAELogOut)), permissionMissingAtLaunch: true),
+        "Logout must not relaunch"
+    )
+    require(
+        !PrivacyRelaunch.isPermissionQuit(quitEvent(reason: AEKeyword(kAEShutDown)), permissionMissingAtLaunch: true),
+        "Shutdown must not relaunch"
+    )
+    require(
+        !PrivacyRelaunch.isPermissionQuit(nil, permissionMissingAtLaunch: true),
+        "A quit from the app menu must not relaunch"
+    )
+    require(
+        !PrivacyRelaunch.isPermissionQuit(openEvent, permissionMissingAtLaunch: true),
+        "Other Apple events must not relaunch"
+    )
+    print("PASS privacy permission quit relaunch")
+}
 
 if let path = ProcessInfo.processInfo.environment["REYOGA_TEST_DSDT"] {
     let aml = try Data(contentsOf: URL(fileURLWithPath: path))

@@ -51,6 +51,8 @@ public final class HardwareManager: ObservableObject {
     // MARK: - Published device capabilities
 
     @Published public private(set) var hasDualFan: Bool = false
+    /// The IdeaVPC curve backend drives every fan from one level (firmware fan table backends).
+    @Published public private(set) var fanCurveCoversAllFans: Bool = false
     @Published public private(set) var hasFanFullSpeed: Bool = false
     @Published public private(set) var hasPowerProfiles: Bool = false
     @Published public private(set) var supportsCustomThermalMode: Bool = false
@@ -88,6 +90,9 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var isInhibitChargeOn: Bool = false
     @Published public private(set) var isForceDischargeOn: Bool = false
     @Published public private(set) var isOverDriveOn: Bool = false
+    /// Firmware offers the AI Engine sub-mode of Balanced; it can be changed only while Balanced is active.
+    @Published public private(set) var hasAIEngine = false
+    @Published public private(set) var isAIEngineOn = false
     @Published public private(set) var isTouchpadLocked: Bool = false
     @Published public private(set) var isYLogoOn: Bool = false
     @Published public private(set) var isPortLightingOn: Bool = false
@@ -213,6 +218,7 @@ public final class HardwareManager: ObservableObject {
                 isInhibitChargeOn = false
                 isForceDischargeOn = false
                 isOverDriveOn = false
+                isAIEngineOn = false
                 isTouchpadLocked = false
                 isFnLocked = false
                 keyboardBacklight = -1
@@ -254,6 +260,7 @@ public final class HardwareManager: ObservableObject {
                 thinkFanProtocolVersion = 0
                 fanLabels = ["Fan 1", "Fan 2"]
                 hasDualFan = false
+                fanCurveCoversAllFans = false
                 hasPowerProfiles = false
                 supportsCustomThermalMode = false
                 powerProfilesReady = false
@@ -262,6 +269,7 @@ public final class HardwareManager: ObservableObject {
                 hasInhibitCharge = false
                 hasForceDischarge = false
                 hasOverDrive = false
+                hasAIEngine = false
                 hasTouchpadLock = false
                 hasYLogo = false
                 hasPortLighting = false
@@ -729,7 +737,7 @@ extension HardwareManager {
                                         .storageKey(self.preferenceIdentity) + ".ThinkFanCurve.\(index)"
                                 )
 
-                            if PowerProfileID.standard.contains(self.powerProfile) {
+                            if PowerProfileID.hasOwnFanCurve(self.powerProfile) {
                                 fan.switchPowerProfile(
                                     self.powerProfile,
                                     temperature: self.cpuTemp,
@@ -743,7 +751,7 @@ extension HardwareManager {
                         }
 
                         if self.thinkFanCurveSupported && cpuSampleTime > 0 && ProcessInfo.processInfo
-                            .systemUptime - cpuSampleTime <= 3 {
+                            .systemUptime - cpuSampleTime <= ThinkFanCurvePolicy.temperatureTimeout {
                             if fan.pendingCurveResume {
                                 if fan.enable && !fan.curveRecoveryPending {
                                     self.startThinkFanCurve(fan, points: fan.appliedCurve, resuming: true)
@@ -892,8 +900,15 @@ extension HardwareManager {
         }
 
         let declaredDualFan = ["ThinkVPC", "IdeaVPC"].contains(providerClass) ? props["Dual fan"] as? Bool : nil
-        publish(\.hasDualFan, declaredDualFan ?? (number("Fan number") >= 0 ?
-                number("Fan number") >= 2 : HardwareSnapshot.fanRPM(props["Fan2RPM"]) >= 0))
+        let dualFan = declaredDualFan ?? (number("Fan number") >= 0 ?
+            number("Fan number") >= 2 : HardwareSnapshot.fanRPM(props["Fan2RPM"]) >= 0)
+        publish(\.hasDualFan, dualFan)
+        // IdeaVPC publishes "Dual fan" only for a backend with a level per fan.
+        publish(
+            \.fanCurveCoversAllFans,
+            providerClass == "IdeaVPC" && dualFan && declaredDualFan != true &&
+                ThinkFanCurvePolicy.hasCustomFanCurveCapability(props)
+        )
 
         if thinkFanTelemetrySupported {
             acceptThinkFanSnapshot(props["ThinkFanTelemetry"] as? [String: Any])
@@ -961,6 +976,7 @@ extension HardwareManager {
         publish(\.isInhibitChargeOn, boolean("InhibitCharge"))
         publish(\.isForceDischargeOn, boolean("ForceDischarge"))
         publish(\.isOverDriveOn, number("DisplayOverDrive") == 1)
+        publish(\.isAIEngineOn, number("AIEngine") == 1)
         publish(\.isTouchpadLocked, number("TouchpadLock") == 1)
 
         if rgbMode == "Factory" {
@@ -1000,7 +1016,7 @@ extension HardwareManager {
                 }
             }
 
-            if PowerProfileID.standard.contains(mode) {
+            if PowerProfileID.hasOwnFanCurve(mode) {
                 for fan in [fanHelper, fanHelper2] {
                     fan?.switchPowerProfile(mode, temperature: cpuTemp, supported: thinkFanCurveSupported)
                 }
@@ -1264,6 +1280,7 @@ extension HardwareManager {
             profileFailed ? (profileResult?["Reason"] as? String) ?? "Firmware call failed" : ""
         )
         publish(\.hasOverDrive, supported("DisplayOverDrive"))
+        publish(\.hasAIEngine, props["AIEngine"] != nil)
         publish(\.hasTouchpadLock, supported("TouchpadLock"))
         publish(\.hasYLogo, supported("YLogoStatus"))
         publish(\.hasPortLighting, supported("PortLighting"))
@@ -1752,6 +1769,10 @@ extension HardwareManager {
         )
     }
 
+    public func toggleAIEngine() {
+        apply("AIEngine", isAIEngineOn ? 0 : 1, title: "AI Engine")
+    }
+
     public func toggleOverDrive() {
         apply("DisplayOverDrive", isOverDriveOn ? 0 : 1, title: "Display Overdrive")
     }
@@ -1959,13 +1980,14 @@ extension HardwareManager {
                 hasRGBHardware = HardwareProfiles.hasRGBHardware(profileID: profile)
             }
 
-            if providerClass == "ThinkVPC" {
+            // ThinkPad fixtures review one card per fan; IdeaVPC table backends review the shared card.
+            if providerClass == "ThinkVPC" || fanCurveCoversAllFans {
                 let main = ThinkFanHelper(connection: 0, isMainFan: true)
                 let secondary = ThinkFanHelper(connection: 0, isMainFan: false)
                 let curve = review["ThinkCurve"] as? Bool == true
                 main.loadUIReview(rpm: fan1RPM, curve: curve, powerProfile: powerProfile)
                 secondary.loadUIReview(rpm: fan2RPM, curve: curve, powerProfile: powerProfile)
-                installFanHelpers(main, secondary: hasDualFan ? secondary : nil)
+                installFanHelpers(main, secondary: hasDualFan && !fanCurveCoversAllFans ? secondary : nil)
             }
 
             rgbMode = review["RGBMode"] as? String ?? "Factory"
@@ -2022,11 +2044,14 @@ extension HardwareManager {
             driverMessage = "Firmware driver unavailable. Independent battery, SMC and USB RGB functions remain accessible."
             featureStatus = [:]
             hasDualFan = false
+            fanCurveCoversAllFans = false
             hasPowerProfiles = false
             powerProfilesReady = false
             hasConservation = false
             hasRapidCharge = false
             hasOverDrive = false
+            hasAIEngine = false
+            isAIEngineOn = false
             hasTouchpadLock = false
             hasYLogo = false
             hasPortLighting = false

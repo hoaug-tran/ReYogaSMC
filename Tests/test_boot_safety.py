@@ -58,11 +58,11 @@ class BootSafetyTests(unittest.TestCase):
         self.assertNotIn('cpuPowerAccessEnabled', header + impl)
         self.assertNotIn('-reycpupower', impl)
         getter = function(impl, 'bool IdeaWMIGameZone::getPowerLimit(')
-        self.assertIn('(query != 3 && query != 5)', getter)
+        self.assertIn('(query != kCPUMethodGetBoost && query != kCPUMethodGetSustained)', getter)
         self.assertIn('data->getLength() == 16', getter)
         self.assertIn('range[1] > 0 && range[2] <= range[0] && range[0] <= range[3] && range[2] < range[3]', getter)
         setter = function(impl, 'bool IdeaWMIGameZone::setPowerLimit(')
-        self.assertIn('(query != 4 && query != 6)', setter)
+        self.assertIn('(query != kCPUMethodSetBoost && query != kCPUMethodSetSustained)', setter)
         self.assertLess(setter.index('evaluateMethod('), setter.index('getPowerLimit(query - 1, readback)'))
         self.assertIn('readback[0] == watts', setter)
 

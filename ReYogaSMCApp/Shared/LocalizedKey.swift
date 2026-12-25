@@ -66,6 +66,7 @@ public enum LocalizedKey: String {
     case deviceConservation = "DEVICE_CONSERVATION"
     case deviceRapidCharge = "DEVICE_RAPID_CHARGE"
     case deviceDisplayOverdrive = "DEVICE_DISPLAY_OVERDRIVE"
+    case profileAIEngine = "PROFILE_AI_ENGINE"
     case deviceTouchpadLock = "DEVICE_TOUCHPAD_LOCK"
     case deviceSectionKeyboard = "DEVICE_SECTION_KEYBOARD"
     case deviceSectionUsbPower = "DEVICE_SECTION_USB_POWER"

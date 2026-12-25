@@ -364,7 +364,7 @@
 "Hardware identity" = "硬件标识";
 "Hang Up Call" = "挂断电话";
 "Hardware profile is incomplete" = "硬件配置不完整";
-"Higher limits can increase heat, fan noise and battery drain. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile." = "较高的限制可能增加发热、风扇噪声和电池消耗。较低的限制可能降低性能。仅接受固件支持的值。重置会恢复此电源模式下编辑前保存的值。";
+"Higher limits can increase heat, fan noise and battery drain, and some laptops cut power without warning when the combined CPU and GPU power is too high. If the laptop shuts down, keep the firmware defaults. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile." = "更高的限制会增加发热、风扇噪音和电池消耗；CPU 与 GPU 总功率过高时，部分笔记本会在无提示的情况下断电。如果笔记本突然关机，请保持固件默认值。更低的限制可能降低性能。仅接受固件支持的数值。重置会恢复你在此电源模式中修改前保存的数值。";
 "Hotkey mapping needs support: %@" = "快捷键映射需要支持：%@";
 "Hotkey privacy access is missing. Check Accessibility and Input Monitoring, then enable the mapper again." = "缺少快捷键隐私权限。请检查辅助功能与输入监控，然后重新启用映射。";
 "IOKit driver discovery failed (0x%08x)." = "IOKit 驱动发现失败（0x%08x）。";
@@ -760,6 +760,9 @@
 "Reset (4 Points)" = "重置为 4 个点";
 "Reset (10 Points)" = "重置为 10 个点";
 "Edit curve for" = "编辑曲线：";
+"Both fans" = "两个风扇";
+"One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom." = "一个设置同时控制两个风扇。等级 1 到 7 提高固件风扇表，温度更高时固件仍会继续提速。全速还会请求固件的最高转速，部分机型仅在自定义模式下允许。";
+"Custom has its own CPU power limits and fan curve, set in Cooling." = "自定义模式拥有独立的 CPU 功耗限制和风扇曲线，可在散热中设置。";
 "%@ (active)" = "%@（当前）";
 "Saved for %@. It runs while that power profile is active and Custom Curve is on." = "已为 %@ 保存。该电源模式启用且自定义曲线开启时生效。";
 "Point %d of %d" = "第 %d 个点，共 %d 个";
@@ -1257,3 +1260,15 @@
 "Darwin %@ or later" = "Darwin %@ 及以上";
 "Darwin %@ or earlier" = "Darwin %@ 及以下";
 "Darwin %@ to %@" = "Darwin %@ 至 %@";
+"PROFILE_AI_ENGINE" = "AI 引擎";
+"AI Engine" = "AI 引擎";
+"Raises CPU and GPU power when needed. Turns off when the profile changes." = "按需提高 CPU 和 GPU 功耗。切换模式时自动关闭。";
+"Firmware has no AI Engine sub-modes" = "固件没有 AI 引擎子模式";
+"Firmware applies the AI Engine only in Balanced" = "固件仅在均衡模式下应用 AI 引擎";
+"CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay." = "CPU 功耗限制只作用于当前电源模式。切换模式后恢复为固件默认值，切回时不会自动重新应用。需要固定的限制请使用自定义模式。";
+"Each power profile has its own curve. The active profile's curve runs and switches with the profile. Edit curve for only picks which curve you edit." = "每个电源模式都有自己的曲线。当前模式的曲线生效，并随模式切换。编辑曲线选项只决定正在编辑哪条曲线。";
+"Firmware did not turn on Full Speed in this power profile. Some Legion models run it only in Custom." = "固件未在此电源模式下开启全速。部分 Legion 机型仅在自定义模式下运行全速。";
+"Turn on AI Engine?" = "开启 AI 引擎？";
+"AI Engine raises CPU and GPU power under load. Some laptops cut power without warning when the combined power is too high. If the laptop shuts down, turn AI Engine off and keep it off." = "AI 引擎会在高负载时提高 CPU 和 GPU 功率。总功率过高时，部分笔记本会在无提示的情况下断电。如果笔记本突然关机，请关闭 AI 引擎并保持关闭。";
+"Firmware runs Full Speed only in Custom on this model" = "此机型的固件仅在自定义模式下运行全速";
+"Firmware does not run Full Speed in this power profile" = "固件不在此电源模式下运行全速";

@@ -384,7 +384,7 @@
 "Hardware identity" = "Nhận diện phần cứng";
 "Hang Up Call" = "Kết thúc cuộc gọi";
 "Hardware profile is incomplete" = "Hồ sơ phần cứng chưa đầy đủ";
-"Higher limits can increase heat, fan noise and battery drain. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile." = "Giới hạn cao hơn có thể tăng nhiệt độ, tiếng quạt và hao pin. Giới hạn thấp hơn có thể giảm hiệu năng. Chỉ chấp nhận giá trị firmware hỗ trợ. Đặt lại sẽ khôi phục giá trị đã lưu trước khi sửa trong hồ sơ công suất này.";
+"Higher limits can increase heat, fan noise and battery drain, and some laptops cut power without warning when the combined CPU and GPU power is too high. If the laptop shuts down, keep the firmware defaults. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile." = "Giới hạn cao hơn có thể làm máy nóng hơn, quạt ồn hơn và hao pin hơn, và một số máy tự ngắt nguồn không báo trước khi tổng công suất CPU và GPU quá cao. Nếu máy tắt đột ngột, hãy giữ mặc định của firmware. Giới hạn thấp hơn có thể giảm hiệu năng. Chỉ chấp nhận giá trị firmware hỗ trợ. Đặt lại sẽ khôi phục giá trị đã lưu trước khi bạn chỉnh ở chế độ nguồn này.";
 "Hotkey mapping needs support: %@" = "Ánh xạ phím tắt cần được hỗ trợ thêm: %@";
 "Hotkey privacy access is missing. Check Accessibility and Input Monitoring, then enable the mapper again." = "Thiếu quyền cho bộ ánh xạ phím. Kiểm tra Trợ năng và Giám sát đầu vào, rồi bật lại bộ ánh xạ.";
 "IOKit driver discovery failed (0x%08x)." = "Tìm driver qua IOKit thất bại (0x%08x).";
@@ -823,6 +823,9 @@
 "Reset (4 Points)" = "Đặt lại (4 điểm)";
 "Reset (10 Points)" = "Đặt lại (10 điểm)";
 "Edit curve for" = "Sửa đường cong cho";
+"Both fans" = "Cả hai quạt";
+"One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom." = "Một thiết lập điều khiển cả hai quạt. Mức 1 đến 7 nâng bảng quạt của firmware, firmware vẫn tự tăng thêm khi nóng hơn. Tốc độ tối đa còn yêu cầu firmware chạy hết mức, một số máy chỉ cho phép khi ở Tuỳ chỉnh.";
+"Custom has its own CPU power limits and fan curve, set in Cooling." = "Tuỳ chỉnh có giới hạn công suất CPU và đường cong quạt riêng, chỉnh trong Tản nhiệt.";
 "%@ (active)" = "%@ (đang dùng)";
 "Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Đã lưu cho %@. Đường cong này chạy khi hồ sơ công suất đó đang dùng và Đường cong tùy chỉnh đang bật.";
 "Point %d of %d" = "Điểm %d / %d";
@@ -1320,3 +1323,15 @@
 "Darwin %@ or later" = "Darwin %@ trở lên";
 "Darwin %@ or earlier" = "Darwin %@ trở xuống";
 "Darwin %@ to %@" = "Darwin %@ đến %@";
+"PROFILE_AI_ENGINE" = "AI Engine";
+"AI Engine" = "AI Engine";
+"Raises CPU and GPU power when needed. Turns off when the profile changes." = "Tự nâng công suất CPU và GPU khi cần. Tự tắt khi đổi chế độ.";
+"Firmware has no AI Engine sub-modes" = "Firmware không có chế độ AI Engine";
+"Firmware applies the AI Engine only in Balanced" = "Firmware chỉ áp dụng AI Engine ở chế độ Cân bằng";
+"CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay." = "Giới hạn CPU chỉ áp cho chế độ nguồn đang chạy. Đổi chế độ thì giới hạn trở về mặc định của firmware và không tự áp lại khi quay về. Muốn giữ cố định thì dùng Tuỳ chỉnh.";
+"Each power profile has its own curve. The active profile's curve runs and switches with the profile. Edit curve for only picks which curve you edit." = "Mỗi chế độ nguồn có đường cong riêng. Đường cong của chế độ đang chạy sẽ hoạt động và tự đổi theo chế độ. Mục Sửa đường cong cho chỉ chọn đường cong để chỉnh.";
+"Firmware did not turn on Full Speed in this power profile. Some Legion models run it only in Custom." = "Firmware không bật Tốc độ tối đa ở chế độ nguồn này. Một số máy Legion chỉ chạy nó ở Tuỳ chỉnh.";
+"Turn on AI Engine?" = "Bật AI Engine?";
+"AI Engine raises CPU and GPU power under load. Some laptops cut power without warning when the combined power is too high. If the laptop shuts down, turn AI Engine off and keep it off." = "AI Engine nâng công suất CPU và GPU khi tải nặng. Một số máy tự ngắt nguồn không báo trước khi tổng công suất quá cao. Nếu máy tắt đột ngột, hãy tắt AI Engine và không bật lại.";
+"Firmware runs Full Speed only in Custom on this model" = "Máy này chỉ chạy Tốc độ tối đa ở chế độ Tuỳ chỉnh";
+"Firmware does not run Full Speed in this power profile" = "Firmware không chạy Tốc độ tối đa ở chế độ nguồn này";

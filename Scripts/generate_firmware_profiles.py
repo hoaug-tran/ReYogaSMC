@@ -24,6 +24,8 @@ _EC_PATH_RE = re.compile(r"^\\_SB(?:\.[A-Z_][A-Z0-9_]{0,3})+$")
 _PCI_RE = re.compile(r"^17aa:[0-9a-f]{4}$")
 # Optional EC fan-curve layouts the kernel implements; the value is the generated layout number.
 _EC_FAN_CURVE_LAYOUTS = {"legion-gen6": 1}
+# Game Zone thermal modes a fan_full_speed declaration may name, and their fullSpeedModeMask bits.
+_THERMAL_MODE_BITS = {"quiet": 1 << 0, "balanced": 1 << 1, "performance": 1 << 2, "extreme": 1 << 3, "custom": 1 << 4}
 # Physical SystemMemory base written as eight uppercase hexadecimal digits.
 _EC_RAM_BASE_RE = re.compile(r"^0x[0-9A-F]{8}$")
 # Top-level keys of the retired raw-access schema; EC fan curves use the ec_fan_curve object.
@@ -101,6 +103,36 @@ def _validate_ec_fan_curve(profile_id, curve):
         raise ValueError(f"{profile_id}: ec_fan_curve sources must list the evidence")
 
 
+# Validate the optional firmware Full Speed declaration: the thermal modes in which the EC runs
+# Full Speed, measured on hardware, and the evidence. Without it every mode may be tried.
+def _validate_fan_full_speed(profile_id, full_speed):
+    if full_speed is None:
+        return
+    if not isinstance(full_speed, dict) or set(full_speed) != {"thermal_modes", "sources"}:
+        raise ValueError(f"{profile_id}: fan_full_speed needs thermal_modes and sources")
+    modes = full_speed["thermal_modes"]
+    if (
+        not isinstance(modes, list)
+        or not modes
+        or len(set(modes)) != len(modes)
+        or not all(mode in _THERMAL_MODE_BITS for mode in modes)
+    ):
+        raise ValueError(f"{profile_id}: fan_full_speed thermal_modes must name {sorted(_THERMAL_MODE_BITS)}")
+    sources = full_speed["sources"]
+    if not isinstance(sources, list) or not sources or not all(isinstance(item, str) and item for item in sources):
+        raise ValueError(f"{profile_id}: fan_full_speed sources must list the evidence")
+
+
+def _full_speed_mode_mask(profile):
+    full_speed = profile.get("fan_full_speed")
+    if not full_speed:
+        return 0
+    mask = 0
+    for mode in full_speed["thermal_modes"]:
+        mask |= _THERMAL_MODE_BITS[mode]
+    return mask
+
+
 # Reject duplicate/ambiguous identities, retired raw-write keys and invalid sensor scales.
 # Non-ACPI profiles are outside this kernel-table generator.
 def _validate_profiles(profiles):
@@ -143,6 +175,7 @@ def _validate_profiles(profiles):
             if retired_key in profile:
                 raise ValueError(f"{profile_id}: retired raw-MMIO/write key '{retired_key}' is not allowed")
         _validate_ec_fan_curve(profile_id, profile.get("ec_fan_curve"))
+        _validate_fan_full_speed(profile_id, profile.get("fan_full_speed"))
         sensors = profile.get("native_telemetry")
         if sensors is None:
             continue
@@ -173,13 +206,14 @@ def render(profiles):
         layout = _EC_FAN_CURVE_LAYOUTS[curve["layout"]] if curve else 0
         ram_base = curve["ram_base"] if curve else "0x00000000"
         verified = "true" if curve and curve["verified_writes"] else "false"
+        full_speed_modes = f"0x{_full_speed_mode_mask(profile):02X}"
         for machine in machine_types:
             for bios in bios_families:
                 rows.append(
                     f'    {{"{profile_id}", {json.dumps(profile["name"])}, '
                     f'{json.dumps(oem_id)}, {json.dumps(machine)}, {json.dumps(bios)}, '
                     f'{{{fields}}}, {{{scales}}}, {json.dumps("|".join(profile.get("pci_subsystem_ids", [])))}, '
-                    f'{layout}, {ram_base}, {verified}}},'
+                    f'{layout}, {ram_base}, {verified}, {full_speed_modes}}},'
                 )
     if not rows:
         raise ValueError("No native telemetry profiles found")
@@ -207,7 +241,15 @@ struct ReYogaNativeProfile {
     unsigned ecFanCurveLayout;  // 0 for none, 1 for the Legion Gen 6 EC layout (LegionFan::ECv0).
     uint32_t ecRAMBase;         // Physical base of the DSDT ERAX SystemMemory region.
     bool ecFanCurveVerified;    // EC fan-curve writes confirmed on the target hardware.
+    uint8_t fullSpeedModeMask;  // Thermal modes in which firmware runs Full Speed; 0 when not measured.
 };
+
+// fullSpeedModeMask bits, one per Game Zone thermal mode.
+enum : uint8_t {
+""" + "".join(
+            f"    kFullSpeedMode{mode.capitalize()} = 0x{bit:02X},\n" for mode, bit in _THERMAL_MODE_BITS.items()
+        )
+        + """};
 
 // One deterministic row per reviewed machine-type/BIOS-family pair with native telemetry.
 static constexpr ReYogaNativeProfile ReYogaNativeProfiles[] = {

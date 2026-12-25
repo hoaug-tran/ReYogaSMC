@@ -9,9 +9,9 @@ import tempfile
 import unittest
 
 try:
-    from .source_tools import normalized_code, kernel_sources, function
+    from .source_tools import game_zone_constants, normalized_code, kernel_sources, function
 except ImportError:
-    from source_tools import normalized_code, kernel_sources, function
+    from source_tools import game_zone_constants, normalized_code, kernel_sources, function
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -80,8 +80,12 @@ class IdeaVPCFanCurveStaticTests(unittest.TestCase):
         profiles = (ROOT / 'ReYogaSMC/ReYogaFirmwareProfiles.hpp').read_text(encoding='utf-8')
         rows = [line for line in profiles.splitlines() if line.startswith('    {"')]
         self.assertTrue(rows)
+        # Only profiles with recorded hardware results enable EC table writes without -reyecfan.
+        hardware_verified = ('{"legion7-16achg6-gkcn",',)
         for row in rows:
-            self.assertTrue(row.endswith(', false},'), f'unverified EC fan table enabled: {row}')
+            verified = row.strip().startswith(hardware_verified)
+            written_flag = row.rstrip('},').rsplit(', ', 2)[1]
+            self.assertEqual(written_flag, 'true' if verified else 'false', f'EC fan table flag wrong: {row}')
 
     def test_curve_lifecycle_restores_firmware_control(self):
         fan_src = (ROOT / 'ReYogaSMC/Platform/IdeaVPCFan.cpp').read_text(encoding='utf-8')
@@ -188,12 +192,17 @@ class IdeaVPCFanCurveCompiledTests(unittest.TestCase):
                 function(production, 'bool IdeaVPC::writeECSpeeds('),
                 function(production, 'void IdeaVPC::publishFanCurveTable('),
                 function(production, 'bool IdeaVPC::commitFanCurve('),
+                function(production, 'bool IdeaVPC::syncCurveFullSpeed('),
+                function(production, 'bool IdeaVPC::commitFanCurveTable('),
                 function(production, 'bool IdeaVPC::restoreFanCurve('),
                 function(production, 'IOReturn IdeaVPC::accessFanCurveGated('),
                 function(production, 'IOReturn IdeaVPC::readPlatformFanRPM('),
                 function(production, 'bool IdeaVPC::evaluateProfileField('),
                 function(production, 'void IdeaVPC::restorePlatformFans('),
+                function(production, 'bool IdeaVPC::gameZoneFullSpeedRoute('),
                 function(production, 'bool IdeaVPC::applyFanFullSpeed('),
+                function(production, 'bool IdeaVPC::readFanFullSpeed('),
+                function(production, 'bool IdeaVPC::fullSpeedAllowedInMode('),
                 function(production, 'IOReturn IdeaVPC::setControl('),
                 function(production, 'bool IdeaVPC::restorePowerLimits('),
             ]
@@ -259,8 +268,10 @@ enum {
     GAME_ZONE_WMI_GET_SMARTFAN_MODE = 0x2D,
     GAME_ZONE_WMI_SET_SMARTFAN_MODE = 0x2C,
     GAME_ZONE_WMI_CAP_FAN_COOLING = 0x0C,
-    GAME_ZONE_WMI_GET_FAN_ONE = 0x3A,
-    GAME_ZONE_WMI_GET_FAN_TWO = 0x3B,
+    GAME_ZONE_WMI_SET_INTELLIGENT_SUB_MODE = 0x39,
+    GAME_ZONE_WMI_GET_INTELLIGENT_SUB_MODE = 0x3A,
+    GAME_ZONE_WMI_GET_FAN_ONE = 0x08,
+    GAME_ZONE_WMI_GET_FAN_TWO = 0x09,
     GAME_ZONE_WMI_SET_OVER_DRIVE = 0x33,
     GAME_ZONE_WMI_CAP_TOUCHPAD = 0x18,
     GAME_ZONE_WMI_SET_TOUCHPAD = 0x19,
@@ -276,6 +287,8 @@ static const char *backlightTimeoutPrompt = "BacklightTimeout";
 static const char *conservationPrompt = "ConservationMode";
 static const char *rapidChargePrompt = "RapidChargeMode";
 static const char *overDrivePrompt = "DisplayOverDrive";
+static const char *aiEnginePrompt = "AIEngine";
+// GAME_ZONE_CONSTANTS
 static const char *touchpadLockPrompt = "TouchpadLock";
 static const char *yLogoPrompt = "YLogoStatus";
 static const char *portLightingPrompt = "PortLighting";
@@ -366,6 +379,9 @@ struct IdeaWMIGameZone {
     UInt32 fanCount{2};
     bool fullFan{false};
     bool fullFanWriteFails{false};
+    bool coolingReadable{false};
+    UInt32 coolingCapability{0};
+    bool lastGameZoneCooling{true};
     bool fanTargetSupported[2]{false, false};
     bool fanWriteFails[2]{false, false};
     UInt32 fanTarget[2]{0, 0};
@@ -396,8 +412,21 @@ struct IdeaWMIGameZone {
     }
     bool supportsFanFullSpeed() const { return true; }
     bool supportsOtherModeFanFullSpeed() const { return false; }
-    bool setFanFullSpeed(bool on) { if (fullFanWriteFails) return false; fullFan = on; return true; }
-    bool getFanFullSpeed(bool *on) { if (on) *on = fullFan; return true; }
+    // Firmware that accepts full speed but ignores it, as the 82N6 EC does outside Custom.
+    bool fullFanIgnored{false};
+    unsigned fullFanWrites{0};
+    bool setFanFullSpeed(bool on, bool gameZoneCooling) {
+        lastGameZoneCooling = gameZoneCooling;
+        ++fullFanWrites;
+        if (fullFanWriteFails || (!hasFanMethod && !gameZoneCooling)) return false;
+        fullFan = on && !fullFanIgnored;
+        return true;
+    }
+    bool getFanFullSpeed(bool *on, bool gameZoneCooling) {
+        if (!hasFanMethod && !gameZoneCooling) return false;
+        if (on) *on = fullFan;
+        return true;
+    }
     bool setOtherModeFanFullSpeed(bool) { return false; }
     bool getOtherModeFanFullSpeed(bool *) { return false; }
     bool supportsFanTarget(UInt32 fan) const { return fan < 2 && fanTargetSupported[fan]; }
@@ -413,8 +442,28 @@ struct IdeaWMIGameZone {
         return true;
     }
     UInt32 getFanTarget(UInt32 fan) const { return fan < 2 ? fanTarget[fan] : 0; }
-    bool getGameZoneData(UInt32 query, UInt32 *out) { if (query != GAME_ZONE_WMI_GET_SMARTFAN_MODE) return false; *out = thermalMode; return thermalReadable; }
-    bool setGameZoneData(UInt32 query, UInt32 mode) { if (query != GAME_ZONE_WMI_SET_SMARTFAN_MODE) return false; thermalMode = mode; fullFan = false; return true; }
+    // Firmware keeps the AI Engine sub-mode only in Balanced and clears it on a thermal mode change.
+    UInt32 aiSubMode{0};
+    bool aiIgnoresWrites{false};
+    unsigned aiWrites{0};
+    bool getGameZoneData(UInt32 query, UInt32 *out) {
+        if (query == GAME_ZONE_WMI_CAP_FAN_COOLING) { *out = coolingCapability; return coolingReadable; }
+        if (query == GAME_ZONE_WMI_GET_INTELLIGENT_SUB_MODE) { *out = aiSubMode; return true; }
+        if (query != GAME_ZONE_WMI_GET_SMARTFAN_MODE) return false;
+        *out = thermalMode;
+        return thermalReadable;
+    }
+    // GKCN SetIntelligentSubMode returns no value, so only the command path reaches it.
+    bool runGameZoneCommand(UInt32 query, UInt32 mode) {
+        if (query != GAME_ZONE_WMI_SET_INTELLIGENT_SUB_MODE) return false;
+        ++aiWrites;
+        if (!aiIgnoresWrites && thermalMode == kGameZoneThermalModeBalanced) aiSubMode = mode;
+        return true;
+    }
+    bool setGameZoneData(UInt32 query, UInt32 mode) {
+        if (query != GAME_ZONE_WMI_SET_SMARTFAN_MODE) return false;
+        thermalMode = mode; fullFan = false; aiSubMode = 0; return true;
+    }
     bool getPowerLimit(UInt32 query, UInt32 range[4]) {
         unsigned i = query == 3 ? 0 : 1;
         range[0] = powerValue[i]; range[1] = 5; range[2] = 10; range[3] = 100;
@@ -505,6 +554,7 @@ public:
     bool touchpadStateKnown{false};
     bool TouchPadEnabledHW{true};
     bool gzSmartFanCap{false};
+    bool gzAIEngineCap{false};
     bool gzCustomThermalCap{false};
     bool gzTouchpadCap{false};
     bool nativePowerLimitActive{false};
@@ -529,6 +579,8 @@ public:
     LegionFan::ECCurve ecFactoryCurve{};
     LegionFan::ECCurve ecWrittenCurve{};
     bool ecCurveModified{false};
+    bool curveFullSpeed{false};
+    UInt32 curveFullSpeedRejectedMode{0};
     std::string fanStatus;
     std::map<std::string, std::string> textProperties;
     bool dytcSupported{false};
@@ -540,6 +592,8 @@ public:
     OSDictionary featureEntry;
     std::map<std::string, OSDictionary> powerFeatures;
     std::map<std::string, OSObject *> properties;
+    std::map<std::string, bool> boolProperties;
+    std::map<std::string, UInt32> numberProperties;
     OSNumber profileProperty{0xFF};
     void add(const char *key, bool available, const char *, const char *, ReYogaControl::CapabilityState = ReYogaControl::CapabilityState::unsupported) {
         auto &entry = powerFeatures[key]; entry.isLeaf = true; entry.available = available;
@@ -565,8 +619,9 @@ public:
     }
     void setProperty(const char *key, UInt32 val, unsigned) {
         if (!strcmp(key, "TouchpadLock")) lastTouchpadLockProp = val;
+        numberProperties[key] = val;
     }
-    void setProperty(const char *, bool) {}
+    void setProperty(const char *key, bool value) { boolProperties[key] = value; }
     void setProperty(const char *key, OSObject *value) { properties[key] = value; }
     void removeProperty(const char *key) {
         if (!strcmp(key, "ThinkFanStatus")) fanStatus.clear();
@@ -601,11 +656,16 @@ public:
     bool writeECSpeeds(const LegionFan::ECCurve &curve, const char **cause);
     void publishFanCurveTable();
     bool commitFanCurve(const UInt8 levels[2]);
+    bool commitFanCurveTable(const UInt8 levels[2]);
+    bool syncCurveFullSpeed(UInt8 level);
     bool restoreFanCurve();
     IOReturn accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3]);
     IOReturn readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control);
     void restorePlatformFans();
+    bool gameZoneFullSpeedRoute(bool &gameZoneCooling);
     bool applyFanFullSpeed(bool enable);
+    bool readFanFullSpeed(bool &enabled);
+    bool fullSpeedAllowedInMode(UInt32 mode) const;
     IOReturn setControl(const char *key, OSObject *value);
 };
 
@@ -741,23 +801,64 @@ int main() {
     memcpy(pristine, ecDevice.ecRAM, sizeof(pristine));
     ecDevice.ecFanWindow = ecDevice.ecRAM;
     ecDevice.fanCurveBackend = IdeaVPC::FanCurveBackend::ecTable;
-    ecDevice.fanCurveDualFan = true;
     const char *cause = nullptr;
     assert(ecDevice.readECCurve(ecDevice.ecFactoryCurve, &cause) && ecDevice.ecFactoryCurve.powerMode == 0);
+    // One table drives both fans: fan 1's level raises both speed columns, and fan 2 has no
+    // level of its own.
+    assert(ecDevice.accessFanCurveGated(1, 4, out) == kIOReturnUnsupported);
+    assert(!memcmp(ecDevice.ecRAM, pristine, sizeof(pristine)));
     assert(ecDevice.accessFanCurveGated(0, 7, out) == kIOReturnSuccess && out[2] == 7);
     for (unsigned i = 0; i < 9; ++i)
-        assert(ecFan1[i] == 38 && ecFan2[i] == fan2[i]);
-    // Level 4 on fan 2 raises every point to at least 30 (3000 RPM), a speed the table uses.
-    assert(ecDevice.accessFanCurveGated(1, 4, out) == kIOReturnSuccess && out[2] == 4);
+        assert(ecFan1[i] == 38 && ecFan2[i] == 38);
+    // Level 4 raises every point to at least 29 on fan 1 and 30 on fan 2: level 4 of 7 within
+    // each column's running speeds, snapped up to a speed that column already uses.
+    assert(ecDevice.accessFanCurveGated(0, 4, out) == kIOReturnSuccess && out[2] == 4);
     for (unsigned i = 0; i < 9; ++i) {
-        assert(ecFan1[i] == 38 && ecFan2[i] == (fan2[i] > 30 ? fan2[i] : 30));
+        assert(ecFan1[i] == (fan1[i] > 29 ? fan1[i] : 29) && ecFan2[i] == (fan2[i] > 30 ? fan2[i] : 30));
     }
     // Points past the active size are never written.
     assert(ecFan1[9] == 0 && ecFan2[9] == 0);
-    assert(ecDevice.accessFanCurveGated(0, 0x80, out) == kIOReturnSuccess);
-    assert(!memcmp(ecFan1, fan1, sizeof(fan1)));
-    assert(ecDevice.accessFanCurveGated(1, 0x84, out) == kIOReturnSuccess && !ecDevice.ecCurveModified);
+    assert(ecDevice.accessFanCurveGated(0, 0x80, out) == kIOReturnSuccess && !ecDevice.ecCurveModified);
     assert(!memcmp(ecDevice.ecRAM, pristine, sizeof(pristine)));
+    // The full-speed level raises the table to its top speed and engages firmware full speed;
+    // a lower level and Auto turn it off again. A failed turn-off keeps restoration pending.
+    ecDevice.mockWMI.hasFanMethod = true;
+    assert(ecDevice.accessFanCurveGated(0, 0x47, out) == kIOReturnSuccess && out[2] == 0x47);
+    assert(ecDevice.mockWMI.fullFan && ecDevice.curveFullSpeed && ecFan1[0] == 38 && ecFan2[0] == 38);
+    assert(ecDevice.accessFanCurveGated(0, 6, out) == kIOReturnSuccess);
+    assert(!ecDevice.mockWMI.fullFan && !ecDevice.curveFullSpeed);
+    assert(ecDevice.accessFanCurveGated(0, 0x47, out) == kIOReturnSuccess && ecDevice.mockWMI.fullFan);
+    ecDevice.mockWMI.fullFanWriteFails = true;
+    assert(!ecDevice.restoreFanCurve() && ecDevice.mockWMI.fullFan && ecDevice.curveFullSpeed);
+    assert(ecDevice.accessFanCurveGated(0, 4, out) == kIOReturnIOError && ecDevice.mockWMI.fullFan);
+    ecDevice.mockWMI.fullFanWriteFails = false;
+    assert(ecDevice.restoreFanCurve() && !ecDevice.mockWMI.fullFan && !ecDevice.curveFullSpeed);
+    assert(!ecDevice.fanCurveRestorePending && !memcmp(ecDevice.ecRAM, pristine, sizeof(pristine)));
+    // Firmware that ignores full speed in this thermal mode gets one request and an off, the table
+    // top still holds, and later commits in that mode never resend the EC command.
+    ecDevice.mockWMI.thermalMode = 3;
+    ecDevice.mockWMI.fullFanIgnored = true;
+    ecDevice.mockWMI.fullFanWrites = 0;
+    assert(ecDevice.accessFanCurveGated(0, 0x47, out) == kIOReturnSuccess && ecFan1[0] == 38);
+    assert(!ecDevice.mockWMI.fullFan && !ecDevice.curveFullSpeed && ecDevice.mockWMI.fullFanWrites == 2);
+    assert(ecDevice.curveFullSpeedRejectedMode == 3);
+    assert(ecDevice.accessFanCurveGated(0, 0x47, out) == kIOReturnSuccess && ecDevice.mockWMI.fullFanWrites == 2);
+    // Custom honors it, so the same level engages full speed there.
+    ecDevice.mockWMI.thermalMode = 0xFF;
+    ecDevice.mockWMI.fullFanIgnored = false;
+    assert(ecDevice.accessFanCurveGated(0, 0x47, out) == kIOReturnSuccess && ecDevice.mockWMI.fullFan);
+    // Leaving Custom drops full speed in the EC; the next commit sees it by readback, tries once in
+    // the new mode and then leaves that mode alone.
+    ecDevice.mockWMI.thermalMode = 2;
+    ecDevice.mockWMI.fullFan = false;
+    ecDevice.mockWMI.fullFanIgnored = true;
+    ecDevice.mockWMI.fullFanWrites = 0;
+    assert(ecDevice.accessFanCurveGated(0, 0x47, out) == kIOReturnSuccess && !ecDevice.curveFullSpeed);
+    assert(ecDevice.curveFullSpeedRejectedMode == 2 && ecDevice.mockWMI.fullFanWrites == 2);
+    assert(ecDevice.accessFanCurveGated(0, 0x47, out) == kIOReturnSuccess && ecDevice.mockWMI.fullFanWrites == 2);
+    ecDevice.mockWMI.fullFanIgnored = false;
+    assert(ecDevice.restoreFanCurve() && !ecDevice.mockWMI.fullFan && !ecDevice.curveFullSpeed);
+    ecDevice.mockWMI.hasFanMethod = false;
     // A locked fan controller or an implausible table is never written.
     ecDevice.ecRAM[LegionFan::ECv0::kLockFan] = 1;
     assert(ecDevice.accessFanCurveGated(0, 4, out) == kIOReturnIOError);
@@ -772,15 +873,17 @@ int main() {
     assert(!memcmp(ecDevice.ecRAM, pristine, sizeof(pristine)));
     // A table reloaded in the same mode while raised becomes the curve that Auto restores.
     assert(ecDevice.accessFanCurveGated(0, 4, out) == kIOReturnSuccess);
+    // The firmware reloads both speed columns together.
     const UInt8 reloadedFan1[9] = {0, 16, 18, 20, 22, 24, 26, 30, 34};
     memcpy(ecFan1, reloadedFan1, sizeof(reloadedFan1));
+    memcpy(ecFan2, fan2, sizeof(fan2));
     ecDevice.restorePlatformFans();
     assert(!memcmp(ecFan1, reloadedFan1, sizeof(reloadedFan1)) && !memcmp(ecFan2, fan2, sizeof(fan2)));
     assert(!ecDevice.ecCurveModified && ecDevice.fanCurveLevel[0] == 0);
     // A power-mode change while raised loads the firmware's own table, which is never
     // overwritten with speeds derived from the previous mode.
     memcpy(ecFan1, fan1, sizeof(fan1));
-    assert(ecDevice.accessFanCurveGated(0, 7, out) == kIOReturnSuccess && ecDevice.accessFanCurveGated(1, 7, out) == kIOReturnSuccess);
+    assert(ecDevice.accessFanCurveGated(0, 7, out) == kIOReturnSuccess);
     const UInt8 quietFan1[8] = {0, 15, 17, 19, 21, 23, 25, 28};
     const UInt8 quietFan2[8] = {0, 16, 18, 20, 22, 24, 26, 29};
     ecDevice.ecRAM[LegionFan::ECv0::kPowerMode] = 0x31;
@@ -799,7 +902,7 @@ int main() {
     // Curves started in the new mode derive their levels from its table.
     assert(ecDevice.accessFanCurveGated(0, 7, out) == kIOReturnSuccess);
     for (unsigned i = 0; i < 8; ++i)
-        assert(ecFan1[i] == 28);
+        assert(ecFan1[i] == 28 && ecFan2[i] == 29);
     // A pending restore ends once the firmware loads another mode's table, without a write.
     ecDevice.fanCurveRestorePending = true;
     ecDevice.ecRAM[LegionFan::ECv0::kPowerMode] = 0x32;
@@ -851,6 +954,37 @@ int main() {
     returnProfile.properties[fullFanPrompt] = kOSBooleanTrue;
     assert(returnProfile.setControl("SmartFanMode", &customProfile) == kIOReturnSuccess);
     assert(returnProfile.mockWMI.fullFan && !returnProfile.powerLimitsSaved);
+
+    // The AI Engine writes only in Balanced, needs the firmware sub-mode count and reports a
+    // write that firmware did not keep.
+    IdeaVPC aiEngine;
+    OSNumber aiOn(1), aiOff(0), aiInvalid(2);
+    aiEngine.mockWMI.thermalMode = 2;
+    assert(aiEngine.setControl(aiEnginePrompt, &aiOn) == kIOReturnUnsupported && aiEngine.mockWMI.aiWrites == 0);
+    aiEngine.gzAIEngineCap = true;
+    assert(aiEngine.setControl(aiEnginePrompt, &aiInvalid) == kIOReturnBadArgument);
+    aiEngine.mockWMI.thermalMode = 3;
+    assert(aiEngine.setControl(aiEnginePrompt, &aiOn) == kIOReturnNotReady && aiEngine.mockWMI.aiWrites == 0);
+    aiEngine.mockWMI.thermalMode = 2;
+    assert(aiEngine.setControl(aiEnginePrompt, &aiOn) == kIOReturnSuccess && aiEngine.mockWMI.aiSubMode == 1);
+    assert(aiEngine.numberProperties[aiEnginePrompt] == 1);
+    assert(aiEngine.setControl(aiEnginePrompt, &aiOff) == kIOReturnSuccess && aiEngine.mockWMI.aiSubMode == 0);
+    assert(aiEngine.numberProperties[aiEnginePrompt] == 0);
+    aiEngine.mockWMI.aiIgnoresWrites = true;
+    assert(aiEngine.setControl(aiEnginePrompt, &aiOn) == kIOReturnIOError);
+    assert(aiEngine.numberProperties[aiEnginePrompt] == 0);
+
+    // A firmware that reports no Game Zone fan cooling (82N6: IsSupportFanCooling 0) still
+    // drives full speed through LENOVO_FAN_METHOD, and never falls back to WMAA SetFanCooling.
+    IdeaVPC fanMethodOnly;
+    fanMethodOnly.mockWMI.coolingReadable = true;
+    fanMethodOnly.mockWMI.hasFanMethod = true;
+    OSNumber fullOn(1), fullOff(0);
+    assert(fanMethodOnly.setControl(fullFanPrompt, &fullOn) == kIOReturnSuccess && fanMethodOnly.mockWMI.fullFan);
+    assert(!fanMethodOnly.mockWMI.lastGameZoneCooling);
+    assert(fanMethodOnly.setControl(fullFanPrompt, &fullOff) == kIOReturnSuccess && !fanMethodOnly.mockWMI.fullFan);
+    fanMethodOnly.mockWMI.hasFanMethod = false;
+    assert(fanMethodOnly.setControl(fullFanPrompt, &fullOn) == kIOReturnUnsupported && !fanMethodOnly.mockWMI.fullFan);
 
     // Full-speed reapply failure cannot skip power recovery after profile change.
     returnProfile.mockWMI.thermalMode = 0xFF;
@@ -1020,7 +1154,7 @@ int main() {
     assert(dev.readPlatformFanRPM(0, rpm, &ctrl) == kIOReturnUnsupported);
     return 0;
 }
-'''.replace('// PRODUCTION_INJECTIONS', prod_code)
+'''.replace('// PRODUCTION_INJECTIONS', prod_code).replace('// GAME_ZONE_CONSTANTS', game_zone_constants())
 
         with tempfile.TemporaryDirectory() as directory:
             source = pathlib.Path(directory) / 'ideavpc_fan_curve_test.cpp'

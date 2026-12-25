@@ -341,13 +341,18 @@ bool IdeaVPC::setFnLock(bool enable) {
     return true;
 }
 
-bool IdeaVPC::applyFanFullSpeed(bool enable) {
-    UInt32 coolingCapability = 0;
-    const bool gzBlocked =
-        wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_FAN_COOLING, &coolingCapability) && coolingCapability == 0;
+bool IdeaVPC::gameZoneFullSpeedRoute(bool &gameZoneCooling) {
+    UInt32 capability = 0;
+    gameZoneCooling = wmig && !(wmig->getGameZoneData(GAME_ZONE_WMI_CAP_FAN_COOLING, &capability) && capability == 0);
 
-    if (!gzBlocked && wmig && wmig->supportsFanFullSpeed())
-        return wmig->setFanFullSpeed(enable);
+    return wmig && (wmig->hasFanMethod || (gameZoneCooling && wmig->supportsFanFullSpeed()));
+}
+
+bool IdeaVPC::applyFanFullSpeed(bool enable) {
+    bool gameZoneCooling = false;
+
+    if (gameZoneFullSpeedRoute(gameZoneCooling))
+        return wmig->setFanFullSpeed(enable, gameZoneCooling);
 
     if (wmig && wmig->supportsOtherModeFanFullSpeed())
         return wmig->setOtherModeFanFullSpeed(enable);
@@ -356,6 +361,49 @@ bool IdeaVPC::applyFanFullSpeed(bool enable) {
         return wmio->setFanFullSpeed(enable);
 
     return false;
+}
+
+bool IdeaVPC::readFanFullSpeed(bool &enabled) {
+    bool gameZoneCooling = false;
+
+    if (gameZoneFullSpeedRoute(gameZoneCooling))
+        return wmig->getFanFullSpeed(&enabled, gameZoneCooling);
+
+    if (wmig && wmig->supportsOtherModeFanFullSpeed())
+        return wmig->getOtherModeFanFullSpeed(&enabled);
+
+    if (wmio && wmio->supportsFanFullSpeed())
+        return wmio->getFanFullSpeed(&enabled);
+
+    return false;
+}
+
+bool IdeaVPC::fullSpeedAllowedInMode(UInt32 mode) const {
+    if (!nativeProfile || !nativeProfile->fullSpeedModeMask)
+        return true;
+    uint8_t bit = 0;
+
+    switch (mode) {
+    case kGameZoneThermalModeQuiet:
+        bit = kFullSpeedModeQuiet;
+        break;
+    case kGameZoneThermalModeBalanced:
+        bit = kFullSpeedModeBalanced;
+        break;
+    case kGameZoneThermalModePerformance:
+        bit = kFullSpeedModePerformance;
+        break;
+    case kGameZoneThermalModeExtreme:
+        bit = kFullSpeedModeExtreme;
+        break;
+    case kGameZoneThermalModeCustom:
+        bit = kFullSpeedModeCustom;
+        break;
+    default:
+        return false;
+    }
+
+    return (nativeProfile->fullSpeedModeMask & bit) != 0;
 }
 
 IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
@@ -394,7 +442,7 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
 
             if (powerLimitsSaved && (!powerLimitsUseNative || activeThermalMode != powerLimitsProfile))
                 return kIOReturnNotReady;
-            const UInt8 featureId = index == 0 ? 0x01U : 0x02U;
+            const UInt8 featureId = otherModeCPUPowerFeature(index);
             UInt32 range[4] = {};
             bool writable = false, customModeOnly = false;
             const bool saved = powerLimitModified[index];
@@ -448,7 +496,7 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
             return kIOReturnNotReady;
         UInt32 range[4] = {};
 
-        if (!wmig->getPowerLimit(index == 0 ? 3 : 5, range))
+        if (!wmig->getPowerLimit(cpuPowerGetter(index), range))
             return kIOReturnIOError;
 
         if (!range[1] || range[2] > range[3] || target < range[2] || target > range[3] ||
@@ -466,7 +514,7 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
             powerLimitsSaved = true;
         }
 
-        return wmig->setPowerLimit(index == 0 ? 4 : 6, target) ? kIOReturnSuccess : kIOReturnIOError;
+        return wmig->setPowerLimit(cpuPowerSetter(index), target) ? kIOReturnSuccess : kIOReturnIOError;
     }
 
     if (!strcmp(key, "CustomFanCurve"))
@@ -536,9 +584,10 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
     }
 
     if (!strcmp(key, smartFanPrompt)) {
-        const bool allowedCustom = gzCustomThermalCap && target == 0xFFU;
+        const bool allowedCustom = gzCustomThermalCap && target == kGameZoneThermalModeCustom;
 
-        if (number == nullptr || (!allowedCustom && (target < 1 || target > 3)))
+        if (number == nullptr ||
+            (!allowedCustom && (target < kGameZoneThermalModeQuiet || target > kGameZoneThermalModePerformance)))
             return kIOReturnBadArgument;
 
         if (!gzSmartFanCap && supportsThermalProfiles())
@@ -628,31 +677,81 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         if ((boolean == nullptr && number == nullptr) || target > 1)
             return kIOReturnBadArgument;
         removeProperty("FanFullSpeedECResult");
-        UInt32 coolingCapability = 0;
-        const bool gzBlocked =
-            wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_FAN_COOLING, &coolingCapability) && coolingCapability == 0;
-        const bool useWMIG = !gzBlocked && wmig && wmig->supportsFanFullSpeed();
+        bool gameZoneCooling = false;
+        const bool useWMIG = gameZoneFullSpeedRoute(gameZoneCooling);
         const bool useWMIGOtherMode = !useWMIG && wmig && wmig->supportsOtherModeFanFullSpeed();
         const bool useWMIO = !useWMIG && !useWMIGOtherMode && wmio && wmio->supportsFanFullSpeed();
 
         if (!useWMIG && !useWMIGOtherMode && !useWMIO)
             return kIOReturnUnsupported;
+        const bool modeRestricted = nativeProfile && nativeProfile->fullSpeedModeMask;
+        UInt32 mode = 0;
+
+        // Turning it off is always allowed; turning it on waits for a mode the profile lists.
+        if (target != 0 && modeRestricted && !(wmig && wmig->getThermalMode(&mode) && fullSpeedAllowedInMode(mode)))
+            return kIOReturnNotReady;
         setProperty("FanFullSpeedCommandBackend",
                     useWMIG ? "WMI / firmware discards EC return status" : "WMI Other Mode");
-        bool res = useWMIG            ? wmig->setFanFullSpeed(target != 0)
+        bool res = useWMIG            ? wmig->setFanFullSpeed(target != 0, gameZoneCooling)
                    : useWMIGOtherMode ? wmig->setOtherModeFanFullSpeed(target != 0)
                                       : wmio->setFanFullSpeed(target != 0);
 
         if (res) {
-            setProperty(fullFanPrompt, target != 0);
+            // A manual choice takes full speed over from the curve.
+            curveFullSpeed = false;
             bool state = !target;
-            const bool readOk = useWMIG            ? wmig->getFanFullSpeed(&state)
+            const bool readOk = useWMIG            ? wmig->getFanFullSpeed(&state, gameZoneCooling)
                                 : useWMIGOtherMode ? wmig->getOtherModeFanFullSpeed(&state)
                                                    : wmio->getFanFullSpeed(&state);
-            setProperty("FanFullSpeedReadbackLatched", readOk && state == (target != 0));
+            const bool confirmed = readOk && state == (target != 0);
+            setProperty("FanFullSpeedReadbackLatched", confirmed);
+
+            // Firmware that ignored the request is told to stop, so no pending request is left in the EC.
+            if (target != 0 && readOk && !state) {
+                const bool cleared = useWMIG            ? wmig->setFanFullSpeed(false, gameZoneCooling)
+                                     : useWMIGOtherMode ? wmig->setOtherModeFanFullSpeed(false)
+                                                        : wmio->setFanFullSpeed(false);
+
+                if (cleared)
+                    AlwaysLog("Full speed was ignored by firmware in this thermal mode; off sent");
+                else
+                    AlwaysLog("Full speed was ignored by firmware in this thermal mode; off failed");
+            }
+
+            setProperty(fullFanPrompt, readOk ? state : target != 0);
         }
 
         return res ? kIOReturnSuccess : kIOReturnIOError;
+    }
+
+    if (!strcmp(key, aiEnginePrompt)) {
+        if (number == nullptr || target > 1)
+            return kIOReturnBadArgument;
+
+        if (!wmig || !gzAIEngineCap)
+            return kIOReturnUnsupported;
+        UInt32 mode = 0;
+
+        // Firmware ignores the sub-mode outside Balanced, so a write there could never be confirmed.
+        if (!wmig->getThermalMode(&mode) || mode != kGameZoneThermalModeBalanced)
+            return kIOReturnNotReady;
+        const UInt32 subMode = target != 0 ? kGameZoneAIEngineOn : 0;
+        UInt32 actual = 0;
+
+        if (!wmig->runGameZoneCommand(GAME_ZONE_WMI_SET_INTELLIGENT_SUB_MODE, subMode) ||
+            !wmig->getGameZoneData(GAME_ZONE_WMI_GET_INTELLIGENT_SUB_MODE, &actual)) {
+            AlwaysLog("AI Engine sub-mode %u was not confirmed", subMode);
+            return kIOReturnIOError;
+        }
+        setProperty(aiEnginePrompt, actual != 0 ? 1U : 0U, 32);
+
+        if (actual != subMode) {
+            AlwaysLog("AI Engine sub-mode %u read back as %u", subMode, actual);
+            return kIOReturnIOError;
+        }
+        AlwaysLog("AI Engine %s", subMode != 0 ? "on" : "off");
+
+        return kIOReturnSuccess;
     }
 
     if (!strcmp(key, overDrivePrompt)) {
@@ -780,10 +879,10 @@ void IdeaVPC::controlRequest(OSDictionary *request) {
             auto cap = OSDynamicCast(OSNumber, getProperty("FanCoolingCapability"));
 
             if (cap && cap->unsigned32BitValue() == 0) {
-                ReYogaProperty::setString(result, "Code", "firmware_capability_absent");
+                ReYogaProperty::setString(result, "Code", "firmware_mode_ignored");
                 ReYogaProperty::setString(
                     result, "Reason",
-                    "BIOS reports no fan-cooling capability (Game Zone 0x0C = 0); the EC ignored NCMD 0x59 and FCST stayed 0");
+                    "Firmware did not turn on Full Speed in this power profile. Some Legion models run it only in Custom.");
             }
         }
 
@@ -866,7 +965,7 @@ bool IdeaVPC::restorePowerLimits() {
         bool confirmed = false;
 
         if (powerLimitsUseNative) {
-            const UInt8 featureId = i == 0 ? 0x01U : 0x02U;
+            const UInt8 featureId = otherModeCPUPowerFeature(i);
             UInt32 range[4] = {};
             bool writable = false, customOnly = false;
             // Never redirect recovery to a different WMI provider after a query failure.
@@ -879,8 +978,8 @@ bool IdeaVPC::restorePowerLimits() {
             }
         } else {
             UInt32 actual[4] = {};
-            confirmed = wmig->setPowerLimit(i == 0 ? 4 : 6, originalPowerLimits[i]) &&
-                        wmig->getPowerLimit(i == 0 ? 3 : 5, actual) && actual[0] == originalPowerLimits[i];
+            confirmed = wmig->setPowerLimit(cpuPowerSetter(i), originalPowerLimits[i]) &&
+                        wmig->getPowerLimit(cpuPowerGetter(i), actual) && actual[0] == originalPowerLimits[i];
         }
 
         if (confirmed)

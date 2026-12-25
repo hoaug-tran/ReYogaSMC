@@ -12,7 +12,14 @@ enum ControlRiskConfirmation {
     static func cpuPower() -> Bool {
         confirm(
             "Change CPU power limits?",
-            message: "Higher limits can increase heat, fan noise and battery drain. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile."
+            message: "Higher limits can increase heat, fan noise and battery drain, and some laptops cut power without warning when the combined CPU and GPU power is too high. If the laptop shuts down, keep the firmware defaults. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile."
+        )
+    }
+
+    static func aiEngine() -> Bool {
+        confirm(
+            "Turn on AI Engine?",
+            message: "AI Engine raises CPU and GPU power under load. Some laptops cut power without warning when the combined power is too high. If the laptop shuts down, turn AI Engine off and keep it off."
         )
     }
 

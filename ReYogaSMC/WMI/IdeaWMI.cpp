@@ -68,6 +68,12 @@ constexpr UInt32 kOtherModeFanAttrCandidates[4] = {0x04030001U, 0x04030002U, 0x0
 constexpr UInt32 kOtherModeFanFullSpeedAttr = 0x04020000U;
 constexpr UInt32 kOtherModeCPUTempAttr = 0x05040000U;
 constexpr UInt32 kOtherModeGPUTempAttr = 0x05050000U;
+// CPU power limits are device 1 with the feature IDs in IdeaWMI.hpp and type 0. The mode byte is a
+// Game Zone thermal mode, or 0 for a value that applies in every mode.
+constexpr UInt8 kOtherModeDeviceCPU = 0x01U;
+constexpr UInt8 kOtherModeAllModes = 0x00U;
+constexpr UInt8 kOtherModeCustomMode = static_cast<UInt8>(kGameZoneThermalModeCustom);
+constexpr UInt8 kOtherModeTypeValue = 0x00U;
 // Capability cumulative requirements: bit 0 valid, bits 0..1 readable,
 // bits 0..2 writable. Do not equate any nonzero support word with write access.
 constexpr UInt32 kCapDataValidMask = 0x1U;
@@ -526,7 +532,8 @@ bool setLenovoOtherModeFanFullSpeed(WMI *wmi, bool enable, LenovoOtherModeCache 
 
 bool queryLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4],
                                     bool *writable, bool *customModeOnly, LenovoOtherModePowerCache &cache) {
-    if (!wmi || !range || !writable || !customModeOnly || (featureId != 0x01U && featureId != 0x02U) ||
+    if (!wmi || !range || !writable || !customModeOnly ||
+        (featureId != kOtherModeFeatureCPUBoost && featureId != kOtherModeFeatureCPUSustained) ||
         !wmi->hasMethod(LENOVO_OTHER_MODE_METHOD))
         return false;
     *writable = false;
@@ -534,12 +541,13 @@ bool queryLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 activeTher
 
     if (!cache.probed) {
         cache.probed = true;
-        const UInt8 cdModes[2] = {0xFFU, 0x00U};
+        const UInt8 cdModes[2] = {kOtherModeCustomMode, kOtherModeAllModes};
 
         for (UInt8 mode : cdModes) {
             LenovoCapData01 cap{};
 
-            if (queryLenovoCapData01(wmi, makeOtherModeAttrId(0x01U, featureId, mode, 0x00U), &cap) &&
+            if (queryLenovoCapData01(
+                    wmi, makeOtherModeAttrId(kOtherModeDeviceCPU, featureId, mode, kOtherModeTypeValue), &cap) &&
                 (cap.supported & kCapDataValidMask) != 0) {
                 cache.cap = cap;
                 cache.cdModeId = mode;
@@ -553,12 +561,15 @@ bool queryLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 activeTher
         return false;
 
     if (!cache.cvModeFound) {
-        const UInt8 cvModes[2] = {static_cast<UInt8>(cache.cdModeId == 0x00U ? 0x00U : 0xFFU),
-                                  static_cast<UInt8>(cache.cdModeId == 0x00U ? 0xFFU : 0x00U)};
+        const bool allModesFirst = cache.cdModeId == kOtherModeAllModes;
+        const UInt8 cvModes[2] = {allModesFirst ? kOtherModeAllModes : kOtherModeCustomMode,
+                                  allModesFirst ? kOtherModeCustomMode : kOtherModeAllModes};
         UInt32 sample = 0;
 
         for (UInt8 mode : cvModes) {
-            if (evaluateOtherModeAttr(wmi, makeOtherModeAttrId(0x01U, featureId, mode, 0x00U), &sample) && sample > 0) {
+            if (evaluateOtherModeAttr(
+                    wmi, makeOtherModeAttrId(kOtherModeDeviceCPU, featureId, mode, kOtherModeTypeValue), &sample) &&
+                sample > 0) {
                 cache.cvModeId = mode;
                 cache.cvModeFound = true;
                 break;
@@ -567,20 +578,28 @@ bool queryLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 activeTher
 
         if (!cache.cvModeFound)
             return false;
-    } else if (cache.cdModeId == 0xFFU && cache.cvModeId == 0x00U && activeThermalMode == 0xFFU) {
+    } else if (cache.cdModeId == kOtherModeCustomMode && cache.cvModeId == kOtherModeAllModes &&
+               activeThermalMode == kGameZoneThermalModeCustom) {
         UInt32 sample = 0;
 
-        if (evaluateOtherModeAttr(wmi, makeOtherModeAttrId(0x01U, featureId, 0xFFU, 0x00U), &sample) && sample > 0)
-            cache.cvModeId = 0xFFU;
+        if (evaluateOtherModeAttr(
+                wmi, makeOtherModeAttrId(kOtherModeDeviceCPU, featureId, kOtherModeCustomMode, kOtherModeTypeValue),
+                &sample) &&
+            sample > 0)
+            cache.cvModeId = kOtherModeCustomMode;
     }
 
     UInt32 current = 0;
-    const bool useActiveMode = cache.cvModeId != 0x00U && activeThermalMode != 0 && activeThermalMode <= 0xFFU;
+    const bool useActiveMode =
+        cache.cvModeId != kOtherModeAllModes && activeThermalMode != 0 && activeThermalMode <= UINT8_MAX;
     const bool readOk =
         (useActiveMode &&
-         evaluateOtherModeAttr(wmi, makeOtherModeAttrId(0x01U, featureId, static_cast<UInt8>(activeThermalMode), 0x00U),
+         evaluateOtherModeAttr(wmi,
+                               makeOtherModeAttrId(kOtherModeDeviceCPU, featureId,
+                                                   static_cast<UInt8>(activeThermalMode), kOtherModeTypeValue),
                                &current)) ||
-        evaluateOtherModeAttr(wmi, makeOtherModeAttrId(0x01U, featureId, cache.cvModeId, 0x00U), &current);
+        evaluateOtherModeAttr(
+            wmi, makeOtherModeAttrId(kOtherModeDeviceCPU, featureId, cache.cvModeId, kOtherModeTypeValue), &current);
 
     if (!readOk)
         return false;
@@ -588,7 +607,9 @@ bool queryLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 activeTher
     const bool hasSet = (cache.cap.supported & kCapDataWritableMask) == kCapDataWritableMask && validRange;
 
     if (hasSet) {
-        const bool allowsWrite = activeThermalMode != 0 ? (activeThermalMode == 0xFFU) : (cache.cdModeId == 0x00U);
+        // Firmware accepts writes only in Custom, or in any mode for a mode-independent capability.
+        const bool allowsWrite = activeThermalMode != 0 ? activeThermalMode == kGameZoneThermalModeCustom
+                                                        : cache.cdModeId == kOtherModeAllModes;
 
         if (allowsWrite)
             *writable = true;
@@ -616,11 +637,11 @@ bool setLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 watts, UInt3
 
     if (!range[1] || watts < range[2] || watts > range[3] || (watts - range[2]) % range[1] != 0)
         return false;
-    const UInt8 modeId = cache.cvModeId == 0x00U ? 0x00U
-                         : (activeThermalMode != 0 && activeThermalMode <= 0xFFU)
-                             ? static_cast<UInt8>(activeThermalMode)
-                             : cache.cvModeId;
-    const UInt32 attrId = makeOtherModeAttrId(0x01U, featureId, modeId, 0x00U);
+    UInt8 modeId = cache.cvModeId;
+
+    if (cache.cvModeId != kOtherModeAllModes && activeThermalMode != 0 && activeThermalMode <= UINT8_MAX)
+        modeId = static_cast<UInt8>(activeThermalMode);
+    const UInt32 attrId = makeOtherModeAttrId(kOtherModeDeviceCPU, featureId, modeId, kOtherModeTypeValue);
 
     if (!setOtherModeAttr(wmi, attrId, watts))
         return false;

@@ -417,6 +417,7 @@ bool IdeaVPC::examineWMI(IOService *provider) {
         wmig = OSDynamicCast(IdeaWMIGameZone, provider);
 
         if (wmig) {
+            gzAIEngineProbed = false;
             setProperty("Game Zone", provider);
             setProperty("LenovoFanMethod", wmig->hasFanMethod);
             setProperty("LenovoLightingMethod", wmig->hasLightingMethod);

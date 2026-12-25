@@ -17,6 +17,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem?
     var controlsWindow: NSWindow?
     private var flagsMonitor: Any?
+    /// Accessibility or Input Monitoring was missing at launch; see PrivacyRelaunch.
+    private var permissionMissingAtLaunch = false
+    private var relaunchAfterPermissionQuit = false
     private lazy var quickMenu = MenuBarControls(
         manager: .shared,
         openControls: { [weak self] in self?.showControlsWindow() },
@@ -79,6 +82,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Application
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
+        permissionMissingAtLaunch = PrivacyRelaunch.permissionsMissing()
+
         for item in NSApp.mainMenu?.items.first?.submenu?.items ?? [] {
             if item.action == #selector(openAboutPanel(_:)) {
                 item.title = loc(.sidebarAboutApp)
@@ -143,6 +148,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let loginEvent = NSAppleEventManager.shared().currentAppleEvent?
             .paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         let isLoginLaunch = loginEvent || CommandLine.arguments.contains("--login-item")
+        ReYogaDiagnostics.shared.record("app_launched", [
+            "loginItem": isLoginLaunch,
+            "location": Self.bundleLocation(Bundle.main.bundlePath)
+        ])
 
         if LaunchPresentation.showsWindow(
             isLoginLaunch: isLoginLaunch,
@@ -158,6 +167,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         flagsMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: flagsCallBack)
+    }
+
+    /// Coarse bundle location for diagnostics. macOS relaunches after a privacy prompt only from
+    /// a location Launch Services tracks; translocated copies run from a randomized read-only path.
+    static func bundleLocation(_ path: String) -> String {
+        if path.contains("/AppTranslocation/") {
+            return "translocated"
+        }
+
+        if path.hasPrefix("/Applications/") {
+            return "applications"
+        }
+
+        return path.hasPrefix("/Volumes/") ? "external_volume" : "other"
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -176,13 +199,26 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         ReYogaPreferences.shared.refreshLoginStatus()
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        relaunchAfterPermissionQuit = PrivacyRelaunch.isPermissionQuit(
+            NSAppleEventManager.shared().currentAppleEvent,
+            permissionMissingAtLaunch: permissionMissingAtLaunch
+        )
+
+        return .terminateNow
+    }
+
     func applicationWillTerminate(_ aNotification: Notification) {
         #if DEBUG
             if ApplicationReviewHarness.isRendering {
                 return
             }
         #endif
+        let shutdownStart = ProcessInfo.processInfo.systemUptime
         HardwareManager.shared.shutdown()
+        ReYogaDiagnostics.shared.record("app_terminating", [
+            "shutdownMilliseconds": Int((ProcessInfo.processInfo.systemUptime - shutdownStart) * 1000)
+        ])
         driver.saveConfig()
         ReYogaPreferences.shared.stop()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
@@ -197,6 +233,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         capslockTimer?.invalidate()
         capslockTimer = nil
         closeDriverConnection()
+
+        if relaunchAfterPermissionQuit {
+            let scheduled = PrivacyRelaunch.scheduleRelaunch(
+                bundlePath: Bundle.main.bundlePath,
+                processID: ProcessInfo.processInfo.processIdentifier
+            )
+            ReYogaDiagnostics.shared.record("app_relaunch_after_permission_quit", ["scheduled": scheduled])
+        }
     }
 
     // MARK: - Configuration
@@ -282,7 +326,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let titlebarControls = NSTitlebarAccessoryViewController()
         titlebarControls.layoutAttribute = .leading
         titlebarControls.view = NSHostingView(rootView: TitlebarControls(showAbout: showAbout))
-        titlebarControls.view.frame = NSRect(x: 0, y: 0, width: 66, height: 28)
+        titlebarControls.view.frame = NSRect(x: 0, y: 0, width: TitlebarControls.width, height: 28)
         window.addTitlebarAccessoryViewController(titlebarControls)
 
         return window

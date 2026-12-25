@@ -46,7 +46,7 @@ public struct HardwareFeatureStatus: Equatable {
         "ChargeStartThreshold": "Charge Start", "ChargeStopThreshold": "Charge Stop", "BatteryIndex": "Battery",
         "InhibitCharge": "Inhibit Charge", "ForceDischarge": "Force Discharge",
         "SmartFanMode": "Power Profile", "ConservationMode": "Conservation", "RapidChargeMode": "Rapid Charge",
-        "DisplayOverDrive": "Display Overdrive", "TouchpadLock": "Touchpad Lock",
+        "DisplayOverDrive": "Display Overdrive", "AIEngine": "AI Engine", "TouchpadLock": "Touchpad Lock",
         "AlwaysOnUSBState": "Always-On USB", "FnlockMode": "Fn Lock", "BacklightLevel": "Keyboard Backlight",
         "BacklightTimeout": "Keyboard idle timeout", "PrivacyGuard": "PrivacyGuard",
         "YLogoStatus": "Logo Lighting", "PortLighting": "Port Lighting", "FanFullSpeed": "Full Speed",

@@ -276,6 +276,23 @@ private:
     /* Choose discovered full-speed backend; preserve per-provider recovery ownership. */
     bool applyFanFullSpeed(bool enable);
 
+    /* Read the firmware full-speed state through the backend applyFanFullSpeed uses. Firmware may
+     * accept the command and still ignore it; on the Legion 7 16ACHg6 the EC runs full speed only in
+     * Custom, so only this readback confirms it. Fuck you fan control !
+     */
+    bool readFanFullSpeed(bool &enabled);
+
+    /* False when the hardware profile lists the thermal modes in which firmware runs Full Speed and
+     * mode is not one of them. Profiles without that list allow every mode; firmware readback still
+     * decides there.
+     */
+    bool fullSpeedAllowedInMode(UInt32 mode) const;
+
+    /* True when Game Zone can drive full speed; gameZoneCooling reports whether WMAA
+     * SetFanCooling may be used in addition to LENOVO_FAN_METHOD.
+     */
+    bool gameZoneFullSpeedRoute(bool &gameZoneCooling);
+
     /* Recover saved lighting/power/fan settings without starting a saved curve. */
     void restoreUserControls() APPLE_KEXT_OVERRIDE;
 
@@ -314,6 +331,7 @@ private:
 
     /* Status label published in FeatureStatus and logs; none maps to "Unavailable". */
     static const char *fanCurveBackendName(FanCurveBackend backend);
+    // True when each fan takes its own level; table backends drive both fans from fan 1's level.
     bool fanCurveDualFan{false};
     // Static reason published while no backend is available.
     const char *fanCurveReason{nullptr};
@@ -321,6 +339,7 @@ private:
     IOTimerEventSource *fanCurveWatchdog{nullptr};
     ReYogaControl::ThinkFanLease fanCurveLease{};
     // Applied level per fan: 0 is firmware control, otherwise 1-7 or full speed (0x47).
+    // Table backends use only fanCurveLevel[0].
     UInt8 fanCurveLevel[2]{0, 0};
     bool fanCurveUsesWMIO[2]{false, false};
     // Set after a failed write: only restoration is allowed and the saved firmware
@@ -337,6 +356,11 @@ private:
     LegionFan::ECCurve ecFactoryCurve{};
     LegionFan::ECCurve ecWrittenCurve{};
     bool ecCurveModified{false};
+    // Firmware full speed engaged by the curve; the curve owns turning it off.
+    bool curveFullSpeed{false};
+    // Thermal mode in which firmware ignored curve full speed; it is not sent again in that mode.
+    // 0 is not a Game Zone thermal mode, so it means none.
+    UInt32 curveFullSpeedRejectedMode{0};
 
     /* Return the first usable backend; reason receives a static explanation otherwise. */
     FanCurveBackend selectFanCurveBackend(const char **reason);
@@ -365,6 +389,15 @@ private:
      * selected backend. On failure firmware recovery is attempted and kept pending.
      */
     bool commitFanCurve(const UInt8 levels[2]);
+    bool commitFanCurveTable(const UInt8 levels[2]);
+
+    /* Table backends top out at the table's highest speed; the full-speed level also engages
+     * firmware full speed and any other level turns it off again. Fails when firmware rejects
+     * the change; a failed turn-off is retried by every later commit and restore. A turn-on the
+     * firmware ignores is turned off, then not retried in that thermal mode, so the EC is never
+     * sent the command on every commit.
+     */
+    bool syncCurveFullSpeed(UInt8 level);
 
     /* Gate-only: restore firmware control for every fan the curve changed. */
     bool restoreFanCurve();
@@ -436,6 +469,10 @@ private:
     bool wmiFanUsesWMIO[2]{false, false};
     bool gzCustomThermalCap{false};
     bool gzSmartFanCap{false};
+    // Game Zone reports at least the off and on AI Engine sub-modes.
+    bool gzAIEngineCap{false};
+    // The sub-mode count is fixed by firmware, so it is queried once per Game Zone provider.
+    bool gzAIEngineProbed{false};
     bool gzTouchpadCap{false};
     bool muteLEDSupport{false};
     bool micMuteLEDSupport{false};

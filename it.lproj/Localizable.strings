@@ -382,7 +382,7 @@
 "Hardware identity" = "Identità hardware";
 "Hang Up Call" = "Termina chiamata";
 "Hardware profile is incomplete" = "Il profilo hardware è incompleto";
-"Higher limits can increase heat, fan noise and battery drain. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile." = "Limiti più alti possono aumentare calore, rumorosità delle ventole e consumo della batteria. Limiti più bassi possono ridurre le prestazioni. Sono accettati solo valori supportati dal firmware. Ripristina recupera i valori salvati prima delle tue modifiche in questo profilo energetico.";
+"Higher limits can increase heat, fan noise and battery drain, and some laptops cut power without warning when the combined CPU and GPU power is too high. If the laptop shuts down, keep the firmware defaults. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile." = "Limiti più alti possono aumentare calore, rumore delle ventole e consumo della batteria, e alcuni portatili tolgono alimentazione senza avviso quando la potenza combinata di CPU e GPU è troppo alta. Se il portatile si spegne, mantieni i valori predefiniti del firmware. Limiti più bassi possono ridurre le prestazioni. Sono accettati solo valori supportati dal firmware. Ripristina riporta i valori salvati prima delle modifiche in questo profilo energetico.";
 "Hotkey mapping needs support: %@" = "La mappatura dei tasti rapidi richiede supporto: %@";
 "Hotkey privacy access is missing. Check Accessibility and Input Monitoring, then enable the mapper again." = "Manca l'accesso privacy per i tasti rapidi. Controlla Accessibilità e Monitoraggio input, quindi riabilita la mappatura.";
 "IOKit driver discovery failed (0x%08x)." = "Rilevamento driver IOKit non riuscito (0x%08x).";
@@ -816,6 +816,9 @@
 "Reset (4 Points)" = "Ripristina (4 punti)";
 "Reset (10 Points)" = "Ripristina (10 punti)";
 "Edit curve for" = "Modifica curva per";
+"Both fans" = "Entrambe le ventole";
+"One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom." = "Un'unica impostazione controlla entrambe le ventole. I livelli da 1 a 7 alzano la tabella ventole del firmware, che accelera ancora le ventole quando fa più caldo. Velocità massima chiede anche al firmware il suo massimo, che alcuni modelli consentono solo in Personalizzato.";
+"Custom has its own CPU power limits and fan curve, set in Cooling." = "Personalizzato ha limiti di potenza CPU e curva ventole propri, da impostare in Raffreddamento.";
 "%@ (active)" = "%@ (attivo)";
 "Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Salvata per %@. Viene usata quando quel profilo energetico è attivo e la Curva personalizzata è attiva.";
 "Point %d of %d" = "Punto %d di %d";
@@ -1307,3 +1310,15 @@
 "Darwin %@ or later" = "Darwin %@ o successivo";
 "Darwin %@ or earlier" = "Darwin %@ o precedente";
 "Darwin %@ to %@" = "Da Darwin %@ a %@";
+"PROFILE_AI_ENGINE" = "AI Engine";
+"AI Engine" = "AI Engine";
+"Raises CPU and GPU power when needed. Turns off when the profile changes." = "Alza la potenza di CPU e GPU quando serve. Si disattiva cambiando profilo.";
+"Firmware has no AI Engine sub-modes" = "Il firmware non ha modalità AI Engine";
+"Firmware applies the AI Engine only in Balanced" = "Il firmware applica AI Engine solo in Bilanciato";
+"CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay." = "I limiti CPU valgono solo per il profilo energetico attivo. Cambiando profilo tornano ai valori predefiniti del firmware e non vengono riapplicati al ritorno. Usa Personalizzato per limiti fissi.";
+"Each power profile has its own curve. The active profile's curve runs and switches with the profile. Edit curve for only picks which curve you edit." = "Ogni profilo energetico ha la sua curva. Funziona la curva del profilo attivo, che cambia con il profilo. Modifica curva per sceglie solo quale curva modificare.";
+"Firmware did not turn on Full Speed in this power profile. Some Legion models run it only in Custom." = "Il firmware non ha attivato la velocità massima in questo profilo energetico. Alcuni modelli Legion la eseguono solo in Personalizzato.";
+"Turn on AI Engine?" = "Attivare AI Engine?";
+"AI Engine raises CPU and GPU power under load. Some laptops cut power without warning when the combined power is too high. If the laptop shuts down, turn AI Engine off and keep it off." = "AI Engine aumenta la potenza di CPU e GPU sotto carico. Alcuni portatili tolgono alimentazione senza avviso quando la potenza combinata è troppo alta. Se il portatile si spegne, disattiva AI Engine e lascialo spento.";
+"Firmware runs Full Speed only in Custom on this model" = "Su questo modello il firmware esegue la velocità massima solo in Personalizzato";
+"Firmware does not run Full Speed in this power profile" = "Il firmware non esegue la velocità massima in questo profilo energetico";

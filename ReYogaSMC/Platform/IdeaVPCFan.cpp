@@ -95,7 +95,8 @@ IdeaVPC::FanCurveBackend IdeaVPC::selectFanCurveBackend(const char **reason) {
     }
 
     ecFactoryCurve = curve;
-    fanCurveDualFan = true;
+    // Both fans follow one table indexed by a single temperature point, so one level drives both.
+    fanCurveDualFan = false;
 
     return FanCurveBackend::ecTable;
 }
@@ -272,6 +273,73 @@ void IdeaVPC::publishFanCurveTable() {
 }
 
 bool IdeaVPC::commitFanCurve(const UInt8 levels[2]) {
+    const bool committed = commitFanCurveTable(levels);
+    const bool tableBackend =
+        fanCurveBackend == FanCurveBackend::firmwareTable || fanCurveBackend == FanCurveBackend::ecTable;
+
+    // A failed commit leaves firmware control or a pending restore, never full speed.
+    if (tableBackend && !syncCurveFullSpeed(committed ? levels[0] : 0))
+        return false;
+
+    return committed;
+}
+
+bool IdeaVPC::syncCurveFullSpeed(UInt8 level) {
+    bool gameZoneCooling = false;
+    UInt32 mode = 0;
+    const bool modeKnown = wmig && wmig->getThermalMode(&mode);
+    // Without a known thermal mode a rejection could not be remembered, so full speed is not tried.
+    const bool wanted = level == LegionFan::kFullSpeedLevel && modeKnown && fullSpeedAllowedInMode(mode) &&
+                        mode != curveFullSpeedRejectedMode && gameZoneFullSpeedRoute(gameZoneCooling);
+
+    if (wanted && curveFullSpeed) {
+        bool engaged = false;
+
+        // The EC drops full speed when it leaves the thermal mode that allowed it; an unreadable
+        // state is left alone rather than resending the command every commit.
+        if (!readFanFullSpeed(engaged) || engaged)
+            return true;
+        curveFullSpeed = false;
+        setProperty(fullFanPrompt, false);
+        AlwaysLog("Curve firmware full speed was dropped by firmware in thermal mode %u", mode);
+    }
+
+    if (wanted == curveFullSpeed)
+        return true;
+
+    // Full speed the user enabled separately stays theirs.
+    if (wanted && getProperty(fullFanPrompt) == kOSBooleanTrue)
+        return true;
+
+    // While turning it off fails, curveFullSpeed stays set and every commit retries it.
+    if (!applyFanFullSpeed(wanted)) {
+        AlwaysLog("Curve firmware full speed %s was not accepted", wanted ? "on" : "off");
+
+        return false;
+    }
+
+    if (wanted) {
+        bool engaged = false;
+
+        if (!readFanFullSpeed(engaged) || !engaged) {
+            const bool cleared = applyFanFullSpeed(false);
+            curveFullSpeedRejectedMode = mode;
+            AlwaysLog("Curve firmware full speed ignored in thermal mode %u; off %s, kept at the table top", mode,
+                      cleared ? "sent" : "failed");
+
+            // The table top still holds, so the commit stands; a failed off is reported.
+            return cleared;
+        }
+    }
+
+    curveFullSpeed = wanted;
+    setProperty(fullFanPrompt, wanted);
+    AlwaysLog("Curve firmware full speed %s", wanted ? "on" : "off");
+
+    return true;
+}
+
+bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
     const bool restoring = !levels[0] && !levels[1];
 
     if (fanCurveRestorePending && !restoring)
@@ -375,7 +443,7 @@ bool IdeaVPC::commitFanCurve(const UInt8 levels[2]) {
         const char *cause = nullptr;
 
         if (!readECCurve(current, &cause)) {
-            AlwaysLog("EC fan table unavailable for levels %u/%u: %s", levels[0], levels[1], cause);
+            AlwaysLog("EC fan table unavailable for level %u: %s", levels[0], cause);
 
             return false;
         }
@@ -401,17 +469,17 @@ bool IdeaVPC::commitFanCurve(const UInt8 levels[2]) {
         }
 
         if (restoring && !ecCurveModified) {
-            fanCurveLevel[0] = fanCurveLevel[1] = 0;
+            fanCurveLevel[0] = 0;
 
             return true;
         }
 
         const uint8_t floors[2] = {LegionFan::levelSpeed(ecFactoryCurve, 0, levels[0]),
-                                   LegionFan::levelSpeed(ecFactoryCurve, 1, levels[1])};
+                                   LegionFan::levelSpeed(ecFactoryCurve, 1, levels[0])};
         LegionFan::ECCurve next{};
 
         if (!LegionFan::raiseCurve(ecFactoryCurve, floors, next)) {
-            AlwaysLog("EC fan table has no speeds for levels %u/%u", levels[0], levels[1]);
+            AlwaysLog("EC fan table has no speeds for level %u", levels[0]);
 
             return false;
         }
@@ -422,14 +490,13 @@ bool IdeaVPC::commitFanCurve(const UInt8 levels[2]) {
         if (writeECSpeeds(next, &cause)) {
             ecCurveModified = !restoring;
             fanCurveLevel[0] = levels[0];
-            fanCurveLevel[1] = levels[1];
             fanCurveRestorePending = false;
 
             return true;
         }
 
-        AlwaysLog("EC fan table write for levels %u/%u failed: %s", levels[0], levels[1], cause);
-        fanCurveLevel[0] = fanCurveLevel[1] = 0;
+        AlwaysLog("EC fan table write for level %u failed: %s", levels[0], cause);
+        fanCurveLevel[0] = 0;
 
         // A reload during the write already returned the firmware's own table.
         if (readECCurve(current, &cause) && current.powerMode != ecFactoryCurve.powerMode) {
@@ -461,7 +528,8 @@ bool IdeaVPC::restoreFanCurve() {
     if (fanCurveWatchdog)
         fanCurveWatchdog->cancelTimeout();
 
-    if (!fanCurveLevel[0] && !fanCurveLevel[1] && !fanCurveRestorePending && !fanTableModified && !ecCurveModified)
+    if (!fanCurveLevel[0] && !fanCurveLevel[1] && !fanCurveRestorePending && !fanTableModified && !ecCurveModified &&
+        !curveFullSpeed)
         return true;
     const UInt8 automatic[2] = {0, 0};
 
@@ -675,11 +743,11 @@ IOReturn IdeaVPC::readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control) {
         }
     }
 
-    if (!gotRPM || readRPM >= ReYogaControl::kMaxValidFanRPM || readRPM == 0xFFFF) {
+    if (!gotRPM || readRPM >= ReYogaControl::kMaxValidFanRPM) {
         rpm = 0;
 
         if (control)
-            *control = 0xff;
+            *control = ReYogaControl::kThinkFanControlUnavailable;
 
         return kIOReturnUnderrun;
     }
@@ -687,7 +755,7 @@ IOReturn IdeaVPC::readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control) {
     rpm = readRPM;
 
     if (control)
-        *control = 0xff;
+        *control = ReYogaControl::kThinkFanControlUnavailable;
 
     return kIOReturnSuccess;
 }

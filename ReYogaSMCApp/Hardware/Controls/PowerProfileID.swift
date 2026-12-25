@@ -20,4 +20,9 @@ enum PowerProfileID {
     static func isSelectable(_ mode: Int, customSupported: Bool) -> Bool {
         standard.contains(mode) || (customSupported && mode == custom)
     }
+
+    /// Profiles that keep their own fan curve. Custom is only read back where firmware supports it.
+    static func hasOwnFanCurve(_ mode: Int) -> Bool {
+        standard.contains(mode) || mode == custom
+    }
 }

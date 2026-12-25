@@ -95,7 +95,78 @@ struct OverviewPage: View {
     private var profile: some View {
         ControlSection(loc(.overviewSectionProfiles)) {
             ProfileSelector(manager: manager)
+
+            // Firmware applies and keeps the AI Engine only in Balanced, so other profiles hide it.
+            if manager.hasAIEngine && manager.powerProfile == PowerProfileID.balanced {
+                AIEngineBranch(manager: manager)
+            }
+
+            if manager.powerProfile == PowerProfileID.custom {
+                Text(localizedMessage(
+                    "Custom has its own CPU power limits and fan curve, set in Cooling."
+                ))
+                .font(.caption).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+            }
         }
+    }
+}
+
+/// The AI Engine is a sub-mode of Balanced, so a connector joins it to the Balanced button in Balanced's color.
+private struct AIEngineBranch: View {
+    @ObservedObject var manager: HardwareManager
+    private let tint = AppTheme.profile(PowerProfileID.balanced)
+    private let buttonSpacing: CGFloat = 8
+    private var available: Bool {
+        manager.featureStatus["AIEngine"]?.available == true
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            connector
+            panel
+        }
+    }
+
+    private var connector: some View {
+        GeometryReader { geometry in
+            let count = CGFloat(manager.supportsCustomThermalMode ? 4 : 3)
+            let width = (geometry.size.width - buttonSpacing * (count - 1)) / count
+            Capsule().fill(tint.opacity(0.55))
+                .frame(width: 2, height: 10)
+                .position(x: width * 1.5 + buttonSpacing, y: 5)
+        }
+        .frame(height: 10)
+        .accessibilityHidden(true)
+    }
+
+    private var panel: some View {
+        HStack(spacing: 10) {
+            AnimatedSymbol("sparkles").font(.system(size: 13, weight: .semibold))
+                .foregroundColor(manager.isAIEngineOn ? tint : .secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(loc(.profileAIEngine)).font(.system(size: 12, weight: .semibold))
+                Text(localizedMessage(available
+                        ? "Raises CPU and GPU power when needed. Turns off when the profile changes."
+                        : manager.featureStatus["AIEngine"]?.reason ?? "No verified interface on this device"))
+                    .font(.system(size: 11)).foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Toggle(loc(.profileAIEngine), isOn: Binding(get: { manager.isAIEngineOn }, set: { enabled in
+                guard !enabled || ReYogaConstants.isRendering || ControlRiskConfirmation.aiEngine() else {
+                    return
+                }
+
+                manager.toggleAIEngine()
+            }))
+            .labelsHidden().toggleStyle(SwitchToggleStyle()).accentColor(tint)
+            .disabled(!available || manager.applyingControl == "AIEngine")
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(tint.opacity(0.35), lineWidth: 1))
     }
 }
 

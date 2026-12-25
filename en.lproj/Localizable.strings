@@ -382,7 +382,7 @@
 "Hardware identity" = "Hardware identity";
 "Hang Up Call" = "Hang Up Call";
 "Hardware profile is incomplete" = "Hardware profile is incomplete";
-"Higher limits can increase heat, fan noise and battery drain. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile." = "Higher limits can increase heat, fan noise and battery drain. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile.";
+"Higher limits can increase heat, fan noise and battery drain, and some laptops cut power without warning when the combined CPU and GPU power is too high. If the laptop shuts down, keep the firmware defaults. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile." = "Higher limits can increase heat, fan noise and battery drain, and some laptops cut power without warning when the combined CPU and GPU power is too high. If the laptop shuts down, keep the firmware defaults. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile.";
 "Hotkey mapping needs support: %@" = "Hotkey mapping needs support: %@";
 "Hotkey privacy access is missing. Check Accessibility and Input Monitoring, then enable the mapper again." = "Hotkey privacy access is missing. Check Accessibility and Input Monitoring, then enable the mapper again.";
 "IOKit driver discovery failed (0x%08x)." = "IOKit driver discovery failed (0x%08x).";
@@ -821,6 +821,9 @@
 "Reset (4 Points)" = "Reset (4 Points)";
 "Reset (10 Points)" = "Reset (10 Points)";
 "Edit curve for" = "Edit curve for";
+"Both fans" = "Both fans";
+"One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom." = "One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom.";
+"Custom has its own CPU power limits and fan curve, set in Cooling." = "Custom has its own CPU power limits and fan curve, set in Cooling.";
 "%@ (active)" = "%@ (active)";
 "Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Saved for %@. It runs while that power profile is active and Custom Curve is on.";
 "Point %d of %d" = "Point %d of %d";
@@ -1318,3 +1321,15 @@
 "Darwin %@ or later" = "Darwin %@ or later";
 "Darwin %@ or earlier" = "Darwin %@ or earlier";
 "Darwin %@ to %@" = "Darwin %@ to %@";
+"PROFILE_AI_ENGINE" = "AI Engine";
+"AI Engine" = "AI Engine";
+"Raises CPU and GPU power when needed. Turns off when the profile changes." = "Raises CPU and GPU power when needed. Turns off when the profile changes.";
+"Firmware has no AI Engine sub-modes" = "Firmware has no AI Engine sub-modes";
+"Firmware applies the AI Engine only in Balanced" = "Firmware applies the AI Engine only in Balanced";
+"CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay." = "CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay.";
+"Each power profile has its own curve. The active profile's curve runs and switches with the profile. Edit curve for only picks which curve you edit." = "Each power profile has its own curve. The active profile's curve runs and switches with the profile. Edit curve for only picks which curve you edit.";
+"Firmware did not turn on Full Speed in this power profile. Some Legion models run it only in Custom." = "Firmware did not turn on Full Speed in this power profile. Some Legion models run it only in Custom.";
+"Turn on AI Engine?" = "Turn on AI Engine?";
+"AI Engine raises CPU and GPU power under load. Some laptops cut power without warning when the combined power is too high. If the laptop shuts down, turn AI Engine off and keep it off." = "AI Engine raises CPU and GPU power under load. Some laptops cut power without warning when the combined power is too high. If the laptop shuts down, turn AI Engine off and keep it off.";
+"Firmware runs Full Speed only in Custom on this model" = "Firmware runs Full Speed only in Custom on this model";
+"Firmware does not run Full Speed in this power profile" = "Firmware does not run Full Speed in this power profile";

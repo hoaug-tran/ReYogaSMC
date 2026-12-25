@@ -136,10 +136,15 @@ private struct ThinkPadFanPanel: View {
         index == 0 ? manager.fanHelper : manager.fanHelper2
     }
 
+    private var fanCardCount: Int {
+        helper(1) != nil || (manager.hasDualFan && !manager.fanCurveCoversAllFans) ? 2 : 1
+    }
+
     var body: some View {
         ControlSection(
             manager
-                .providerClass == "ThinkVPC" ? loc(.thinkPadFans) : localizedMessage("Custom Fan Curve")
+                .providerClass == "ThinkVPC" ? loc(.thinkPadFans) : localizedMessage("Custom Fan Curve"),
+            help: "Each power profile has its own curve. The active profile's curve runs and switches with the profile. Edit curve for only picks which curve you edit."
         ) {
             VStack(alignment: .leading, spacing: 4) {
                 Toggle(localizedMessage("Restore fan mode at startup"), isOn: $saveFanLevel)
@@ -160,7 +165,7 @@ private struct ThinkPadFanPanel: View {
                 Button(localizedMessage("Authorize Fan Control…")) { manager.authorizeThinkFanControls() }
             }
 
-            ForEach(0 ..< (manager.hasDualFan || helper(1) != nil ? 2 : 1), id: \.self) { index in
+            ForEach(0 ..< fanCardCount, id: \.self) { index in
                 if let fan = helper(index) {
                     ThinkPadFanControl(manager: manager, fan: fan)
                 } else {
@@ -208,7 +213,25 @@ private struct ThinkPadFanControl: View {
     @State private var draftProfile = 0
 
     private var title: String {
-        fan.main ? loc(.mainFan) : loc(.secondaryFan)
+        if manager.fanCurveCoversAllFans {
+            return localizedMessage("Both fans")
+        }
+
+        return fan.main ? loc(.mainFan) : loc(.secondaryFan)
+    }
+
+    private var rpmText: String {
+        let rpm = fan.main ? manager.fan1RPM : manager.fan2RPM
+
+        guard rpm >= 0 else {
+            return loc(.commonUnavailable)
+        }
+
+        guard manager.fanCurveCoversAllFans, manager.fan2RPM >= 0 else {
+            return localizedMessage("%@ RPM", String(rpm))
+        }
+
+        return localizedMessage("%@ RPM", "\(manager.fan1RPM) / \(manager.fan2RPM)")
     }
 
     private var modeDescription: String {
@@ -270,17 +293,27 @@ private struct ThinkPadFanControl: View {
     }
 
     private var editableProfiles: [(id: Int, label: String)] {
-        [
-            (PowerProfileID.quiet, loc(.profileQuiet)),
-            (PowerProfileID.balanced, loc(.profileBalanced)),
-            (PowerProfileID.performance, loc(.profilePerformance))
+        var profiles = [
+            (id: PowerProfileID.quiet, label: loc(.profileQuiet)),
+            (id: PowerProfileID.balanced, label: loc(.profileBalanced)),
+            (id: PowerProfileID.performance, label: loc(.profilePerformance))
         ]
+
+        if manager.supportsCustomThermalMode {
+            profiles.append((id: PowerProfileID.custom, label: localizedMessage("Custom")))
+        }
+
+        return profiles
+    }
+
+    private var editsKnownProfile: Bool {
+        editableProfiles.contains { $0.id == fan.currentPowerProfile }
     }
 
     /// Curves are kept per standard power profile; another profile's curve can be edited
     /// without switching the profile, and runs once that profile becomes active.
     private var editsOtherProfile: Bool {
-        PowerProfileID.standard.contains(fan.currentPowerProfile) && draftProfile != fan.currentPowerProfile
+        editsKnownProfile && draftProfile != fan.currentPowerProfile
     }
 
     private func selectDraftProfile(_ profile: Int) {
@@ -400,8 +433,7 @@ private struct ThinkPadFanControl: View {
                         .font(.system(size: 11, design: .monospaced)).foregroundColor(.secondary)
                 }
 
-                let rpm = fan.main ? manager.fan1RPM : manager.fan2RPM
-                Text(rpm >= 0 ? localizedMessage("%@ RPM", String(rpm)) : loc(.commonUnavailable))
+                Text(rpmText)
                     .font(.system(size: 11, design: .monospaced)).foregroundColor(.secondary)
 
                 if fan.enable {
@@ -437,6 +469,14 @@ private struct ThinkPadFanControl: View {
             .labelsHidden()
             .accessibilityLabel(Text(localizedMessage("Fan control mode")))
 
+            if manager.fanCurveCoversAllFans {
+                Text(localizedMessage(
+                    "One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom."
+                ))
+                .font(.caption).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+
             if selectedMode == 0 && !fan.enable {
                 Button(loc(.fanAuto)) { command { fan.setAutomatic() } }
                     .disabled(!fan.canRecoverAutomatic)
@@ -461,7 +501,7 @@ private struct ThinkPadFanControl: View {
 
             if selectedMode == 2 && manager.thinkFanCurveSupported {
                 VStack(alignment: .leading, spacing: 8) {
-                    if PowerProfileID.standard.contains(fan.currentPowerProfile) {
+                    if editsKnownProfile {
                         HStack(spacing: 8) {
                             Text(localizedMessage("Edit curve for")).font(.caption).foregroundColor(.secondary)
                             CurveProfileSelector(
@@ -952,7 +992,7 @@ private struct CurveProfileSelector: View {
 private struct CPUPowerControls: View {
     @ObservedObject var manager: HardwareManager
     var body: some View {
-        ControlSection(loc(.coolingSectionCpuPower)) {
+        ControlSection(loc(.coolingSectionCpuPower), help: "CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay.") {
             HStack {
                 SymbolLabel(loc(.coolingPowerAdvanced), systemImage: "exclamationmark.triangle").font(.system(size: 11))
                     .foregroundColor(.orange)

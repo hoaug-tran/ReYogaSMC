@@ -68,9 +68,18 @@
   "ec_fan_curve": {
     "layout": "legion-gen6",
     "ram_base": "0xFE00D400",
-    "verified_writes": false,
+    "verified_writes": true,
     "sources": [
-      "https://github.com/johnfanv2/LenovoLegionLinux/blob/ff72e4c2b437ec605d5f2e34c5b34111c57c9cc0/kernel_module/legion-laptop.c"
+      "https://github.com/johnfanv2/LenovoLegionLinux/blob/ff72e4c2b437ec605d5f2e34c5b34111c57c9cc0/kernel_module/legion-laptop.c",
+      "Docs/legion-fan-control.md#hardware-results"
+    ]
+  },
+  "fan_full_speed": {
+    "thermal_modes": [
+      "custom"
+    ],
+    "sources": [
+      "Docs/legion-fan-control.md#hardware-results"
     ]
   },
   "hotkeys": {

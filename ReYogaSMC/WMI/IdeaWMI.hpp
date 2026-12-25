@@ -144,8 +144,47 @@ enum {
     GAME_ZONE_WMI_SET_LIGHT_CTL = 0x34,
     GAME_ZONE_WMI_SET_DDS_CTL = 0x35,
     GAME_ZONE_WMI_RET_OC_VAL = 0x36,
-    GAME_ZONE_WMI_GET_THERMAL_MODE = 0x37
+    GAME_ZONE_WMI_GET_THERMAL_MODE = 0x37,
+    // AI Engine sub-mode of Balanced: 0 is off; firmware applies other values only in Balanced and
+    // clears them when the thermal mode changes.
+    GAME_ZONE_WMI_SET_INTELLIGENT_SUB_MODE = 0x39,
+    GAME_ZONE_WMI_GET_INTELLIGENT_SUB_MODE = 0x3A,
+    // Number of AI Engine sub-modes; firmware without the AI Engine does not implement it.
+    GAME_ZONE_WMI_GET_LEARNING_PROFILE_COUNT = 0x3D
 };
+
+// Game Zone Smart Fan thermal modes (GetSmartFanMode). Other Mode attribute IDs use the same values
+// as their mode byte. Balanced is the only mode that applies AI Engine sub-modes.
+static constexpr UInt32 kGameZoneThermalModeQuiet = 1;
+static constexpr UInt32 kGameZoneThermalModeBalanced = 2;
+static constexpr UInt32 kGameZoneThermalModePerformance = 3;
+static constexpr UInt32 kGameZoneThermalModeExtreme = 0xE0;
+static constexpr UInt32 kGameZoneThermalModeCustom = 0xFF;
+
+// CPU power limits, in watts. IdeaVPC indexes them 0 = boost, 1 = sustained. CapData01 names them by
+// feature ID; the legacy CPU method (LENOVO_CPU_METHOD, WMB3) by getter and setter method IDs. GKCN
+// WMB3 passes the setter value to ALIB function 0x0C as parameter 7 (boost) or 5 (sustained), in mW.
+static constexpr unsigned kCPUPowerLimitCount = 2;
+static constexpr UInt8 kOtherModeFeatureCPUBoost = 0x01;
+static constexpr UInt8 kOtherModeFeatureCPUSustained = 0x02;
+static constexpr UInt32 kCPUMethodGetBoost = 3;
+static constexpr UInt32 kCPUMethodSetBoost = 4;
+static constexpr UInt32 kCPUMethodGetSustained = 5;
+static constexpr UInt32 kCPUMethodSetSustained = 6;
+
+static constexpr UInt8 otherModeCPUPowerFeature(unsigned limit) {
+    return limit == 0 ? kOtherModeFeatureCPUBoost : kOtherModeFeatureCPUSustained;
+}
+
+static constexpr UInt32 cpuPowerGetter(unsigned limit) {
+    return limit == 0 ? kCPUMethodGetBoost : kCPUMethodGetSustained;
+}
+
+static constexpr UInt32 cpuPowerSetter(unsigned limit) {
+    return limit == 0 ? kCPUMethodSetBoost : kCPUMethodSetSustained;
+}
+// The AI Engine sub-mode Lenovo software selects to turn the AI Engine on; others are workload tiers.
+static constexpr UInt32 kGameZoneAIEngineOn = 1;
 
 // Yoga sensor query IDs: posture then three axes and firmware angle fields.
 // Axis/angle values retain firmware representation; no universal unit assumed.
@@ -348,6 +387,10 @@ public:
      * not independently confirmed state. Caller performs required readback.
      */
     bool setGameZoneData(UInt32 query, UInt32 value);
+    /* For Game Zone setters whose AML branch returns nothing, such as SetIntelligentSubMode on GKCN.
+     * Only the transport is checked; the caller must confirm the result with the matching getter.
+     */
+    bool runGameZoneCommand(UInt32 query, UInt32 value);
 
     /* Return valid raw firmware mode: 1/2/3, 0xe0 or custom 0xff; prefer smart-fan query. */
     bool getThermalMode(UInt32 *result);
@@ -394,20 +437,21 @@ public:
     /* Require discovered interface and readable supported state before state writes. */
     bool supportsStateLighting(UInt8 component);
 
-    /* Query legacy CPU method 3/5 into [current, step, min, max], in watts. Only a
+    /* Query a legacy CPU method getter (kCPUMethodGet*) into [current, step, min, max], in watts. Only a
      * 16-byte record with step > 0, min < max and min <= current <= max is accepted.
      * Some firmware initializes cached SystemMemory fields inside these getters.
      */
     bool getPowerLimit(UInt32 query, UInt32 range[4]);
 
-    /* Send legacy CPU method 4/6 and confirm the paired getter reads back watts. */
+    /* Send a legacy CPU method setter (kCPUMethodSet*) and confirm the paired getter reads back watts. */
     bool setPowerLimit(UInt32 query, UInt32 watts);
 
-    /* Query feature 1/2 into [current,step,min,max] watts and explicit mode write policy. */
+    /* Query a CapData01 CPU feature (kOtherModeFeatureCPU*) into [current, step, min, max] watts and its
+     * thermal mode write policy. */
     bool getOtherModePowerLimit(UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4], bool *writable,
                                 bool *customModeOnly);
 
-    /* Validate feature 1/2, watts and active raw thermal mode before OtherMode SET. */
+    /* Validate a CapData01 CPU feature, watts and the active thermal mode before Other Mode SET. */
     bool setOtherModePowerLimit(UInt8 featureId, UInt32 watts, UInt32 activeThermalMode);
 
     /* Discover full-speed support without applying control. */
@@ -422,11 +466,13 @@ public:
     /* Read GPU Celsius sample; zero may represent sleeping GPU at telemetry layer. */
     bool getGPUTemperature(UInt32 *result);
 
-    /* Apply supported full-speed policy; caller owns recovery and required readback. */
-    bool setFanFullSpeed(bool enable);
+    /* Apply full speed through LENOVO_FAN_METHOD (WMB2 2), then WMAA SetFanCooling when
+     * gameZoneCooling is true, then OtherMode. Caller owns recovery and required readback.
+     */
+    bool setFanFullSpeed(bool enable, bool gameZoneCooling);
 
-    /* Read supported full-speed Boolean; failure is not equivalent to disabled. */
-    bool getFanFullSpeed(bool *enabled);
+    /* Read full speed through the same interfaces; failure is not equivalent to disabled. */
+    bool getFanFullSpeed(bool *enabled, bool gameZoneCooling);
 
     /* Set OtherMode full-speed Boolean using discovered support; caller confirms state. */
     bool setOtherModeFanFullSpeed(bool enable);
@@ -501,11 +547,12 @@ public:
     /* Apply supported full-speed policy; caller owns recovery and required readback. */
     bool setFanFullSpeed(bool enable);
 
-    /* Query feature 1/2 into [current,step,min,max] watts and explicit mode write policy. */
+    /* Query a CapData01 CPU feature (kOtherModeFeatureCPU*) into [current, step, min, max] watts and its
+     * thermal mode write policy. */
     bool getOtherModePowerLimit(UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4], bool *writable,
                                 bool *customModeOnly);
 
-    /* Validate feature 1/2, watts and active raw thermal mode before OtherMode SET. */
+    /* Validate a CapData01 CPU feature, watts and the active thermal mode before Other Mode SET. */
     bool setOtherModePowerLimit(UInt8 featureId, UInt32 watts, UInt32 activeThermalMode);
 
     /* Discover this personality interfaces and publish only validated capability state. */
