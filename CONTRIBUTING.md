@@ -1,41 +1,125 @@
 # Contributing
 
+## Start from the current develop branch
+
+All contributors, including maintainers, must base new work on the upstream `develop` branch and open pull requests against `develop`. Fork this repository first when contributing from another account. Do not start from `main`, a release tag, an old local branch, or another contributor's unfinished feature branch unless the pull request explicitly documents that dependency.
+
+Configure the remotes in your fork once. `origin` is your writable fork; `upstream` is this repository. Replace `YOUR_ACCOUNT` before running these commands:
+
+```sh
+git clone https://github.com/YOUR_ACCOUNT/ReYogaSMC.git
+cd ReYogaSMC
+git remote add upstream https://github.com/hoaug-tran/ReYogaSMC.git
+git remote -v
+```
+
+Before **every work session**, inspect and preserve existing work, fetch both remotes, and pull upstream `develop` into your local `develop` with fast-forward only. A fetch alone does not update the checked-out branch. Commit your own work on its feature branch, or explicitly stash it including untracked files before switching; never stash, reset, clean, or overwrite another person's changes.
+
+```sh
+git status --short --branch
+git fetch upstream --prune --tags
+git fetch origin --prune
+git switch develop
+git pull --ff-only upstream develop
+```
+
+If local `develop` does not exist, create it with `git switch --track -c develop upstream/develop` before the pull. Maintainers working directly in this repository may use `origin` in place of `upstream` when `git remote -v` confirms that it points here. If the fast-forward pull fails, stop and inspect the divergence; do not force-reset the branch.
+
+For a new task, create a focused branch from the updated local `develop`:
+
+```sh
+git switch -c feature/short-task-name
+```
+
+For an existing task, return to its feature branch after updating local `develop`, then integrate `upstream/develop`. Prefer `git merge upstream/develop` on a shared branch. Rebase only your own unshared branch, or coordinate a published history rewrite with everyone using it. Resolve conflicts by checking both intended behaviors and rerun the affected checks. Never run `git pull upstream develop` blindly while on a feature branch or use `git pull --rebase` to rewrite a shared branch without agreement.
+
+Fetch and update local `develop` again before requesting final review. If upstream changes after validation, integrate the new base and rerun checks affected by that change. Record the exact base and tested head revisions in the pull request. Validation applies to those revisions, not to future commits.
+
+## Coordinate work across developers
+
+- Give each task a clear scope, owner, acceptance criteria, and expected branch. Agree on ownership before two developers edit the same code or protocol. Use separate clones or Git worktrees for concurrent tasks; do not switch branches or run competing index/staging operations in a shared worktree.
+- Keep one responsibility per pull request. Split independent changes into separate commits. For dependent pull requests, state the dependency, target branch, merge order, and required revalidation after the earlier change lands.
+- Discuss changes to app/driver ABI, persisted settings, capability state, firmware commands, timing, ownership, queues, locks, sleep/wake behavior, or recovery before implementing them. Update declarations, implementations, callers, tests, fixtures, localizations, Xcode target membership, and build scripts together. Preserve compatibility with supported older app/driver combinations, or version and document the incompatible contract.
+- Read the implementation and affected callers before editing. For every control, trace discovery, availability, input validation, firmware call, status decoding, readback, persistence, restoration, failure, disconnect, sleep/wake, and teardown. Independently advertised attributes must remain independently usable and recoverable. A failed response may follow an applied firmware write; retain recovery state until restoration is confirmed according to the interface's actual guarantees.
+- Fix each confirmed nontrivial defect with a regression test that executes production behavior and fails before the fix. Cover missing/read-only peers, boundary values, partial success, retries, stale asynchronous completions, and lifecycle transitions when relevant. Do not replace the failing path with an unconditional-success mock or weaken assertions to make the suite pass.
+- Separate formatting/moves from behavior changes. Do not include unrelated cleanup, generated agent reports, credentials, private firmware dumps, or local environment files. Generate derived profiles through their generator. Keep published changelog sections immutable; add fixes under the pending version.
+- Request an independent review for kernel, firmware, authorization, lifecycle, recovery, or release changes. Give reviewers the exact diff and validation evidence. Reproduce or disprove findings against current source, document the conclusion, and re-review any resulting behavioral changes. Resolve critical correctness or safety findings before merge.
+- Never change another developer's commits or force-push their branch without coordination. When an authorized rewrite is necessary, preserve a local recovery ref and use `--force-with-lease` with the expected remote commit; a lease rejection requires fetching and reviewing the intervening changes. Do not bypass it with `--force`.
+
+## Commit and pull-request handoff
+
+Use Conventional Commits: `type(optional-scope): imperative description`. Use one type per commit, for example `feat(app): expose Custom thermal mode`, `fix(driver): restore only modified power limits`, `test: cover partial recovery`, or `docs: define contributor workflow`. Combined prefixes such as `test,docs:` are invalid. Group related test and documentation changes with their behavioral fix when that makes the commit independently reviewable. Use separate commits for independent changes; never invent a passing test result in a commit message.
+
+Before staging, inspect `git status`, `git diff`, and the untracked-file list. Stage only intended paths. Inspect `git diff --cached` and run `git diff --cached --check` before committing. Fetch immediately before pushing so a changed remote branch is visible; ordinary pushes must fast-forward. Push to your fork and open a draft pull request against `hoaug-tran/ReYogaSMC:develop`, then mark it ready after checks and review are complete.
+
+The pull request must state the problem, final behavior, compatibility impact, and exact verification performed. Include commands, exit codes, passed/failed/skipped counts, relevant compiler diagnostics, tested source revision, and outstanding target tests. Keep raw logs outside the source tree or in CI artifacts. Identify which evidence is source review, host replay, native Debug/Release build, UI rendering, runtime logs, and physical hardware testing. Build success and fixture screenshots do not prove firmware behavior, real sleep/wake recovery, OS permission flows, or every button's behavior.
+
+Do not merge with unresolved critical memory-safety, privilege, unsafe hardware, or teardown defects. Missing native or target-hardware evidence must be explicit; never label untested behavior verified or production-ready. A review cannot guarantee zero future defects. Release acceptance requires defined test cases and evidence on the target hardware, plus a documented rollback path. Publishing a tag, release, package, or EFI/kext installation is a separate authorized action from committing and pushing a fix.
+
 ## Report a device problem
 
-Use the app's Diagnostics export or the [hardware tool](Docs/hardware-tool.md). Review files before sharing them. Include the model, BIOS, OS, app/kext versions, failing action and expected result. Note AC/battery and sleep/wake differences.
+Collect a diagnostic archive with **Diagnostics > Export diagnostics** in the app, or run the [hardware report tool](Docs/hardware-tool.md). Review exported files before attaching them to a public issue. Include the exact model, BIOS version, macOS version, app and kext versions, requested action, and observed result. Note any differences between AC and battery power or before and after sleep.
 
-Report private security details through [SECURITY.md](SECURITY.md).
+Report security vulnerabilities privately through [SECURITY.md](SECURITY.md).
 
 ## Change device support
 
-Read the relevant firmware methods and upstream protocol code before changing controls. Record units, allowed values, response format and failure behavior. Similar model names do not prove shared EC layouts.
+Inspect the target firmware's ACPI/WMI methods and upstream protocol references before changing hardware controls. Document units, valid ranges, response formats, and failure behavior. Similar marketing names never prove identical EC or WMI layouts.
 
-Keep device-specific values in [hardware profiles](HardwareProfiles/README.md) or their backend. Sensor support and write permission are separate. Raw-offset bridges need reviewed fingerprints and addresses. `verified_writes` stays zero until writes, readback and recovery have been checked on the target firmware.
+Keep device-specific offsets, scales, and quirks in [hardware profiles](HardwareProfiles/README.md) or the matching platform backend. Sensor visibility and write authorization are independent. Profiles describe identity and named-field sensor reads. Control backends must discover a versioned firmware interface, validate its advertised ranges and readback, and define bounded recovery. Do not use firmware-content hashes, per-model write-enable flags or raw-offset AML writers to authorize controls.
 
-For a writable control, check range/step, rejection, reset, power-profile changes, AC/battery and sleep/wake. Stop testing a command that caused shutdown or loss of cooling.
+Before marking any writable control verified, test range and step limits, firmware rejection, reset behavior, power-profile transitions, AC/battery changes, and sleep/wake. Stop testing immediately if a command causes an unexpected shutdown or loss of cooling.
 
 ## Code layout
 
-Use names that describe the file's main type or job. Keep stable IDs, persisted keys, wire formats, licenses and upstream credits unchanged during renaming.
+Name files after their primary type or responsibility. Preserve stable identifiers, persisted preference keys, ABI selectors, wire formats, licenses, and upstream attribution when refactoring.
 
-| Directory | Contents |
-| --- | --- |
-| `ReYogaSMC/Platform/` | Firmware backends, lifecycle, telemetry and controls |
-| `ReYogaSMC/SMC/`, `ReYogaSMC/WMI/` | VirtualSMC keys and WMI interfaces |
-| `ReYogaSMC/ACPIExamples/` | ACPI samples for manual review |
-| `ReYogaSMCApp/Application/` | App lifecycle, windows and driver connection ownership |
-| `ReYogaSMCApp/Hardware/` | Device state, capability checks and hardware transactions |
-| `ReYogaSMCApp/Views/` | UI, dialogs, formatting and HUD |
-| `ReYogaSMCFanHelper/` | Root fan-authorization broker and its XPC client; no firmware transactions |
-| `ReYogaSMCApp/Events/`, `Preferences/`, `Diagnostics/`, `System/` | Event mappings, app settings, report collection and macOS actions |
+| Directory                                                         | Responsibility                                                                               |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `ReYogaSMC/`                                                      | Shared kernel services, the app user client, control validation and kernel helpers           |
+| `ReYogaSMC/Platform/`                                             | Firmware backends, lifecycle, telemetry, and controls                                        |
+| `ReYogaSMC/SMC/`, `ReYogaSMC/WMI/`                                | VirtualSMC key contracts and WMI personalities                                               |
+| `ReYogaSMC/ACPIExamples/`                                         | Reference ACPI samples for manual review                                                     |
+| `ReYogaSMCApp/Application/`                                       | App startup, windows, menu bar, system monitor, and driver connection ownership              |
+| `ReYogaSMCApp/Hardware/`                                          | Device state, capability checks, sensors, lighting, input, ACPI, and hardware transactions   |
+| `ReYogaSMCApp/Views/`                                             | SwiftUI pages, reusable components, dialogs, formatting, and status HUD                      |
+| `ReYogaSMCApp/Events/`, `Preferences/`, `Diagnostics/`, `System/` | Event mappings, preferences, release/update services, report collection, and macOS actions   |
+| `ReYogaSMCApp/Shared/`                                            | Shared types, error definitions, configuration constants, and localization helpers           |
+| `ReYogaSMCFanHelper/`                                             | Root fan-authorization broker and XPC client (no firmware commands)                          |
+| `ReYogaSMCHelper/`                                                | Legacy login item helper for macOS 11 and 12                                                 |
+| `ReYogaSMCUpdateInstaller/`                                       | One-shot privileged installer and recovery executable for signed updates                     |
+| `HardwareProfiles/`                                               | Model identity, named sensor fields and the generator input for `ReYogaFirmwareProfiles.hpp` |
+| `Scripts/`, `Tests/`                                              | Build, packaging and release tooling, and the tests that cover them                          |
 
-Views receive state and actions explicitly. Hardware code must not locate `AppDelegate` or open dialogs. Keep one owner for each connection, queue and mutable state. Update Xcode groups, target membership, script inputs and tests when moving a source file.
+Views receive explicit state and actions. Hardware modules must not discover `AppDelegate` or present dialogs. Maintain one owner for each connection, queue, and mutable state. When adding, moving, or renaming source files, update physical Xcode groups and target membership in `ReYogaSMC.xcodeproj/project.pbxproj`, `Scripts/test-support.sh`, and affected tests.
 
-Translate UI labels, errors and status messages in both `en.lproj` and `vi.lproj`. Existing English message keys may be returned by services and translated where displayed. Keep format arguments, firmware keys, ACPI names and log identifiers unchanged.
+Add all user-facing strings to `en.lproj`, `vi.lproj`, `zh-Hans.lproj`, and `it.lproj`. Existing English message keys may be returned by services and localized at display time. Keep format specifiers, IORegistry keys, ACPI method names, and log identifiers unchanged.
+
+## Source formatting and comments
+
+Use SwiftFormat 0.64.8, clang-format 22.1.7, Black 26.12.0 and shfmt 3.15.0 for source formatting:
+
+```sh
+python3 -B Scripts/format_sources.py --write
+python3 -B Scripts/format_sources.py
+python3 -B Scripts/check_format.py
+```
+
+The formatter uses tracked and unignored untracked source files, `.swiftformat` and `.clang-format`. Generated firmware tables and dependency trees are excluded. `--spacing-only` checks block separation without external tools. The normal command checks files; only `--write` changes them.
+
+Separate independent conditions, loops and the final return from the preceding processing step. Keep early returns with their guard and keep `else`, `catch` and chained calls attached. Separate function declarations in headers, but keep related fields together.
+
+Put firmware commands and limits in the module that owns their contract. Name units explicitly. Equal numeric values do not establish a shared contract. Preserve member layout, virtual declaration order, protocol values and initialization order during cleanup.
+
+Use English comments. Follow the contract-oriented structure used by [VoodooI2C headers](https://github.com/VoodooI2C/VoodooI2C/blob/master/VoodooI2C/VoodooI2C/VoodooI2CController/VoodooI2CController.hpp): explain the operation at its declaration, then document inputs, output/return meaning, ownership, calling context and failure behavior where applicable. Use block comments with `@param` and `@return` for C/C++ APIs whose arguments or results need explanation; use `- Parameters:`, `- Returns:` and `- Throws:` in Swift documentation. Match parameter names to the declaration. State whether output is cleared, unchanged or only valid on success. Keep descriptions next to the declarations they explain; do not repeat inherited contracts on every override unless behavior differs.
+
+Document constants, protocol keys, selectors, masks and numeric policy values individually or in a precise, contiguous group. State meaning, units, valid range, bit encoding, persisted/wire compatibility and source when applicable. Do not infer undocumented firmware semantics from a number or marketing name. A shared group comment must explain every member; an opaque identifier needs its own meaning.
+
+Implementation comments identify invariants, recovery rules, firmware differences, experiments, known limitations and actionable TODOs. A TODO must name the unresolved condition and what evidence or change resolves it. Verify comments against the current implementation and callers. Remove obsolete commented-out code and narration that repeats an identifier without adding a contract. Preserve licenses, attribution, reference provenance, test markers and tool directives.
 
 ## Build and test
 
-Use macOS with Xcode for app/kext builds. Read [Scripts/dependencies.json](Scripts/dependencies.json) before replacing dependencies. Bootstrap rejects changed SDK files and mismatched cached bundles.
+Building the app and kext requires macOS with Xcode and its command-line tools. Check [Scripts/dependencies.json](Scripts/dependencies.json) before updating pinned dependencies; `Scripts/bootstrap.sh` rejects modified SDK files and checksum mismatches.
 
 ```sh
 bash Scripts/bootstrap.sh
@@ -48,22 +132,22 @@ bash Scripts/build.sh Release
 git diff --check
 ```
 
-When profile JSON changes, run `python3 Scripts/generate_firmware_profiles.py` before `--check`. Do not edit the generated header by hand.
+After changing any profile JSON under `HardwareProfiles/`, run `python3 Scripts/generate_firmware_profiles.py` before `--check`. Never edit `ReYogaSMC/ReYogaFirmwareProfiles.hpp` by hand.
 
-Tests should execute production logic with independent inputs. A source-wiring check does not replace a runtime test. Report skipped tests and missing tools.
+Tests should run production logic against independent fixtures. Source-wiring assertions do not substitute for runtime tests. Always report skipped tests and missing tools.
 
-### Device flows
+### Device-flow verification
 
 ```sh
 python3 -B Scripts/check_device_flows.py
 python3 -B Scripts/check_device_flows.py --native
 ```
 
-The first command needs macOS/Linux, Swift, a C++ compiler, `iasl` and `acpiexec`. It runs device/control replays and writes logs, source hashes and a feature matrix to `build/device-flows/`. Missing tools or incomplete results fail the run.
+`check_device_flows.py` requires macOS or Linux with Swift, a C++ compiler, `iasl`, and `acpiexec`. It runs production device and control replays and writes logs, source hashes, and a coverage matrix under `build/device-flows/`. Missing tools or unexpected skips fail the run.
 
-`--native` also requires macOS/Xcode. It runs support checks, Debug/Release builds and UI fixture renders in English and Vietnamese. Tests use sanitized or synthetic snapshots; they do not install a kext or certify physical device behavior. Check hardware changes on the target machine before calling them verified.
+`--native` additionally requires macOS with Xcode. It executes `Scripts/test-support.sh`, Debug and Release builds, and UI fixture renders in English (`en`), Vietnamese (`vi`), Simplified Chinese (`zh-Hans`), and Italian (`it`). Fixture replays and screenshots do not install kexts or validate physical hardware behavior; test hardware changes on the target laptop before claiming verification.
 
-### Signing and packages
+### Signing and packaging
 
 ```sh
 bash Scripts/sign-app.sh 'Developer ID Application: Your Name (TEAMID)' build/Release
@@ -72,20 +156,49 @@ bash Scripts/package.sh Release
 python3 Scripts/release.py verify-assets
 ```
 
-Keep the same signing identity across app updates when possible. Ad-hoc builds may need privacy approval again. Signing does not sign the kext or test firmware behavior.
+Reuse the same signing identity across app updates whenever possible; changing an ad-hoc signature can require granting macOS permissions again. Signing the app does not sign `ReYogaSMC.kext` or verify firmware behavior.
 
-The app target builds the standalone fan broker through `Scripts/build-fan-helper.sh`. Sign that broker before the app; `sign-app.sh` includes it. Fan authorization pins the app's code hash, so a new or re-signed build needs administrator approval again. Native tests compile the XPC client/broker; installation, approval/cancellation, reuse after reboot and fan behavior still need a macOS target check. Do not run support tests or Xcode as root to conceal authorization failures.
+The app build compiles the standalone fan-authorization broker through `Scripts/build-fan-helper.sh` and the update installer through `Scripts/build-update-installer.sh`. `Scripts/sign-app.sh` signs nested executables before the outer bundle. Because fan authorization pins the app's code hash, any newly built or re-signed app requires administrator approval again. Native tests compile the XPC client and broker; real helper installation, approval/cancellation, reboot persistence, and fan response still require target macOS verification. Never run tests or Xcode as root to mask authorization errors.
 
-Builds record source hashes. Packaging rejects source changes after a build and mismatched Debug/Release snapshots. Archives include source manifests; `BUILD_PROVENANCE.json` and `SHA256SUMS.txt` describe the packaged files.
+Builds capture source snapshots (`build/Debug-source.json` and `build/Release-source.json`). Packaging rejects post-build source modifications and mismatched Debug/Release snapshots. `Scripts/release.py verify-assets` validates archive contents, bundle versions, and writes `BUILD_PROVENANCE.json` and `SHA256SUMS.txt` alongside packaged artifacts.
 
-## Pull requests
+## Coordinated app and EFI driver updates
 
-Use the PR template. Describe the problem, resulting behavior, relevant tests and remaining target checks. Keep logs, device dumps, build products, credentials and task notes out of commits.
+For the user-facing update and recovery workflow, see [Updates and EFI recovery](Docs/updates-and-recovery.md).
 
-Use Conventional Commits, such as `fix(driver): ...`, `feat(app): ...`, `docs: ...` or `test: ...`. Add notes to the pending version in [Changelog.md](Changelog.md); leave published release entries unchanged.
+Signed updates verify an Ed25519 signature over `update.json` before extraction and again after administrator approval. Apple Developer ID signing is optional; trust is anchored by the Ed25519 public key embedded in the app (`ReYogaSMCApp/Update.xcconfig` / `REYOGA_UPDATE_PUBLIC_KEY`). Keep that key consistent across releases. If an installed app has an Apple Team ID, updates must preserve it. Never disable Gatekeeper or strip quarantine attributes to bypass signing errors.
 
-Pull requests to `main` or `develop` run platform tests alongside native support checks and Debug/Release builds. The PR artifact `ReYogaSMC-DEBUG` contains only the two Debug ZIPs: one holds `ReYogaSMC.kext`, the other `ReYogaSMC.app`. New PR commits cancel older runs. Pushes to `develop` do not start a second build; use a pull request or Run workflow for branch builds. UI rendering runs separately with `Scripts/check_device_flows.py --native`.
+Generate the release signing key once outside the repository and keep the private seed offline in protected storage:
 
-Pushes to `main` use the same checks and upload both configurations with checksums and source provenance in `ReYogaSMC-development`. Failed non-PR builds upload `build-logs`. Publishing waits for every test and the native build to pass. Release preparation requires clean source. Shipped changes can trigger a release; documentation, tests and CI changes alone do not. A manually increased project version takes precedence over the calculated version.
+```sh
+swift Scripts/sign-update.swift --generate-key /protected/reyoga-update.key
+REYOGA_UPDATE_PUBLIC_KEY='PUBLIC_KEY_PRINTED_ABOVE' bash Scripts/build.sh Release
+bash Scripts/build-update-package.sh build/Release build/update
+swift Scripts/sign-update.swift /protected/reyoga-update.key build/update/ReYogaSMC-Update-VERSION.zip build/update
+```
 
-Release notes come from the versioned changelog section. Publishing creates the metadata commit, tag and release assets only after checks pass. Existing tags must match the expected source before a rerun can replace assets.
+Replace `VERSION` and paths with the release values, then publish `ReYogaSMC-Update-<VERSION>.zip`, `update.json`, and raw `update.sig` through the reviewed release process. The public key is not secret. Builds compiled without `REYOGA_UPDATE_PUBLIC_KEY` retain release checks and keep automatic update staging disabled.
+
+## Pull requests and CI
+
+Use the pull request template. Describe the problem, resulting behavior, verification performed, and remaining target-hardware checks. Keep logs, firmware dumps, build outputs, credentials, and scratch notes out of commits.
+
+Use Conventional Commits (`feat(app): ...`, `fix(driver): ...`, `docs: ...`, `test: ...`). Add user-visible changes to the pending version section in [Changelog.md](Changelog.md) consolidated by root change, and leave published release sections untouched.
+
+GitHub Actions (`.github/workflows/main.yml`) runs on `macos-15-intel` for pull requests, for pushes to `main` and `develop`, for `v*` tags and for manual runs. Feature branches are checked through their pull request, so a push to a branch with an open pull request starts one run, not two. Two jobs run side by side:
+
+- **Test** runs `check_device_flows.py`, then bootstraps the locked SDK and runs `test-support.sh`.
+- **Build and package** builds Debug and Release, verifies signatures, renders the UI fixtures in `en`, `vi`, `zh-Hans` and `it` in parallel, and packages the archives.
+
+What each run produces:
+
+- Pull requests upload `ReYogaSMC-DEBUG` with the Debug kext and app ZIPs. A new commit cancels the previous run.
+- Other runs upload `ReYogaSMC-development` (Debug and Release packages, source manifests, checksums and the release plan), plus `build-logs` on failure.
+- Pre-releases (`alpha.N`, `beta.N`, `rc.N`) publish when a matching tag such as `v2.2.2-beta.1` is pushed, or when the workflow is run manually with `prerelease_channel` set. Leaving `prerelease_number` empty picks the next number. Bundle versions stay numeric (`2.2.2`) for kext compatibility, and `ReYogaPrereleaseTag` carries the label into the app and archive names (`ReYogaSMC-2.2.2-beta.1-*.zip`). Pre-releases never change `main` or replace `Latest`.
+- A push to `main` publishes a stable release after both jobs pass, but only when shipped files changed since the last stable tag. Existing tags must point at the expected commit before assets are replaced.
+
+### Release notes by version
+
+Each pre-release has its own changelog section, such as `## 2.2.2-beta.2`, and its release uses only that section. Published sections are not edited afterwards.
+
+A stable release needs its own `## <version>` section (or `## Unreleased`, which the release job renames). Write it as a summary of everything since the previous stable release, listing only root changes: a fix to something added in one of the pre-releases belongs in that feature's entry, not in Fixed. Release preparation fails when the section is missing.

@@ -4,7 +4,11 @@ import AppKit
 struct ReportValueRow: View {
     let title: String
     let value: String
-    init(_ title: String, _ value: String) { self.title = title; self.value = value }
+    init(_ title: String, _ value: String) {
+        self.title = title
+        self.value = value
+    }
+
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(localizedMessage(title)).font(.system(size: 12, weight: .medium))

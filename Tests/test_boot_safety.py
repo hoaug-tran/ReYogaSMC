@@ -1,14 +1,16 @@
 """Source-level safety regressions; these do not simulate firmware or prove bootability."""
+
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
 try:
-    from .source_tools import app_sources, kernel_sources, function, read_sources
+    from .source_tools import normalized_code, app_sources, kernel_sources, function, read_sources
 except ImportError:
-    from source_tools import app_sources, kernel_sources, function, read_sources
+    from source_tools import normalized_code, app_sources, kernel_sources, function, read_sources
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -23,24 +25,54 @@ def source(path):
 
 
 class BootSafetyTests(unittest.TestCase):
-    def test_cpu_power_defaults_to_disabled_and_requires_opt_in(self):
+    def test_periodic_pollers_allow_leeway_and_fan_watchdog_stays_exact(self):
+        helper = function(source('ReYogaSMC/common.h'), 'inline IOReturn armPollingTimer(')
+        self.assertIn('periodMS / 10', helper)
+        self.assertIn('kIOTimeOptionsWithLeeway', helper)
+        for path, timers in (
+            ('ReYogaSMC/ReYogaSMC.cpp', ('poller',)),
+            ('ReYogaSMC/Platform/IdeaVPC.cpp', ('telemetryPoller', 'brightnessPoller')),
+        ):
+            text = source(path)
+            for timer in timers:
+                with self.subTest(path=path, timer=timer):
+                    self.assertIn(f'armPollingTimer({timer},', text)
+                    self.assertNotIn(f'{timer}->setTimeoutMS(', text)
+        fan = source('ReYogaSMC/Platform/ThinkVPCFan.cpp')
+        self.assertIn('thinkFanWatchdog->setTimeoutMS(ReYogaControl::kThinkFanWatchdogPeriodMS)', fan)
+        self.assertNotIn('armPollingTimer', fan)
+
+    def test_fan_curve_activity_is_released_when_monitoring_stops(self):
+        manager = source('ReYogaSMCApp/Hardware/HardwareManager.swift')
+        hold = function(manager, 'private func holdCurveActivity(')
+        self.assertIn('.userInitiatedAllowingIdleSystemSleep', hold)
+        self.assertIn('endActivity(activity)', hold)
+        start = function(manager, 'public func startMonitoring(')
+        self.assertIn('self.holdCurveActivity(curveActive)', start)
+        stop = function(manager, 'public func stopMonitoring(')
+        self.assertLess(stop.index('stopCurve(reason: .monitoringStopped)'), stop.index('holdCurveActivity(false)'))
+
+    def test_cpu_power_accepts_only_validated_records_and_reads_back(self):
         header = source('ReYogaSMC/WMI/IdeaWMI.hpp')
         impl = source('ReYogaSMC/WMI/IdeaWMI.cpp')
-        self.assertRegex(header, r'bool\s+cpuPowerAccessEnabled\s*\{\s*false\s*\}')
-        self.assertIn('cpuPowerAccessEnabled = PE_parse_boot_argn("-reycpupower"', impl)
-        for method in ('getPowerLimit', 'setPowerLimit'):
-            body = impl.split(f'bool IdeaWMIGameZone::{method}(', 1)[1]
-            body = body.split('\n}', 1)[0]
-            self.assertLess(body.index('!cpuPowerAccessEnabled'), body.index('YWMI->'))
-        self.assertIn('(query != 3 && query != 5)', impl)
-        self.assertIn('(query != 4 && query != 6)', impl)
+        self.assertNotIn('cpuPowerAccessEnabled', header + impl)
+        self.assertNotIn('-reycpupower', impl)
+        getter = function(impl, 'bool IdeaWMIGameZone::getPowerLimit(')
+        self.assertIn('(query != kCPUMethodGetBoost && query != kCPUMethodGetSustained)', getter)
+        self.assertIn('data->getLength() == 16', getter)
+        self.assertIn('range[1] > 0 && range[2] <= range[0] && range[0] <= range[3] && range[2] < range[3]', getter)
+        setter = function(impl, 'bool IdeaWMIGameZone::setPowerLimit(')
+        self.assertIn('(query != kCPUMethodSetBoost && query != kCPUMethodSetSustained)', setter)
+        self.assertLess(setter.index('evaluateMethod('), setter.index('getPowerLimit(query - 1, readback)'))
+        self.assertIn('readback[0] == watts', setter)
 
-    def test_feature_refresh_does_not_repeat_power_getters_for_reset(self):
-        body = source('ReYogaSMC/Platform/IdeaVPC.cpp').split(
-            'void IdeaVPC::updateFeatureStatus()', 1)[1].split('\nvoid ', 1)[0]
+    def test_feature_refresh_prefers_capdata_and_probes_legacy_once(self):
+        body = function(source('ReYogaSMC/Platform/IdeaVPC.cpp'), 'void IdeaVPC::updateFeatureStatus(')
         self.assertEqual(body.count('getPowerLimit('), 1)  # loop executes at most twice
-        self.assertIn('powerAccess && wmig->getPowerLimit', body)
-        self.assertIn('powerSupported[0] && powerSupported[1]', body)
+        self.assertLess(body.index('getOtherModePowerLimit('), body.index('wmig->getPowerLimit('))
+        self.assertRegex(body, r'!\(hasNative\s*&&\s*nativeWritable\)\s*&&\s*!nativeBound\s*&&\s*wmig\s*&&\s*wmig->getPowerLimit')
+        self.assertIn('(!powerLimitModified[0] || powerSupported[0])', body)
+        self.assertIn('(!powerLimitModified[1] || powerSupported[1])', body)
 
     def test_wmi_isolation_covers_alternative_personalities(self):
         for path in ('ReYogaSMC/ReYogaWMI.cpp', 'ReYogaSMC/Platform/DYVPC.cpp'):
@@ -52,8 +84,10 @@ class BootSafetyTests(unittest.TestCase):
         self.assertIn('vendorWMISupport = !safeMode && !PE_parse_boot_argn("-reynowmi"', idea)
 
     def test_bridge_isolation_precedes_firmware_identity_read(self):
-        self.assertIn('legionBridge = !bridgeDisabled && ec->evaluateInteger("RYID"',
-                      source('ReYogaSMC/Platform/IdeaVPC.cpp'))
+        self.assertIn(
+            normalized_code('legionBridge = !bridgeDisabled && ec->evaluateInteger("RYID"'),
+            normalized_code(source('ReYogaSMC/Platform/IdeaVPC.cpp')),
+        )
 
     def test_trace_surrounds_wmi_calls_including_success(self):
         text = source('ReYogaSMC/WMI.cpp')
@@ -65,12 +99,14 @@ class BootSafetyTests(unittest.TestCase):
 
     def test_successful_firmware_trace_is_bounded(self):
         wmi = source('ReYogaSMC/WMI.cpp')
-        self.assertIn('while (calls < 128)', wmi)
+        self.assertIn('static constexpr UInt32 kFirmwareTraceCallLimit = 128;', source('ReYogaSMC/WMI.h'))
+        self.assertIn('while (calls < kFirmwareTraceCallLimit)', wmi)
         self.assertIn('OSCompareAndSwap(calls, calls + 1', wmi)
         self.assertNotIn('GUID %s matched, verifying flag', wmi)
         idea = source('ReYogaSMC/Platform/IdeaVPC.cpp')
-        self.assertIn('firmwareTrace && sampleSequence < 4', idea)
-        self.assertIn('firmwareRefreshTraces < 4', idea)
+        self.assertIn('static constexpr UInt32 kTracedFirmwareRefreshes = 4;', source('ReYogaSMC/Platform/IdeaVPC.hpp'))
+        self.assertIn('firmwareTrace && sampleSequence < kTracedFirmwareRefreshes', idea)
+        self.assertIn('firmwareRefreshTraces < kTracedFirmwareRefreshes', idea)
         self.assertIn('sampleSequence % (detailedTelemetry ? 4 : 20)', idea)
         self.assertNotIn('0x113f sync found', source('ReYogaSMC/bmfdec.c'))
 
@@ -100,21 +136,41 @@ class BootSafetyTests(unittest.TestCase):
     def test_live_bios_review_is_limited_to_named_reads(self):
         header = source('ReYogaSMC/ReYogaFirmwareProfiles.hpp')
         import json
+
         profile = json.loads(source('HardwareProfiles/legion7-16achg6.json'))
-        self.assertEqual(profile.get('bridge_kind', 'named-fields-readonly'), 'named-fields-readonly')
-        self.assertEqual(profile['verified_writes'], 0)
+        for retired in ('verified_writes', 'ec_base', 'ec_size', 'offsets', 'bridge_kind'):
+            self.assertNotIn(retired, profile)
         self.assertIn('17aa:3a58', header)
-        self.assertIn('legionBridgeVersion > nativeProfile->bridgeVersion', source('ReYogaSMC/Platform/IdeaVPCIdentity.cpp'))
-        template = source('HardwareProfiles/SSDT-ReYoga-readonly.template.dsl')
-        for unsafe in ('OperationRegion', 'RYFS', 'RYFA', 'RYFF'):
+        identity_src = source('ReYogaSMC/Platform/IdeaVPCIdentity.cpp')
+        self.assertIn('bridgeID == 0x52590101', identity_src)
+        for retired_symbol in ('0x52590102', 'RYVW', 'FirmwareDSDTSHA256', 'hasSystemMemoryRegion'):
+            self.assertNotIn(retired_symbol, identity_src)
+        template = normalized_code(source('HardwareProfiles/SSDT-ReYoga-readonly.template.dsl'))
+        for unsafe in ('OperationRegion', 'RYFS', 'RYFA', 'RYFF', 'RYVW', 'RYER'):
             self.assertNotIn(unsafe, template)
 
         text = source('ReYogaSMC/Platform/IdeaVPC.cpp')
-        for property_name in ('ProfileMatchStage', 'ProfileMatchReason', 'ProfileMatchProfilesChecked',
-                              'ProfileMatchOEMMatches', 'FirmwareDSDTSHA256',
-                              'FirmwareDSDTOEMTableID', 'FirmwareDSDTLength', 'FirmwareDSDTChecksum'):
+        for property_name in (
+            'ProfileMatchStage',
+            'ProfileMatchReason',
+            'ProfileMatchProfilesChecked',
+            'ProfileMatchOEMMatches',
+            'FirmwareDSDTOEMTableID',
+            'FirmwareDSDTLength',
+            'FirmwareDSDTChecksum',
+        ):
             self.assertIn(property_name, text)
+        self.assertNotIn('FirmwareDSDTSHA256', text)
         self.assertIn('unsupported firmware is likely', text)
+
+        telemetry = source('ReYogaSMC/Platform/IdeaVPCTelemetry.cpp')
+        controls = source('ReYogaSMC/Platform/IdeaVPCControls.cpp')
+        self.assertIn('backlightTimeoutPrompt', telemetry)
+        self.assertIn('backlightPoller', telemetry)
+        self.assertIn('backlightWakeObserved', telemetry)
+        self.assertIn('backlightTimeoutPrompt', controls)
+        self.assertIn('maximumBacklightTimeoutSeconds', controls)
+        self.assertIn('setBacklightTimeout(target)', controls)
 
         manager = source('ReYogaSMCApp/Hardware/HardwareManager.swift')
         accept = function(manager, 'private func acceptHardwareIdentity(')
@@ -131,7 +187,11 @@ class BootSafetyTests(unittest.TestCase):
         self.assertIn('case DYTC_FUNCTION_PSC:', parse_body)
         self.assertIn('ReYogaProperty::setString(DYTCStatus, "PerfMode", "Quiet")', parse_body)
         self.assertIn('ReYogaProperty::setString(DYTCStatus, "PerfMode", "Balance")', parse_body)
-        cql = parse_body.split('switch (readbackFunction)', 1)[1].split('case DYTC_FUNCTION_CQL:', 1)[1].split('case DYTC_FUNCTION_MMC:', 1)[0]
+        cql = (
+            parse_body.split('switch (readbackFunction)', 1)[1]
+            .split('case DYTC_FUNCTION_CQL:', 1)[1]
+            .split('case DYTC_FUNCTION_MMC:', 1)[0]
+        )
         self.assertIn('Unavailable while lap mode masks the thermal profile', cql)
         self.assertNotIn('"PerfMode", "Performance', cql)
         fan_body = function(source('ReYogaSMC/Platform/ThinkVPC.cpp'), 'IOReturn ThinkVPC::readPlatformFanRPM(')
@@ -142,7 +202,12 @@ class BootSafetyTests(unittest.TestCase):
         think = source('ReYogaSMC/Platform/ThinkVPC.cpp')
         self.assertIn('status = setThermalProfile(target)', think)
         self.assertIn('const bool useMMC = supportsMMCThermal();', vpc)
-        self.assertIn('add("CPUBoostPower", false, "Direct CPU power-limit control is not implemented or validated for this ThinkPad. Firmware-managed performance profiles may be available through DYTC.");', think)
+        self.assertIn(
+            normalized_code(
+                'add("CPUBoostPower", false, "Direct CPU power-limit control is not implemented or validated for this ThinkPad. Firmware-managed performance profiles may be available through DYTC.");'
+            ),
+            normalized_code(think),
+        )
 
     def test_psc_mapping_tracks_revision_and_does_not_reset(self):
         header = ' '.join(source('ReYogaSMC/ReYogaVPC.hpp').split())
@@ -161,11 +226,15 @@ class BootSafetyTests(unittest.TestCase):
     def test_wake_stp_recovery_and_thinkpad_power_state_wiring(self):
         think = source('ReYogaSMC/Platform/ThinkVPC.cpp')
         power_body = function(think, 'IOReturn ThinkVPC::setPowerState(')
-        wake_branch = power_body.split('} else {', 1)[1].split('return kIOPMAckImplied;', 1)[0]
+        self.assertIn('commandGate->runAction', power_body)
+        self.assertIn('self->stopping', power_body)
+        self.assertIn('self->setPowerStateGated(', power_body)
+        wake_branch = function(think, 'IOReturn ThinkVPC::setPowerStateGated(').split('} else {', 1)[1]
         self.assertIn('restoreThermalOnWake()', wake_branch)
-        self.assertIn('commandGate->runAction', wake_branch)
-        self.assertIn('DHKF_MASK_offset', wake_branch)
-        self.assertIn('hotkey_alter_all_mask', wake_branch)
+        self.assertIn('enableNotificationMasks();', wake_branch)
+        masks = function(think, 'void ThinkVPC::enableNotificationMasks(')
+        for bank in ('hotkey_all_mask', 'DHKN_MASK_offset', 'hotkey_alter_all_mask', 'DHKF_MASK_offset'):
+            self.assertIn(bank, masks)
 
         vpc = source('ReYogaSMC/ReYogaVPC.cpp')
         clear_body = function(vpc, 'bool ReYogaVPC::clearSTP(')
@@ -178,10 +247,10 @@ class BootSafetyTests(unittest.TestCase):
 
         restore_body = function(vpc, 'bool ReYogaVPC::restoreThermalOnWake(')
         self.assertIn('if (!DYTCCap)', restore_body)
-        self.assertIn('if (DYTCCap & BIT(DYTC_FUNCTION_STP))', restore_body)
-        self.assertIn('clearedSTP = clearSTP()', restore_body)
-        self.assertIn('if (DYTCCap & BIT(DYTC_FUNCTION_CQL))', restore_body)
-        self.assertIn('clearedCQL = clearCQL()', restore_body)
+        self.assertIn('requestSTP = disableSTPMode && (DYTCCap & BIT(DYTC_FUNCTION_STP))', restore_body)
+        self.assertIn('clearedSTP = requestSTP && clearSTP()', restore_body)
+        self.assertIn('requestCQL = disableLapMode && (DYTCCap & BIT(DYTC_FUNCTION_CQL))', restore_body)
+        self.assertIn('clearedCQL = requestCQL && clearCQL()', restore_body)
         self.assertIn('supportsThermalProfiles()', restore_body)
         self.assertIn('setThermalProfile(', restore_body)
         self.assertIn('setProperty("LastThermalWakeRecovery", diagnostic)', restore_body)
@@ -189,9 +258,9 @@ class BootSafetyTests(unittest.TestCase):
         init_body = function(vpc, 'void ReYogaVPC::initDYTC(')
         self.assertIn('disableLapMode = PE_parse_boot_argn("-reynolap"', init_body)
         self.assertIn('disableSTPMode = PE_parse_boot_argn("-reynostp"', init_body)
-        self.assertIn('if (DYTCCap & BIT(DYTC_FUNCTION_STP))', init_body)
+        self.assertIn('if (disableSTPMode && (DYTCCap & BIT(DYTC_FUNCTION_STP)) && !clearSTP())', init_body)
         self.assertIn('clearSTP()', init_body)
-        self.assertIn('if (DYTCCap & BIT(DYTC_FUNCTION_CQL))', init_body)
+        self.assertIn('if (disableLapMode && (DYTCCap & BIT(DYTC_FUNCTION_CQL)) && !clearCQL())', init_body)
         self.assertIn('clearCQL()', init_body)
 
     def test_standalone_ssdtless_and_hotkey_migration(self):
@@ -205,7 +274,9 @@ class BootSafetyTests(unittest.TestCase):
         self.assertIn('eid == TP_HKEY_EV_SETTING.rawValue && resolvedAction == .settings', config)
         self.assertIn('resolvedAction = .systemsettings', config)
         self.assertIn('resetDefaultEvents', config)
-        notify = source('ReYogaSMCApp/Hardware/Driver/DriverNotifications.swift') + source('ReYogaSMCApp/Events/DriverEventActions.swift')
+        notify = source('ReYogaSMCApp/Hardware/Driver/DriverNotifications.swift') + source(
+            'ReYogaSMCApp/Events/DriverEventActions.swift'
+        )
         self.assertIn('com.apple.systempreferences', notify)
         defaults = source('ReYogaSMCApp/Events/DefaultEvents.swift')
         self.assertIn('TP_HKEY_EV_NOTIFICATION_CENTER.rawValue', defaults)
@@ -342,8 +413,12 @@ int main() {{
             exe = folder / 'mute_led_test.exe'
             src.write_text(harness, encoding='utf-8')
             abi = ['-mno-ms-bitfields'] if sys.platform == 'win32' else []
-            build = subprocess.run([compiler, *abi, '-std=c++14', '-Wall', '-Wextra', '-Werror', str(src), '-o', str(exe)],
-                                   capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                [compiler, *abi, '-std=c++14', '-Wall', '-Wextra', '-Werror', str(src), '-o', str(exe)],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

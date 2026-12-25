@@ -1,27 +1,23 @@
 title: "[Q&A]: "
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Ask a question or seek help from the community regarding ReYogaSMC configuration.
   - type: input
-    id: laptop-model
+    id: model
     attributes:
-      label: Laptop Model
-      placeholder: e.g. ThinkPad X1 Carbon Gen 7
+      label: Laptop model
+      placeholder: ThinkPad X1 Carbon Gen 7 (20QD)
     validations:
       required: true
   - type: input
-    id: macos-opencore
+    id: versions
     attributes:
-      label: macOS & OpenCore Version
-      placeholder: e.g. macOS Sonoma 14.5 / OpenCore 1.0.0
+      label: macOS, OpenCore and ReYogaSMC versions
+      placeholder: macOS 15.4, OpenCore 1.0.4, ReYogaSMC 2.2.2
     validations:
       required: true
   - type: textarea
     id: question
     attributes:
-      label: What is your question or issue?
-      description: Describe what you are trying to configure or what behavior you are seeing.
+      label: Question
+      description: What you are trying to set up, what you tried, and what you see.
     validations:
       required: true

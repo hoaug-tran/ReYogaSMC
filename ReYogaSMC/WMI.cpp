@@ -27,6 +27,9 @@
 #include <libkern/OSAtomic.h>
 #include <pexpert/pexpert.h>
 
+// ACPI-WMI mapper method names per ACPI-WMI convention: _WDG descriptors,
+// _WED event data, WQxx query, WSxx set, WMxx method, WExx event enable,
+// WCxx expensive collection. xx comes from a validated two-character descriptor.
 #define kWMIMethod "_WDG"
 
 #define ACPINotifyName "_WED"  // Arg0 = notification code
@@ -45,26 +48,39 @@ struct __attribute__((packed)) WMI_DATA {
             unsigned char reserved;
         };
     };
+
     UInt8 instance_count;
     UInt8 flags;
 };
 
+// Native descriptor size includes GUID, object/notify union, instance count and flags;
+// _WDG parser rejects incomplete records and caps the number processed at 256.
 #define WMI_DATA_SIZE sizeof(WMI_DATA)
 
 extern "C" int ds_dec(void *pin, int lin, void *pout, int lout, int flg);
 
-// Convert UUID to little endian
+// Compressed BMOF container (pali/bmfdec): little-endian words "FOMB", version 1,
+// compressed payload length and decompressed length, followed by DS-01 data.
+static constexpr uint32_t kBMOFSignature = 0x424D4F46;
+static constexpr uint32_t kBMOFVersion = 1;
+static constexpr uint32_t kBMOFHeaderBytes = 16;
+// The decoded image starts with five header words; larger images are diagnostic only.
+static constexpr uint32_t kBMOFMinimumDecodedBytes = 20;
+static constexpr uint32_t kBMOFMaximumDecodedBytes = 1024 * 1024;
+
 void le_uuid_dec(uuid_t *in, uuid_t *out) {
     auto source = reinterpret_cast<const UInt8 *>(in);
     auto destination = reinterpret_cast<UInt8 *>(out);
+
     for (unsigned i = 0; i < 4; ++i)
         destination[i] = source[3 - i];
-    destination[4] = source[5]; destination[5] = source[4];
-    destination[6] = source[7]; destination[7] = source[6];
+    destination[4] = source[5];
+    destination[5] = source[4];
+    destination[6] = source[7];
+    destination[7] = source[6];
     memcpy(destination + 8, source + 8, 8);
 }
 
-// parseWMIFlags - Parse WMI flags to a string
 OSString *parseWMIFlags(UInt8 flags) {
     char output[80];
 
@@ -97,14 +113,18 @@ bool WMI::traceFirmwareCall() {
     if (!firmwareTrace)
         return false;
     UInt32 calls = firmwareTraceCalls;
-    while (calls < 128) {
+
+    while (calls < kFirmwareTraceCallLimit) {
         if (OSCompareAndSwap(calls, calls + 1, &firmwareTraceCalls)) {
-            if (calls == 127)
+            if (calls + 1 == kFirmwareTraceCallLimit)
                 AlwaysLog("Firmware trace limit reached; suppressing subsequent calls");
+
             return true;
         }
+
         calls = firmwareTraceCalls;
     }
+
     return false;
 }
 
@@ -120,6 +140,7 @@ bool WMI::initialize() {
 
     if (!mData || !mEvent || !extractData()) {
         AlwaysLog("WMI method %s not found", kWMIMethod);
+
         return false;
     }
 
@@ -131,20 +152,23 @@ WMI::~WMI() {
     OSSafeReleaseNULL(mEvent);
 }
 
-// Parse the _WDG method output for WMI data blocks
 bool WMI::extractData() {
     OSObject *wdg = nullptr;
     OSData *data;
 
     const bool trace = traceFirmwareCall();
+
     if (trace)
         AlwaysLog("Firmware begin: ACPI=%s", kWMIMethod);
     const IOReturn status = mDevice->evaluateObject(kWMIMethod, &wdg);
+
     if (trace)
         AlwaysLog("Firmware end: ACPI=%s status=0x%x", kWMIMethod, status);
+
     if (status != kIOReturnSuccess) {
         AlwaysLog("Failed to evaluate ACPI object %s", kWMIMethod);
         OSSafeReleaseNULL(wdg);
+
         return false;
     }
 
@@ -153,28 +177,32 @@ bool WMI::extractData() {
     if (!data) {
         AlwaysLog("%s did not return a data blob", kWMIMethod);
         OSSafeReleaseNULL(wdg);
+
         return false;
     }
 
     if (data->getLength() > WMI_DATA_SIZE * 256 || data->getLength() % WMI_DATA_SIZE != 0) {
         AlwaysLog("Malformed _WDG length=%u entrySize=%lu", data->getLength(), sizeof(WMI_DATA));
         data->release();
+
         return false;
     }
+
     int count = data->getLength() / WMI_DATA_SIZE;
 
     for (int i = 0; i < count; i++) {
         if (!parseWDGEntry((struct WMI_DATA *)data->getBytesNoCopy(i * WMI_DATA_SIZE, WMI_DATA_SIZE))) {
             data->release();
+
             return false;
         }
     }
 
     data->release();
+
     return true;
 }
 
-// Parse WDG datablock into an OSArray
 bool WMI::parseWDGEntry(struct WMI_DATA *block) {
     if (!block)
         return false;
@@ -182,11 +210,14 @@ bool WMI::parseWDGEntry(struct WMI_DATA *block) {
     char notify_id_string[3];
     char object_id_string[3];
     OSDictionary *dict = OSDictionary::withCapacity(7);
+
     if (!dict)
         return false;
     OSObject *value = parseWMIFlags(block->flags);
+
     if (!value) {
         dict->release();
+
         return false;
     }
 
@@ -199,7 +230,7 @@ bool WMI::parseWDGEntry(struct WMI_DATA *block) {
 
     if (block->flags & ACPI_WMI_EVENT) {
         complete = ReYogaProperty::setNumber(dict, kWMINotifyId, block->notify_id, 8) && complete;
-        snprintf(notify_id_string, 3, "%2x", block->notify_id);
+        snprintf(notify_id_string, 3, "%02x", block->notify_id);
     } else {
         snprintf(object_id_string, 3, "%c%c", block->object_id[0], block->object_id[1]);
         complete = ReYogaProperty::setString(dict, kWMIObjectId, object_id_string) && complete;
@@ -215,16 +246,19 @@ bool WMI::parseWDGEntry(struct WMI_DATA *block) {
     const bool stored = complete && flagsStored && mData->setObject(guid_string, dict) &&
                         (!(block->flags & ACPI_WMI_EVENT) || mEvent->setObject(notify_id_string, dict));
     dict->release();
+
     return stored;
 }
 
 OSDictionary *WMI::getMethod(const char *guid, UInt8 flg, bool mute) {
     if (mData && mData->getCount() > 0) {
         OSDictionary *entry = OSDynamicCast(OSDictionary, mData->getObject(guid));
+
         if (!entry)
             return nullptr;
 
         OSNumber *flags = OSDynamicCast(OSNumber, entry->getObject(kWMIFlags));
+
         if (flags && (!flg || (flags->unsigned32BitValue() & flg)))
             return entry;
     }
@@ -240,6 +274,7 @@ bool WMI::hasMethod(const char *guid, UInt8 flg) {
 
     if (flg == ACPI_WMI_EVENT) {
         DebugLog("Found event with guid %s", guid);
+
         return true;
     }
 
@@ -247,6 +282,7 @@ bool WMI::hasMethod(const char *guid, UInt8 flg) {
 
     if (methodId) {
         DebugLog("Found method %s with guid %s", methodId->getCStringNoCopy(), guid);
+
         return true;
     }
 
@@ -257,10 +293,12 @@ bool WMI::executeMethod(const char *guid, OSObject **result, OSObject *params[],
     char methodName[5];
 
     OSDictionary *method = getMethod(guid, 0, mute);
+
     if (!method)
         return false;
 
     OSNumber *flags = OSDynamicCast(OSNumber, method->getObject(kWMIFlags));
+
     if (flags == nullptr)
         return false;
 
@@ -279,12 +317,17 @@ bool WMI::executeMethod(const char *guid, OSObject **result, OSObject *params[],
         if (notifyId == nullptr)
             return false;
         snprintf(methodName, 5, ACPIEventName, notifyId->unsigned8BitValue());
+
         if (mDevice->validateObject(methodName) == kIOReturnNotFound)
             return true;
     } else {
+        if (!objectId)
+            return false;
+
         if (!mute)
             DebugLog("Type 0x%x not implemented, trying buffer type", flags->unsigned8BitValue());
         snprintf(methodName, 5, ACPIBufferName, objectId->getCStringNoCopy());
+
         if (mDevice->validateObject(methodName) == kIOReturnNotFound)
             return false;
     }
@@ -292,11 +335,14 @@ bool WMI::executeMethod(const char *guid, OSObject **result, OSObject *params[],
     if (!mute)
         DebugLog("Calling method %s", methodName);
     const bool trace = traceFirmwareCall();
+
     if (trace)
         AlwaysLog("Firmware begin: ACPI=%s guid=%s", methodName, guid);
     const IOReturn status = mDevice->evaluateObject(methodName, result, params, paramCount);
+
     if (trace)
         AlwaysLog("Firmware end: ACPI=%s guid=%s status=0x%x", methodName, guid, status);
+
     if (status != kIOReturnSuccess)
         return false;
 
@@ -306,15 +352,19 @@ bool WMI::executeMethod(const char *guid, OSObject **result, OSObject *params[],
 bool WMI::executeInteger(const char *guid, UInt32 *result, OSObject *params[], IOItemCount paramCount, bool mute) {
     bool ret = false;
     OSObject *obj = nullptr;
+
     if (executeMethod(guid, &obj, params, paramCount, mute)) {
         OSNumber *num = OSDynamicCast(OSNumber, obj);
+
         if (num != nullptr) {
             ret = true;
             *result = num->unsigned32BitValue();
         }
     }
+
     if (obj)
         obj->release();
+
     return ret;
 }
 
@@ -356,6 +406,7 @@ UInt8 WMI::getInstanceCount(const char *guid) {
         return 0;
 
     OSNumber *instanceCount = OSDynamicCast(OSNumber, method->getObject(kWMIInstanceCount));
+
     if (instanceCount == nullptr)
         return 0;
 
@@ -371,29 +422,37 @@ void WMI::start() {
 
 bool WMI::parseBMF() {
     OSObject *bmf = nullptr;
+
     if (!executeMethod(BMF_DATA_WMI_BUFFER, &bmf)) {
         AlwaysLog("Failed to evaluate BMF data");
+
         return false;
     }
 
     OSData *data;
+
     if (!(data = OSDynamicCast(OSData, bmf))) {
         AlwaysLog("BMF not a data blob");
         OSSafeReleaseNULL(bmf);
+
         return false;
     }
 
     uint32_t len = data->getLength();
-    if (len <= 16) {
+
+    if (len <= kBMOFHeaderBytes) {
         AlwaysLog("BMF too short");
         data->release();
+
         return false;
     }
 
     uint32_t *pin = (uint32_t *)(data->getBytesNoCopy());
-    if (pin[0] != 0x424D4F46 || pin[1] != 0x01 || pin[2] != len - 16) {
+
+    if (pin[0] != kBMOFSignature || pin[1] != kBMOFVersion || pin[2] != len - kBMOFHeaderBytes) {
         AlwaysLog("BMF format invalid");
         data->release();
+
         return false;
     }
 
@@ -402,22 +461,29 @@ bool WMI::parseBMF() {
 #endif
     uint32_t size = pin[3];
     // Bounded diagnostic metadata cannot exhaust kernel memory on malformed firmware.
-    if (size < 20 || size > 1024 * 1024) {
+    if (size < kBMOFMinimumDecodedBytes || size > kBMOFMaximumDecodedBytes) {
         AlwaysLog("BMF decoded size rejected: %u", size);
         data->release();
+
         return false;
     }
+
     char *pout = new char[size];
+
     if (!pout) {
         data->release();
+
         return false;
     }
-    if (ds_dec((char *)pin + 16, len - 16, pout, size, 0) != size) {
+
+    if (ds_dec((char *)pin + kBMOFHeaderBytes, len - kBMOFHeaderBytes, pout, size, 0) != size) {
         AlwaysLog("BMF Decompress failed");
         delete[] pout;
         data->release();
+
         return false;
     }
+
     pin = nullptr;
 #ifdef DEBUG
     mDevice->setProperty("MOF size", size, sizeof(uint32_t) * 8);
@@ -426,66 +492,82 @@ bool WMI::parseBMF() {
     mDevice->removeProperty("MOF");
 
     OSObject *result = mof.parse_bmf();
+
     if (result)
         mDevice->setProperty("MOF", result);
+
     if (!mof.parsed) {
         mDevice->setProperty("BMF data", data);
         AlwaysLog("WMI BMF metadata incomplete; continuing with _WDG descriptors");
     }
+
     OSSafeReleaseNULL(result);
     OSSafeReleaseNULL(data);
 
     delete[] pout;
+
     return true;
 }
 
-IOReturn WMI::evaluateMethod(const char *guid, UInt8 instance, UInt32 methodId, OSObject **result, OSObject *input, bool mute) {
+IOReturn WMI::evaluateMethod(const char *guid, UInt8 instance, UInt32 methodId, OSObject **result, OSObject *input,
+                             bool mute) {
     IOReturn ret;
 
     OSDictionary *method = getMethod(guid, ACPI_WMI_METHOD, mute);
+
     if (!method)
         return kIOReturnNotFound;
 
     OSString *objectId = OSDynamicCast(OSString, method->getObject(kWMIObjectId));
+
     if (!objectId)
         return kIOReturnNotFound;
 
     OSNumber *instanceCount = OSDynamicCast(OSNumber, method->getObject(kWMIInstanceCount));
+
     if (instanceCount == nullptr || instanceCount->unsigned8BitValue() <= instance)
         return kIOReturnBadArgument;
 
     char methodName[5];
     snprintf(methodName, 5, ACPIMethodName, objectId->getCStringNoCopy());
 
-    OSObject *params[3] = {
-        OSNumber::withNumber(instance, 8),
-        OSNumber::withNumber(methodId, 32),
-        input};
+    OSObject *params[3] = {OSNumber::withNumber(instance, 8), OSNumber::withNumber(methodId, 32), input};
 
     if (!params[0] || !params[1]) {
         OSSafeReleaseNULL(params[0]);
         OSSafeReleaseNULL(params[1]);
+
         return kIOReturnNoMemory;
     }
+
     OSData *emptyInput = nullptr;
+
     if (!input) {
         emptyInput = OSData::withCapacity(0);
+
         if (!emptyInput) {
             params[0]->release();
             params[1]->release();
+
             return kIOReturnNoMemory;
         }
+
         params[2] = emptyInput;
     }
+
     const bool trace = traceFirmwareCall();
+
     if (trace)
         AlwaysLog("Firmware begin: ACPI=%s guid=%s method=%u instance=%u", methodName, guid, methodId, instance);
     // ACPI WMI WMxx methods take instance, method ID and input buffer. Firmware
     // may dereference Arg2 even for read operations; use an empty buffer, never
     // omit the third argument.
     ret = mDevice->evaluateObject(methodName, result, params, 3);
+
     if (trace)
-        AlwaysLog("Firmware end: ACPI=%s guid=%s method=%u instance=%u status=0x%x", methodName, guid, methodId, instance, ret);
+        AlwaysLog("Firmware end: ACPI=%s guid=%s method=%u instance=%u status=0x%x", methodName, guid, methodId,
+                  instance, ret);
+
     if (ret != kIOReturnSuccess)
         AlwaysLog("WMI guid=%s method=%u instance=%u ACPI=%s status=0x%x", guid, methodId, instance, methodName, ret);
     OSSafeReleaseNULL(emptyInput);
@@ -495,15 +577,18 @@ IOReturn WMI::evaluateMethod(const char *guid, UInt8 instance, UInt32 methodId, 
     return ret;
 }
 
-IOReturn WMI::evaluateInteger(const char *guid, UInt8 instance, UInt32 methodId, UInt32 *result, OSObject *input, bool mute) {
+IOReturn WMI::evaluateInteger(const char *guid, UInt8 instance, UInt32 methodId, UInt32 *result, OSObject *input,
+                              bool mute) {
     IOReturn ret;
     OSObject *obj = nullptr;
 
     if (!result)
         return kIOReturnBadArgument;
     ret = evaluateMethod(guid, instance, methodId, &obj, input, mute);
+
     if (ret == kIOReturnSuccess) {
         OSNumber *num = OSDynamicCast(OSNumber, obj);
+
         if (num != nullptr)
             *result = num->unsigned32BitValue();
         else
@@ -512,6 +597,7 @@ IOReturn WMI::evaluateInteger(const char *guid, UInt8 instance, UInt32 methodId,
 
     if (obj)
         obj->release();
+
     return ret;
 }
 
@@ -519,18 +605,22 @@ IOReturn WMI::queryBlock(const char *guid, UInt8 instance, OSObject **result, bo
     IOReturn ret;
 
     OSDictionary *method = getMethod(guid, 0, mute);
+
     if (!method)
         return kIOReturnNotFound;
 
     OSString *objectId = OSDynamicCast(OSString, method->getObject(kWMIObjectId));
+
     if (!objectId)
         return kIOReturnNotFound;
 
     OSNumber *instanceCount = OSDynamicCast(OSNumber, method->getObject(kWMIInstanceCount));
+
     if (instanceCount == nullptr || instanceCount->unsigned8BitValue() <= instance)
         return kIOReturnBadArgument;
 
     OSNumber *flags = OSDynamicCast(OSNumber, method->getObject(kWMIFlags));
+
     if (flags->unsigned8BitValue() & (ACPI_WMI_EVENT | ACPI_WMI_METHOD))
         return kIOReturnError;
 
@@ -544,9 +634,11 @@ IOReturn WMI::queryBlock(const char *guid, UInt8 instance, OSObject **result, bo
     if (!params[0])
         return kIOReturnNoMemory;
     const bool trace = traceFirmwareCall();
+
     if (trace)
         AlwaysLog("Firmware begin: ACPI=%s guid=%s instance=%u", methodName, guid, instance);
     ret = mDevice->evaluateObject(methodName, result, params, 1);
+
     if (trace)
         AlwaysLog("Firmware end: ACPI=%s guid=%s instance=%u status=0x%x", methodName, guid, instance, ret);
     params[0]->release();

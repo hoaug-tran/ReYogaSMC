@@ -2,76 +2,97 @@
 #ifndef ReYogaFirmwareProfiles_hpp
 #define ReYogaFirmwareProfiles_hpp
 
+#include <stdint.h>
+
+/* Reviewed model identity, read-only named-field telemetry and an optional EC fan-curve
+ * layout. Matching a row never authorizes firmware writes by itself: an EC layout needs
+ * ecFanCurveVerified, or the -reyecfan test opt-in, plus the runtime ERAX region check.
+ * String storage and this table have static lifetime; consumers borrow them.
+ */
 struct ReYogaNativeProfile {
-    const char *id;
-    const char *name;
-    const char *oemTableID;
-    const char *machineType;
-    const char *biosFamily;
-    const char *fields[4]; // Absolute ACPI paths: fan 1/2 RPM, CPU/GPU Celsius.
-    unsigned scales[4];
-    const char *amlHashes; // Reviewed AML SHA-256 digests separated by |.
-    const char *pciSubsystemIDs; // Model-specific Lenovo subsystem IDs separated by |.
-    unsigned bridgeVersion; // Maximum reviewed bridge interface (1: named reads, 2: raw offsets).
+    const char *id;             // Stable HardwareProfiles JSON identifier, not a display label.
+    const char *name;           // Canonical model name shown after identity matching.
+    const char *oemTableID;     // Profile OEM table ID, compared to the DSDT ID after trailing padding is removed.
+    const char *machineType;    // Four-character Lenovo machine type.
+    const char *biosFamily;     // Four-character BIOS version prefix; not a complete BIOS version.
+    const char *fields[4];      // Absolute ACPI paths ordered fan 1, fan 2, CPU, GPU.
+    unsigned scales[4];         // Multiply raw fields by these factors to obtain RPM or Celsius.
+    const char *pciSubsystemIDs;// Optional model-specific Lenovo IDs (17aa:xxxx), separated by |.
+    unsigned ecFanCurveLayout;  // 0 for none, 1 for the Legion Gen 6 EC layout (LegionFan::ECv0).
+    uint32_t ecRAMBase;         // Physical base of the DSDT ERAX SystemMemory region.
+    bool ecFanCurveVerified;    // EC fan-curve writes confirmed on the target hardware.
+    uint8_t fullSpeedModeMask;  // Thermal modes in which firmware runs Full Speed; 0 when not measured.
 };
 
+// fullSpeedModeMask bits, one per Game Zone thermal mode.
+enum : uint8_t {
+    kFullSpeedModeQuiet = 0x01,
+    kFullSpeedModeBalanced = 0x02,
+    kFullSpeedModePerformance = 0x04,
+    kFullSpeedModeExtreme = 0x08,
+    kFullSpeedModeCustom = 0x10,
+};
+
+// One deterministic row per reviewed machine-type/BIOS-family pair with native telemetry.
 static constexpr ReYogaNativeProfile ReYogaNativeProfiles[] = {
-    {"ideapad-gaming3-gen5", "Lenovo IdeaPad Gaming 3 15ARH05", "CB-01", "82EY", "FCCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"ideapad-gaming3-gen6", "Lenovo IdeaPad Gaming 3 15ACH6", "CB-01", "82K2", "H3CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"ideapad-gaming3-gen6", "Lenovo IdeaPad Gaming 3 15ACH6", "CB-01", "82K1", "H3CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion-pro5-gen8-arh", "Lenovo Legion Pro 5 16ARX8", "CB-01", "82WM", "LPCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion-pro5-gen8-irx", "Lenovo Legion Pro 5 16IRX8", "CB-01", "82WK", "KWCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion-pro5-gen8-irx", "Lenovo Legion Pro 5 16IRX8", "CB-01", "82WL", "KWCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion-pro5-gen9-irx", "Lenovo Legion Pro 5 16IRX9", "CB-01", "83DF", "N2CN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion-pro7-gen8-irx", "Lenovo Legion Pro 7 16IRX8H", "CB-01", "82WQ", "KWCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion-pro7-gen8-irx", "Lenovo Legion Pro 7 16IRX8H", "CB-01", "82WR", "KWCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion-pro7-gen9-irx", "Lenovo Legion Pro 7 16IRX9", "CB-01", "83FD", "NSCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen5-ach", "Lenovo Legion 5 15ARH05", "CB-01", "82B5", "EUCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen5-ach", "Lenovo Legion 5 15ARH05", "CB-01", "82B5", "FSCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen5-ach", "Lenovo Legion 5 15ARH05", "CB-01", "82B1", "EUCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen5-ach", "Lenovo Legion 5 15ARH05", "CB-01", "82B1", "FSCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen5-ach", "Lenovo Legion 5 15ARH05", "CB-01", "82GN", "EUCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen5-ach", "Lenovo Legion 5 15ARH05", "CB-01", "82GN", "FSCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "81Y6", "EFCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "81Y6", "E9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "82AU", "EFCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "82AU", "E9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "82B3", "EFCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "82B3", "E9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "81Y8", "EFCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "81Y8", "E9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen6-ach", "Lenovo Legion 5 15ACH6", "CB-01", "82JW", "GKCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen6-ach", "Lenovo Legion 5 15ACH6", "CB-01", "82JW", "HHCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen6-ach", "Lenovo Legion 5 15ACH6", "CB-01", "82JU", "GKCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen6-ach", "Lenovo Legion 5 15ACH6", "CB-01", "82JU", "HHCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen6-ach", "Lenovo Legion 5 15ACH6", "CB-01", "82NW", "GKCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen6-ach", "Lenovo Legion 5 15ACH6", "CB-01", "82NW", "HHCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen7-arh", "Lenovo Legion 5 15ARH7", "CB-01", "82RE", "JUCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen7-arh", "Lenovo Legion 5 15ARH7", "CB-01", "82RE", "K9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen7-arh", "Lenovo Legion 5 15ARH7", "CB-01", "82RD", "JUCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5-gen7-arh", "Lenovo Legion 5 15ARH7", "CB-01", "82RD", "K9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5pro-gen6-ach", "Lenovo Legion 5 Pro 16ACH6H", "CB-01", "82JQ", "GKCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5pro-gen6-ach", "Lenovo Legion 5 Pro 16ACH6H", "CB-01", "82JS", "GKCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5pro-gen7-iah", "Lenovo Legion 5 Pro 16IAH7H", "CB-01", "82RF", "J2CN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5pro-gen7-iah", "Lenovo Legion 5 Pro 16IAH7H", "CB-01", "82RF", "KFCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5pro-gen7-iah", "Lenovo Legion 5 Pro 16IAH7H", "CB-01", "82RG", "J2CN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion5pro-gen7-iah", "Lenovo Legion 5 Pro 16IAH7H", "CB-01", "82RG", "KFCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion7-16achg6-gkcn", "Lenovo Legion 7 2021 16ACHg6", "CB-01", "82N6", "GKCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "17aa:3a58", 1},
-    {"legion7-gen5-imh", "Lenovo Legion 7 15IMH05", "CB-01", "81YT", "E9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion7-gen5-imh", "Lenovo Legion 7 15IMH05", "CB-01", "81YU", "E9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion7-gen6-ith", "Lenovo Legion 7 16ITHg6", "CB-01", "82K6", "H1CN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"legion7-gen7-arh", "Lenovo Legion 7 16ARHA7", "CB-01", "82UH", "K9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"loq-gen8-aph", "Lenovo LOQ 15APH8", "CB-01", "82XT", "LYCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"loq-gen8-irh", "Lenovo LOQ 15IRH8", "CB-01", "82XV", "LZCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"loq-gen8-irh", "Lenovo LOQ 15IRH8", "CB-01", "82XW", "LZCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"loq-gen8-irh", "Lenovo LOQ 15IRH8", "CB-01", "82XU", "LZCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"loq-gen9-ahp", "Lenovo LOQ 15AHP9", "CB-01", "83DX", "NZCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"thinkpad-e14-gen5-amd", "Lenovo ThinkPad E14 Gen 5 (AMD)", "TP-R2C", "21JR", "R2CE", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {1, 1, 1, 1}, "", "", 1},
-    {"thinkpad-e14-gen5-amd", "Lenovo ThinkPad E14 Gen 5 (AMD)", "TP-R2C", "21JS", "R2CE", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {1, 1, 1, 1}, "", "", 1},
-    {"yoga-slim7-gen5", "Lenovo Yoga Slim 7 14ARE05", "CB-01", "82A2", "DMCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"yoga-slim7-gen5", "Lenovo Yoga Slim 7 14ARE05", "CB-01", "82A2", "EMCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"yoga-slim7-gen5", "Lenovo Yoga Slim 7 14ARE05", "CB-01", "82A8", "DMCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
-    {"yoga-slim7-gen5", "Lenovo Yoga Slim 7 14ARE05", "CB-01", "82A8", "EMCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", "", 1},
+    {"ideapad-gaming3-gen5", "Lenovo IdeaPad Gaming 3 15ARH05", "CB-01", "82EY", "FCCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"ideapad-gaming3-gen6", "Lenovo IdeaPad Gaming 3 15ACH6", "CB-01", "82K2", "H3CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"ideapad-gaming3-gen6", "Lenovo IdeaPad Gaming 3 15ACH6", "CB-01", "82K1", "H3CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion-pro5-gen8-arh", "Lenovo Legion Pro 5 16ARX8", "CB-01", "82WM", "LPCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion-pro5-gen8-irx", "Lenovo Legion Pro 5 16IRX8", "CB-01", "82WK", "KWCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion-pro5-gen8-irx", "Lenovo Legion Pro 5 16IRX8", "CB-01", "82WL", "KWCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion-pro5-gen9-irx", "Lenovo Legion Pro 5 16IRX9", "CB-01", "83DF", "N2CN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion-pro7-gen8-irx", "Lenovo Legion Pro 7 16IRX8H", "CB-01", "82WQ", "KWCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion-pro7-gen8-irx", "Lenovo Legion Pro 7 16IRX8H", "CB-01", "82WR", "KWCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion-pro7-gen9-irx", "Lenovo Legion 7 16IRX9", "CB-01", "83FD", "NSCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion-y7000-2025-rpl", "Lenovo Legion Y7000 2025", "CB-01", "83LY", "PTCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "17aa:38cd|17aa:38cb", 0, 0x00000000, false, 0x00},
+    {"legion-y7000-2025-rpl", "Lenovo Legion Y7000 2025", "CB-01", "83DG", "PTCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "17aa:38cd|17aa:38cb", 0, 0x00000000, false, 0x00},
+    {"legion5-gen5-ach", "Lenovo Legion 5 15ARH05", "CB-01", "82B5", "EUCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen5-ach", "Lenovo Legion 5 15ARH05", "CB-01", "82B5", "FSCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen5-ach", "Lenovo Legion 5 15ARH05", "CB-01", "82B1", "EUCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen5-ach", "Lenovo Legion 5 15ARH05", "CB-01", "82B1", "FSCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen5-ach", "Lenovo Legion 5 15ARH05", "CB-01", "82GN", "EUCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen5-ach", "Lenovo Legion 5 15ARH05", "CB-01", "82GN", "FSCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "81Y6", "EFCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "81Y6", "E9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "82AU", "EFCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "82AU", "E9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "82B3", "EFCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "82B3", "E9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "81Y8", "EFCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen5-imh", "Lenovo Legion 5 15IMH05", "CB-01", "81Y8", "E9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen6-ach", "Lenovo Legion 5 15ACH6", "CB-01", "82JW", "GKCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 1, 0xFE00D400, false, 0x00},
+    {"legion5-gen6-ach", "Lenovo Legion 5 15ACH6", "CB-01", "82JW", "HHCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 1, 0xFE00D400, false, 0x00},
+    {"legion5-gen6-ach", "Lenovo Legion 5 15ACH6", "CB-01", "82JU", "GKCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 1, 0xFE00D400, false, 0x00},
+    {"legion5-gen6-ach", "Lenovo Legion 5 15ACH6", "CB-01", "82JU", "HHCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 1, 0xFE00D400, false, 0x00},
+    {"legion5-gen6-ach", "Lenovo Legion 5 15ACH6", "CB-01", "82NW", "GKCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 1, 0xFE00D400, false, 0x00},
+    {"legion5-gen6-ach", "Lenovo Legion 5 15ACH6", "CB-01", "82NW", "HHCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 1, 0xFE00D400, false, 0x00},
+    {"legion5-gen7-arh", "Lenovo Legion 5 15ARH7", "CB-01", "82RE", "JUCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen7-arh", "Lenovo Legion 5 15ARH7", "CB-01", "82RE", "K9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen7-arh", "Lenovo Legion 5 15ARH7", "CB-01", "82RD", "JUCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5-gen7-arh", "Lenovo Legion 5 15ARH7", "CB-01", "82RD", "K9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5pro-gen6-ach", "Lenovo Legion 5 Pro 16ACH6H", "CB-01", "82JQ", "GKCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 1, 0xFE00D400, false, 0x00},
+    {"legion5pro-gen6-ach", "Lenovo Legion 5 Pro 16ACH6H", "CB-01", "82JS", "GKCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 1, 0xFE00D400, false, 0x00},
+    {"legion5pro-gen7-iah", "Lenovo Legion 5 Pro 16IAH7H", "CB-01", "82RF", "J2CN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5pro-gen7-iah", "Lenovo Legion 5 Pro 16IAH7H", "CB-01", "82RF", "KFCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5pro-gen7-iah", "Lenovo Legion 5 Pro 16IAH7H", "CB-01", "82RG", "J2CN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion5pro-gen7-iah", "Lenovo Legion 5 Pro 16IAH7H", "CB-01", "82RG", "KFCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion7-16achg6-gkcn", "Lenovo Legion 7 2021 16ACHg6", "CB-01", "82N6", "GKCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "17aa:3a58", 1, 0xFE00D400, true, 0x10},
+    {"legion7-gen5-imh", "Lenovo Legion 7 15IMH05", "CB-01", "81YT", "E9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion7-gen5-imh", "Lenovo Legion 7 15IMH05", "CB-01", "81YU", "E9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion7-gen6-ith", "Lenovo Legion 7 16ITHg6", "CB-01", "82K6", "H1CN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"legion7-gen7-arh", "Lenovo Legion 7 16ARHA7", "CB-01", "82UH", "K9CN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"loq-gen8-aph", "Lenovo LOQ 15APH8", "CB-01", "82XT", "LYCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"loq-gen8-irh", "Lenovo LOQ 15IRH8", "CB-01", "82XV", "LZCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"loq-gen8-irh", "Lenovo LOQ 15IRH8", "CB-01", "82XW", "LZCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"loq-gen8-irh", "Lenovo LOQ 15IRH8", "CB-01", "82XU", "LZCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"loq-gen9-ahp", "Lenovo LOQ 15AHP9", "CB-01", "83DX", "NZCN", {"\\_SB.PC00.LPCB.EC0.FANS", "\\_SB.PC00.LPCB.EC0.FA2S", "\\_SB.PC00.LPCB.EC0.CPUT", "\\_SB.PC00.LPCB.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"thinkpad-e14-gen5-amd", "Lenovo ThinkPad E14 Gen 5 (AMD)", "TP-R2C", "21JR", "R2CE", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {1, 1, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"thinkpad-e14-gen5-amd", "Lenovo ThinkPad E14 Gen 5 (AMD)", "TP-R2C", "21JS", "R2CE", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {1, 1, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"yoga-slim7-gen5", "Lenovo Yoga Slim 7 14ARE05", "CB-01", "82A2", "DMCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"yoga-slim7-gen5", "Lenovo Yoga Slim 7 14ARE05", "CB-01", "82A2", "EMCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"yoga-slim7-gen5", "Lenovo Yoga Slim 7 14ARE05", "CB-01", "82A8", "DMCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
+    {"yoga-slim7-gen5", "Lenovo Yoga Slim 7 14ARE05", "CB-01", "82A8", "EMCN", {"\\_SB.PCI0.LPC0.EC0.FANS", "\\_SB.PCI0.LPC0.EC0.FA2S", "\\_SB.PCI0.LPC0.EC0.CPUT", "\\_SB.PCI0.LPC0.EC0.GPUT"}, {100, 100, 1, 1}, "", 0, 0x00000000, false, 0x00},
 };
 
 #endif

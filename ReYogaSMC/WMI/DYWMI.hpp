@@ -1,21 +1,18 @@
-//
-//  DYWMI.hpp
-//  ReYogaSMC
-//
 //  Created by Zhen on 4/24/21.
 //  Copyright © 2021 Zhen. All rights reserved.
-//
-
 #ifndef DYWMI_hpp
 #define DYWMI_hpp
 
 #include "ReYogaWMI.hpp"
 
+// HP BIOS numeric-sensor data block and BIOS event method GUIDs; _WDG validates presence.
 #define SENSOR_DATA_WMI_ARRAY "8f1f6435-9f42-42c8-badc-0e9424f20c9a"
 #define SENSOR_EVENT_WMI_METHOD "2b814318-4be8-4707-9d84-a190a859b5d0"
 
+// Default HP sensor notify value, replaced by discovered event metadata.
 #define kIOACPIMessageDYSensor 0xd0
 
+// HP BIOS event severity scale: unknown=0, normal=5, degraded/warning=10.
 #define EVENT_SEVERITY_UNKNOWN 0
 #define EVENT_SEVERITY_OK 5
 #define EVENT_SEVERITY_WARNING 10
@@ -48,37 +45,39 @@
  *  10: Stopped
  *  12: Aborted
  */
-
 class DYWMI : public ReYogaWMI {
     typedef ReYogaWMI super;
-OSDeclareDefaultStructors(DYWMI)
+    OSDeclareDefaultStructors(DYWMI)
 
-    private : static constexpr const char *feature = "Sensor";
+private:
+    // Stable personality label published in registry and used for provider matching.
+    static constexpr const char *feature = "Sensor";
     UInt32 sensorEvent{0xa0};
 
+    /* Validate/decode borrowed HP event package; log firmware severity/status. */
     void processBIOSEvent(OSObject *result);
 
+    // _WDG instance count bounds sensor index queries, not sensor quality.
     UInt8 sensorRange{0};
 
-    /**
-     *  Parse Sensor Info
-     *
-     *  @param index sensor info to be executed
-     *  @param result sensor info
-     *
-     *  @return true if success
-     */
+    /* Query zero-based sensor instance; result receives caller-owned ACPI object. */
     bool getSensorInfo(UInt8 index, OSObject **result);
 
+    /* Apply supported diagnostic sensor properties while commandGate is held. */
     virtual void setPropertiesGated(OSObject *props);
 
     friend class DYSMC;
 
+    /* Discover HP sensor block instance count and publish personality support. */
     void processWMI() APPLE_KEXT_OVERRIDE;
+
+    /* Fetch _WED only for registered sensor notify value and validate event payload. */
     void ACPIEvent(UInt32 argument) APPLE_KEXT_OVERRIDE;
+    /* Bind known HP sensor GUID to discovered notify byte; return static label. */
     const char *registerEvent(OSString *guid, UInt32 id) APPLE_KEXT_OVERRIDE;
 
 public:
+    /* Validate dictionary and serialize mutable sensor properties on commandGate. */
     virtual IOReturn setProperties(OSObject *props) APPLE_KEXT_OVERRIDE;
 };
-#endif /* DYWMI_hpp */
+#endif

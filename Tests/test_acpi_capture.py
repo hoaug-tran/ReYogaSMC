@@ -1,9 +1,11 @@
 """Replay the kernel's bounded table export without executing firmware methods."""
+
 import pathlib
 import shutil
 import subprocess
 import tempfile
 import unittest
+
 try:
     from .source_tools import kernel_sources, function
 except ImportError:
@@ -22,6 +24,7 @@ class ACPICaptureTests(unittest.TestCase):
         export = function(think, 'void ThinkVPC::exportACPITables(')
         fixture = r'''
 #include "ReYogaSMC/ControlValidation.hpp"
+#include "ReYogaSMC/FirmwareIdentity.hpp"
 #include <cassert>
 #include <cstring>
 #include <map>
@@ -105,9 +108,23 @@ int main(){
             path = pathlib.Path(directory) / 'capture.cpp'
             path.write_text(fixture, encoding='utf-8')
             executable = pathlib.Path(directory) / 'capture.exe'
-            build = subprocess.run([shutil.which('g++') or shutil.which('clang++'), '-std=c++14',
-                                    '-Wall', '-Wextra', '-Werror', '-I', str(ROOT), str(path), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=30)
+            build = subprocess.run(
+                [
+                    shutil.which('g++') or shutil.which('clang++'),
+                    '-std=c++14',
+                    '-Wall',
+                    '-Wextra',
+                    '-Werror',
+                    '-I',
+                    str(ROOT),
+                    str(path),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

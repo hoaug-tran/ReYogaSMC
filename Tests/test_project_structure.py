@@ -1,4 +1,5 @@
 """Check integration boundaries that broke during the app directory migration."""
+
 import json
 import pathlib
 import re
@@ -14,9 +15,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 def project_sources(project, phase_id):
     """Resolve Xcode group paths and build-file references to real source paths."""
-    objects = dict(re.findall(
-        r'^\s*([A-F0-9]{24})(?: /\* [^\n]*? \*/)? = (\{[^\n]*\};|\{\n.*?^[ \t]+\};)',
-        project, re.M | re.S))
+    objects = dict(
+        re.findall(r'^\s*([A-F0-9]{24})(?: /\* [^\n]*? \*/)? = (\{[^\n]*\};|\{\n.*?^[ \t]+\};)', project, re.M | re.S)
+    )
     paths = {}
 
     def visit(identity, parent):
@@ -46,15 +47,22 @@ class ProjectStructureTests(unittest.TestCase):
     def test_each_app_source_is_registered_in_xcode(self):
         project = (ROOT / 'ReYogaSMC.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
         sources = project_sources(project, '6F0A987325343357002F9F65')
-        expected = [path.relative_to(ROOT).as_posix() for path in (ROOT / 'ReYogaSMCApp').rglob('*.swift')]
+        expected = [
+            path.relative_to(ROOT).as_posix()
+            for path in (ROOT / 'ReYogaSMCApp').rglob('*')
+            if path.suffix in ('.swift', '.m')
+        ]
         expected.append('ReYogaSMCFanHelper/FanAuthorizationClient.m')
         self.assertCountEqual(sources, expected)
 
     def test_each_kernel_translation_unit_is_registered_in_xcode(self):
         project = (ROOT / 'ReYogaSMC.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
         sources = project_sources(project, '6F08ACE024746B8B00681A63')
-        expected = [path.relative_to(ROOT).as_posix() for path in (ROOT / 'ReYogaSMC').rglob('*')
-                    if path.suffix in ('.cpp', '.c')]
+        expected = [
+            path.relative_to(ROOT).as_posix()
+            for path in (ROOT / 'ReYogaSMC').rglob('*')
+            if path.suffix in ('.cpp', '.c')
+        ]
         self.assertCountEqual(sources, expected)
 
     def test_device_and_view_modules_use_explicit_application_actions(self):
@@ -86,8 +94,17 @@ class ProjectStructureTests(unittest.TestCase):
         for path in (ROOT / 'ReYogaSMCApp/Hardware').rglob('*.swift'):
             source = path.read_text(encoding='utf-8')
             with self.subTest(source=path.relative_to(ROOT)):
-                for dependency in ('NSOpenPanel', 'NSSavePanel', 'NSWorkspace', 'NSColor', 'import SwiftUI',
-                                   'showOSD', 'ReYogaBrand', 'controlValueLabel', 'ControlRiskConfirmation'):
+                for dependency in (
+                    'NSOpenPanel',
+                    'NSSavePanel',
+                    'NSWorkspace',
+                    'NSColor',
+                    'import SwiftUI',
+                    'showOSD',
+                    'ReYogaBrand',
+                    'controlValueLabel',
+                    'ControlRiskConfirmation',
+                ):
                     self.assertNotIn(dependency, source)
 
         for path in (ROOT / 'ReYogaSMCApp/Diagnostics').rglob('*.swift'):
@@ -98,14 +115,19 @@ class ProjectStructureTests(unittest.TestCase):
 
     def test_pr_build_keeps_native_validation_and_skips_publishing(self):
         workflow = (ROOT / '.github/workflows/main.yml').read_text(encoding='utf-8')
+        test = workflow.split('  test:\n', 1)[1].split('  build:\n', 1)[0]
         build = workflow.split('  build:\n', 1)[1].split('  release:\n', 1)[0]
+        self.assertNotIn('if:', test.split('    steps:', 1)[0])
+        self.assertIn('run: bash Scripts/bootstrap.sh', test)
+        self.assertIn('run: bash Scripts/test-support.sh', test)
         settings = build.split('    steps:', 1)[0]
         self.assertNotIn("github.event_name != 'pull_request'", settings)
-        self.assertIn('run: bash Scripts/test-support.sh', build)
         self.assertIn('- name: Package\n', build)
         package = build.split('- name: Package\n', 1)[1].split('- name: Upload', 1)[0]
         self.assertNotIn('if:', package)
-        pr_artifact = build.split('- name: Upload PR Debug packages\n', 1)[1].split('- name: Upload release packages', 1)[0]
+        pr_artifact = build.split('- name: Upload PR Debug packages\n', 1)[1].split(
+            '- name: Upload release packages', 1
+        )[0]
         self.assertIn("if: github.event_name == 'pull_request'", pr_artifact)
         self.assertIn('name: ReYogaSMC-DEBUG', pr_artifact)
         self.assertIn('path: build/packages/Debug/*.zip', pr_artifact)
@@ -114,19 +136,28 @@ class ProjectStructureTests(unittest.TestCase):
         self.assertIn("if: failure() && github.event_name != 'pull_request'", build)
         self.assertIn('name: ReYogaSMC-development', build)
         self.assertIn('if-no-files-found: error', build)
-        self.assertNotIn('--render-ui', build)
+        self.assertIn('Scripts/check_device_flows.py --ui-only', build)
+        self.assertIn('make -j2 acpiexec', workflow)
+        self.assertIn('Scripts/check_device_flows.py --output', workflow)
         release = workflow.split('  release:\n', 1)[1]
         self.assertIn('needs: [test, build]', release)
         self.assertIn("github.ref == 'refs/heads/main'", release)
         self.assertIn("github.event_name != 'pull_request'", release)
+        self.assertIn('REYOGA_PRERELEASE_TAG="$BUILD_PRERELEASE"', build)
+        self.assertIn('--prerelease', release)
+        plist = (ROOT / 'ReYogaSMCApp/Info.plist').read_text(encoding='utf-8')
+        self.assertIn('<key>ReYogaPrereleaseTag</key>', plist)
 
     def test_ci_routes_pr_and_main_without_duplicate_develop_push_builds(self):
         workflow = (ROOT / '.github/workflows/main.yml').read_text(encoding='utf-8')
         events = workflow.split('permissions:', 1)[0]
-        self.assertIn('push:\n    branches: [main, develop]\n', events)
-        self.assertIn('pull_request:\n    branches: [main, develop]\n', events)
+        self.assertIn('push:\n', events)
+        self.assertIn('pull_request:\n', events)
         self.assertIn('workflow_dispatch:', events)
-        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' }}", workflow)
+        self.assertIn(
+            "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}",
+            workflow,
+        )
 
     def test_brand_generator_updates_shipped_icns(self):
         generator = (ROOT / 'Scripts/render-brand.swift').read_text(encoding='utf-8')
@@ -149,10 +180,10 @@ class ProjectStructureTests(unittest.TestCase):
         catalogue = re.search(r'root.appendingPathComponent\("([^"\n]+AppIcon.appiconset)"\)', brand).group(1)
         self.assertTrue((ROOT / catalogue / 'Contents.json').is_file(), catalogue)
 
-    def test_typed_localizations_exist_in_both_languages(self):
+    def test_typed_localizations_exist_in_all_languages(self):
         catalogue = (ROOT / 'ReYogaSMCApp/Shared/LocalizedKey.swift').read_text(encoding='utf-8')
         keys = set(re.findall(r'case \w+ = "([A-Z_]+)"', catalogue))
-        for language in ('en', 'vi'):
+        for language in ('en', 'vi', 'zh-Hans', 'it'):
             strings = (ROOT / f'{language}.lproj/Localizable.strings').read_text(encoding='utf-8')
             translated = set(re.findall(r'^"([^"\n]+)"\s*=', strings, re.MULTILINE))
             self.assertEqual(keys - translated, set(), language)

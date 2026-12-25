@@ -1,3 +1,9 @@
+/* Manual EC helper example, not a model-independent permission to write EC.
+ * Resolve the EC/battery namespace and conflicting battery patches first.
+ * RE1B reads one byte; WE1B writes one byte. RECB/WECB use a bit-count length
+ * rounded to bytes by this example. Driver method_recb accepts bytes and converts
+ * its length to bits for RECB; preserve that API-to-AML unit conversion.
+ */
 /*
  * Sample SSDT for EC read / write access
  *

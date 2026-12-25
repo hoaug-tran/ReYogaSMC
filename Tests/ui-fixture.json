@@ -1,4 +1,10 @@
 {
+  "UIReview": {
+    "AdditionalTemperatures": {
+      "TM0P": 42,
+      "TH0a": 39
+    }
+  },
   "IOClass": "IdeaVPC",
   "HardwareProfileName": "Lenovo Legion 7 2021 16ACHg6",
   "ControlProtocolVersion": 1,

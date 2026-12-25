@@ -20,10 +20,15 @@ constexpr bool thresholdMatrix() {
     for (unsigned target = 0; target <= 110; ++target)
         for (unsigned other = 0; other <= 110; ++other) {
             if (validThresholdTarget(target, true, other) !=
-                (target < 100 && other > 0 && other <= 100 && target <= other)) return false;
+                (target < 100 && other > 0 && other <= 100 && target <= other))
+                return false;
+
             if (validThresholdTarget(target, false, other) !=
-                (target > 0 && target <= 100 && other < 100 && target >= other)) return false;
+                (target > 0 && target <= 100 && other < 100 && target >= other))
+                return false;
         }
+
     return true;
 }
+
 static_assert(thresholdMatrix(), "threshold ranges and ordering for every boundary combination");

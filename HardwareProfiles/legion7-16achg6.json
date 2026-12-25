@@ -19,26 +19,9 @@
   "oem_table_ids": [
     "CB-01"
   ],
-  "validation": "ACPI telemetry and battery commands; manual fan writes disabled",
+  "validation": "Read-only named-field ACPI telemetry and battery metadata",
   "ec_path": "\\_SB.PCI0.LPC0.EC0",
-  "ec_base": "0xFE00D400",
-  "ec_size": "0x600",
   "rpm_scale": 100,
-  "offsets": {
-    "fan1_curve": "0x140",
-    "fan2_curve": "0x150",
-    "fan1_rpm": "0x1E0",
-    "fan2_rpm": "0x1E2",
-    "cpu_temp": "0x138",
-    "gpu_temp": "0x139",
-    "update_counter1": "0x1FE",
-    "update_counter2": "0x1FF",
-    "curve_point": "0x134",
-    "curve_size": "0x135",
-    "internal_cpu_level": "0x234",
-    "internal_gpu_level": "0x235",
-    "internal_sensor_level": "0x236"
-  },
   "required_patterns": [
     "OEM ID\\s+\\\"LENOVO\\\"",
     "OperationRegion \\(ERAX, SystemMemory, 0xFE00D400, 0xFF\\)",
@@ -54,13 +37,6 @@
     "FA2S,\\s+8",
     "SPMO,\\s+4"
   ],
-  "power_mode_field": "SPMO",
-  "curve_points_max": 10,
-  "verified_writes": 0,
-  "fan_command_method": "NCMD",
-  "fan_fullspeed_command": "0x59",
-  "fan_fullspeed_on": "0x70",
-  "fan_fullspeed_off": "0x76",
   "lighting_owner_field": "LCON",
   "battery_conservation_mask": 32,
   "battery_rapidcharge_mask": 4,
@@ -89,6 +65,23 @@
       "scale": 1
     }
   ],
+  "ec_fan_curve": {
+    "layout": "legion-gen6",
+    "ram_base": "0xFE00D400",
+    "verified_writes": true,
+    "sources": [
+      "https://github.com/johnfanv2/LenovoLegionLinux/blob/ff72e4c2b437ec605d5f2e34c5b34111c57c9cc0/kernel_module/legion-laptop.c",
+      "Docs/legion-fan-control.md#hardware-results"
+    ]
+  },
+  "fan_full_speed": {
+    "thermal_modes": [
+      "custom"
+    ],
+    "sources": [
+      "Docs/legion-fan-control.md#hardware-results"
+    ]
+  },
   "hotkeys": {
     "id": "legion7-gen6-hotkeys",
     "keycodes": {

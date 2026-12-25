@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Community Discussions & Q&A
+  - name: Questions and setup help
     url: https://github.com/hoaug-tran/ReYogaSMC/discussions
-    about: Ask questions, get OpenCore/EFI setup advice, or discuss laptop configurations.
-  - name: Security Vulnerability Reporting
+    about: OpenCore and EFI setup, configuration questions and hardware reports.
+  - name: Security report
     url: https://github.com/hoaug-tran/ReYogaSMC/security/policy
-    about: Privately report potential security vulnerabilities in ReYogaSMC.
+    about: Report a vulnerability privately.

@@ -2,45 +2,62 @@ name: CI
 on:
   push:
     branches: [main, develop]
+    tags: ['v*']
   pull_request:
-    branches: [main, develop]
   workflow_dispatch:
+    inputs:
+      prerelease_channel:
+        description: 'Publish a pre-release from this branch (leave empty for CI build only)'
+        required: false
+        default: ''
+        type: choice
+        options:
+          - ''
+          - alpha
+          - beta
+          - rc
+      prerelease_number:
+        description: 'Optional pre-release number (leave empty to auto-increment)'
+        required: false
+        default: ''
+        type: string
 permissions:
   contents: read
 concurrency:
   group: ci-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
 jobs:
   test:
     name: Test
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v4.2.2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v5.3.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.11'
-      - name: Test support tools and release policy
-        run: python -B -m unittest discover -s Tests -p "test_*.py"
-      - name: Check shared formatting rules
-        run: python -B Scripts/check_format.py
-  build:
-    name: Build and package
-    runs-on: macos-latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      publish: ${{ steps.version.outputs.publish }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v4.2.2
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Plan release
-        id: version
-        run: python3 Scripts/release.py plan
+      - name: Prepare locked ACPI tools
+        run: |
+          tools="$RUNNER_TEMP/acpica"
+          mkdir -p "$tools"
+          python -B - "$tools" <<'PY'
+          import json, os, pathlib, sys
+          from Scripts.hardware_support import compiler, download
+          tools = pathlib.Path(sys.argv[1])
+          download(json.loads(pathlib.Path('Scripts/acpica.json').read_text())['source'], tools / 'source.tar.gz')
+          with open(os.environ['GITHUB_PATH'], 'a') as paths:
+              print(compiler().parent, file=paths)
+          PY
+          tar -xzf "$tools/source.tar.gz" -C "$tools"
+          cd "$tools"/acpica-*/generate/unix
+          # Apple's chained fixups reject ACPICA's packed diagnostic pointer tables.
+          CFLAGS=-DACPI_PACKED_POINTERS_NOT_SUPPORTED make -j2 acpiexec
+          echo "$PWD/bin" >> "$GITHUB_PATH"
+      - name: Test support tools, device flows and release policy
+        run: python -B Scripts/check_device_flows.py --output "$RUNNER_TEMP/device-flows" || { tail -n 100 "$RUNNER_TEMP/device-flows/tests.log"; exit 1; }
       - name: Cache MacKernelSDK
-        uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: MacKernelSDK
           key: ${{ runner.os }}-MacKernelSDK-${{ hashFiles('Scripts/dependencies.json') }}
@@ -48,39 +65,70 @@ jobs:
         run: bash Scripts/bootstrap.sh
       - name: Check support adapters
         run: bash Scripts/test-support.sh
+  build:
+    name: Build and package
+    runs-on: macos-15-intel
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      tag: ${{ steps.version.outputs.tag }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Plan release
+        id: version
+        env:
+          GITHUB_REF: ${{ github.ref }}
+          PRERELEASE_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease_channel || '' }}
+          PRERELEASE_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease_number || '' }}
+        run: python3 Scripts/release.py plan
+      - name: Cache MacKernelSDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: MacKernelSDK
+          key: ${{ runner.os }}-MacKernelSDK-${{ hashFiles('Scripts/dependencies.json') }}
+      - name: Bootstrap locked dependencies
+        run: bash Scripts/bootstrap.sh
       - name: Build Debug and Release
         env:
           BUILD_VERSION: ${{ steps.version.outputs.version }}
+          BUILD_PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           python3 Scripts/release.py snapshot --snapshot build/Debug-source.json
-          xcodebuild -project ReYogaSMC.xcodeproj -target BuildAll -configuration Debug CURRENT_PROJECT_VERSION="$BUILD_VERSION" CODE_SIGNING_ALLOWED=NO -parallelizeTargets > build/debug.log 2>&1 || { tail -n 100 build/debug.log; exit 1; }
+          xcodebuild -project ReYogaSMC.xcodeproj -target BuildAll -configuration Debug CURRENT_PROJECT_VERSION="$BUILD_VERSION" REYOGA_PRERELEASE_TAG="$BUILD_PRERELEASE" CODE_SIGNING_ALLOWED=NO -parallelizeTargets > build/debug.log 2>&1 || { tail -n 100 build/debug.log; exit 1; }
           python3 Scripts/release.py snapshot --snapshot build/Release-source.json
-          xcodebuild -project ReYogaSMC.xcodeproj -target BuildAll -configuration Release CURRENT_PROJECT_VERSION="$BUILD_VERSION" CODE_SIGNING_ALLOWED=NO -parallelizeTargets > build/release.log 2>&1 || { tail -n 100 build/release.log; exit 1; }
+          xcodebuild -project ReYogaSMC.xcodeproj -target BuildAll -configuration Release CURRENT_PROJECT_VERSION="$BUILD_VERSION" REYOGA_PRERELEASE_TAG="$BUILD_PRERELEASE" CODE_SIGNING_ALLOWED=NO -parallelizeTargets > build/release.log 2>&1 || { tail -n 100 build/release.log; exit 1; }
       - name: Sign and verify apps
         run: |
           bash Scripts/sign-app.sh - build/Debug
           bash Scripts/sign-app.sh - build/Release
           for configuration in Debug Release; do
-            for language in en vi; do
+            for language in en vi zh-Hans it; do
               test -f "build/$configuration/ReYogaSMC.app/Contents/Resources/$language.lproj/InfoPlist.strings"
             done
           done
+      - name: Verify rendered UI in all supported languages
+        run: python3 -B Scripts/check_device_flows.py --ui-only --output "$RUNNER_TEMP/ui"
       - name: Package
         env:
           BUILD_VERSION: ${{ steps.version.outputs.version }}
+          BUILD_PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           bash Scripts/package.sh Debug
           bash Scripts/package.sh Release
-          python3 Scripts/release.py verify-assets --version "$BUILD_VERSION"
+          python3 Scripts/release.py verify-assets --version "$BUILD_VERSION" --prerelease "$BUILD_PRERELEASE"
       - name: Upload failure logs
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: failure() && github.event_name != 'pull_request'
         with:
           name: build-logs
           path: |
             build/*.log
       - name: Upload PR Debug packages
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: github.event_name == 'pull_request'
         with:
           name: ReYogaSMC-DEBUG
@@ -88,7 +136,7 @@ jobs:
           compression-level: 0
           if-no-files-found: error
       - name: Upload release packages
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: github.event_name != 'pull_request'
         with:
           name: ReYogaSMC-development
@@ -99,16 +147,19 @@ jobs:
   release:
     name: Publish release
     needs: [test, build]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.publish == 'true'
+    if: >-
+      github.event_name != 'pull_request' &&
+      needs.build.outputs.publish == 'true' &&
+      (github.ref == 'refs/heads/main' || needs.build.outputs.prerelease != '')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ReYogaSMC-development
           path: build/
@@ -116,27 +167,49 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ needs.build.outputs.version }}
+          RELEASE_PRERELEASE: ${{ needs.build.outputs.prerelease }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
         run: |
           set -euo pipefail
-          tag="v$RELEASE_VERSION"
-          python3 Scripts/release.py verify-assets --version "$RELEASE_VERSION"
-          python3 Scripts/release.py prepare
-          git fetch origin main --tags
-          if git rev-parse --verify "refs/tags/$tag" >/dev/null 2>&1; then
-            python3 Scripts/release.py verify-tag
-          else
-            test "$(git rev-parse origin/main)" = "$GITHUB_SHA" || { echo 'A newer main revision is waiting for CI.'; exit 1; }
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add ReYogaSMC.xcodeproj/project.pbxproj Changelog.md
-            if ! git diff --cached --quiet; then git commit -m "chore(release): $tag"; fi
-            git tag -a "$tag" -m "$tag"
-            git push --atomic origin HEAD:main "refs/tags/$tag"
-          fi
+          python3 Scripts/release.py verify-assets --version "$RELEASE_VERSION" --prerelease "$RELEASE_PRERELEASE"
           assets=(build/packages/Debug/*.zip build/packages/Release/*.zip)
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "${assets[@]}" --clobber
-            gh release edit "$tag" --notes-file build/release-notes.md
+          if [ -n "$RELEASE_PRERELEASE" ]; then
+            tag="$RELEASE_TAG"
+            python3 Scripts/release.py prepare-prerelease
+            git fetch origin --tags
+            if git rev-parse --verify "refs/tags/$tag" >/dev/null 2>&1; then
+              test "$(git rev-list -n 1 "refs/tags/$tag")" = "$GITHUB_SHA" || { echo "Existing pre-release tag $tag points to a different commit."; exit 1; }
+            else
+              git config user.name 'github-actions[bot]'
+              git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+              git tag -a "$tag" -m "$tag" "$GITHUB_SHA"
+              git push origin "refs/tags/$tag"
+            fi
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release upload "$tag" "${assets[@]}" --clobber
+              gh release edit "$tag" --notes-file build/release-notes.md --prerelease
+            else
+              gh release create "$tag" "${assets[@]}" --verify-tag --title "$tag" --notes-file build/release-notes.md --prerelease
+            fi
           else
-            gh release create "$tag" "${assets[@]}" --verify-tag --title "$tag" --notes-file build/release-notes.md --latest
+            tag="v$RELEASE_VERSION"
+            python3 Scripts/release.py prepare
+            git fetch origin main --tags
+            if git rev-parse --verify "refs/tags/$tag" >/dev/null 2>&1; then
+              python3 Scripts/release.py verify-tag
+            else
+              test "$(git rev-parse origin/main)" = "$GITHUB_SHA" || { echo 'A newer main revision is waiting for CI.'; exit 1; }
+              git config user.name 'github-actions[bot]'
+              git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+              git add ReYogaSMC.xcodeproj/project.pbxproj Changelog.md
+              if ! git diff --cached --quiet; then git commit -m "chore(release): $tag"; fi
+              git tag -a "$tag" -m "$tag"
+              git push --atomic origin HEAD:main "refs/tags/$tag"
+            fi
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release upload "$tag" "${assets[@]}" --clobber
+              gh release edit "$tag" --notes-file build/release-notes.md
+            else
+              gh release create "$tag" "${assets[@]}" --verify-tag --title "$tag" --notes-file build/release-notes.md --latest
+            fi
           fi

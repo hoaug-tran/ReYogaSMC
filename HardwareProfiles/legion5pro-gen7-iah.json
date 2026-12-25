@@ -15,8 +15,6 @@
     "CB-01"
   ],
   "ec_path": "\\_SB.PC00.LPCB.EC0",
-  "ec_base": "0xFE0B0400",
-  "ec_size": "0x600",
   "rpm_scale": 100,
   "battery_conservation_mask": 32,
   "battery_rapidcharge_mask": 4,

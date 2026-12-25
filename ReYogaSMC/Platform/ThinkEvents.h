@@ -1,20 +1,17 @@
 //  SPDX-License-Identifier: GPL-2.0-only
-//
-//  ThinkEvents.h
-//  ReYogaSMC
-//
 //  Created by Zhen on 10/15/20.
 //  Copyright © 2020 Zhen. All rights reserved.
-//
-
 #ifndef ThinkEvents_h
 #define ThinkEvents_h
 
 #include <libkern/OSTypes.h>
 
 // mostly from linux/drivers/platform/x86/thinkpad_acpi.c
-
 /* HKEY events */
+/* MHKP/HKEY event values, not scan codes or writable command selectors.
+ * Historical model/Fn annotations describe observed firmware and are not
+ * universal bindings. App event mapping determines the resulting user action.
+ */
 enum tpacpi_hkey_event_t : UInt32 {
     /* Hotkey-related */
     TP_HKEY_EV_HOTKEY_BASE = 0x1001, /* First hotkey (FN+F1, _Q10) */
@@ -35,15 +32,19 @@ enum tpacpi_hkey_event_t : UInt32 {
 
     /* Hotkey-related (preset masks) */
     TP_HKEY_EV_PRIVACYGUARD_TOGGLE = 0x130F, /* PrivacyGuard key */
-    TP_HKEY_EV_STAR = 0x1311,          /* Star (F12, _Q62) */
-    TP_HKEY_EV_CLIPPING_TOOL = 0x1312, /* Clipping Tool / Screenshot (Fn+F11) */
-    TP_HKEY_EV_CALCULATOR = 0x1313,    /* Calculator (Fn+F12) */
-    TP_HKEY_EV_BLUETOOTH = 0x1314,     /* Bluetooth (F10, _Q60) */
-    TP_HKEY_EV_KEYBOARD = 0x1315,  /* Keyboard (F11, _Q61) */
+    TP_HKEY_EV_STAR = 0x1311,                /* Star (F12, _Q62) */
+    TP_HKEY_EV_CLIPPING_TOOL = 0x1312,       /* Clipping Tool / Screenshot (Fn+F11) */
+    TP_HKEY_EV_CALCULATOR = 0x1313,          /* Calculator (Fn+F12) */
+    TP_HKEY_EV_BLUETOOTH = 0x1314,           /* Bluetooth (F10, _Q60) */
+    TP_HKEY_EV_KEYBOARD = 0x1315,            /* Keyboard (F11, _Q61) */
     TP_HKEY_EV_NOTIFICATION_CENTER = 0x1317, /* Notification Center (Fn+F9, _Q78) */
     TP_HKEY_EV_ANSWER_CALL = 0x1318,         /* Answer Call (Fn+F10, _Q79) */
     TP_HKEY_EV_HANGUP_CALL = 0x1319,         /* Hang Up Call (Fn+F11, _Q7A) */
     TP_HKEY_EV_DECLINE_CALL = TP_HKEY_EV_HANGUP_CALL,
+    TP_HKEY_EV_AMT_TOGGLE = 0x131A,          /* AMT toggle */
+    TP_HKEY_EV_CAMERA_SHUTTER = 0x131B,      /* Camera shutter toggle */
+    TP_HKEY_EV_PROFILE_TOGGLE_2024 = 0x131F, /* Platform profile toggle (2024+) */
+    TP_HKEY_EV_PROFILE_TOGGLE_2025 = 0x1401, /* Platform profile toggle (2025+) */
 
     /* Reasons for waking up from S3/S4 */
     TP_HKEY_EV_WKUP_S3_UNDOCK = 0x2304, /* undock requested, S3 */
@@ -104,4 +105,4 @@ enum tpacpi_hkey_event_t : UInt32 {
     TP_HKEY_EV_RFKILL_CHANGED = 0x7000, /* rfkill switch changed */
 };
 
-#endif /* ThinkEvents_h */
+#endif

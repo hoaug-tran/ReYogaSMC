@@ -1,4 +1,5 @@
 """Generate the read-only kernel profile table from reviewed hardware profiles."""
+
 import argparse
 import json
 import pathlib
@@ -7,16 +8,43 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "ReYogaSMC/ReYogaFirmwareProfiles.hpp"
 
+# Sensor slots are ABI-ordered: fan 1 RPM, fan 2 RPM, CPU Celsius, GPU Celsius.
+# Each native_telemetry scale multiplies its raw ACPI field; allowed multipliers are 1..1000.
 _FIELD_ORDER = ("FANS", "FA2S", "CPUT", "GPUT")
+# Profile IDs are 2..64 printable identifier characters; display names are validated separately.
 _IDENTITY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$")
+# Lenovo machine types and BIOS families are four uppercase alphanumeric characters.
 _MACHINE_RE = re.compile(r"^[0-9A-Z]{4}$")
 _BIOS_RE = re.compile(r"^[0-9A-Z]{4}$")
+# ACPI OEM table IDs occupy at most eight printable ASCII characters.
 _OEM_RE = re.compile(r"^[ -~]{1,8}$")
+# Accepted EC namespaces are absolute \_SB paths made of one-to-four-character ACPI NameSegs.
 _EC_PATH_RE = re.compile(r"^\\_SB(?:\.[A-Z_][A-Z0-9_]{0,3})+$")
+# Optional PCI identities must name Lenovo vendor 17aa plus a four-digit subsystem identifier.
 _PCI_RE = re.compile(r"^17aa:[0-9a-f]{4}$")
-_HASH_RE = re.compile(r"^[a-f0-9]{64}$")
+# Optional EC fan-curve layouts the kernel implements; the value is the generated layout number.
+_EC_FAN_CURVE_LAYOUTS = {"legion-gen6": 1}
+# Game Zone thermal modes a fan_full_speed declaration may name, and their fullSpeedModeMask bits.
+_THERMAL_MODE_BITS = {"quiet": 1 << 0, "balanced": 1 << 1, "performance": 1 << 2, "extreme": 1 << 3, "custom": 1 << 4}
+# Physical SystemMemory base written as eight uppercase hexadecimal digits.
+_EC_RAM_BASE_RE = re.compile(r"^0x[0-9A-F]{8}$")
+# Top-level keys of the retired raw-access schema; EC fan curves use the ec_fan_curve object.
+_RETIRED_MMIO_KEYS = (
+    "verified_writes",
+    "ec_base",
+    "ec_size",
+    "curve_points_max",
+    "offsets",
+    "bridge_kind",
+    "power_mode_field",
+    "fan_command_method",
+    "fan_fullspeed_command",
+    "fan_fullspeed_on",
+    "fan_fullspeed_off",
+)
 
 
+# Require a nonempty profile string; include its profile ID in validation failures.
 def _require_string(profile, key):
     value = profile.get(key)
     if not isinstance(value, str) or not value:
@@ -24,6 +52,8 @@ def _require_string(profile, key):
     return value
 
 
+# Validate display/firmware identity fields and return the normalized identity tuple.
+# Do not treat a valid identity as authorization for hardware writes.
 def _validate_identity(profile):
     profile_id = _require_string(profile, "id")
     name = _require_string(profile, "name")
@@ -42,7 +72,12 @@ def _validate_identity(profile):
         raise ValueError(f"{profile_id}: bios_families is required")
     if not all(isinstance(value, str) and _BIOS_RE.fullmatch(value) for value in bios_families):
         raise ValueError(f"{profile_id}: invalid BIOS family")
-    if not isinstance(oem_ids, list) or len(oem_ids) != 1 or not isinstance(oem_ids[0], str) or not _OEM_RE.fullmatch(oem_ids[0]):
+    if (
+        not isinstance(oem_ids, list)
+        or len(oem_ids) != 1
+        or not isinstance(oem_ids[0], str)
+        or not _OEM_RE.fullmatch(oem_ids[0])
+    ):
         raise ValueError(f"{profile_id}: exactly one valid oem_table_ids value is required")
     namespace = profile.get("ec_path")
     if not isinstance(namespace, str) or not _EC_PATH_RE.fullmatch(namespace):
@@ -50,14 +85,86 @@ def _validate_identity(profile):
     return profile_id, machine_types, bios_families, oem_ids[0], namespace
 
 
+# Hardware measurements live in a repository document section with this anchor; a link to other
+# drivers or upstream code is a reference, not a result.
+_HARDWARE_RESULTS_ANCHOR = "#hardware-results"
+
+
+def _is_hardware_result(source):
+    path, separator, anchor = source.partition("#")
+    return (
+        bool(separator)
+        and "#" + anchor == _HARDWARE_RESULTS_ANCHOR
+        and path.startswith("Docs/")
+        and (ROOT / path).is_file()
+    )
+
+
+# Validate the optional EC fan-curve declaration: a known layout, the ERAX SystemMemory base
+# and an explicit verified_writes flag. Unverified layouts stay behind the -reyecfan boot argument.
+def _validate_ec_fan_curve(profile_id, curve):
+    if curve is None:
+        return
+    if not isinstance(curve, dict) or set(curve) != {"layout", "ram_base", "verified_writes", "sources"}:
+        raise ValueError(f"{profile_id}: ec_fan_curve needs layout, ram_base, verified_writes and sources")
+    if curve["layout"] not in _EC_FAN_CURVE_LAYOUTS:
+        raise ValueError(f"{profile_id}: unknown ec_fan_curve layout {curve['layout']!r}")
+    if not isinstance(curve["ram_base"], str) or not _EC_RAM_BASE_RE.fullmatch(curve["ram_base"]):
+        raise ValueError(f"{profile_id}: ec_fan_curve ram_base must look like 0xFE00D400")
+    if type(curve["verified_writes"]) is not bool:
+        raise ValueError(f"{profile_id}: ec_fan_curve verified_writes must be true or false")
+    sources = curve["sources"]
+    if not isinstance(sources, list) or not sources or not all(isinstance(item, str) and item for item in sources):
+        raise ValueError(f"{profile_id}: ec_fan_curve sources must list the evidence")
+    if curve["verified_writes"] and not any(_is_hardware_result(item) for item in sources):
+        raise ValueError(f"{profile_id}: ec_fan_curve verified_writes needs a {_HARDWARE_RESULTS_ANCHOR} source")
+
+
+# Validate the optional firmware Full Speed declaration: the thermal modes in which the EC runs
+# Full Speed, measured on hardware, and the evidence. Without it every mode may be tried.
+def _validate_fan_full_speed(profile_id, full_speed):
+    if full_speed is None:
+        return
+    if not isinstance(full_speed, dict) or set(full_speed) != {"thermal_modes", "sources"}:
+        raise ValueError(f"{profile_id}: fan_full_speed needs thermal_modes and sources")
+    modes = full_speed["thermal_modes"]
+    if (
+        not isinstance(modes, list)
+        or not modes
+        or len(set(modes)) != len(modes)
+        or not all(mode in _THERMAL_MODE_BITS for mode in modes)
+    ):
+        raise ValueError(f"{profile_id}: fan_full_speed thermal_modes must name {sorted(_THERMAL_MODE_BITS)}")
+    sources = full_speed["sources"]
+    if not isinstance(sources, list) or not all(isinstance(item, str) and item for item in sources):
+        raise ValueError(f"{profile_id}: fan_full_speed sources must list the evidence")
+    if not any(_is_hardware_result(item) for item in sources):
+        raise ValueError(f"{profile_id}: fan_full_speed needs a {_HARDWARE_RESULTS_ANCHOR} source")
+
+
+def _full_speed_mode_mask(profile):
+    full_speed = profile.get("fan_full_speed")
+    if not full_speed:
+        return 0
+    mask = 0
+    for mode in full_speed["thermal_modes"]:
+        mask |= _THERMAL_MODE_BITS[mode]
+    return mask
+
+
+# Reject duplicate/ambiguous identities, retired raw-write keys and invalid sensor scales.
+# Non-ACPI profiles are outside this kernel-table generator.
 def _validate_profiles(profiles):
     ids = set()
     identities = set()
     pci_owners = {}
     machine_owners = {}
-    hash_owners = {}
     for profile in profiles:
-        if not isinstance(profile, dict) or type(profile.get("schema_version")) is not int or profile.get("schema_version") != 1:
+        if (
+            not isinstance(profile, dict)
+            or type(profile.get("schema_version")) is not int
+            or profile.get("schema_version") != 1
+        ):
             raise ValueError("profile schema_version must be 1")
         if profile.get("kind") != "acpi":
             continue
@@ -75,37 +182,27 @@ def _validate_profiles(profiles):
                     raise ValueError(f"ambiguous firmware identity: {identity}")
                 identities.add(identity)
         pci_ids = profile.get("pci_subsystem_ids", [])
-        if not isinstance(pci_ids, list) or not all(isinstance(value, str) and _PCI_RE.fullmatch(value) for value in pci_ids):
+        if not isinstance(pci_ids, list) or not all(
+            isinstance(value, str) and _PCI_RE.fullmatch(value) for value in pci_ids
+        ):
             raise ValueError(f"{profile_id}: invalid Lenovo PCI subsystem IDs")
         for value in pci_ids:
             if value in pci_owners and pci_owners[value] != profile["name"]:
                 raise ValueError(f"ambiguous PCI subsystem ID: {value}")
             pci_owners[value] = profile["name"]
-        for key in ("reviewed_aml_hashes", "reviewed_dsdt_hashes"):
-            hashes = profile.get(key, [])
-            if not isinstance(hashes, list) or len(hashes) > 128 or not all(isinstance(value, str) and _HASH_RE.fullmatch(value) for value in hashes):
-                raise ValueError(f"{profile_id}: invalid {key}")
-            for digest in hashes:
-                identity = (key, digest)
-                if identity in hash_owners and hash_owners[identity] != profile_id:
-                    raise ValueError(f"ambiguous reviewed firmware fingerprint: {digest}")
-                hash_owners[identity] = profile_id
-        verified_writes = profile.get("verified_writes", 0)
-        if type(verified_writes) is not int or verified_writes not in (0, 1):
-            raise ValueError(f"{profile_id}: verified_writes must be integer 0 or 1")
-        bridge_kind = profile.get("bridge_kind")
-        if not bridge_kind:
-            bridge_kind = "named-fields-readonly" if profile.get("native_telemetry") and profile.get("verified_writes", 0) == 0 else "raw-offsets"
-        if bridge_kind not in ("raw-offsets", "named-fields-readonly"):
-            raise ValueError(f"{profile_id}: unsupported bridge kind")
-        if bridge_kind == "named-fields-readonly" and verified_writes:
-            raise ValueError(f"{profile_id}: read-only bridge cannot validate writes")
-        if verified_writes and not profile.get("reviewed_aml_hashes"):
-            raise ValueError(f"{profile_id}: validated writes require reviewed AML fingerprints")
+        for retired_key in _RETIRED_MMIO_KEYS:
+            if retired_key in profile:
+                raise ValueError(f"{profile_id}: retired raw-MMIO/write key '{retired_key}' is not allowed")
+        _validate_ec_fan_curve(profile_id, profile.get("ec_fan_curve"))
+        _validate_fan_full_speed(profile_id, profile.get("fan_full_speed"))
         sensors = profile.get("native_telemetry")
         if sensors is None:
             continue
-        if not isinstance(sensors, list) or not all(isinstance(item, dict) for item in sensors) or [item.get("field") for item in sensors] != list(_FIELD_ORDER):
+        if (
+            not isinstance(sensors, list)
+            or not all(isinstance(item, dict) for item in sensors)
+            or [item.get("field") for item in sensors] != list(_FIELD_ORDER)
+        ):
             raise ValueError(f"{profile_id}: native_telemetry must contain {_FIELD_ORDER} in order")
         for sensor in sensors:
             scale = sensor.get("scale")
@@ -113,6 +210,8 @@ def _validate_profiles(profiles):
                 raise ValueError(f"{profile_id}: invalid sensor scale: {scale}")
 
 
+# Validate all source profiles, then emit deterministic rows for native telemetry only.
+# One row represents each machine-type/BIOS-family pair with its optional EC fan-curve layout.
 def render(profiles):
     _validate_profiles(profiles)
     rows = []
@@ -122,52 +221,82 @@ def render(profiles):
         profile_id, machine_types, bios_families, oem_id, namespace = _validate_identity(profile)
         fields = ", ".join(json.dumps(namespace + "." + field) for field in _FIELD_ORDER)
         scales = ", ".join(str(sensor["scale"]) for sensor in profile["native_telemetry"])
-        is_readonly = (profile.get("bridge_kind") == "named-fields-readonly" or
-                       (profile.get("native_telemetry") and profile.get("verified_writes", 0) == 0))
+        curve = profile.get("ec_fan_curve")
+        layout = _EC_FAN_CURVE_LAYOUTS[curve["layout"]] if curve else 0
+        ram_base = curve["ram_base"] if curve else "0x00000000"
+        verified = "true" if curve and curve["verified_writes"] else "false"
+        full_speed_modes = f"0x{_full_speed_mode_mask(profile):02X}"
         for machine in machine_types:
             for bios in bios_families:
                 rows.append(
                     f'    {{"{profile_id}", {json.dumps(profile["name"])}, '
                     f'{json.dumps(oem_id)}, {json.dumps(machine)}, {json.dumps(bios)}, '
-                    f'{{{fields}}}, {{{scales}}}, {json.dumps("|".join(profile.get("reviewed_aml_hashes", [])))}, {json.dumps("|".join(profile.get("pci_subsystem_ids", [])))}, {1 if is_readonly else 2}}},'
+                    f'{{{fields}}}, {{{scales}}}, {json.dumps("|".join(profile.get("pci_subsystem_ids", [])))}, '
+                    f'{layout}, {ram_base}, {verified}, {full_speed_modes}}},'
                 )
     if not rows:
         raise ValueError("No native telemetry profiles found")
-    return """// Generated by Scripts/generate_firmware_profiles.py; edit HardwareProfiles instead.
+    return (
+        """// Generated by Scripts/generate_firmware_profiles.py; edit HardwareProfiles instead.
 #ifndef ReYogaFirmwareProfiles_hpp
 #define ReYogaFirmwareProfiles_hpp
 
+#include <stdint.h>
+
+/* Reviewed model identity, read-only named-field telemetry and an optional EC fan-curve
+ * layout. Matching a row never authorizes firmware writes by itself: an EC layout needs
+ * ecFanCurveVerified, or the -reyecfan test opt-in, plus the runtime ERAX region check.
+ * String storage and this table have static lifetime; consumers borrow them.
+ */
 struct ReYogaNativeProfile {
-    const char *id;
-    const char *name;
-    const char *oemTableID;
-    const char *machineType;
-    const char *biosFamily;
-    const char *fields[4]; // Absolute ACPI paths: fan 1/2 RPM, CPU/GPU Celsius.
-    unsigned scales[4];
-    const char *amlHashes; // Reviewed AML SHA-256 digests separated by |.
-    const char *pciSubsystemIDs; // Model-specific Lenovo subsystem IDs separated by |.
-    unsigned bridgeVersion; // Maximum reviewed bridge interface (1: named reads, 2: raw offsets).
+    const char *id;             // Stable HardwareProfiles JSON identifier, not a display label.
+    const char *name;           // Canonical model name shown after identity matching.
+    const char *oemTableID;     // Profile OEM table ID, compared to the DSDT ID after trailing padding is removed.
+    const char *machineType;    // Four-character Lenovo machine type.
+    const char *biosFamily;     // Four-character BIOS version prefix; not a complete BIOS version.
+    const char *fields[4];      // Absolute ACPI paths ordered fan 1, fan 2, CPU, GPU.
+    unsigned scales[4];         // Multiply raw fields by these factors to obtain RPM or Celsius.
+    const char *pciSubsystemIDs;// Optional model-specific Lenovo IDs (17aa:xxxx), separated by |.
+    unsigned ecFanCurveLayout;  // 0 for none, 1 for the Legion Gen 6 EC layout (LegionFan::ECv0).
+    uint32_t ecRAMBase;         // Physical base of the DSDT ERAX SystemMemory region.
+    bool ecFanCurveVerified;    // EC fan-curve writes confirmed on the target hardware.
+    uint8_t fullSpeedModeMask;  // Thermal modes in which firmware runs Full Speed; 0 when not measured.
 };
 
+// fullSpeedModeMask bits, one per Game Zone thermal mode.
+enum : uint8_t {
+""" + "".join(
+            f"    kFullSpeedMode{mode.capitalize()} = 0x{bit:02X},\n" for mode, bit in _THERMAL_MODE_BITS.items()
+        )
+        + """};
+
+// One deterministic row per reviewed machine-type/BIOS-family pair with native telemetry.
 static constexpr ReYogaNativeProfile ReYogaNativeProfiles[] = {
-""" + "\n".join(rows) + """
+"""
+        + "\n".join(rows)
+        + """
 };
 
 #endif
 """
+    )
 
 
+# Regenerate the checked-in header, or fail --check when its exact bytes are stale.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    profiles = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((ROOT / "HardwareProfiles").glob("*.json"))]
+    profiles = [
+        json.loads(path.read_text(encoding="utf-8")) for path in sorted((ROOT / "HardwareProfiles").glob("*.json"))
+    ]
     result = render(profiles)
     if args.check:
         current = OUTPUT.read_text(encoding="utf-8") if OUTPUT.exists() else ""
         if current != result:
-            raise SystemExit("ReYogaFirmwareProfiles.hpp is out of date. Run python3 Scripts/generate_firmware_profiles.py")
+            raise SystemExit(
+                "ReYogaFirmwareProfiles.hpp is out of date. Run python3 Scripts/generate_firmware_profiles.py"
+            )
         print("Firmware profile table is up to date.")
         return
     OUTPUT.write_text(result, encoding="utf-8", newline="\n")

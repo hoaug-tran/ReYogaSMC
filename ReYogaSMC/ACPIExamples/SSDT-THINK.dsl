@@ -1,3 +1,7 @@
+/* Manual ThinkPad example; EC/HKEY paths, field names and offsets require
+ * inspection of the target firmware. Optional fan/LED helpers are not universal
+ * controls. Changing OS flags can alter firmware policy beyond this driver's use.
+ */
 /*
  * Sample SSDT for ThinkSMC
  */

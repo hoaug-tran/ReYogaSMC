@@ -1,11 +1,5 @@
-//
-//  ReYogaHIDD.cpp
-//  ReYogaSMC
-//
 //  Created by Zhen on 11/4/20.
 //  Copyright © 2020 Zhen. All rights reserved.
-//
-
 #include "ReYogaHIDD.hpp"
 OSDefineMetaClassAndStructors(ReYogaHIDD, ReYogaVPC);
 
@@ -14,15 +8,19 @@ bool ReYogaHIDD::initDSM() {
         return false;
 
     OSObject *result = nullptr;
+
     if (kIOReturnSuccess != evaluateDSM(0, &result) || !result) {
         AlwaysLog("Failed to acquire FN mask");
+
         return false;
     }
 
     OSData *data = OSDynamicCast(OSData, result);
+
     if (!data) {
         AlwaysLog("Could not get valid return for FN mask");
         OSSafeReleaseNULL(result);
+
         return false;
     }
 
@@ -38,10 +36,13 @@ bool ReYogaHIDD::initDSM() {
     case 0:
         AlwaysLog("Invalid length for FN mask");
         result->release();
+
         return false;
     }
+
     DebugLog("fn_mask = 0x%llx", fn_mask);
     OSSafeReleaseNULL(data);
+
     return true;
 }
 
@@ -52,53 +53,71 @@ bool ReYogaHIDD::initVPC() {
         AlwaysLog("Failed to obtain valid FN mask, evaluating methods directly");
 
     UInt64 mode = 0;
+
     if (kIOReturnSuccess != evaluateHIDD(INTEL_HID_DSM_HDMM_FN, &mode)) {
         AlwaysLog("Failed to read FN mode");
+
         return false;
     }
-    // check simple mode
+
     if (mode != 0) {
         AlwaysLog("FN mode %llx not supported", mode);
+
         return false;
     }
 
     if (kIOReturnSuccess != evaluateHIDD(INTEL_HID_DSM_HDSM_FN, nullptr, true)) {
         AlwaysLog("Failed to enable hotkeys");
+
         return false;
     }
 
+    // HEBC event capability bits for the 5-button array or v2 power button, as tested by
+    // Linux intel-hid button_array_present(); v1 firmware reports only the array bit.
+    constexpr UInt64 kHEBCV2ButtonArrayMask = 0x60000;
+    constexpr UInt64 kHEBCV1ButtonArrayMask = 0x20000;
     UInt64 cap = 0;
-    if ((kIOReturnSuccess == evaluateHIDD(INTEL_HID_DSM_HEBC_V2_FN, &cap) && (cap & 0x60000)) ||
-        (kIOReturnSuccess == evaluateHIDD(INTEL_HID_DSM_HEBC_V1_FN, &cap) && (cap & 0x20000))) {
+
+    if ((kIOReturnSuccess == evaluateHIDD(INTEL_HID_DSM_HEBC_V2_FN, &cap) && (cap & kHEBCV2ButtonArrayMask)) ||
+        (kIOReturnSuccess == evaluateHIDD(INTEL_HID_DSM_HEBC_V1_FN, &cap) && (cap & kHEBCV1ButtonArrayMask))) {
         DebugLog("5 button array or v2 power button is supported");
         initButtonArray();
     }
+
     setProperty("HEBC", cap, 32);
+
     return true;
 }
 
 bool ReYogaHIDD::exitVPC() {
     evaluateHIDD(INTEL_HID_DSM_HDSM_FN, nullptr, false);
+
     if (arrayCap != 0)
         evaluateHIDD(INTEL_HID_DSM_BTNE_FN, nullptr, 1);
+
     return super::exitVPC();
 }
 
 IOReturn ReYogaHIDD::message(UInt32 type, IOService *provider, void *argument) {
     if (getProperty("SafeMode") == kOSBooleanTrue)
         return kIOReturnUnsupported;
+
     if (type != kIOACPIMessageDeviceNotification || !argument)
         return super::message(type, provider, argument);
 
     UInt32 event = *(reinterpret_cast<UInt32 *>(argument));
     DebugLog("message: type=%x, provider=%s, argument=0x%04x", type, provider->getName(), event);
+
     switch (event) {
     case 0xc0: // HID events
         UInt64 index;
+
         if (kIOReturnSuccess != evaluateHIDD(INTEL_HID_DSM_HDEM_FN, &index)) {
             AlwaysLog("Failed to get event index");
+
             return kIOReturnSuccess;
         }
+
         switch (index) {
         case 3: // KEY_NUMLOCK
             dispatchKeyEvent(ADB_NUM_LOCK, true);
@@ -164,12 +183,11 @@ IOReturn ReYogaHIDD::message(UInt32 type, IOService *provider, void *argument) {
         case 8:  // KEY_RFKILL
         case 14: // KEY_STOPCD
         default:
-            if (client)
-                client->sendNotification(event);
+            notifyClient(event);
             break;
         }
+
         break;
-    // Notify PWRB?
     case 0xce: // KEY_POWER DOWN
         dispatchKeyEvent(ADB_POWER, true);
         break;
@@ -207,26 +225,28 @@ IOReturn ReYogaHIDD::message(UInt32 type, IOService *provider, void *argument) {
     case 0xcc: // KEY_CONVERTIBLE_TOGGLE DOWN
     case 0xcd: // KEY_CONVERTIBLE_TOGGLE UP
     default:
-        if (client)
-            client->sendNotification(event);
+        notifyClient(event);
         break;
     }
+
     return kIOReturnSuccess;
 }
 
 IOReturn ReYogaHIDD::setPowerState(unsigned long powerStateOrdinal, IOService *whatDevice) {
     if (getProperty("SafeMode") == kOSBooleanTrue)
         return kIOReturnUnsupported;
+
     if (super::setPowerState(powerStateOrdinal, whatDevice) != kIOPMAckImplied)
         return kIOReturnInvalid;
 
     if (powerStateOrdinal == 0) {
-        // Actually unnecessary for s2idle
         evaluateHIDD(INTEL_HID_DSM_HDSM_FN, nullptr, false);
+
         if (arrayCap != 0)
             evaluateHIDD(INTEL_HID_DSM_BTNE_FN, nullptr, 1);
     } else {
         evaluateHIDD(INTEL_HID_DSM_HDSM_FN, nullptr, true);
+
         if (arrayCap != 0)
             evaluateHIDD(INTEL_HID_DSM_BTNE_FN, nullptr, arrayCap);
     }
@@ -239,7 +259,6 @@ IOReturn ReYogaHIDD::evaluateDSM(UInt32 index, OSObject **result, OSArray *arg, 
     uuid_t guid;
     uuid_parse(uuid, guid);
 
-    // convert to mixed-endian
     *(reinterpret_cast<uint32_t *>(guid)) = OSSwapInt32(*(reinterpret_cast<uint32_t *>(guid)));
     *(reinterpret_cast<uint16_t *>(guid) + 2) = OSSwapInt16(*(reinterpret_cast<uint16_t *>(guid) + 2));
     *(reinterpret_cast<uint16_t *>(guid) + 3) = OSSwapInt16(*(reinterpret_cast<uint16_t *>(guid) + 3));
@@ -256,26 +275,31 @@ IOReturn ReYogaHIDD::evaluateDSM(UInt32 index, OSObject **result, OSArray *arg, 
     params[0]->release();
     params[1]->release();
     params[2]->release();
+
     if (!arg)
         params[3]->release();
+
     return ret;
 }
 
 IOReturn ReYogaHIDD::evaluateHIDD(intel_hid_dsm_fn_codes index, UInt64 *value, SInt64 arg) {
     IOReturn ret;
-    if (index <= INTEL_HID_DSM_FN_INVALID ||
-        index >= INTEL_HID_DSM_FN_MAX)
+
+    if (index <= INTEL_HID_DSM_FN_INVALID || index >= INTEL_HID_DSM_FN_MAX)
         return kIOReturnUnsupported;
 
     OSObject *obj = nullptr;
+
     if (fn_mask & BIT(index)) {
         OSArray *arr = nullptr;
+
         if (arg >= 0) {
             arr = OSArray::withCapacity(1);
             OSNumber *val = OSNumber::withNumber(arg, 32);
             arr->setObject(val);
             OSSafeReleaseNULL(val);
         }
+
         ret = evaluateDSM(index, &obj, arr);
         OSSafeReleaseNULL(arr);
     } else {
@@ -283,6 +307,7 @@ IOReturn ReYogaHIDD::evaluateHIDD(intel_hid_dsm_fn_codes index, UInt64 *value, S
             OSObject *params[] = {
                 OSNumber::withNumber(arg, 32),
             };
+
             ret = vpc->evaluateObject(intel_hid_dsm_fn_to_method[index], &obj, params, 1);
             params[0]->release();
         } else {
@@ -292,6 +317,7 @@ IOReturn ReYogaHIDD::evaluateHIDD(intel_hid_dsm_fn_codes index, UInt64 *value, S
 
     if (ret == kIOReturnSuccess && value) {
         OSNumber *number = OSDynamicCast(OSNumber, obj);
+
         if (number != nullptr) {
             *value = number->unsigned64BitValue();
             DebugLog("index %d results 0x%llx", index, *value);
@@ -300,17 +326,21 @@ IOReturn ReYogaHIDD::evaluateHIDD(intel_hid_dsm_fn_codes index, UInt64 *value, S
             ret = kIOReturnInvalid;
         }
     }
+
     OSSafeReleaseNULL(obj);
+
     return ret;
 }
 
 void ReYogaHIDD::initButtonArray() {
     if (kIOReturnSuccess != vpc->evaluateInteger("BTNC", &arrayCap)) {
         AlwaysLog("Failed to get button capability");
+
         return;
     }
 
     setProperty("Array Button", arrayCap, 32);
+
     if (arrayCap == 0)
         DebugLog("No available button capability");
 

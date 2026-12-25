@@ -14,34 +14,51 @@ struct ControlEnvelope {
     OSObject *value{nullptr};
 };
 
+/* Decode the app control dictionary without retaining its members.
+ * @param request Borrowed dictionary containing Property, RequestID and Value.
+ * @param envelope Reset before validation; valid members borrow request's lifetime.
+ * @return false for missing/wrongly typed fields or identifiers over 64 bytes.
+ */
 inline bool parseControlEnvelope(const OSDictionary *request, ControlEnvelope &envelope) {
     envelope = {};
+
     if (!request)
         return false;
     auto property = ReYogaProperty::get<OSString>(request, "Property");
     auto requestID = ReYogaProperty::get<OSString>(request, "RequestID");
     auto value = request->getObject("Value");
+
     if (!property || !requestID || !value ||
         !validControlEnvelopeLengths(property->getLength(), requestID->getLength()))
         return false;
     envelope.property = property;
     envelope.requestID = requestID;
     envelope.value = value;
+
     return true;
 }
 
-// Returns an owned result. Allocation failure cannot mask a failed readback.
-inline OSDictionary *makeControlResult(const ControlEnvelope &envelope, OSObject *actual,
-                                       IOReturn commandStatus, IOReturn &status) {
+/* Build the result published for this request; caller releases the dictionary.
+ * @param envelope Validated borrowed request identifiers and target value.
+ * @param actual Borrowed readback, retained into the result when present.
+ * @param commandStatus Original transport/command result, preserved separately.
+ * @param status Receives commandStatus, or IO error for absent/mismatched readback.
+ * @return Owned dictionary, or nullptr if allocation/insertion fails. status still
+ *         describes the command/readback; allocation failure is reported by caller.
+ */
+inline OSDictionary *makeControlResult(const ControlEnvelope &envelope, OSObject *actual, IOReturn commandStatus,
+                                       IOReturn &status) {
     status = commandStatus;
+
     if (status == kIOReturnSuccess && (!actual || !actual->isEqualTo(envelope.value)))
         status = kIOReturnIOError;
-    auto result = OSDictionary::withCapacity(12);
+    OSDictionary *result = OSDictionary::withCapacity(12);
+
     if (!result)
         return nullptr;
     bool complete = result->setObject("RequestID", envelope.requestID) &&
-                    result->setObject("Property", envelope.property) &&
-                    result->setObject("Requested", envelope.value);
+                    result->setObject("Property", envelope.property) && result->setObject("Requested", envelope.value);
+
     if (actual)
         complete = result->setObject("Actual", actual) && complete;
     complete = ReYogaProperty::setNumber(result, "Status", status, 32) && complete;
@@ -49,10 +66,13 @@ inline OSDictionary *makeControlResult(const ControlEnvelope &envelope, OSObject
     complete = ReYogaProperty::setBoolean(result, "ReadbackPending",
                                           commandStatus == kIOReturnSuccess && status != kIOReturnSuccess) &&
                complete;
+
     if (!complete) {
         result->release();
+
         return nullptr;
     }
+
     return result;
 }
 } // namespace ReYogaControl

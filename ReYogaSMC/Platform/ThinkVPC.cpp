@@ -12,6 +12,7 @@ void ThinkVPC::updateAll() {
     updateMuteLEDStatus();
     updateMicMuteLEDStatus();
     updateKBDLocale();
+    updatePrivacyGuard();
     updateVPC();
     updateYogaMode();
     updateFans();
@@ -25,23 +26,28 @@ bool ThinkVPC::initVPC() {
     setProperty("ThinkPadACPIAnalysisVersion", 1, 32);
     char path[512];
     int length = sizeof(path);
+
     if (ec->getPath(path, &length, gIOACPIPlane))
         setProperty("ACPIECPath", path);
     length = sizeof(path);
+
     if (vpc->getPath(path, &length, gIOACPIPlane))
         setProperty("ACPIHKEYPath", path);
     UInt32 version;
 
     if (vpc->evaluateInteger(getHKEYversion, &version) != kIOReturnSuccess) {
         AlwaysLog(initFailure, getHKEYversion);
+
         return false;
     }
 
     KBDProperty = OSDictionary::withCapacity(1);
+
     if (!KBDProperty)
         return false;
     DebugLog("HKEY interface version %x", version);
     ReYogaProperty::setNumber(KBDProperty, "Version", version, 32);
+
     switch (version >> 8) {
     case 1:
         hotkey_legacy = true;
@@ -59,29 +65,17 @@ bool ThinkVPC::initVPC() {
         break;
     }
 
-    if (hotkey_all_mask) {
-        for (UInt32 i = 0; i < 0x20; i++) {
-            if ((hotkey_all_mask & BIT(i)) &&
-                !setNotificationMask(i, hotkey_all_mask, DHKN_MASK_offset))
-                break;
-        }
-    } else {
+    if (!hotkey_all_mask)
         AlwaysLog("Failed to acquire hotkey_all_mask");
-    }
+    enableNotificationMasks();
 
-    if (hotkey_alter_all_mask) {
-        for (UInt32 i = 0; i < 0x20; i++) {
-            if ((hotkey_alter_all_mask & BIT(i)) &&
-                !setNotificationMask(i, hotkey_alter_all_mask, DHKF_MASK_offset))
-                break;
-        }
-    }
     setProperty("HKEY Property", KBDProperty);
     KBDProperty->release();
 
     setHotkeyStatus(true);
 
     UInt32 state;
+
     if (evaluateIntegerParam(getKBDBacklightLevel, &state, 0) == kIOReturnSuccess)
         backlightCap = BIT(KBD_BACKLIGHT_CAP_BIT) & state;
 
@@ -96,19 +90,29 @@ bool ThinkVPC::initVPC() {
     muteLEDSupport = (vpc->validateObject(setAudioMuteLED) == kIOReturnSuccess);
     setProperty("MuteLEDSupport", muteLEDSupport);
 
+    micMuteLEDSupport = (vpc->validateObject(setMicMuteLED) == kIOReturnSuccess);
+
+    if (micMuteLEDSupport && vpc->evaluateInteger(getMicMuteLED, &micMuteLEDcap) == kIOReturnSuccess &&
+        (micMuteLEDcap & TPACPI_AML_MIC_MUTE_HDMC) != 0)
+        micMuteLEDSupport = false;
+    setProperty("MicMuteLEDSupport", micMuteLEDSupport);
+
     yogaModeSupport = (vpc->validateObject(getMultiModeState) == kIOReturnSuccess);
 
-    setMicMuteLEDStatus(0);
+    if (micMuteLEDSupport)
+        setMicMuteLEDStatus(0);
     setProperty("ControlProtocolVersion", 1, 32);
     setProperty("ThinkFanProtocolVersion", 1, 32);
     setProperty("ThinkFanAuthorizationVersion", kRYSMCFanAuthorizationVersion, 32);
     setProperty("ThinkFanTelemetryVersion", 1, 32);
+
     return true;
 }
 
 bool ThinkVPC::exitVPC() {
     if (getProperty(HotKeyPrompt) == kOSBooleanTrue)
         setHotkeyStatus(false);
+
     return super::exitVPC();
 }
 
@@ -118,16 +122,19 @@ bool ThinkVPC::updateAdaptiveKBD(int arg) {
     if (!arg) {
         if (vpc->evaluateInteger(getHKEYAdaptive, &result) != kIOReturnSuccess) {
             AlwaysLog(updateFailure, __func__);
+
             return false;
         }
     } else {
         if (evaluateIntegerParam(getHKEYAdaptive, &result, arg) != kIOReturnSuccess) {
             AlwaysLog(updateFailure, __func__);
+
             return false;
         }
     }
 
     AlwaysLog("%s %d %x", __func__, arg, result);
+
     switch (arg) {
     case 0:
     case 1:
@@ -140,6 +147,7 @@ bool ThinkVPC::updateAdaptiveKBD(int arg) {
             hotkey_adaptive_all_mask = result;
             ReYogaProperty::setNumber(KBDProperty, "hotkey_adaptive_all_mask", result, 32);
         }
+
         break;
 
     case 3:
@@ -151,14 +159,15 @@ bool ThinkVPC::updateAdaptiveKBD(int arg) {
         AlwaysLog("Unknown MHKA command");
         break;
     }
+
     return true;
 }
 
 IOReturn ThinkVPC::message(UInt32 type, IOService *provider, void *argument) {
     if (getProperty("SafeMode") == kOSBooleanTrue)
         return kIOReturnUnsupported;
+
     switch (type) {
-    // TODO: determine default value for charge level
     case kSMC_getConservation:
     case kSMC_setConservation:
         break;
@@ -167,11 +176,14 @@ IOReturn ThinkVPC::message(UInt32 type, IOService *provider, void *argument) {
         if (argument && *(reinterpret_cast<UInt32 *>(argument)) == kIOACPIMessageReserved) {
             if (!commandGate || isInactive())
                 return kIOReturnNotReady;
+
             return commandGate->runAction([](OSObject *owner, void *, void *, void *, void *) -> IOReturn {
                 auto self = static_cast<ThinkVPC *>(owner);
+
                 if (self->stopping || self->isInactive())
                     return kIOReturnNotAttached;
                 self->updateVPC();
+
                 return kIOReturnSuccess;
             });
         }
@@ -185,8 +197,10 @@ IOReturn ThinkVPC::message(UInt32 type, IOService *provider, void *argument) {
 
 UInt32 ThinkVPC::updateThermalMode() {
     UInt32 mode;
+
     if (evaluateIntegerParam(getThermalModeState, &mode, 0) != kIOReturnSuccess)
         mode = 0;
+
     return mode;
 }
 
@@ -195,13 +209,16 @@ UInt32 ThinkVPC::updateYogaMode() {
         return 0;
 
     UInt32 mode;
+
     if (evaluateIntegerParam(getMultiModeState, &mode, 0) != kIOReturnSuccess) {
         AlwaysLog("failed to evaluate tablet mode");
+
         return 0;
     }
 
 #ifdef DEBUG
     UInt32 rawMode;
+
     if (ec->evaluateInteger("CMMD", &rawMode) != kIOReturnSuccess)
         AlwaysLog("failed to evaluate raw tablet mode");
     else
@@ -212,33 +229,25 @@ UInt32 ThinkVPC::updateYogaMode() {
     if (!validModes) {
         UInt16 type = mode >> 16;
         setProperty("MultiModeType", type, 16);
+
         switch (type) {
         case 1:
-            validModes = TP_ACPI_MULTI_MODE_LAPTOP |
-                         TP_ACPI_MULTI_MODE_TABLET |
-                         TP_ACPI_MULTI_MODE_STAND_TENT;
+            validModes = TP_ACPI_MULTI_MODE_LAPTOP | TP_ACPI_MULTI_MODE_TABLET | TP_ACPI_MULTI_MODE_STAND_TENT;
             break;
         case 2:
-            validModes = TP_ACPI_MULTI_MODE_LAPTOP |
-                         TP_ACPI_MULTI_MODE_FLAT |
-                         TP_ACPI_MULTI_MODE_TABLET |
-                         TP_ACPI_MULTI_MODE_STAND |
-                         TP_ACPI_MULTI_MODE_TENT;
+            validModes = TP_ACPI_MULTI_MODE_LAPTOP | TP_ACPI_MULTI_MODE_FLAT | TP_ACPI_MULTI_MODE_TABLET |
+                         TP_ACPI_MULTI_MODE_STAND | TP_ACPI_MULTI_MODE_TENT;
             break;
         case 3:
-            validModes = TP_ACPI_MULTI_MODE_LAPTOP |
-                         TP_ACPI_MULTI_MODE_FLAT;
+            validModes = TP_ACPI_MULTI_MODE_LAPTOP | TP_ACPI_MULTI_MODE_FLAT;
             break;
         case 4:
         case 5:
             /* In mode 4, FLAT is not specified as a valid mode. However,
              * it can be seen at least on the X1 Yoga 2nd Generation.
              */
-            validModes = TP_ACPI_MULTI_MODE_LAPTOP |
-                         TP_ACPI_MULTI_MODE_FLAT |
-                         TP_ACPI_MULTI_MODE_TABLET |
-                         TP_ACPI_MULTI_MODE_STAND |
-                         TP_ACPI_MULTI_MODE_TENT;
+            validModes = TP_ACPI_MULTI_MODE_LAPTOP | TP_ACPI_MULTI_MODE_FLAT | TP_ACPI_MULTI_MODE_TABLET |
+                         TP_ACPI_MULTI_MODE_STAND | TP_ACPI_MULTI_MODE_TENT;
             break;
 
         default:
@@ -247,7 +256,11 @@ UInt32 ThinkVPC::updateYogaMode() {
             break;
         }
     }
+
+    // GMMS low word is the current posture (1 laptop, 2 flat, 3 tablet, 4 stand, 5 tent);
+    // the high word is the multi-mode type decoded above.
     UInt32 data = mode & 0xf;
+
     switch (data) {
     case 1:
         if (validModes & TP_ACPI_MULTI_MODE_TABLET_LIKE)
@@ -265,6 +278,7 @@ UInt32 ThinkVPC::updateYogaMode() {
         break;
     case 4:
         setTopCase(clamshellMode);
+
         if ((mode >> 16) == 1)
             setProperty("YogaMode", "Stand/Tent");
         else
@@ -279,29 +293,38 @@ UInt32 ThinkVPC::updateYogaMode() {
         AlwaysLog("unknown tablet mode: %x", mode);
         break;
     }
+
     return data;
 }
 
 void ThinkVPC::updateVPC(UInt32 event) {
     UInt32 result;
+
     if (vpc->evaluateInteger(getHKEYevent, &result) != kIOReturnSuccess) {
         AlwaysLog(toggleFailure, HotKeyPrompt);
+
         return;
     }
 
     if (!result) {
         DebugLog("empty HKEY event");
+
         return;
     }
 
     UInt32 data = 0;
     UInt64 time = 0;
-    switch (result >> 0xC) {
+
+    // HKEY event codes carry their class in bits 15-12, as in thinkpad-acpi: 0x1xxx hotkeys,
+    // 0x2xxx wake reasons, 0x3xxx bay, 0x4xxx dock and keyboard cover, 0x5xxx lid, tablet and
+    // pen, 0x6xxx key, thermal, AC and palm events, 0x7xxx rfkill. Other classes are logged.
+    switch (result >> 12) {
     case 1:
         switch (result) {
         case TP_HKEY_EV_KBD_LIGHT:
             updateBacklight(true);
             data = backlightLevel;
+
             if (isActive(&backlightStimulation))
                 data |= 0x10;
             rememberBacklight(backlightLevel);
@@ -322,10 +345,27 @@ void ThinkVPC::updateVPC(UInt32 event) {
             data = Keyboardenabled;
             break;
 
+        case TP_HKEY_EV_PRIVACYGUARD_TOGGLE: {
+            const bool wasSupported = privacyGuardSupported;
+            updatePrivacyGuard(true);
+
+            if (privacyGuardSupported != wasSupported)
+                updateControlStatus();
+            break;
+        }
+
+        case TP_HKEY_EV_AMT_TOGGLE:
+        case TP_HKEY_EV_PROFILE_TOGGLE_2024:
+        case TP_HKEY_EV_PROFILE_TOGGLE_2025:
+            updateDYTC();
+            updateControlStatus();
+            break;
+
         default:
             DebugLog("Hotkey(MHKP) key presses event: 0x%x", result);
             break;
         }
+
         time = 1;
         break;
 
@@ -375,6 +415,7 @@ void ThinkVPC::updateVPC(UInt32 event) {
             DebugLog("Hotkey(MHKP) unknown human interface event: 0x%x", result);
             break;
         }
+
         break;
 
     case 6:
@@ -386,10 +427,13 @@ void ThinkVPC::updateVPC(UInt32 event) {
         case TP_HKEY_EV_THM_CSM_COMPLETED:
             DebugLog("Thermal Control Command set completed (DYTC)");
             updateDYTC();
+            updateControlStatus();
+
             return;
 
         case TP_HKEY_EV_THM_TRANSFM_CHANGED:
             data = updateThermalMode();
+
             if (data & 0x00010000)
                 DebugLog("Thermal Transformation changed: 0x%x", data);
             else
@@ -438,10 +482,13 @@ void ThinkVPC::updateVPC(UInt32 event) {
 
         case TP_HKEY_EV_TABLET_CHANGED:
             data = updateYogaMode();
+
             if (clamshellMode) {
                 DebugLog("ClamshellMode enabled, skip Yoga mode notification");
+
                 return;
             }
+
             break;
 
         case TP_HKEY_EV_PALM_DETECTED:
@@ -456,6 +503,7 @@ void ThinkVPC::updateVPC(UInt32 event) {
             AlwaysLog("Hotkey(MHKP) unknown thermal alarms/notices and keyboard event: 0x%x", result);
             break;
         }
+
         break;
 
     case 7:
@@ -467,8 +515,7 @@ void ThinkVPC::updateVPC(UInt32 event) {
         break;
     }
 
-    if (client)
-        client->sendNotification(result, data);
+    notifyClient(result, data);
 
     if (time != 0) {
         clock_get_uptime(&time);
@@ -477,53 +524,58 @@ void ThinkVPC::updateVPC(UInt32 event) {
 }
 
 IOReturn ThinkVPC::setPowerState(unsigned long powerStateOrdinal, IOService *whatDevice) {
-    if (getProperty("SafeMode") == kOSBooleanTrue)
+    if (!commandGate)
         return kIOPMAckImplied;
-    if (super::setPowerState(powerStateOrdinal, whatDevice) != kIOPMAckImplied)
+
+    return commandGate->runAction(
+        [](OSObject *owner, void *ordinal, void *device, void *, void *) -> IOReturn {
+            auto self = static_cast<ThinkVPC *>(owner);
+
+            if (self->stopping || self->isInactive() || self->getProperty("SafeMode") == kOSBooleanTrue)
+                return kIOPMAckImplied;
+
+            return self->setPowerStateGated(*static_cast<unsigned long *>(ordinal), static_cast<IOService *>(device));
+        },
+        &powerStateOrdinal, whatDevice);
+}
+
+IOReturn ThinkVPC::setPowerStateGated(unsigned long powerStateOrdinal, IOService *whatDevice) {
+    if (setBacklightPowerState(powerStateOrdinal, whatDevice) != kIOPMAckImplied)
         return kIOReturnInvalid;
 
     if (powerStateOrdinal == 0) {
         restoreThinkFans();
-        if (automaticBacklightMode & BIT(2))
+
+        if (automaticBacklightMode & kAutoBacklightSST)
             setSSTStatus(3);
-        if ((automaticBacklightMode & BIT(3))) {
+
+        if ((automaticBacklightMode & kAutoBacklightMuteLED)) {
             muteLEDstateSaved = muteLEDstate;
+
             if (muteLEDstate)
                 setMuteLEDStatus(false);
         }
-        if (automaticBacklightMode & BIT(4)) {
+
+        if ((automaticBacklightMode & kAutoBacklightMicMuteLED) && micMuteLEDSupport) {
             micMuteLEDstateSaved = micMuteLEDstate;
+
             if (micMuteLEDstate)
                 setMicMuteLEDStatus(0);
         }
     } else {
         setHotkeyStatus(true);
-        for (UInt32 i = 0; i < 32; ++i) {
-            if ((hotkey_all_mask & BIT(i)) &&
-                !setNotificationMask(i, hotkey_all_mask, DHKN_MASK_offset))
-                break;
-        }
-        if (hotkey_alter_all_mask) {
-            for (UInt32 i = 0; i < 32; ++i) {
-                if ((hotkey_alter_all_mask & BIT(i)) &&
-                    !setNotificationMask(i, hotkey_alter_all_mask, DHKF_MASK_offset))
-                    break;
-            }
-        }
-        if (automaticBacklightMode & BIT(2))
+        enableNotificationMasks();
+        updatePrivacyGuard();
+
+        if (automaticBacklightMode & kAutoBacklightSST)
             setSSTStatus(1);
-        if ((automaticBacklightMode & BIT(3)) && muteLEDstateSaved)
+
+        if ((automaticBacklightMode & kAutoBacklightMuteLED) && muteLEDstateSaved)
             setMuteLEDStatus(true);
-        if ((automaticBacklightMode & BIT(4)) && micMuteLEDstateSaved)
+
+        if ((automaticBacklightMode & kAutoBacklightMicMuteLED) && micMuteLEDSupport && micMuteLEDstateSaved)
             setMicMuteLEDStatus(micMuteLEDstateSaved);
-        if (commandGate) {
-            commandGate->runAction([](OSObject *owner, void *, void *, void *, void *) -> IOReturn {
-                static_cast<ThinkVPC *>(owner)->restoreThermalOnWake();
-                return kIOReturnSuccess;
-            });
-        } else {
-            restoreThermalOnWake();
-        }
+        restoreThermalOnWake();
     }
 
     return kIOPMAckImplied;

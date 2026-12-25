@@ -1,4 +1,5 @@
 """Keep user-facing message catalogs complete and their format arguments safe."""
+
 import io
 import json
 import pathlib
@@ -9,6 +10,7 @@ import tempfile
 import shutil
 import subprocess
 from unittest.mock import patch
+
 try:
     from .source_tools import app_sources, function
 except ImportError:
@@ -35,7 +37,11 @@ class LocalizationTests(unittest.TestCase):
     def test_fan_reason_is_translated_at_the_display_boundary(self):
         policy = (ROOT / 'ReYogaSMCApp/Hardware/Fans/ThinkFanHelper.swift').read_text(encoding='utf-8')
         localization = (ROOT / 'ReYogaSMCApp/Shared/LocalizedKey.swift').read_text(encoding='utf-8')
-        production = function(policy, 'static func unavailableReason(')
+        production = (
+            function(policy, 'static func hasCustomFanCurveCapability(')
+            + '\n'
+            + function(policy, 'static func unavailableReason(')
+        )
         renderer = function(localization, 'func renderLocalizedMessage(')
         source = '''import Foundation
 enum Policy {
@@ -57,8 +63,12 @@ print("PASS English/Vietnamese fan reason and unchanged protocol identifier")
             path = pathlib.Path(directory) / 'main.swift'
             path.write_text(source, encoding='utf-8')
             executable = path.with_suffix('.exe')
-            build = subprocess.run(['swiftc', '-swift-version', '5', str(path), '-o', str(executable)],
-                                   capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                ['swiftc', '-swift-version', '5', str(path), '-o', str(executable)],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             result = subprocess.run([str(executable), str(ROOT)], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -76,10 +86,12 @@ print("PASS English/Vietnamese fan reason and unchanged protocol identifier")
         expected = {key for key in info if key.endswith('UsageDescription')}
         project = (ROOT / 'ReYogaSMC.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
         self.assertIn('InfoPlist.strings in Resources', project)
-        for language in ('en', 'vi'):
+        for language in ('en', 'vi', 'zh-Hans', 'it'):
             path = f'{language}.lproj/InfoPlist.strings'
-            pairs = [(json.loads('"' + key + '"'), json.loads('"' + value + '"'))
-                     for key, value in ENTRY.findall((ROOT / path).read_text(encoding='utf-8'))]
+            pairs = [
+                (json.loads('"' + key + '"'), json.loads('"' + value + '"'))
+                for key, value in ENTRY.findall((ROOT / path).read_text(encoding='utf-8'))
+            ]
             values = dict(pairs)
             self.assertEqual(len(pairs), len(values))
             self.assertEqual(set(values), expected)
@@ -94,8 +106,9 @@ print("PASS English/Vietnamese fan reason and unchanged protocol identifier")
     def test_vietnamese_catalog_with_windows_default_encoding(self):
         original_open = io.open
 
-        def legacy_open(file, mode='r', buffering=-1, encoding=None, errors=None,
-                        newline=None, closefd=True, opener=None):
+        def legacy_open(
+            file, mode='r', buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None
+        ):
             if 'b' not in mode and encoding in (None, 'locale'):
                 encoding = 'cp1252'
             return original_open(file, mode, buffering, encoding, errors, newline, closefd, opener)
@@ -104,16 +117,21 @@ print("PASS English/Vietnamese fan reason and unchanged protocol identifier")
             self.assertEqual(dict(catalog('vi'))['SIDEBAR_TAB_OVERVIEW'], 'Tổng quan')
 
     def test_languages_have_identical_keys_without_duplicates(self):
-        english, vietnamese = catalog('en'), catalog('vi')
-        for entries in (english, vietnamese):
+        english = dict(catalog('en'))
+        for language in ('en', 'vi', 'zh-Hans', 'it'):
+            entries = catalog(language)
             self.assertEqual(len(entries), len(dict(entries)), 'Duplicate localization key')
-        self.assertEqual(set(dict(english)), set(dict(vietnamese)))
+            self.assertEqual(set(english), set(dict(entries)), language)
+            self.assertTrue(all(value.strip() for _, value in entries), language)
 
     def test_translations_preserve_format_arguments(self):
-        vietnamese = dict(catalog('vi'))
-        for key, english in catalog('en'):
-            with self.subTest(key=key):
-                self.assertEqual(FORMAT.findall(english.replace('%%', '')), FORMAT.findall(vietnamese[key].replace('%%', '')))
+        for language in ('vi', 'zh-Hans', 'it'):
+            translated = dict(catalog(language))
+            for key, english in catalog('en'):
+                with self.subTest(language=language, key=key):
+                    self.assertEqual(
+                        FORMAT.findall(english.replace('%%', '')), FORMAT.findall(translated[key].replace('%%', ''))
+                    )
 
     def test_literal_app_message_templates_exist_in_both_catalogs(self):
         keys = set(dict(catalog('en')))
@@ -133,7 +151,9 @@ print("PASS English/Vietnamese fan reason and unchanged protocol identifier")
             source = path.read_text(encoding='utf-8')
             for raw in re.findall(r'(?:showOSDRaw|completion)\("((?:\\.|[^"\\])*)"', source):
                 if '\\(' not in raw and raw:
-                    self.assertIn(json.loads('"' + raw + '"'), keys, f'{path.name}: raw display message missing from catalogs')
+                    self.assertIn(
+                        json.loads('"' + raw + '"'), keys, f'{path.name}: raw display message missing from catalogs'
+                    )
 
     def test_fan_availability_and_recovery_keys_are_translated(self):
         keys = set(dict(catalog('en')))

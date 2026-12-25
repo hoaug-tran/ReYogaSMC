@@ -1,173 +1,205 @@
 //  SPDX-License-Identifier: GPL-2.0-only
-//
-//  IdeaVPC.hpp
-//  ReYogaSMC
-//
 //  Created by Zhen on 2020/7/11.
 //  Copyright © 2020 Zhen. All rights reserved.
-//
-
 #ifndef IdeaVPC_hpp
 #define IdeaVPC_hpp
 
 #include "ReYogaVPC.hpp"
 #include "../FirmwareIdentity.hpp"
+#include "LegionFanCurve.hpp"
 #include <pexpert/pexpert.h>
 
+// Legacy brightness recovery poll delay in milliseconds, not telemetry cadence.
 #define BR_POLLING_INTERVAL 2000
 
 // from linux/drivers/platform/x86/ideapad-laptop.c
-
+/* _CFG capability bit positions (not masks), inherited from ideapad-laptop.
+ * Names ending _2BIT/_3BIT identify the first bit of a multi-bit field.
+ * Reserved/unknown fields are diagnostic only and must not authorize writes.
+ */
 enum {
-    CFG_WIRELESS_COEX_BIT = 0, /* 0 */
-    CFG_RESERVED_BIT = 1,      /* 1 */
-    CFG_PROCESSOR_BIT = 2,     /* 2 */
-    CFG_QUITE_BIT = 3,         /* 3 */
-    CFG_TOUCH_BIT = 4,         /* 4 */
-    CFG_SUPER_PERF_BIT = 5,    /* 5 */
-    CFG_UNDERCLOCK_BIT = 6,    /* 6 */
-    CFG_DCR_BIT = 7,           /* 7 */
-    CFG_GRAPHICS_3BIT = 8,     /* 8 */
+    CFG_WIRELESS_COEX_BIT = 0,
+    CFG_RESERVED_BIT = 1,
+    CFG_PROCESSOR_BIT = 2,
+    CFG_QUITE_BIT = 3,
+    CFG_TOUCH_BIT = 4,
+    CFG_SUPER_PERF_BIT = 5,
+    CFG_UNDERCLOCK_BIT = 6,
+    CFG_DCR_BIT = 7,
+    CFG_GRAPHICS_3BIT = 8,
     CFG_HDMI_BIT = 11,
-    CFG_ACTIVE_VGA_BIT = 12, /* 12 */
-    CFG_EQ_BUTTON_3BIT = 13, /* 13 */
+    CFG_ACTIVE_VGA_BIT = 12,
+    CFG_EQ_BUTTON_3BIT = 13,
     CFG_BT_BIT = 16,
-    CFG_3G_BIT = 17,            /* 17 */
-    CFG_WIFI_BIT = 18,          /* 18 */
-    CFG_CAMERA_BIT = 19,        /* 19 */
-    CFG_USER_BUTTON_3BIT = 20,  /* 20 */
-    CFG_COLOR_ENGINE_BIT = 23,  /* 23 */
-    CFG_PRODUCT_INFO_2BIT = 24, /* 24 */
-    CFG_TOUCHPAD_OSD_BIT = 26,  /* 26 */
-    CFG_NUMLK_OSD_BIT = 27,     /* 27 */
-    CFG_CAPSLK_OSD_BIT = 28,    /* 28 */
-    CFG_MIC_OSD_BIT = 29,       /* 29 */
-    CFG_TOUCHPAD_BIT = 30,      /* 30 */
-    CFG_CAMERA_OSD_BIT = 31,    /* 31 */
+    CFG_3G_BIT = 17,
+    CFG_WIFI_BIT = 18,
+    CFG_CAMERA_BIT = 19,
+    CFG_USER_BUTTON_3BIT = 20,
+    CFG_COLOR_ENGINE_BIT = 23,
+    CFG_PRODUCT_INFO_2BIT = 24,
+    CFG_TOUCHPAD_OSD_BIT = 26,
+    CFG_NUMLK_OSD_BIT = 27,
+    CFG_CAPSLK_OSD_BIT = 28,
+    CFG_MIC_OSD_BIT = 29,
+    CFG_TOUCHPAD_BIT = 30,
+    CFG_CAMERA_OSD_BIT = 31,
 };
 
+/* GBMD battery status/capability bit positions. BM0/BM1 identify batteries;
+ * _CAP fields advertise operation support, _BIT fields describe current state.
+ * Adapter type spans bits 15..16; rapid-charge capability starts at bit 17.
+ */
 enum {
-    BM0_CALIBRATION_BIT = 0,      /* 0 */
-    BM_STORAGEMODE_SEL_BIT = 1,   /* 1 */
-    BM_RAPIDCHARGE_BIT = 2,       /* 2 */
-    BM0_BATTERYBAD_BIT = 3,       /* 3 */
-    BM1_BATTERYBAD_BIT = 4,       /* 4 */
-    BM0_CONSERVATION_BIT = 5,     /* 5 */
-    BM1_CONSERVATION_BIT = 6,     /* 6 */
-    BM0_ILLEGAL_BIT = 7,          /* 7 */
-    BM0_PERF_DEGRADE_BIT = 8,     /* 8 */
-    BM0_STORAGEMODE_STA_BIT = 9,  /* 9 */
-    BM1_ILLEGAL_BIT = 10,         /* 10 */
-    BM0_NORMAL_BIT = 11,          /* 11 */
-    BM1_NORMAL_BIT = 12,          /* 12 */
-    BM1_PERF_DEGRADE_BIT = 13,    /* 13 */
-    BM_BATTERYNUM_BIT = 14,       /* 14 */
-    BM_ADAPTER_TYPE_2BIT = 15,    /* 15 */
-    BM_RAPIDCHARGE_CAP = 17,      /* 17 */
-    BM_SHIPMODE_CAP = 18,         /* 18 */
-    BM_ADAPTER_TYPE_CAP = 19,     /* 19 */
-    BM1_CALIBRATION_BIT = 20,     /* 20 */
-    BM1_STORAGEMODE_STA_BIT = 21, /* 21 */
-    BM_SHIPMODE_BIT = 22,         /* 22 */
-    BM_CHARGE_THRES_BIT = 23,     /* 23 */
+    BM0_CALIBRATION_BIT = 0,
+    BM_STORAGEMODE_SEL_BIT = 1,
+    BM_RAPIDCHARGE_BIT = 2,
+    BM0_BATTERYBAD_BIT = 3,
+    BM1_BATTERYBAD_BIT = 4,
+    BM0_CONSERVATION_BIT = 5,
+    BM1_CONSERVATION_BIT = 6,
+    BM0_ILLEGAL_BIT = 7,
+    BM0_PERF_DEGRADE_BIT = 8,
+    BM0_STORAGEMODE_STA_BIT = 9,
+    BM1_ILLEGAL_BIT = 10,
+    BM0_NORMAL_BIT = 11,
+    BM1_NORMAL_BIT = 12,
+    BM1_PERF_DEGRADE_BIT = 13,
+    BM_BATTERYNUM_BIT = 14,
+    BM_ADAPTER_TYPE_2BIT = 15,
+    BM_RAPIDCHARGE_CAP = 17,
+    BM_SHIPMODE_CAP = 18,
+    BM_ADAPTER_TYPE_CAP = 19,
+    BM1_CALIBRATION_BIT = 20,
+    BM1_STORAGEMODE_STA_BIT = 21,
+    BM_SHIPMODE_BIT = 22,
+    BM_CHARGE_THRES_BIT = 23,
 };
 
 static_assert(BM_RAPIDCHARGE_CAP == 17, "GBMD capability bit 17 follows a two-bit adapter field");
 static_assert((0x10060020U & (1U << BM_RAPIDCHARGE_CAP)) != 0, "Reviewed Legion GBMD supports rapid charge");
 
+// SBMC battery command values, not bit positions. Battery-specific conservation
+// and calibration operations have distinct selectors; ship-mode remains separate.
 enum {
-    BMCMD0_CALIBRATION_END = 0,  /* 0 */
-    BMCMD0_CALIBRATION_INIT = 1, /* 1 */
+    BMCMD0_CALIBRATION_END = 0,
+    BMCMD0_CALIBRATION_INIT = 1,
     BMCMD0_CONSERVATION_ON = 3,
     BMCMD0_CONSERVATION_OFF = 5,
-    BMCMD0_STORAGEMODE_CLR = 6,   /* 6 */
-    BMCMD0_RAPIDCHARGE_ON = 7,    /* 7 */
-    BMCMD0_RAPIDCHARGE_OFF = 8,   /* 8 */
-    BMCMD_SHIPMODE_ENTER = 9,     /* 9 */
-    BMCMD1_CALIBRATION_END = 10,  /* 10 */
-    BMCMD1_CALIBRATION_INIT = 11, /* 11 */
+    BMCMD0_STORAGEMODE_CLR = 6,
+    BMCMD0_RAPIDCHARGE_ON = 7,
+    BMCMD0_RAPIDCHARGE_OFF = 8,
+    BMCMD_SHIPMODE_ENTER = 9,
+    BMCMD1_CALIBRATION_END = 10,
+    BMCMD1_CALIBRATION_INIT = 11,
     BMCMD1_CONSERVATION_ON = 13,
     BMCMD1_CONSERVATION_OFF = 15,
-    BMCMD_SHIPMODE_EXIT = 16, /* 16 */
+    BMCMD_SHIPMODE_EXIT = 16,
 };
 
+// HALS keyboard/auxiliary status bit positions: _CAP advertises support, _BIT
+// records state. ALS, backlight, Fn-lock and USB policy share this reply word.
 enum {
-    HA_ALS_BIT = 0,       /* 0 */
-    HA_ALSKBC_BIT = 1,    /* 1 */
-    HA_ALSKBC_CAP = 2,    /* 2 */
-    HA_ALS_CAP = 3,       /* 3 */
-    HA_BACKLIGHT_CAP = 4, /* 4 */
-    HA_BACKLIGHT_BIT = 5, /* 5 */
-    HA_AOUSB_CAP = 6,     /* 6 */
-    HA_AOUSB_BIT = 7,     /* 7 */
-    HA_AUTODIS_CAP = 8,   /* 8 */
-    HA_FNLOCK_CAP = 9,    /* 9 */
-    HA_FNLOCK_BIT = 10,   /* 10 */
-    HA_PRIMEKEY_BIT = 11, /* 11 */
-    HA_S0IL_CAP = 12,     /* 12 */
-    HA_ITS_BIT = 13,      /* 13 */
-    HA_AOUSBBAT_CAP = 14, /* 14 */
-    HA_AOUSBBAT_BIT = 15, /* 15 */
+    HA_ALS_BIT = 0,
+    HA_ALSKBC_BIT = 1,
+    HA_ALSKBC_CAP = 2,
+    HA_ALS_CAP = 3,
+    HA_BACKLIGHT_CAP = 4,
+    HA_BACKLIGHT_BIT = 5,
+    HA_AOUSB_CAP = 6,
+    HA_AOUSB_BIT = 7,
+    HA_AUTODIS_CAP = 8,
+    HA_FNLOCK_CAP = 9,
+    HA_FNLOCK_BIT = 10,
+    HA_PRIMEKEY_BIT = 11,
+    HA_S0IL_CAP = 12,
+    HA_ITS_BIT = 13,
+    HA_AOUSBBAT_CAP = 14,
+    HA_AOUSBBAT_BIT = 15,
 };
 
+// SALS operation selectors, not HALS masks. Each ON/OFF command is distinct;
+// unsupported selectors must not be issued based solely on this declaration.
 enum {
-    HACMD_S0IL_OFF = 0, /* 0 */
-    HACMD_S0IL_ON = 1,  /* 1 */
+    HACMD_S0IL_OFF = 0,
+    HACMD_S0IL_ON = 1,
     HACMD_COLOR_ENG_ON = 4,
-    HACMD_COLOR_ENG_OFF = 5, /* 5 */
-    HACMD_ALS_OFF = 6,       /* 6 */
-    HACMD_ALS_ON = 7,        /* 7 */
-    HACMD_BACKLIGHT_ON = 8,  /* 8 */
-    HACMD_BACKLIGHT_OFF = 9, /* 9 */
-    HACMD_AOUSB_ON = 10,     /* 10 */
-    HACMD_AOUSB_OFF = 11,    /* 11 */
-    HACMD_AUTOKT_ON = 12,    /* 12 */
-    HACMD_AUTOKT_OFF = 13,   /* 13 */
-    HACMD_FNLOCK_ON = 14,    /* 14 */
-    HACMD_FNLOCK_OFF = 15,   /* 15 */
-    HACMD_S0IL_ENTER = 16,   /* 16 */
-    HACMD_S0IL_EXIT = 17,    /* 17 */
-    HACMD_AOUSBBAT_OFF = 18, /* 18 */
-    HACMD_AOUSBBAT_ON = 19,  /* 19 */
+    HACMD_COLOR_ENG_OFF = 5,
+    HACMD_ALS_OFF = 6,
+    HACMD_ALS_ON = 7,
+    HACMD_BACKLIGHT_ON = 8,
+    HACMD_BACKLIGHT_OFF = 9,
+    HACMD_AOUSB_ON = 10,
+    HACMD_AOUSB_OFF = 11,
+    HACMD_AUTOKT_ON = 12,
+    HACMD_AUTOKT_OFF = 13,
+    HACMD_FNLOCK_ON = 14,
+    HACMD_FNLOCK_OFF = 15,
+    HACMD_S0IL_ENTER = 16,
+    HACMD_S0IL_EXIT = 17,
+    HACMD_AOUSBBAT_OFF = 18,
+    HACMD_AOUSBBAT_ON = 19,
 };
 
+// Legacy VPCR/VPCW command byte vocabulary from ideapad-laptop. R/W encode
+// direction; VCMD completion must be polled before consuming VDAT.
 enum {
     VPCCMD_R_VPC1 = 0x10,
-    VPCCMD_R_BL_MAX = 0x11,   /* 0x11 */
-    VPCCMD_R_BL = 0x12,       /* 0x12 */
-    VPCCMD_W_BL = 0x13,       /* 0x13 */
-    VPCCMD_R_WIFI = 0x14,     /* 0x14 */
-    VPCCMD_W_WIFI = 0x15,     /* 0x15 */
-    VPCCMD_R_BT = 0x16,       /* 0x16 */
-    VPCCMD_W_BT = 0x17,       /* 0x17 */
-    VPCCMD_R_BL_POWER = 0x18, /* 0x18 */
-    VPCCMD_R_NOVO = 0x19,     /* 0x19 */
-    VPCCMD_R_VPC2 = 0x1A,     /* 0x1A */
-    VPCCMD_R_TOUCHPAD = 0x1B, /* 0x1B */
-    VPCCMD_W_TOUCHPAD = 0x1C, /* 0x1C */
-    VPCCMD_R_CAMERA = 0x1D,   /* 0x1D */
-    VPCCMD_W_CAMERA = 0x1E,   /* 0x1E */
-    VPCCMD_R_3G = 0x1F,       /* 0x1F */
-    VPCCMD_W_3G = 0x20,       /* 0x20 */
-    VPCCMD_R_ODD = 0x21,      /* 0x21 */
-    VPCCMD_W_FAN = 0x22,      /* 0x22 */
-    VPCCMD_R_RF = 0x23,       /* 0x23 */
-    VPCCMD_W_RF = 0x24,       /* 0x24 */
+    VPCCMD_R_BL_MAX = 0x11,
+    VPCCMD_R_BL = 0x12,
+    VPCCMD_W_BL = 0x13,
+    VPCCMD_R_WIFI = 0x14,
+    VPCCMD_W_WIFI = 0x15,
+    VPCCMD_R_BT = 0x16,
+    VPCCMD_W_BT = 0x17,
+    VPCCMD_R_BL_POWER = 0x18,
+    VPCCMD_R_NOVO = 0x19,
+    VPCCMD_R_VPC2 = 0x1A,
+    VPCCMD_R_TOUCHPAD = 0x1B,
+    VPCCMD_W_TOUCHPAD = 0x1C,
+    VPCCMD_R_CAMERA = 0x1D,
+    VPCCMD_W_CAMERA = 0x1E,
+    VPCCMD_R_3G = 0x1F,
+    VPCCMD_W_3G = 0x20,
+    VPCCMD_R_ODD = 0x21,
+    VPCCMD_W_FAN = 0x22,
+    VPCCMD_R_RF = 0x23,
+    VPCCMD_W_RF = 0x24,
     VPCCMD_R_FAN = 0x2B,
     VPCCMD_R_SPECIAL_BUTTONS = 0x31,
     VPCCMD_W_BL_POWER = 0x33,
 } VPCCMD;
 
+// VPCR/VPCW handshake bounds, matching ideapad-laptop: wait up to IDEAPAD_EC_TIMEOUT
+// for VPCR(1) to clear, polling inside its 150-300 us window.
 #define IDEAPAD_EC_TIMEOUT (200) /* in ms */
+#define IDEAPAD_EC_POLL_US (250) /* in us */
 
+// KBLC keyboard backlight protocol (from linux/drivers/platform/x86/lenovo/ideapad-laptop.c)
+enum {
+    KBD_BL_STANDARD = 1,
+    KBD_BL_TRISTATE = 2,
+    KBD_BL_TRISTATE_AUTO = 3,
+    KBD_BL_QUERY_TYPE = 0x1,
+    KBD_BL_TRISTATE_TYPE = 0x5,
+    KBD_BL_TRISTATE_AUTO_TYPE = 0x7,
+    KBD_BL_COMMAND_GET = 0x2,
+    KBD_BL_COMMAND_SET = 0x3,
+};
+
+/* IdeaPad and Legion firmware backend for ACPI and discovered Lenovo WMI providers.
+ * Each provider keeps its own ranges, saved values and recovery state.
+ * Unknown controls remain unavailable; model identity alone never permits writes.
+ */
 class IdeaVPC : public ReYogaVPC {
     typedef ReYogaVPC super;
-OSDeclareDefaultStructors(IdeaVPC)
+    OSDeclareDefaultStructors(IdeaVPC)
 
-    private :
-    /**
-     *  Related ACPI methods
-     */
+private:
+    // ECAV/OKEC readiness, _CFG capabilities, GBID identity, GSBI information,
+    // GBMD/SBMC battery status/commands, HALS/SALS keyboard status/commands,
+    // KBLC dedicated backlight protocol, and VPCR/VPCW legacy data/command port.
+    // All are firmware wire names, not interchangeable fallbacks.
+
     static constexpr const char *getECStatus = "ECAV";
     static constexpr const char *getECStatusLegacy = "OKEC";
     static constexpr const char *getVPCConfig = "_CFG";
@@ -177,298 +209,437 @@ OSDeclareDefaultStructors(IdeaVPC)
     static constexpr const char *setBatteryMode = "SBMC";
     static constexpr const char *getKeyboardMode = "HALS";
     static constexpr const char *setKeyboardMode = "SALS";
+    static constexpr const char *kbdBacklightControl = "KBLC";
     static constexpr const char *readVPCStatus = "VPCR";
     static constexpr const char *writeVPCStatus = "VPCW";
 
+    /* Initialize discovered IdeaPad/Legion interfaces, telemetry and supported controls. */
     bool initVPC() APPLE_KEXT_OVERRIDE;
+
+    /* Route typed legacy/app property requests while commandGate owns hardware state. */
     void setPropertiesGated(OSObject *props) APPLE_KEXT_OVERRIDE;
+
+    /* Refresh supported battery/keyboard/telemetry state without enabling new features. */
     void updateAll() APPLE_KEXT_OVERRIDE;
+
+    /* Decode legacy VPC notification state and refresh affected capabilities/events. */
     void updateVPC(UInt32 event = 0) APPLE_KEXT_OVERRIDE;
+
+    /* Stop telemetry/brightness sources and release backend resources during unwind. */
     bool exitVPC() APPLE_KEXT_OVERRIDE;
 
+    // Borrowed personalities retained by base WMICollection; no separate releases.
     class IdeaWMIGameZone *wmig{nullptr};
+    class IdeaWMIOtherMode *wmio{nullptr};
+    class IdeaWMIHotkey *wmih{nullptr};
+
+    // Owned workloop timer; gated readiness and teardown control rescheduling.
     IOTimerEventSource *telemetryPoller{nullptr};
     bool telemetryAwake{true};
     bool safeMode{false};
     bool firmwareTrace{false};
+    // -reytrace covers only the first refreshes and telemetry samples after start.
+    static constexpr UInt32 kTracedFirmwareRefreshes = 4;
     UInt32 firmwareRefreshTraces{0};
     bool bridgeDisabled{false};
     bool detailedTelemetry{false};
     UInt64 sampleSequence{0};
+
+    // Default telemetry cadence in milliseconds; detailed telemetry policy may adjust it.
     UInt32 telemetryIntervalMS{500};
+
+    // Optional RY bridge discovery/version; this is distinct from native profile identity.
     bool legionBridge{false};
     UInt32 legionBridgeVersion{0};
+
     // Retry PCI matching (~60 s at 500 ms ticks) if dGPU was published late
     UInt32 profileRetriesLeft{120};
+
+    // Gate-owned recovery journal for two CPU limits (PL1/PL2): original values,
+    // modified flags and chosen native/WMIO transport survive partial failures.
     bool powerLimitsSaved{false};
+    bool powerLimitsUseNative{false};
+    bool powerLimitsGlobal{false};
+    bool powerLimitModified[2]{false, false};
+    bool powerLimitUsesWMIO[2]{false, false};
     UInt32 originalPowerLimits[2]{0, 0};
     UInt32 powerLimitsProfile{0};
+
+    /* Stop/restart eligible telemetry and restore modified controls across Off/On. */
     IOReturn setPowerStateGated(unsigned long state, IOService *device);
+
+    /* Restore only potentially modified CPU limits through their original transport;
+     * retain failed recovery flags rather than reporting fabricated success.
+     */
     bool restorePowerLimits();
+
+    /* Choose discovered full-speed backend; preserve per-provider recovery ownership. */
+    bool applyFanFullSpeed(bool enable);
+
+    /* Read the firmware full-speed state through the backend applyFanFullSpeed uses. Firmware may
+     * accept the command and still ignore it; on the Legion 7 16ACHg6 the EC runs full speed only in
+     * Custom, so only this readback confirms it. Fuck you fan control !
+     */
+    bool readFanFullSpeed(bool &enabled);
+
+    /* False when the hardware profile lists the thermal modes in which firmware runs Full Speed and
+     * mode is not one of them. Profiles without that list allow every mode; firmware readback still
+     * decides there.
+     */
+    bool fullSpeedAllowedInMode(UInt32 mode) const;
+
+    /* Sends Full Speed again after a thermal mode change or wake. In a mode the profile does not
+     * list, or when readback shows firmware ignored it, off is sent instead so no request stays
+     * pending in the EC, and FanFullSpeed is published as off.
+     */
+    bool reapplyFanFullSpeed();
+
+    /* True when Game Zone can drive full speed; gameZoneCooling reports whether WMAA
+     * SetFanCooling may be used in addition to LENOVO_FAN_METHOD.
+     */
+    bool gameZoneFullSpeedRoute(bool &gameZoneCooling);
+
+    /* Recover saved lighting/power/fan settings without starting a saved curve. */
     void restoreUserControls() APPLE_KEXT_OVERRIDE;
+
+    /* Refresh bounded discovered samples and publish validity/sequence information. */
     void updateTelemetry();
+
+    /* Decode internal sensor code and return a valid Celsius/RPM sample on gate. */
+    bool readSMCSensorGated(UInt8 code, UInt32 &value) APPLE_KEXT_OVERRIDE;
+
+    /* Evaluate generated profile's reviewed field/scale for one SensorIndex;
+     * selected identity is not a permit for unverified writes.
+     */
+    bool evaluateProfileField(unsigned sensorIndex, UInt32 &value);
+
+    /* Validate DSDT/OEM/identity evidence and select generated native profile. */
     void initNativeProfile();
+
+    /* Discover optional RY bridge signature/version and only supported sensor methods. */
     void initBridge();
+
+    static constexpr const char *kUnsupportedManualFanReason =
+        "Manual fan speed and custom fan curve control is unsupported on this firmware; use firmware thermal profiles or WMI full-speed mode where supported";
+
+    /* Select the Custom Curve backend and publish the fan protocol it supports. */
+    void syncLegionFanCapability();
+
+    // Custom Curve backends in order of preference: WMI Other Mode fan targets, the
+    // firmware fan table (Fan_Set_Table) and the Gen 6 EC fan table.
+    enum class FanCurveBackend : UInt8 {
+        none,
+        otherModeTarget,
+        firmwareTable,
+        ecTable
+    };
+    FanCurveBackend fanCurveBackend{FanCurveBackend::none};
+
+    /* Status label published in FeatureStatus and logs; none maps to "Unavailable". */
+    static const char *fanCurveBackendName(FanCurveBackend backend);
+    // True when each fan takes its own level; table backends drive both fans from fan 1's level.
+    bool fanCurveDualFan{false};
+    // Static reason published while no backend is available.
+    const char *fanCurveReason{nullptr};
+    // Owned workloop timer; restores firmware control when the app stops renewing a curve.
+    IOTimerEventSource *fanCurveWatchdog{nullptr};
+    ReYogaControl::ThinkFanLease fanCurveLease{};
+    // Applied level per fan: 0 is firmware control, otherwise 1-7 or full speed (0x47).
+    // Table backends use only fanCurveLevel[0].
+    UInt8 fanCurveLevel[2]{0, 0};
+    bool fanCurveUsesWMIO[2]{false, false};
+    // Set after a failed write: only restoration is allowed and the saved firmware
+    // table is never recaptured until restoration succeeds.
+    bool fanCurveRestorePending{false};
+    // Firmware fan table captured before the first write, and the table last written.
+    LegionFan::LevelTable fanTableBase{};
+    LegionFan::LevelTable fanTableWritten{};
+    bool fanTableModified{false};
+    // Owned mapping of the profile's EC RAM window; the map retains its descriptor.
+    IOMemoryMap *ecFanMap{nullptr};
+    volatile UInt8 *ecFanWindow{nullptr};
+    // EC table the firmware loaded for its current power mode, and the table last written.
+    LegionFan::ECCurve ecFactoryCurve{};
+    LegionFan::ECCurve ecWrittenCurve{};
+    bool ecCurveModified{false};
+    // Firmware full speed engaged by the curve; the curve owns turning it off.
+    bool curveFullSpeed{false};
+    // Thermal mode in which firmware ignored curve full speed; it is not sent again in that mode.
+    // 0 is not a Game Zone thermal mode, so it means none.
+    UInt32 curveFullSpeedRejectedMode{0};
+
+    /* Return the first usable backend; reason receives a static explanation otherwise. */
+    FanCurveBackend selectFanCurveBackend(const char **reason);
+
+    /* Map the generated profile's EC window after checking the DSDT declares its region. */
+    bool mapECFanWindow(const char **reason);
+
+    /* Release the EC window mapping; the caller has restored the firmware table. */
+    void unmapECFanWindow();
+
+    /* Read the EC fan table and power mode twice and accept only a stable, plausible,
+     * unlocked table. cause receives a static explanation on failure.
+     */
+    bool readECCurve(LegionFan::ECCurve &curve, const char **cause);
+
+    /* Write changed speed bytes without breaking monotonic order, then read them back.
+     * Nothing is written unless the EC still holds a table for curve's power mode and
+     * point count. cause receives a static explanation on failure.
+     */
+    bool writeECSpeeds(const LegionFan::ECCurve &curve, const char **cause);
+
+    /* Publish the captured firmware fan table for diagnostics, or remove it. */
+    void publishFanCurveTable();
+
+    /* Gate-only: drive both fans to levels (0 restores firmware control) on the
+     * selected backend. On failure firmware recovery is attempted and kept pending.
+     */
+    bool commitFanCurve(const UInt8 levels[2]);
+    bool commitFanCurveTable(const UInt8 levels[2]);
+
+    /* Table backends top out at the table's highest speed; the full-speed level also engages
+     * firmware full speed and any other level turns it off again. Fails when firmware rejects
+     * the change; a failed turn-off is retried by every later commit and restore. A turn-on the
+     * firmware ignores is turned off, then not retried in that thermal mode, so the EC is never
+     * sent the command on every commit.
+     */
+    bool syncCurveFullSpeed(UInt8 level);
+
+    /* Gate-only: restore firmware control for every fan the curve changed. */
+    bool restoreFanCurve();
+
+    /* Gate-only fan request: RPM query, Auto, or a curve level. */
+    IOReturn accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3]);
+
+    /* Watchdog action: restore firmware control for fans whose lease expired. */
+    void expireFanCurve(OSObject *owner, IOTimerEventSource *timer);
+
+    /* Merge a discovered WMI provider's bounded physical fan count; table instances
+     * are not physical fan count.
+     */
+    void mergeWMIFanCount(IOService *provider);
+
+    // Borrowed immutable generated profile; selection never mutates generated data.
     const ReYogaNativeProfile *nativeProfile{nullptr};
+
+    /* Publish capability, writability and unavailability reasons for app controls. */
     void updateFeatureStatus();
+
+    /* Refresh feature status after a real PS2 wake event establishes keyboard readiness. */
+    void onBacklightWakeObserved() APPLE_KEXT_OVERRIDE {
+        updateFeatureStatus();
+    }
+
+    /* Validate app envelope, execute supported request and publish correlated readback. */
     void controlRequest(OSDictionary *request);
+
+    /* Execute one typed control on the command gate; return transport/policy status. */
     IOReturn setControl(const char *key, OSObject *value);
-    IOReturn setBridgeFan(UInt32 fan, UInt32 rpm);
+
+    /* Enter commandGate before backend power/recovery operations. */
     IOReturn setPowerState(unsigned long state, IOService *device) APPLE_KEXT_OVERRIDE;
 
-    /**
-     *  Always on USB mode capability, will be update on init
-     */
+    /* Gate-only supported fan operation; output bytes are RPM-low/RPM-high/control. */
+    IOReturn accessPlatformFan(UInt32 fan, UInt32 request, UInt8 output[3]) APPLE_KEXT_OVERRIDE;
+
+    /* Backend curve entry point; preserve supported watchdog/recovery semantics. */
+    IOReturn accessPlatformFanCurve(UInt32 fan, UInt32 request, UInt8 output[3]) APPLE_KEXT_OVERRIDE;
+
+    /* Return validated RPM for fan 0/1 and optional synthesized/raw control status. */
+    IOReturn readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control) APPLE_KEXT_OVERRIDE;
+
+    /* Restore only fans marked modified, using the provider that applied control. */
+    void restorePlatformFans() APPLE_KEXT_OVERRIDE;
+
+    /* Initialize backend control state after discovery, without speculative writes. */
+    void initPlatformControls() APPLE_KEXT_OVERRIDE;
+
+    /* Release backend control resources after restoration/telemetry shutdown. */
+    void exitPlatformControls() APPLE_KEXT_OVERRIDE;
+
     bool alwaysOnUSBCap{false};
+    bool alwaysOnUSBBatCap{false};
     bool alwaysOnUSBMode{false};
     UInt32 alwaysOnUSBState{0};
+    UInt8 kbdBacklightType{0};
+    bool touchpadCap{false};
+    bool touchpadStateKnown{false};
+    bool cameraCap{false};
+    bool yogaModeWMI{false};
+    bool nativePowerLimitActive{false};
+    bool nativePowerLimitMask[2]{false, false};
+    bool wmiFanManualModified{false};
+
+    // Per-fan pending restoration bits; failure keeps ownership for another attempt.
+    UInt8 wmiFanRestoreMask{0};
+    bool wmiFanUsesWMIO[2]{false, false};
+    bool gzCustomThermalCap{false};
+    bool gzSmartFanCap{false};
+    // Game Zone reports at least the off and on AI Engine sub-modes.
+    bool gzAIEngineCap{false};
+    // The sub-mode count is fixed by firmware, so it is queried once per Game Zone provider.
+    bool gzAIEngineProbed{false};
+    bool gzTouchpadCap{false};
+    bool muteLEDSupport{false};
+    bool micMuteLEDSupport{false};
+    bool muteLEDState{false};
+    bool muteLEDStateSaved{false};
+    bool micMuteLEDState{false};
+    bool micMuteLEDStateSaved{false};
     bool yLogoMode{false};
     bool portLightingMode{false};
 
-    /**
-     *  Saved brightness level
-     */
+    /* Handle supported synchronous PS2/vendor messages on commandGate. */
+    IOReturn messageGated(UInt32 type, IOService *provider, void *argument);
+
+    /* Set supported Lenovo mute LED and maintain saved recovery state. */
+    bool setMuteLED(bool muted);
+
+    /* Set supported microphone mute LED and maintain saved recovery state. */
+    bool setMicMuteLED(bool muted);
+
     UInt32 brightnessSaved{0};
 
-    /**
-     *  Firmware brightness recovery timer
-     */
     IOTimerEventSource *brightnessPoller{nullptr};
 
-    /**
-     *  Action for brightness poller
-     */
+    /* Poll brightness recovery while awake; no rescheduling after timer teardown. */
     void brightnessAction(OSObject *owner, IOTimerEventSource *timer);
 
-    /**
-     *  Battery conservation mode status
-     */
     bool conservationMode{false};
 
-    /**
-     *  Prohibit early conservation mode manipulation
-     */
+    // Gate conservation-mode requests during initialization, for critical batteries,
+    // or when locked through the legacy property.
     bool conservationModeLock{true};
 
-    /**
-     *  Prohibit diirect EC manipulate by default
-     */
+    // Gate explicitly unlocked legacy raw reads; raw writes remain unsupported.
     bool ECLock{true};
 
-    /**
-     *  Fn lock mode capability, will be update on init
-     */
     bool FnlockCap{false};
 
-    /**
-     *  Rapid charge mode capability, will be update on init
-     */
     bool rapidChargeCap{false};
 
-    /**
-     *  Rapid charge mode status
-     */
     bool rapidChargeMode{false};
 
-    /**
-     *  Current TouchPad status
-     */
     bool TouchPadEnabledHW{true};
 
-    /**
-     *  Initialize VPC EC status
-     *
-     *  @return true if success
-     */
+    /* Poll ECAV/OKEC readiness, then GBMD/HALS fallback with bounded attempts. */
     bool initEC();
 
+    /* Read explicit diagnostic/isolation boot flags; safe mode disables vendor WMI. */
     inline bool probeVPC(IOService *provider) APPLE_KEXT_OVERRIDE {
         int bootArgument = 0;
         safeMode = PE_parse_boot_argn("-reysafe", &bootArgument, sizeof(bootArgument));
         firmwareTrace = PE_parse_boot_argn("-reytrace", &bootArgument, sizeof(bootArgument));
         bridgeDisabled = PE_parse_boot_argn("-reynobridge", &bootArgument, sizeof(bootArgument));
         vendorWMISupport = !safeMode && !PE_parse_boot_argn("-reynowmi", &bootArgument, sizeof(bootArgument));
+
         return true;
     };
 
+    /* Create matching Lenovo personality; successful factory owns supplied transport. */
     IOService *initWMI(WMI *instance) APPLE_KEXT_OVERRIDE;
+
+    /* Borrow matching initialized WMI personalities and merge discovered capabilities. */
     bool examineWMI(IOService *provider) APPLE_KEXT_OVERRIDE;
 
-    /**
-     *  Update battery ID
-     *
-     *  Method(GBID, 0, Serialized) will return a package in following format, while value
-     *  with 0xff may be considered invalid. Four groups of 16 bits in ID field are filled
-     *  with following values:
-     *
-     *  BMIL/BMIH Battery Manufacturer
-     *  HIDL/HIDH Hardware ID
-     *  FMVL/FMVH Firmware Version
-     *  DAVL/DAVH ?
-     *
-     *  Name (BFIF, Package (0x04)
-     *  {
-     *      Buffer (0x02)
-     *      {
-     *           0x00, 0x00                                       // Battery 0 Cycle Count
-     *      },
-     *
-     *      Buffer (0x02)
-     *      {
-     *           0xFF, 0xFF                                       // Battery 1 Cycle Count
-     *      },
-     *
-     *      Buffer (0x08)
-     *      {
-     *           0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00   // Battery 0 ID
-     *      },
-     *
-     *      Buffer (0x08)
-     *      {
-     *           0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF   // Battery 1 ID
-     *      }
-     *  })
-     *
-     *  @param bat0 Dictionary for Battery 0
-     *  @param bat1 Dictionary for Battery 1
-     *
-     *  @return true if success
-     */
+    // GBID returns cycle-count buffers for batteries 0/1, then their eight-byte IDs.
+    // Each ID holds four 16-bit pairs: manufacturer, hardware ID, firmware version, and DAVL/DAVH.
+    // Firmware uses 0xff bytes for unavailable values.
     bool updateBatteryID(OSDictionary *bat0, OSDictionary *bat1);
 
-    /**
-     *  Extract battery information
-     *
-     *  @param index Battery index
-     *
-     *  @return raw battery info
-     */
+    /* Return owned GSBI battery buffer for index; caller releases after decoding. */
     OSData *extractBatteryInfo(UInt32 index);
 
-    /**
-     *  Update battery information
-     *
-     *  @param bat0 Dictionary for Battery 0
-     *  @param bat1 Dictionary for Battery 1
-     *
-     *  @return true if success
-     */
+    /* Decode available GSBI information into borrowed per-battery dictionaries. */
     bool updateBatteryInfo(OSDictionary *bat0, OSDictionary *bat1);
 
-    /**
-     *  Update battery capability
-     */
+    /* Decode GBMD support/status; critical/illegal batteries retain conservation lock. */
     void updateBatteryCapability();
 
-    /**
-     *  Update keyboard capability
-     */
+    /* Discover HALS/KBLC backlight, Fn-lock and auxiliary capability/state. */
     void updateKeyboardCapability();
-    /**
-     *  Update battery conservation mode status
-     *
-     *  @param logChanges emit change diagnostics when true
-     *
-     *  @return true if success
-     */
+
+    // logChanges suppresses change diagnostics when false.
     bool updateBattery(bool logChanges = true);
 
-    /**
-     *  Update Keyboard status
-     *
-     *  @param fromKeyboardEvent advance the inferred backlight cycle when true
-     *
-     *  @return true if success
-     */
+    // fromKeyboardEvent advances the inferred backlight cycle; passive refreshes preserve it.
     bool updateKeyboard(bool fromKeyboardEvent = false);
 
-    inline bool updateBacklight(bool fromKeyboardEvent = false) APPLE_KEXT_OVERRIDE { return updateKeyboard(fromKeyboardEvent); };
+    /* Delegate to updateKeyboard; Boolean means actual keyboard-event inference,
+     * not the base class's diagnostic-only logChanges convention.
+     */
+    inline bool updateBacklight(bool fromKeyboardEvent = false) APPLE_KEXT_OVERRIDE {
+        return updateKeyboard(fromKeyboardEvent);
+    };
+
+    /* Apply discovered KBLC/HALS backlight levels; reject unsupported levels. */
     bool setBacklight(UInt32 level) APPLE_KEXT_OVERRIDE;
 
-    inline bool updateFnLock(bool fromKeyboardEvent = false) APPLE_KEXT_OVERRIDE { return updateKeyboard(fromKeyboardEvent); };
+    /* Delegate to keyboard refresh with the same event-inference Boolean contract. */
+    inline bool updateFnLock(bool fromKeyboardEvent = false) APPLE_KEXT_OVERRIDE {
+        return updateKeyboard(fromKeyboardEvent);
+    };
+
+    /* Apply SALS Fn-lock command only when capability was discovered. */
     bool setFnLock(bool enable) APPLE_KEXT_OVERRIDE;
 
-    /**
-     *  Toggle always on USB mode
-     *
-     *  @return true if success
-     */
+    /* Toggle supported AC-powered Always On USB policy and refresh readback. */
     bool toggleAlwaysOnUSB();
+
+    /* Apply supported USB policy state, including battery permission only if present. */
     bool setAlwaysOnUSBState(UInt32 state);
+
+    /* Invoke matched GameZone setter/getter and update mode/property from readback;
+     * method pointers must refer to the same component contract.
+     */
+    bool setLightingControl(bool enable, bool (IdeaWMIGameZone::*setter)(bool), bool (IdeaWMIGameZone::*getter)(bool *),
+                            bool &mode, const char *property);
+
+    /* Apply/read back supported panel-logo lighting. */
     bool setYLogo(bool enable);
+
+    /* Apply/read back supported ports lighting. */
     bool setPortLighting(bool enable);
 
-    /**
-     *  Toggle battery conservation mode
-     *
-     *  @return true if success
+    /* Toggle one mutually exclusive battery mode, disabling other first when needed.
+     * Prefer named ACPI overrides when supplied, otherwise use SBMC selectors;
+     * emitBatteryNotification controls post-change battery consumer notification.
      */
+    bool toggleBatteryMode(bool &current, bool &other, bool (IdeaVPC::*disableOther)(), UInt32 defaultOn,
+                           UInt32 defaultOff, const char *acpiOn, const char *acpiOff, const char *prompt,
+                           bool emitBatteryNotification);
+
+    /* Toggle supported conservation policy subject to critical/legacy lock. */
     bool toggleConservation();
 
-    /**
-     *  Toggle rapid charge mode
-     *
-     *  @return true if success
-     */
+    /* Toggle discovered rapid charging while reconciling conservation exclusivity. */
     bool toggleRapidCharge();
 
-    /**
-     *  Read EC data
-     *
-     *  @param cmd see VPCCMD
-     *  @param result EC read result
-     *  @param retries number of retries when reading, timeout after 5 retires or IDEAPAD_EC_TIMEOUT
-     *
-     *  @return true if success
-     */
+    // Write VCMD, poll until firmware clears it, then read VDAT.
+    // retries accumulates polls until IDEAPAD_EC_TIMEOUT; it is not a retry limit.
     bool read_ec_data(UInt32 cmd, UInt32 *result, UInt32 *retries);
 
-    /**
-     *  Write EC data
-     *
-     *  @param cmd see VPCCMD
-     *  @param value EC write value
-     *  @param retries number of retries when writing, timeout after 5 retires or IDEAPAD_EC_TIMEOUT
-     *
-     *  @return true if success
-     */
+    // Write VDAT before VCMD, then poll status until firmware clears it.
+    // retries accumulates polls until IDEAPAD_EC_TIMEOUT.
     bool write_ec_data(UInt32 cmd, UInt32 value, UInt32 *retries);
 
-    /**
-     *  Write EC data
-     *
-     *  @param cmd 0 for value, 1 for VMCCMD
-     *  @param data EC value or VMCCMD
-     *
-     *  @return true if success
-     */
+    // cmd selects the VPC value (0) or command (1).
     bool method_vpcw(UInt32 cmd, UInt32 data);
 
-    /**
-     *  Read EC data
-     *
-     *  @param cmd 1 for status, 0 for value
-     *  @param result write status (0) or EC value
-     *
-     *  @return true if success
-     */
+    // cmd selects VPC status (1) or value (0).
     bool method_vpcr(UInt32 cmd, UInt32 *result);
 
-    /**
-     *  Adapter status
-     */
     bool adapterConnected{false};
 
-    /**
-     *  Toggle battery conservation mode
-     *
-     *  @return true if changed
-     */
+    /* Refresh adapter state and return whether cached connectivity changed. */
     bool isPowerChanged();
 
 public:
+    /* Start base VPC and backend resources, unwinding failed initialization. */
     bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
+
+    /* Enter commandGate for supported backend notifications/vendor messages. */
     IOReturn message(UInt32 type, IOService *provider, void *argument) APPLE_KEXT_OVERRIDE;
 };
 
-#endif /* IdeaVPC_hpp */
+#endif

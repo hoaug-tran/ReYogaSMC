@@ -1,10 +1,12 @@
 """Run the production HP package decoder and bounded UTF-16 WMI conversion."""
+
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
 try:
     from .source_tools import function
 except ImportError:
@@ -17,8 +19,13 @@ class HPSensorSchemaTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('g++') or shutil.which('clang++'), 'C++ compiler required')
     def test_legacy_modern_raw_strings_and_boundaries(self):
         source = (ROOT / 'ReYogaSMC/SMC/DYSMC.cpp').read_text()
-        methods = '\n'.join(function(source, signature) for signature in
-            ('static OSString *sensorString(', 'static bool readNumericSensor('))
+        methods = '\n'.join(
+            function(source, signature)
+            for signature in (
+                'static LIBKERN_RETURNS_NOT_RETAINED OSString *sensorString(',
+                'static bool readNumericSensor(',
+            )
+        )
         fixture = r'''
 #include <cassert>
 #include <string>
@@ -26,6 +33,7 @@ class HPSensorSchemaTests(unittest.TestCase):
 #include <cstdint>
 #include "ReYogaSMC/ControlValidation.hpp"
 using UInt32=uint32_t; using SInt32=int32_t;
+#define LIBKERN_RETURNS_NOT_RETAINED
 #define OSDynamicCast(type,object) dynamic_cast<type*>(object)
 struct OSObject { unsigned refs=1; virtual ~OSObject(){} void release(){if(!--refs)delete this;} void retain(){++refs;} };
 struct OSNumber:OSObject { uint64_t n; OSNumber(uint64_t value):n(value){} uint64_t unsigned64BitValue(){return n;} unsigned unsigned32BitValue(){return n;} };
@@ -73,8 +81,21 @@ int main(){
             cpp.write_text(fixture)
             executable = cpp.with_suffix('.exe')
             sanitizers = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if sys.platform != 'win32' else []
-            build = subprocess.run([shutil.which('g++') or shutil.which('clang++'), '-std=c++14', *sanitizers, '-I', str(ROOT),
-                                    str(cpp), '-o', str(executable)], capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                [
+                    shutil.which('g++') or shutil.which('clang++'),
+                    '-std=c++14',
+                    *sanitizers,
+                    '-I',
+                    str(ROOT),
+                    str(cpp),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

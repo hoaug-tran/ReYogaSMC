@@ -1,10 +1,12 @@
 """Fault-inject production WMI, ownership and notifier paths without kernel I/O."""
+
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
 try:
     from .source_tools import function
 except ImportError:
@@ -20,12 +22,28 @@ class KernelAllocationTests(unittest.TestCase):
         base = (ROOT / 'ReYogaSMC/ReYogaBaseService.cpp').read_text()
         smc = (ROOT / 'ReYogaSMC/ReYogaSMC.cpp').read_text()
         probe = function((ROOT / 'ReYogaSMC/ReYogaVPC.cpp').read_text(), 'void ReYogaVPC::probeWMI(')
-        pair = probe.split('DebugLog("WMI available at %s", dev->getName());', 1)[1].split('wmi->release();', 1)[0] + 'wmi->release();'
-        methods = '\n'.join([
-            function(wmi, signature) for signature in ('void le_uuid_dec(', 'bool WMI::parseWDGEntry(',
-                'bool WMI::enableEvent(', 'bool WMI::getEventData(')])
-        methods += '\n' + '\n'.join((function(base, 'void ReYogaBaseService::free('),
-            function(smc, 'void ReYogaSMC::stop('), function(smc, 'bool ReYogaSMC::vsmcNotificationHandler(')))
+        pair = (
+            probe.split('DebugLog("WMI available at %s", dev->getName());', 1)[1].split('wmi->release();', 1)[0]
+            + 'wmi->release();'
+        )
+        methods = '\n'.join(
+            [
+                function(wmi, signature)
+                for signature in (
+                    'void le_uuid_dec(',
+                    'bool WMI::parseWDGEntry(',
+                    'bool WMI::enableEvent(',
+                    'bool WMI::getEventData(',
+                )
+            ]
+        )
+        methods += '\n' + '\n'.join(
+            (
+                function(base, 'void ReYogaBaseService::free('),
+                function(smc, 'void ReYogaSMC::stop('),
+                function(smc, 'bool ReYogaSMC::vsmcNotificationHandler('),
+            )
+        )
         fixture = r'''
 #include <atomic>
 #include <cassert>
@@ -118,13 +136,340 @@ int main(){
     assert(decoded[0]==4&&decoded[3]==1&&decoded[4]==6&&decoded[5]==5&&decoded[15]==16);
 }
 '''.replace('METHODS', methods).replace('PAIR', pair)
+        self.run_fixture(fixture)
+
+    @unittest.skipUnless(shutil.which('g++') or shutil.which('clang++'), 'C++ compiler required')
+    def test_gated_delivery_registry_policy_and_sensor_boundaries(self):
+        kernel = ROOT / 'ReYogaSMC'
+        methods = [
+            ('ReYogaBaseService.cpp', 'void ReYogaBaseService::notificationHandlerGated('),
+            ('ReYogaBaseService.cpp', 'bool ReYogaBaseService::notificationHandler('),
+            ('ReYogaVPC.cpp', 'void ReYogaVPC::notifyClient('),
+            ('ReYogaVPCProperties.cpp', 'IOReturn ReYogaVPC::setProperties('),
+            ('KeyImplementations.cpp', 'SMC_RESULT atomicSpKey::readAccess('),
+            ('KeyImplementations.cpp', 'SMC_RESULT atomicSpDeciKelvinKey::readAccess('),
+            ('Platform/ThinkVPCFan.cpp', 'void ThinkVPC::updateFans('),
+        ]
+        implementation = '\n'.join(function((kernel / path).read_text(), signature) for path, signature in methods)
+        fixture = (
+            r"""
+#include "ReYogaSMC/ControlValidation.hpp"
+#include <atomic>
+#include <cassert>
+#include <cstdint>
+#include <map>
+#include <string>
+using UInt8 = uint8_t;
+using UInt32 = uint32_t;
+using UInt64 = uint64_t;
+using IOReturn = int;
+using SMC_RESULT = int;
+using std::memory_order_acquire;
+enum { kIOReturnSuccess, kIOReturnNotReady, kIOReturnNotPermitted, kIOReturnBadArgument,
+       kIOReturnNotAttached, kIOReturnUnderrun, kIOClientPrivilegeAdministrator };
+enum { SmcSuccess, SmcNotReadable };
+#define OSDynamicCast(type, value) dynamic_cast<type *>(value)
+#define DebugLog(...) ((void)0)
+constexpr bool kOSBooleanTrue = true;
+constexpr auto fanSpeedPrompt = "FanSpeed";
+constexpr auto fanControlPrompt = "FanControl";
+constexpr auto DYTCPrompt = "DYTC";
+constexpr auto DYTCPSCPrompt = "DYTCPSC";
+constexpr auto ECLockPrompt = "ECLock";
+constexpr auto readECPrompt = "ReadEC";
+constexpr auto writeECPrompt = "WriteEC";
+constexpr auto localePrompt = "KeyboardLocale";
+constexpr auto batteryPrompt = "Battery";
+constexpr auto mutePrompt = "Mute";
+constexpr auto muteSupportPrompt = "MuteSupport";
+constexpr auto beepPrompt = "Beep";
+constexpr auto SSTPrompt = "SST";
+constexpr auto LEDPrompt = "LED";
+struct OSObject { virtual ~OSObject() = default; };
+struct OSNumber : OSObject {};
+struct OSBoolean : OSObject { bool getValue() { return true; } };
+struct IOService : OSObject {};
+struct IONotifier {};
+struct Gate {
+    OSObject *owner;
+    bool inside = false;
+    void (*before)(OSObject *) = nullptr;
+    template<class F> int runAction(F run, void *a, void *b = nullptr) {
+        if (before) before(owner);
+        inside = true;
+        int result = run(owner, a, b, nullptr, nullptr);
+        inside = false;
+        return result;
+    }
+};
+struct Consumers {
+    IOService *current = nullptr;
+    void setObject(IOService *s) { current = s; }
+    void removeObject(IOService *s) { assert(current == s); current = nullptr; }
+};
+struct ReYogaBaseService : IOService {
+    Gate gate{this}, *commandGate = &gate;
+    bool stopping = false;
+    IONotifier *_publishNotify = nullptr, *_terminateNotify = nullptr;
+    Consumers consumers, *_notificationServices = &consumers;
+    void notificationHandlerGated(IOService *, bool);
+    bool notificationHandler(void *, IOService *, IONotifier *);
+};
+bool admin = false;
+int current_task() { return 1; }
+struct IOUserClient {
+    static int clientHasPrivilege(int, int) { return admin ? kIOReturnSuccess : kIOReturnNotPermitted; }
+};
+bool failTelemetry = false;
+unsigned allocations = 0;
+struct OSDictionary : OSObject {
+    std::map<std::string, UInt64> values;
+    static OSDictionary *withCapacity(int capacity) {
+        ++allocations;
+        if (failTelemetry && capacity == 3) return nullptr;
+        return new OSDictionary;
+    }
+    OSObject *getObject(const char *key) {
+        static OSNumber value;
+        return values.count(key) ? &value : nullptr;
+    }
+    void setObject(const char *key, OSDictionary *item) {
+        for (auto &p : item->values) values[std::string(key) + p.first] = p.second;
+    }
+    void release() { delete this; }
+};
+struct Endpoint {
+    Gate *gate;
+    int sends = 0;
+    int sendNotification(UInt32, UInt32) { assert(gate->inside); ++sends; return 0; }
+};
+struct ReYogaVPC : ReYogaBaseService {
+    Endpoint *client = nullptr;
+    int writes = 0;
+    bool safe = false;
+    bool isInactive() { return false; }
+    bool isFirmwareAwake() { return true; }
+    bool getProperty(const char *) { return safe; }
+    void setPropertiesGated(OSObject *) { assert(gate.inside); ++writes; }
+    void notifyClient(UInt32, UInt32);
+    IOReturn setProperties(OSObject *);
+    IOReturn exportDriverLog(bool) { return kIOReturnSuccess; }
+};
+struct VirtualSMCAPI {
+    static uint16_t encodeSp(int, double value) { assert(value > 0 && value < 128); return 0; }
+};
+struct Sensor {
+    std::atomic<uint32_t> value{0}, *currentSensor = &value;
+    uint16_t raw = 0, *data = &raw;
+    int type = 0;
+};
+struct atomicSpKey : Sensor { int readAccess(); };
+struct atomicSpDeciKelvinKey : Sensor { int readAccess(); };
+void clock_get_uptime(UInt64 *time) { *time = 1000000; }
+void absolutetime_to_nanoseconds(UInt64 time, UInt64 *out) { *out = time; }
+namespace ReYogaProperty {
+void setNumber(OSDictionary *dict, const char *key, UInt64 value, int) { dict->values[key] = value; }
+}
+struct ThinkVPC {
+    bool failed = false;
+    OSDictionary props, sample;
+    static UInt64 uptimeMilliseconds() { return 1000; }
+    bool getProperty(const char *) { return true; }
+    void setProperty(const char *key, UInt32 rpm, int) { props.values[key] = rpm; }
+    void setProperty(const char *, OSDictionary *d) { sample.values = d->values; }
+    void removeProperty(const char *key) { props.values.erase(key); }
+    int readThinkFanRPM(unsigned fan, UInt32 &rpm, UInt8 *control) {
+        *control = 0x84;
+        rpm = fan ? 0 : 2400;
+        return failed && !fan ? kIOReturnUnderrun : kIOReturnSuccess;
+    }
+    void updateFans();
+};
+"""
+            + implementation
+            + r"""
+int main() {
+    ReYogaVPC device;
+    IOService consumer;
+    IONotifier publish, terminate;
+    device.notificationHandler(&device._publishNotify, &consumer, &publish);
+    assert(device.consumers.current == &consumer);
+    device._publishNotify = &publish;
+    device.notificationHandler(&device._terminateNotify, &consumer, &terminate);
+    assert(!device.consumers.current);
+    Endpoint peer{&device.gate};
+    device.client = &peer;
+    device.notifyClient(1, 0);
+    device.gate.before = [](OSObject *owner) { static_cast<ReYogaVPC *>(owner)->client = nullptr; };
+    device.notifyClient(2, 0);
+    assert(peer.sends == 1);
+    OSDictionary request;
+    request.values["Update"] = 1;
+    assert(device.setProperties(&request) == kIOReturnSuccess);
+    request.values[fanSpeedPrompt] = 1;
+    assert(device.setProperties(&request) == kIOReturnNotPermitted);
+    admin = true;
+    assert(device.setProperties(&request) == kIOReturnSuccess);
+    device.safe = true;
+    assert(device.setProperties(&request) == kIOReturnNotPermitted);
+    device.safe = false;
+    device.stopping = true;
+    assert(device.setProperties(&request) == kIOReturnNotAttached);
+    assert(device.writes == 2);
+    atomicSpKey c;
+    atomicSpDeciKelvinKey k;
+    for (unsigned v : {127U, 128U, 130U, 149U, 150U, UINT32_MAX}) {
+        c.value = v;
+        assert(c.readAccess() == (v < 128 ? SmcSuccess : SmcNotReadable));
+    }
+    for (unsigned v : {2731U, 2732U, 4010U, 4011U, 4031U, 4231U}) {
+        k.value = v;
+        assert(k.readAccess() == (v > 2731 && v < 4011 ? SmcSuccess : SmcNotReadable));
+    }
+    ThinkVPC fans;
+    fans.updateFans();
+    assert(fans.sample.values.at("Fan1RPM") == 2400);
+    fans.failed = true;
+    fans.updateFans();
+    assert(!fans.sample.values.count("Fan1RPM") && !fans.props.values.count("Fan1RPM"));
+    assert(fans.sample.values.at("Fan1Control") == 0x84 && fans.sample.values.at("Fan2RPM") == 0);
+    failTelemetry = true;
+    allocations = 0;
+    fans.failed = false;
+    fans.updateFans();
+    assert(allocations == 1 && fans.props.values.at("Fan1RPM") == 2400 && fans.props.values.at("Fan2RPM") == 0);
+}
+"""
+        )
+        self.run_fixture(fixture)
+
+    @unittest.skipUnless(shutil.which('g++') or shutil.which('clang++'), 'C++ compiler required')
+    def test_notification_right_transfer_and_teardown(self):
+        source = (ROOT / 'ReYogaSMC/ReYogaSMCUserClient.cpp').read_text()
+        methods = '\n'.join(
+            function(source, signature)
+            for signature in (
+                'IOReturn ReYogaSMCUserClient::registerNotificationPort(',
+                'IOReturn ReYogaSMCUserClient::registerPortGated(',
+                'void ReYogaSMCUserClient::clearNotificationGated(',
+                'IOReturn ReYogaSMCUserClient::closeGated(',
+                'IOReturn ReYogaSMCUserClient::sendNotification(',
+                'IOReturn ReYogaSMCUserClient::notifyGated(',
+            )
+        )
+        fixture = r'''
+#include <cassert>
+#include <cstdint>
+using UInt32 = uint32_t;
+using IOReturn = int;
+using io_user_reference_t = uint64_t;
+struct Port { int rights = 1; int releases = 0; };
+using mach_port_t = Port *;
+using mach_msg_return_t = int;
+constexpr int kIOReturnSuccess=0, kIOReturnBadArgument=1, kIOReturnNotAttached=2,
+    kIOReturnNotOpen=3, kIOReturnPortExists=4, kIOReturnNotReady=5,
+    kRYSMCNotificationType=0, MACH_MSG_TYPE_COPY_SEND=0, MACH_MSG_SUCCESS=0, MACH_SEND_TIMED_OUT=6;
+#define IPC_PORT_VALID(p) ((p) != nullptr)
+#define MACH_PORT_NULL nullptr
+#define MACH_MSGH_BITS(a,b) 0
+#define AlwaysLog(...) ((void)0)
+namespace DriverLog { void write(const char *, ...) {} }
+struct OSObject {};
+struct Gate {
+    bool inside=false, fail=false;
+    int runAction(int (*action)(OSObject *,void *,void *,void *,void *),void *arg) {
+        assert(!inside); if (fail) return kIOReturnNotAttached;
+        inside=true; int result=action(nullptr,arg,nullptr,nullptr,nullptr); inside=false; return result;
+    }
+};
+struct ReYogaSMCUserClient;
+struct Provider {
+    Gate *commandGate=nullptr; ReYogaSMCUserClient *client=nullptr;
+    bool stopping=false, inactive=false, opened=true;
+    bool isInactive(){return inactive;} bool isOpen(void *){return opened;}
+    bool isFirmwareAwake() const { return true; }
+    void restoreUserControls(){} void close(void *){opened=false;}
+};
+struct ReYogaSMCUserClient:OSObject {
+    Provider *provider_=nullptr; bool inactive=false,stopping_=false,fanAuthorized_=false;
+    mach_port_t notificationPort_=nullptr; uint64_t notificationRefCon_=0; const char *iname="test";
+    bool isInactive(){return inactive;} const char *getName(){return "test";}
+    void setProperty(const char *,bool){} void removeProperty(const char *){}
+    static int releaseNotificationPort(Port *p){assert(p->rights>0);--p->rights;++p->releases;return 0;}
+    struct NotificationRegistration { ReYogaSMCUserClient *client; mach_port_t port; UInt32 type; uint64_t refCon; };
+    struct NotificationPayload { ReYogaSMCUserClient *client; UInt32 event,data; };
+    int registerNotificationPort(mach_port_t,UInt32,io_user_reference_t);
+    static int registerPortGated(OSObject *,void *,void *,void *,void *);
+    void clearNotificationGated(); int closeGated(); int sendNotification(UInt32,UInt32);
+    static int notifyGated(OSObject *,void *,void *,void *,void *);
+};
+struct SMCNotificationMessage {
+    struct { int msgh_bits,msgh_size; Port *msgh_remote_port,*msgh_local_port; int msgh_id; } header;
+    UInt32 event,data; uint64_t ref;
+};
+static int sends=0;
+int mach_msg_send_from_kernel_proper(decltype(SMCNotificationMessage::header) *header,int) {
+    assert(header->msgh_remote_port->rights==1); ++sends; return 0;
+}
+METHODS
+// XNU ipc_kobject_server destroys incoming descriptors after a failed MIG reply.
+int migRegister(ReYogaSMCUserClient &client,Port &port,UInt32 type=0) {
+    int status=client.registerNotificationPort(&port,type,42);
+    if(status!=0) ReYogaSMCUserClient::releaseNotificationPort(&port);
+    return status;
+}
+int main() {
+    Gate gate; Provider provider; provider.commandGate=&gate;
+    ReYogaSMCUserClient client; client.provider_=&provider;
+    for(int error=0;error<7;++error) {
+        Port port;
+        client.inactive=error==0; provider.opened=error!=1; provider.stopping=error==2;
+        client.stopping_=error==3; provider.inactive=error==4; gate.fail=error==5;
+        assert(migRegister(client,port,error==6?1:0)!=0);
+        assert(port.rights==0 && port.releases==1 && !client.notificationPort_ && !provider.client);
+    }
+    client.inactive=false; client.stopping_=false; provider.inactive=false;
+    provider.stopping=false; provider.opened=true; gate.fail=false;
+    for(int iteration=0;iteration<100;++iteration) {
+        provider.opened=true; Port first,second;
+        assert(migRegister(client,first)==0 && first.rights==1 && first.releases==0);
+        assert(client.sendNotification(1,2)==0 && sends==iteration+1);
+        assert(migRegister(client,second)==kIOReturnPortExists && second.rights==0);
+        assert(first.rights==1 && provider.client==&client);
+        client.fanAuthorized_=true; client.closeGated(); client.closeGated();
+        assert(!client.fanAuthorized_ && !provider.client && !client.notificationPort_);
+        assert(first.rights==0 && first.releases==1 && second.releases==1);
+        assert(client.sendNotification(1,2)==kIOReturnNotReady);
+    }
+    Port detached; client.provider_=nullptr;
+    assert(migRegister(client,detached)==kIOReturnNotAttached && detached.releases==1);
+    client.clearNotificationGated();
+    assert(client.registerNotificationPort(nullptr,0,0)==kIOReturnBadArgument);
+}
+'''.replace('METHODS', methods)
+        self.run_fixture(fixture)
+
+    def run_fixture(self, fixture):
         with tempfile.TemporaryDirectory() as directory:
             cpp = pathlib.Path(directory) / 'kernel.cpp'
             cpp.write_text(fixture)
             executable = cpp.with_suffix('.exe')
             sanitizers = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if sys.platform != 'win32' else []
-            build = subprocess.run([shutil.which('g++') or shutil.which('clang++'), '-std=c++14', *sanitizers, str(cpp),
-                                    '-o', str(executable)], capture_output=True, text=True, timeout=60)
+            build = subprocess.run(
+                [
+                    shutil.which('g++') or shutil.which('clang++'),
+                    '-std=c++14',
+                    *sanitizers,
+                    '-I',
+                    str(ROOT),
+                    str(cpp),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

@@ -1,5 +1,6 @@
 import Foundation
 
+/// Catalog identifiers shared by the supported languages. Raw values are lookup keys, not display text.
 public enum LocalizedKey: String {
     case sidebarTabOverview = "SIDEBAR_TAB_OVERVIEW"
     case sidebarTabDevice = "SIDEBAR_TAB_DEVICE"
@@ -7,10 +8,12 @@ public enum LocalizedKey: String {
     case sidebarTabBattery = "SIDEBAR_TAB_BATTERY"
     case sidebarTabLighting = "SIDEBAR_TAB_LIGHTING"
     case sidebarTabDiagnostics = "SIDEBAR_TAB_DIAGNOSTICS"
+    case sidebarTabPerformance = "SIDEBAR_TAB_PERFORMANCE"
     case sidebarStatusKextLoaded = "SIDEBAR_STATUS_KEXT_LOADED"
     case sidebarStatusKextUnloaded = "SIDEBAR_STATUS_KEXT_UNLOADED"
     case sidebarSettingsTooltip = "SIDEBAR_SETTINGS_TOOLTIP"
-    case sidebarAppMenuTooltip = "SIDEBAR_APP_MENU_TOOLTIP"
+    case sidebarShowLabels = "SIDEBAR_SHOW_LABELS"
+    case sidebarHideLabels = "SIDEBAR_HIDE_LABELS"
     case sidebarAboutApp = "SIDEBAR_ABOUT_APP"
     case sidebarQuitApp = "SIDEBAR_QUIT_APP"
 
@@ -21,6 +24,7 @@ public enum LocalizedKey: String {
     case subtitleBattery = "SUBTITLE_BATTERY"
     case subtitleLighting = "SUBTITLE_LIGHTING"
     case subtitleDiagnostics = "SUBTITLE_DIAGNOSTICS"
+    case subtitlePerformance = "SUBTITLE_PERFORMANCE"
     case commonBack = "COMMON_BACK"
     case commonRefresh = "COMMON_REFRESH"
     case commonUnavailable = "COMMON_UNAVAILABLE"
@@ -62,6 +66,7 @@ public enum LocalizedKey: String {
     case deviceConservation = "DEVICE_CONSERVATION"
     case deviceRapidCharge = "DEVICE_RAPID_CHARGE"
     case deviceDisplayOverdrive = "DEVICE_DISPLAY_OVERDRIVE"
+    case profileAIEngine = "PROFILE_AI_ENGINE"
     case deviceTouchpadLock = "DEVICE_TOUCHPAD_LOCK"
     case deviceSectionKeyboard = "DEVICE_SECTION_KEYBOARD"
     case deviceSectionUsbPower = "DEVICE_SECTION_USB_POWER"
@@ -223,5 +228,6 @@ public func localizedMessage(_ source: String, _ arguments: String...) -> String
 
 func renderLocalizedMessage(_ source: String, arguments: [CVarArg], bundle: Bundle) -> String {
     let format = bundle.localizedString(forKey: source, value: source, table: nil)
+
     return arguments.isEmpty ? format : String(format: format, locale: Locale.current, arguments: arguments)
 }
