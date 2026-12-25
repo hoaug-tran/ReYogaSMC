@@ -126,6 +126,8 @@ class FirmwareProfilesTests(unittest.TestCase):
             {"verified_writes": "false"},
             {"sources": []},
             {"sources": [""]},
+            {"verified_writes": True, "sources": ["https://github.com/johnfanv2/LenovoLegionLinux"]},
+            {"verified_writes": True, "sources": ["Docs/missing.md#hardware-results"]},
             {"offsets": {"fan1": 0x140}},
         ]
         for change in cases:
@@ -158,6 +160,7 @@ class FirmwareProfilesTests(unittest.TestCase):
             {"thermal_modes": ["custom", "custom"]},
             {"thermal_modes": "custom"},
             {"sources": []},
+            {"sources": ["Docs/legion-fan-control.md#legion-gen-6-ec-fan-table-layout"]},
         ]
         for change in cases:
             with self.subTest(change=change):

@@ -85,6 +85,21 @@ def _validate_identity(profile):
     return profile_id, machine_types, bios_families, oem_ids[0], namespace
 
 
+# Hardware measurements live in a repository document section with this anchor; a link to other
+# drivers or upstream code is a reference, not a result.
+_HARDWARE_RESULTS_ANCHOR = "#hardware-results"
+
+
+def _is_hardware_result(source):
+    path, separator, anchor = source.partition("#")
+    return (
+        bool(separator)
+        and "#" + anchor == _HARDWARE_RESULTS_ANCHOR
+        and path.startswith("Docs/")
+        and (ROOT / path).is_file()
+    )
+
+
 # Validate the optional EC fan-curve declaration: a known layout, the ERAX SystemMemory base
 # and an explicit verified_writes flag. Unverified layouts stay behind the -reyecfan boot argument.
 def _validate_ec_fan_curve(profile_id, curve):
@@ -101,6 +116,8 @@ def _validate_ec_fan_curve(profile_id, curve):
     sources = curve["sources"]
     if not isinstance(sources, list) or not sources or not all(isinstance(item, str) and item for item in sources):
         raise ValueError(f"{profile_id}: ec_fan_curve sources must list the evidence")
+    if curve["verified_writes"] and not any(_is_hardware_result(item) for item in sources):
+        raise ValueError(f"{profile_id}: ec_fan_curve verified_writes needs a {_HARDWARE_RESULTS_ANCHOR} source")
 
 
 # Validate the optional firmware Full Speed declaration: the thermal modes in which the EC runs
@@ -119,8 +136,10 @@ def _validate_fan_full_speed(profile_id, full_speed):
     ):
         raise ValueError(f"{profile_id}: fan_full_speed thermal_modes must name {sorted(_THERMAL_MODE_BITS)}")
     sources = full_speed["sources"]
-    if not isinstance(sources, list) or not sources or not all(isinstance(item, str) and item for item in sources):
+    if not isinstance(sources, list) or not all(isinstance(item, str) and item for item in sources):
         raise ValueError(f"{profile_id}: fan_full_speed sources must list the evidence")
+    if not any(_is_hardware_result(item) for item in sources):
+        raise ValueError(f"{profile_id}: fan_full_speed needs a {_HARDWARE_RESULTS_ANCHOR} source")
 
 
 def _full_speed_mode_mask(profile):

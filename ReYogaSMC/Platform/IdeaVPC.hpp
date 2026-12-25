@@ -288,6 +288,12 @@ private:
      */
     bool fullSpeedAllowedInMode(UInt32 mode) const;
 
+    /* Sends Full Speed again after a thermal mode change or wake. In a mode the profile does not
+     * list, or when readback shows firmware ignored it, off is sent instead so no request stays
+     * pending in the EC, and FanFullSpeed is published as off.
+     */
+    bool reapplyFanFullSpeed();
+
     /* True when Game Zone can drive full speed; gameZoneCooling reports whether WMAA
      * SetFanCooling may be used in addition to LENOVO_FAN_METHOD.
      */

@@ -90,7 +90,7 @@ Custom Curve, Full Speed and CPU power limits are verified on the Lenovo Legion 
 Other models get only the controls their firmware reports, and writes that are not verified stay off. To add a model, [open an issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose) with a diagnostic export; support is added after its fan table and power limits are checked. To test the Legion Gen 6 EC fan table on another Gen 6 model before then, boot with `-reyecfan`.
 
 > [!CAUTION]
-> Fan, CPU power and AI Engine changes on models that are not verified are made at your own risk. Firmware can cut power without a kernel panic when CPU or GPU power rises past what the laptop allows. If the laptop shuts down immediately, stop using the control, remove the boot argument, restore the firmware defaults and open an issue with a diagnostic export.
+> Fan, CPU power and AI Engine changes on models that are not verified are made at your own risk. Firmware can cut power without a kernel panic when CPU or GPU power rises past what the laptop allows. If the laptop shuts down immediately, stop using the control, remove `-reyecfan` if it is set, restore the firmware defaults and open an issue with a diagnostic export.
 
 ## Screenshots
 

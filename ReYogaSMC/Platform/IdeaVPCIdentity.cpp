@@ -307,7 +307,7 @@ void IdeaVPC::initNativeProfile() {
 void IdeaVPC::syncLegionFanCapability() {
     // A backend that is driving the fans stays selected until firmware control returns.
     const bool curveActive = fanCurveLevel[0] || fanCurveLevel[1] || fanCurveRestorePending || fanTableModified ||
-                             ecCurveModified || fanCurveLease.active();
+                             ecCurveModified || curveFullSpeed || fanCurveLease.active();
 
     if (!curveActive) {
         const char *reason = nullptr;

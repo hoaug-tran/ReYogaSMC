@@ -759,8 +759,11 @@ class ThinkFanHelper: ObservableObject {
             curveStopReason = "Curve stopped: fan status or CPU temperature is unavailable."
         case .writeOrReadbackFailed:
             curveStopReason = "Curve stopped: a fan command or its readback failed."
+            // A curve stopped by a fault needs an explicit restart, not a resume on the next launch.
+            saveCurveMode(false)
         case .capabilityOrTemperatureLost:
             curveStopReason = "Curve stopped: fan capability or fresh temperature is unavailable."
+            saveCurveMode(false)
         case .userOrLifecycle, .hardwareIdentityChanged, .wakeRequiresRestart, .connectionClosed,
              .systemSleep, .driverConnectionChanged, .monitoringStopped, .appShutdown:
             curveStopReason = ""
@@ -932,8 +935,17 @@ class ThinkFanHelper: ObservableObject {
 
             if curveEnabled && !curveRequestPending {
                 curveEnabled = false
+                curveGeneration &+= 1
+                curvePolicy.reset()
+                lastCurveTarget = nil
+                saveCurveMode(false)
                 curveStatus = "BIOS Auto"
                 curveStopReason = "Curve stopped: driver fell back to BIOS Auto."
+                ReYogaDiagnostics.shared.record("think_fan_curve_stopped", [
+                    "fan": main ? 0 : 1,
+                    "reason": "driver_auto",
+                    "automaticConfirmed": true
+                ])
             }
         } else if raw <= 7 {
             if savedLevel != raw {

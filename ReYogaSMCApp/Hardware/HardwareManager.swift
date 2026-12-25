@@ -561,7 +561,7 @@ extension HardwareManager {
     }
 
     /// A fan curve is a software control loop. With the window hidden, App Nap may stretch the poll timer past
-    /// the 3 s temperature-freshness limit and stop the curve. The activity still allows idle system sleep, and
+    /// the temperature-freshness limit (`ThinkFanCurvePolicy.temperatureTimeout`) and stop the curve. The activity still allows idle system sleep, and
     /// `prepareForSystemSleep` stops curves and releases it through `stopMonitoring`.
     private func holdCurveActivity(_ active: Bool) {
         if active, curveActivity == nil {
@@ -1334,7 +1334,8 @@ extension HardwareManager {
             return
         }
 
-        guard cpuSampleTime > 0, ProcessInfo.processInfo.systemUptime - cpuSampleTime <= 3 else {
+        guard cpuSampleTime > 0,
+              ProcessInfo.processInfo.systemUptime - cpuSampleTime <= ThinkFanCurvePolicy.temperatureTimeout else {
             ReYogaDiagnostics.shared.record("think_fan_curve_rejected", [
                 "reason": "temperature_not_fresh",
                 "source": cpuTemperatureSource,

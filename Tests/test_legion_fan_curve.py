@@ -203,6 +203,7 @@ class IdeaVPCFanCurveCompiledTests(unittest.TestCase):
                 function(production, 'bool IdeaVPC::applyFanFullSpeed('),
                 function(production, 'bool IdeaVPC::readFanFullSpeed('),
                 function(production, 'bool IdeaVPC::fullSpeedAllowedInMode('),
+                function(production, 'bool IdeaVPC::reapplyFanFullSpeed('),
                 function(production, 'IOReturn IdeaVPC::setControl('),
                 function(production, 'bool IdeaVPC::restorePowerLimits('),
             ]
@@ -666,6 +667,7 @@ public:
     bool applyFanFullSpeed(bool enable);
     bool readFanFullSpeed(bool &enabled);
     bool fullSpeedAllowedInMode(UInt32 mode) const;
+    bool reapplyFanFullSpeed();
     IOReturn setControl(const char *key, OSObject *value);
 };
 
@@ -985,6 +987,30 @@ int main() {
     assert(fanMethodOnly.setControl(fullFanPrompt, &fullOff) == kIOReturnSuccess && !fanMethodOnly.mockWMI.fullFan);
     fanMethodOnly.mockWMI.hasFanMethod = false;
     assert(fanMethodOnly.setControl(fullFanPrompt, &fullOn) == kIOReturnUnsupported && !fanMethodOnly.mockWMI.fullFan);
+
+    // A profile that lists only Custom for Full Speed turns it off, and publishes off, when the
+    // thermal mode leaves Custom; a mode it lists keeps Full Speed on.
+    ReYogaNativeProfile customOnly{};
+    customOnly.fullSpeedModeMask = kFullSpeedModeCustom;
+    IdeaVPC modeLimited;
+    modeLimited.nativeProfile = &customOnly;
+    modeLimited.gzSmartFanCap = modeLimited.gzCustomThermalCap = true;
+    modeLimited.mockWMI.coolingReadable = true;
+    modeLimited.mockWMI.hasFanMethod = true;
+    modeLimited.mockWMI.thermalMode = 0xFF;
+    modeLimited.mockWMI.fullFan = true;
+    modeLimited.properties[fullFanPrompt] = kOSBooleanTrue;
+    OSNumber balancedProfile(2);
+    assert(modeLimited.setControl("SmartFanMode", &balancedProfile) == kIOReturnSuccess);
+    assert(modeLimited.mockWMI.thermalMode == 2 && !modeLimited.mockWMI.fullFan);
+    assert(modeLimited.boolProperties.count(fullFanPrompt) && !modeLimited.boolProperties[fullFanPrompt]);
+    customOnly.fullSpeedModeMask = kFullSpeedModeCustom | kFullSpeedModeBalanced;
+    modeLimited.boolProperties.erase(fullFanPrompt);
+    modeLimited.mockWMI.thermalMode = 0xFF;
+    modeLimited.mockWMI.fullFan = true;
+    modeLimited.properties[fullFanPrompt] = kOSBooleanTrue;
+    assert(modeLimited.setControl("SmartFanMode", &balancedProfile) == kIOReturnSuccess);
+    assert(modeLimited.mockWMI.fullFan && modeLimited.boolProperties.count(fullFanPrompt) == 0);
 
     // Full-speed reapply failure cannot skip power recovery after profile change.
     returnProfile.mockWMI.thermalMode = 0xFF;

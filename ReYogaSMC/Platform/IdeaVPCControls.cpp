@@ -406,6 +406,28 @@ bool IdeaVPC::fullSpeedAllowedInMode(UInt32 mode) const {
     return (nativeProfile->fullSpeedModeMask & bit) != 0;
 }
 
+bool IdeaVPC::reapplyFanFullSpeed() {
+    const bool modeRestricted = nativeProfile && nativeProfile->fullSpeedModeMask;
+    UInt32 mode = 0;
+    const bool allowed = !modeRestricted || (wmig && wmig->getThermalMode(&mode) && fullSpeedAllowedInMode(mode));
+    bool engaged = false;
+
+    if (allowed) {
+        if (!applyFanFullSpeed(true))
+            return false;
+        if (!readFanFullSpeed(engaged) || engaged)
+            return true;
+    }
+
+    const bool cleared = applyFanFullSpeed(false);
+    setProperty(fullFanPrompt, false);
+    if (cleared)
+        AlwaysLog("Full speed not kept in thermal mode %u; off sent", mode);
+    else
+        AlwaysLog("Full speed not kept in thermal mode %u; off failed", mode);
+    return cleared;
+}
+
 IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
     auto flags = OSDynamicCast(OSDictionary, getProperty("FeatureStatus"));
     auto feature = flags ? OSDynamicCast(OSDictionary, flags->getObject(key)) : nullptr;
@@ -607,7 +629,7 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
                 return kIOReturnIOError;
             setProperty(smartFanPrompt, target, 32);
             const bool limitsRestored = restorePowerLimits();
-            const bool fullFanRestored = !keepFullFan || applyFanFullSpeed(true);
+            const bool fullFanRestored = !keepFullFan || reapplyFanFullSpeed();
 
             return limitsRestored && fullFanRestored ? kIOReturnSuccess : kIOReturnIOError;
         }
@@ -619,7 +641,7 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
             return kIOReturnIOError;
         setProperty(smartFanPrompt, target, 32);
 
-        if (keepFullFan && !applyFanFullSpeed(true))
+        if (keepFullFan && !reapplyFanFullSpeed())
             return kIOReturnIOError;
 
         return kIOReturnSuccess;
@@ -718,7 +740,9 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
                     AlwaysLog("Full speed was ignored by firmware in this thermal mode; off failed");
             }
 
-            setProperty(fullFanPrompt, readOk ? state : target != 0);
+            // Without a readback the state is unknown; telemetry publishes it on the next refresh.
+            if (readOk)
+                setProperty(fullFanPrompt, state);
         }
 
         return res ? kIOReturnSuccess : kIOReturnIOError;

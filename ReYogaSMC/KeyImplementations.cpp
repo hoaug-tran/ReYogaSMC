@@ -10,7 +10,8 @@ SMC_RESULT BDVT::writeAccess() {
 }
 
 SMC_RESULT BDVT::update(const SMC_DATA *src) {
-    bool newValue = *(reinterpret_cast<const bool *>(src));
+    // SMC clients may write any nonzero byte for true; reading it as bool would be undefined.
+    bool newValue = src[0] != 0;
     bool *oldValue = reinterpret_cast<bool *>(data);
     DBGLOG("vpckey", "BDVT update %d -> %d", *oldValue, newValue);
     drv->dispatchMessage(kSMC_setConservation, &newValue);

@@ -743,7 +743,7 @@ IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
         auto currentFullFan = getProperty(fullFanPrompt);
 
         if (currentFullFan == kOSBooleanTrue)
-            applyFanFullSpeed(true);
+            reapplyFanFullSpeed();
 
         if (!gzSmartFanCap && supportsThermalProfiles())
             restoreThermalOnWake();
