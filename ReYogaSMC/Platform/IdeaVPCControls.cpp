@@ -505,14 +505,22 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
 
         if (!useWMIG && !useWMIO)
             return kIOReturnUnsupported;
+
         LenovoFanRange range{};
+
         const bool hasRange = useWMIG ? wmig->getFanRange(fan, &range) : wmio->getFanRange(fan, &range);
 
         if (!hasRange || (target != 0 && (target < range.minRPM || target > range.maxRPM || (target % 100U) != 0)))
             return kIOReturnBadArgument;
+
+        // The Custom Curve owns the fan targets until it returns them to firmware control.
+        if (target != 0 && (fanCurveLevel[0] || fanCurveLevel[1]))
+            return kIOReturnBusy;
+
         wmiFanUsesWMIO[fan] = useWMIO;
         wmiFanRestoreMask |= static_cast<UInt8>(1U << fan);
         wmiFanManualModified = true;
+
         const bool ok = useWMIG ? wmig->setFanTarget(fan, target) : wmio->setFanTarget(fan, target);
 
         if (!ok)

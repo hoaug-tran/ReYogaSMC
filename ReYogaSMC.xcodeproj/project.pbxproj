@@ -76,6 +76,7 @@
 		6F9150782634C29300DF4F9D /* DYWMI.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 6F9150752634C29200DF4F9D /* DYWMI.hpp */; };
 		6F9553BA24BA515B00215EBB /* IdeaVPC.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6F9553B824BA515B00215EBB /* IdeaVPC.cpp */; };
 		6F9553BB24BA515B00215EBB /* IdeaVPC.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 6F9553B924BA515B00215EBB /* IdeaVPC.hpp */; };
+		6FA1F0C12D00000100215EBB /* LegionFanCurve.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 6FA1F0C02D00000100215EBB /* LegionFanCurve.hpp */; };
 		6F96A30C24B93D25006562EC /* ReYogaVPC.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6F96A30A24B93D25006562EC /* ReYogaVPC.cpp */; };
 		6F96A30D24B93D25006562EC /* ReYogaVPC.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 6F96A30B24B93D25006562EC /* ReYogaVPC.hpp */; };
 		6F984C33253E1A8A00629109 /* NotificationCenter.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6F984C32253E1A8A00629109 /* NotificationCenter.framework */; };
@@ -344,6 +345,7 @@
 		6F93458F255140B900625343 /* Changelog.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Changelog.md; sourceTree = "<group>"; };
 		6F9553B824BA515B00215EBB /* IdeaVPC.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaVPC.cpp; sourceTree = "<group>"; };
 		6F9553B924BA515B00215EBB /* IdeaVPC.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = IdeaVPC.hpp; sourceTree = "<group>"; };
+		6FA1F0C02D00000100215EBB /* LegionFanCurve.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = LegionFanCurve.hpp; sourceTree = "<group>"; };
 		6F96A30A24B93D25006562EC /* ReYogaVPC.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ReYogaVPC.cpp; sourceTree = "<group>"; };
 		6F96A30B24B93D25006562EC /* ReYogaVPC.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = ReYogaVPC.hpp; sourceTree = "<group>"; };
 		6F96F4D524CD9593005A7686 /* message.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = message.h; sourceTree = "<group>"; };
@@ -732,6 +734,7 @@
 				6F64A28225A7FA7D00070265 /* DYVPC.hpp */,
 				6F64A28125A7FA7D00070265 /* DYVPC.cpp */,
 				6F9553B924BA515B00215EBB /* IdeaVPC.hpp */,
+				6FA1F0C02D00000100215EBB /* LegionFanCurve.hpp */,
 				6F9553B824BA515B00215EBB /* IdeaVPC.cpp */,
 				6F8B1F902538309F003DD8A8 /* ThinkEvents.h */,
 				6F6CEDA324BC14C2004D553F /* ThinkVPC.hpp */,
@@ -1042,6 +1045,7 @@
 				6F7B5D0024FBC3CC00AA80FF /* ThinkSMC.hpp in Headers */,
 				6F83587424D0C2B50031512F /* KeyImplementations.hpp in Headers */,
 				6F9553BB24BA515B00215EBB /* IdeaVPC.hpp in Headers */,
+				6FA1F0C12D00000100215EBB /* LegionFanCurve.hpp in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

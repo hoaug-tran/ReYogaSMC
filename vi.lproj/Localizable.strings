@@ -275,9 +275,6 @@
 "CPU Sustained Limit" = "Giới hạn duy trì CPU";
 "CPU Sustained Power Limit" = "Giới hạn công suất duy trì CPU";
 "CPU WMI power-limit range unavailable" = "Không có khoảng giới hạn công suất CPU qua WMI";
-"CPU power access is opt-in (-reycpupower)" = "Truy cập công suất CPU cần bật riêng (-reycpupower)";
-"CPU power access is opt-in (-reycpupower): firmware getters may write SystemMemory" = "Truy cập công suất CPU cần bật riêng (-reycpupower): hàm đọc firmware có thể ghi SystemMemory";
-"CPU power controls require boot-arg -reycpupower to permit firmware registers." = "Điều khiển công suất CPU cần tham số khởi động -reycpupower để cho phép truy cập thanh ghi firmware.";
 "CPU profile reset interface unavailable" = "Giao diện đặt lại hồ sơ CPU không khả dụng";
 "CPU temperature keys discovered" = "Đã tìm thấy các khóa nhiệt độ CPU";
 "Calculator" = "Máy tính";
@@ -751,6 +748,13 @@
 "Connect a matching driver with ACPI analysis support and valid EC/HKEY paths. Safe Mode must be off." = "Kết nối driver tương thích có hỗ trợ phân tích ACPI và đường dẫn EC/HKEY hợp lệ. Cần tắt Safe Mode.";
 "Custom Curve is not supported by this driver interface." = "Giao diện driver này không hỗ trợ Custom Curve.";
 "Safe Mode blocks fan control. Disable -reysafe and restart macOS." = "Safe Mode đang chặn điều khiển quạt. Bỏ -reysafe rồi khởi động lại macOS.";
+"EC fan table writes are not yet verified on this model; boot with -reyecfan to test them" = "Ghi bảng quạt EC chưa được xác minh trên máy này; khởi động với -reyecfan để thử";
+"Firmware does not declare the expected EC RAM region; fan table writes stay disabled" = "Firmware không khai báo vùng RAM EC như mong đợi; ghi bảng quạt vẫn bị tắt";
+"EC RAM window could not be mapped" = "Không ánh xạ được vùng RAM EC";
+"EC fan table is locked or not plausible; firmware keeps fan control" = "Bảng quạt EC đang bị khoá hoặc không hợp lệ; firmware giữ quyền điều khiển quạt";
+"Watchdog timer unavailable; curve writes disabled until driver restart" = "Không có bộ hẹn giờ watchdog; ghi curve bị tắt cho tới khi khởi động lại driver";
+"Fan curve recovery failed; select Auto and export diagnostics" = "Khôi phục curve quạt thất bại; chọn Auto rồi xuất chẩn đoán";
+"Firmware did not accept the fan level" = "Firmware không nhận mức quạt";
 "Update the app and kext, then reconnect to enable ThinkPad fan control." = "Cập nhật app và kext, sau đó kết nối lại để bật điều khiển quạt ThinkPad.";
 "Manual fan control needs EC read/write helpers. Open Diagnostics > Generate ThinkPad SSDT… to check and add missing helpers." = "Điều khiển quạt thủ công cần helper đọc/ghi EC. Mở Chẩn đoán > Tạo SSDT ThinkPad… để kiểm tra và bổ sung helper còn thiếu.";
 "Fan access is paused pending selector recovery. Try Auto, then export diagnostics if recovery fails." = "Truy cập quạt đang tạm dừng để khôi phục bộ chọn quạt. Thử Auto; nếu thất bại, hãy xuất diagnostics.";
@@ -818,6 +822,9 @@
 "Reset" = "Đặt lại";
 "Reset (4 Points)" = "Đặt lại (4 điểm)";
 "Reset (10 Points)" = "Đặt lại (10 điểm)";
+"Edit curve for" = "Sửa đường cong cho";
+"%@ (active)" = "%@ (đang dùng)";
+"Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Đã lưu cho %@. Đường cong này chạy khi hồ sơ công suất đó đang dùng và Đường cong tùy chỉnh đang bật.";
 "Point %d of %d" = "Điểm %d / %d";
 "CPU: %.0f °C" = "CPU: %.0f °C";
 "%d points" = "%d điểm";

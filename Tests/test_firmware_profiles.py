@@ -104,5 +104,39 @@ class FirmwareProfilesTests(unittest.TestCase):
         rendered = generator.render([self.profile])
         self.assertIn("legion7-16achg6-gkcn", rendered)
         self.assertIn("17aa:3a58", rendered)
-        for token in ("verifiedWrites", "ecBase", "ecSize", "curvePointsMax", "0xFE00D400"):
+        for token in ("verifiedWrites", "ecBase", "ecSize", "curvePointsMax"):
             self.assertNotIn(token, rendered)
+        self.assertIn('"17aa:3a58", 1, 0xFE00D400, false},', rendered)
+
+    def test_ec_fan_curve_is_optional_and_never_verified_by_default(self):
+        plain = copy.deepcopy(self.profile)
+        plain.pop("ec_fan_curve")
+        self.assertIn('"17aa:3a58", 0, 0x00000000, false},', generator.render([plain]))
+        self.assertFalse(self.profile["ec_fan_curve"]["verified_writes"])
+
+    def test_malformed_ec_fan_curve_is_rejected(self):
+        cases = [
+            {"layout": "legion-gen7"},
+            {"ram_base": "0xfe00d400"},
+            {"ram_base": "4261467136"},
+            {"ram_base": 4261467136},
+            {"verified_writes": 0},
+            {"verified_writes": "false"},
+            {"sources": []},
+            {"sources": [""]},
+            {"offsets": {"fan1": 0x140}},
+        ]
+        for change in cases:
+            with self.subTest(change=change):
+                bad = copy.deepcopy(self.profile)
+                bad["ec_fan_curve"].update(change)
+                with self.assertRaisesRegex(ValueError, "ec_fan_curve"):
+                    generator.render([bad])
+        missing = copy.deepcopy(self.profile)
+        missing["ec_fan_curve"].pop("verified_writes")
+        with self.assertRaisesRegex(ValueError, "ec_fan_curve"):
+            generator.render([missing])
+        not_object = copy.deepcopy(self.profile)
+        not_object["ec_fan_curve"] = "legion-gen6"
+        with self.assertRaisesRegex(ValueError, "ec_fan_curve"):
+            generator.render([not_object])

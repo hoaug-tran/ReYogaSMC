@@ -2,7 +2,7 @@
 // Original work: Copyright (c) 2020 Zhen.
 #include "IdeaWMI.hpp"
 #include "../ControlValidation.hpp"
-#include <pexpert/pexpert.h>
+#include "../Platform/LegionFanCurve.hpp"
 
 OSDefineMetaClassAndStructors(IdeaWMIGameZone, ReYogaWMI);
 
@@ -83,6 +83,47 @@ bool IdeaWMIGameZone::getFanSpeed(UInt32 fanId, UInt32 *result) {
 
 bool IdeaWMIGameZone::getOtherModeFanSpeed(UInt32 fanId, UInt32 *result) {
     return queryLenovoOtherModeFanRPM(YWMI, fanId, result, otherModeCache);
+}
+
+bool IdeaWMIGameZone::getFanTable(LegionFan::LevelTable &table) {
+    if (!hasFanMethod)
+        return false;
+    const UInt8 selector[2] = {LegionFan::kGetTableFanID, LegionFan::kGetTableSensorID};
+    OSData *input = OSData::withBytes(selector, sizeof(selector));
+
+    if (input == nullptr)
+        return false;
+    OSObject *result = nullptr;
+    const IOReturn ret = YWMI->evaluateMethod(LENOVO_FAN_METHOD, 0, LegionFan::kGetTableMethod, &result, input, true);
+    input->release();
+    auto data = OSDynamicCast(OSData, result);
+    const bool ok =
+        ret == kIOReturnSuccess && data &&
+        LegionFan::decodeGetTable(static_cast<const uint8_t *>(data->getBytesNoCopy()), data->getLength(), table);
+    OSSafeReleaseNULL(result);
+
+    return ok;
+}
+
+bool IdeaWMIGameZone::setFanTable(const LegionFan::LevelTable &table) {
+    if (!hasFanMethod || !LegionFan::validLevelTable(table))
+        return false;
+    uint8_t payload[LegionFan::kSetTableBytes];
+    LegionFan::encodeSetTable(table, payload);
+    OSData *input = OSData::withBytes(payload, sizeof(payload));
+
+    if (input == nullptr)
+        return false;
+    OSObject *result = nullptr;
+    const IOReturn ret = YWMI->evaluateMethod(LENOVO_FAN_METHOD, 0, LegionFan::kSetTableMethod, &result, input, true);
+    input->release();
+    OSSafeReleaseNULL(result);
+
+    if (ret != kIOReturnSuccess)
+        return false;
+    LegionFan::LevelTable readback{};
+
+    return getFanTable(readback) && LegionFan::sameLevelTable(readback, table);
 }
 
 bool IdeaWMIGameZone::getSensorTemperature(UInt32 sensorId, UInt32 *result) {
@@ -431,9 +472,6 @@ bool IdeaWMIGameZone::setComponentLighting(UInt8 component, bool enable) {
 }
 
 void IdeaWMIGameZone::processWMI() {
-    int bootArgument = 0;
-    cpuPowerAccessEnabled = PE_parse_boot_argn("-reycpupower", &bootArgument, sizeof(bootArgument));
-    setProperty("CPUPowerAccessEnabled", cpuPowerAccessEnabled);
     setProperty("Feature", feature);
 
     hasFanMethod = YWMI->hasMethod(LENOVO_FAN_METHOD);
@@ -561,8 +599,7 @@ void IdeaWMIGameZone::ACPIEvent(UInt32 argument) {
 }
 
 bool IdeaWMIGameZone::getPowerLimit(UInt32 query, UInt32 range[4]) {
-    // Firmware getters may initialize SystemMemory fields; never probe implicitly.
-    if (!cpuPowerAccessEnabled || (query != 3 && query != 5) || !range)
+    if ((query != 3 && query != 5) || !range)
         return false;
 
     if (!YWMI->hasMethod(LENOVO_CPU_METHOD))
@@ -592,7 +629,7 @@ bool IdeaWMIGameZone::getPowerLimit(UInt32 query, UInt32 range[4]) {
 }
 
 bool IdeaWMIGameZone::setPowerLimit(UInt32 query, UInt32 watts) {
-    if (!cpuPowerAccessEnabled || (query != 4 && query != 6))
+    if ((query != 4 && query != 6) || !YWMI->hasMethod(LENOVO_CPU_METHOD))
         return false;
     OSObject *result = nullptr;
     auto input = OSNumber::withNumber(watts, 32);
@@ -603,5 +640,9 @@ bool IdeaWMIGameZone::setPowerLimit(UInt32 query, UInt32 watts) {
     input->release();
     OSSafeReleaseNULL(result);
 
-    return ret == kIOReturnSuccess;
+    if (ret != kIOReturnSuccess)
+        return false;
+    UInt32 readback[4] = {};
+
+    return getPowerLimit(query - 1, readback) && readback[0] == watts;
 }

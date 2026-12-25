@@ -1962,8 +1962,9 @@ extension HardwareManager {
             if providerClass == "ThinkVPC" {
                 let main = ThinkFanHelper(connection: 0, isMainFan: true)
                 let secondary = ThinkFanHelper(connection: 0, isMainFan: false)
-                main.loadUIReview(rpm: fan1RPM, curve: review["ThinkCurve"] as? Bool == true)
-                secondary.loadUIReview(rpm: fan2RPM, curve: review["ThinkCurve"] as? Bool == true)
+                let curve = review["ThinkCurve"] as? Bool == true
+                main.loadUIReview(rpm: fan1RPM, curve: curve, powerProfile: powerProfile)
+                secondary.loadUIReview(rpm: fan2RPM, curve: curve, powerProfile: powerProfile)
                 installFanHelpers(main, secondary: hasDualFan ? secondary : nil)
             }
 

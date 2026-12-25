@@ -273,9 +273,6 @@
 "CPU Sustained Limit" = "CPU sustained limit";
 "CPU Sustained Power Limit" = "CPU sustained power limit";
 "CPU WMI power-limit range unavailable" = "CPU WMI power-limit range unavailable";
-"CPU power access is opt-in (-reycpupower)" = "CPU power access is opt-in (-reycpupower)";
-"CPU power access is opt-in (-reycpupower): firmware getters may write SystemMemory" = "CPU power access is opt-in (-reycpupower): firmware getters may write SystemMemory";
-"CPU power controls require boot-arg -reycpupower to permit firmware registers." = "CPU power controls require boot-arg -reycpupower to permit firmware registers.";
 "CPU profile reset interface unavailable" = "CPU profile reset interface unavailable";
 "CPU temperature keys discovered" = "CPU temperature keys discovered";
 "Calculator" = "Calculator";
@@ -749,6 +746,13 @@
 "Connect a matching driver with ACPI analysis support and valid EC/HKEY paths. Safe Mode must be off." = "Connect a matching driver with ACPI analysis support and valid EC/HKEY paths. Safe Mode must be off.";
 "Custom Curve is not supported by this driver interface." = "Custom Curve is not supported by this driver interface.";
 "Safe Mode blocks fan control. Disable -reysafe and restart macOS." = "Safe Mode blocks fan control. Disable -reysafe and restart macOS.";
+"EC fan table writes are not yet verified on this model; boot with -reyecfan to test them" = "EC fan table writes are not yet verified on this model; boot with -reyecfan to test them";
+"Firmware does not declare the expected EC RAM region; fan table writes stay disabled" = "Firmware does not declare the expected EC RAM region; fan table writes stay disabled";
+"EC RAM window could not be mapped" = "EC RAM window could not be mapped";
+"EC fan table is locked or not plausible; firmware keeps fan control" = "EC fan table is locked or not plausible; firmware keeps fan control";
+"Watchdog timer unavailable; curve writes disabled until driver restart" = "Watchdog timer unavailable; curve writes disabled until driver restart";
+"Fan curve recovery failed; select Auto and export diagnostics" = "Fan curve recovery failed; select Auto and export diagnostics";
+"Firmware did not accept the fan level" = "Firmware did not accept the fan level";
 "Update the app and kext, then reconnect to enable ThinkPad fan control." = "Update the app and kext, then reconnect to enable ThinkPad fan control.";
 "Manual fan control needs EC read/write helpers. Open Diagnostics > Generate ThinkPad SSDT… to check and add missing helpers." = "Manual fan control needs EC read/write helpers. Open Diagnostics > Generate ThinkPad SSDT… to check and add missing helpers.";
 "Fan access is paused pending selector recovery. Try Auto, then export diagnostics if recovery fails." = "Fan access is paused pending selector recovery. Try Auto, then export diagnostics if recovery fails.";
@@ -816,6 +820,9 @@
 "Reset" = "Reset";
 "Reset (4 Points)" = "Reset (4 Points)";
 "Reset (10 Points)" = "Reset (10 Points)";
+"Edit curve for" = "Edit curve for";
+"%@ (active)" = "%@ (active)";
+"Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Saved for %@. It runs while that power profile is active and Custom Curve is on.";
 "Point %d of %d" = "Point %d of %d";
 "CPU: %.0f °C" = "CPU: %.0f °C";
 "%d points" = "%d points";

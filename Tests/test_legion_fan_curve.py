@@ -1,7 +1,9 @@
-"""Regression tests for retired IdeaVPC raw MMIO fan-curve writes and IdeaVPC BacklightTimeout."""
+"""IdeaVPC Custom Curve backends, retired raw-access paths and IdeaVPC BacklightTimeout."""
 
 import pathlib
+import re
 import shutil
+import sys
 import subprocess
 import tempfile
 import unittest
@@ -14,8 +16,8 @@ except ImportError:
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
-class LegionFanRetirementStaticTests(unittest.TestCase):
-    def test_retired_mmio_and_write_bridge_absent_from_ideavpc(self):
+class IdeaVPCFanCurveStaticTests(unittest.TestCase):
+    def test_retired_bridge_and_hardcoded_ec_access_absent(self):
         files = [
             'ReYogaSMC/Platform/IdeaVPC.hpp',
             'ReYogaSMC/Platform/IdeaVPC.cpp',
@@ -23,17 +25,14 @@ class LegionFanRetirementStaticTests(unittest.TestCase):
             'ReYogaSMC/Platform/IdeaVPCControls.cpp',
             'ReYogaSMC/Platform/IdeaVPCTelemetry.cpp',
             'ReYogaSMC/Platform/IdeaVPCFan.cpp',
+            'ReYogaSMC/Platform/LegionFanCurve.hpp',
             'ReYogaSMC/FirmwareIdentity.hpp',
-            'ReYogaSMC/ReYogaFirmwareProfiles.hpp',
         ]
         forbidden = (
-            'IOMemoryDescriptor',
             'writeMMIO8',
             'readMMIO8',
             'readMMIO16',
             'mmioBase',
-            'verifiedWrites',
-            'verified_writes',
             'RYVW',
             'RYFS',
             'RYFA',
@@ -41,54 +40,113 @@ class LegionFanRetirementStaticTests(unittest.TestCase):
             'RYER',
             '0x52590102',
             'FanWritesValidated',
-            'hasSystemMemoryRegion',
-            'dsdtMMIOVerified',
-            'ECMMIORegionVerified',
             'FirmwareDSDTSHA256',
             '0xFE00D400',
+            '-reyfancurve',
         )
         for rel in files:
             text = (ROOT / rel).read_text(encoding='utf-8')
             for token in forbidden:
                 self.assertNotIn(token, text, f'{rel} must not reference retired symbol {token}')
 
-    def test_ideavpc_fan_writes_fail_closed_and_preserve_readonly_rpm(self):
+    def test_ec_table_needs_generated_layout_opt_in_and_dsdt_region(self):
         fan_src = (ROOT / 'ReYogaSMC/Platform/IdeaVPCFan.cpp').read_text(encoding='utf-8')
+        select = function(fan_src, 'IdeaVPC::FanCurveBackend IdeaVPC::selectFanCurveBackend(')
+        self.assertIn('nativeProfile->ecFanCurveLayout != 1', select)
+        self.assertIn('!nativeProfile->ecFanCurveVerified', select)
+        self.assertIn('PE_parse_boot_argn("-reyecfan"', select)
+        self.assertLess(select.index('ecFanCurveVerified'), select.index('mapECFanWindow('))
+        self.assertLess(select.index('supportsFanTarget(0)'), select.index('getFanTable(table)'))
+        self.assertLess(select.index('getFanTable(table)'), select.index('mapECFanWindow('))
+        mapping = function(fan_src, 'bool IdeaVPC::mapECFanWindow(')
+        self.assertIn('declaresSystemMemoryRegion(', mapping)
+        self.assertIn('"ERAX", nativeProfile->ecRAMBase', mapping)
+        self.assertIn('kIOMapInhibitCache', mapping)
+        self.assertLess(mapping.index('declaresSystemMemoryRegion('), mapping.index('withPhysicalAddress('))
+
+        # Only fan speed bytes are written; size, lock, temperature and EC state bytes are read-only.
+        writes = re.findall(r'ecFanWindow\[((?:[^\[\]]|\[[^\]]*\])+)\]\s*=(?!=)', fan_src)
+        self.assertTrue(writes)
+        self.assertEqual(set(writes), {'bases[fan] + i'})
+        write_fn = function(fan_src, 'bool IdeaVPC::writeECSpeeds(')
+        # The table is re-read before writing and nothing is written into another mode's table.
+        self.assertLess(write_fn.index('readECCurve(current, cause)'), write_fn.index('ecFanWindow[bases[fan] + i] ='))
+        self.assertLess(write_fn.index('current.powerMode != curve.powerMode'), write_fn.index('ecFanWindow[bases[fan] + i] ='))
+        self.assertIn('LegionFan::sameSpeeds(readback, curve)', write_fn)
+        read_fn = function(fan_src, 'bool IdeaVPC::readECCurve(')
+        self.assertIn('LegionFan::ECv0::kPowerModeMask', read_fn)
+        self.assertLess(read_fn.index('kLockFan'), read_fn.index('kFan1Speed'))
+
+        profiles = (ROOT / 'ReYogaSMC/ReYogaFirmwareProfiles.hpp').read_text(encoding='utf-8')
+        rows = [line for line in profiles.splitlines() if line.startswith('    {"')]
+        self.assertTrue(rows)
+        for row in rows:
+            self.assertTrue(row.endswith(', false},'), f'unverified EC fan table enabled: {row}')
+
+    def test_curve_lifecycle_restores_firmware_control(self):
+        fan_src = (ROOT / 'ReYogaSMC/Platform/IdeaVPCFan.cpp').read_text(encoding='utf-8')
+        ideavpc_src = (ROOT / 'ReYogaSMC/Platform/IdeaVPC.cpp').read_text(encoding='utf-8')
         identity_src = (ROOT / 'ReYogaSMC/Platform/IdeaVPCIdentity.cpp').read_text(encoding='utf-8')
-        controls_src = (ROOT / 'ReYogaSMC/Platform/IdeaVPCControls.cpp').read_text(encoding='utf-8')
+
+        init = function(fan_src, 'void IdeaVPC::initPlatformControls(')
+        self.assertIn('IOTimerEventSource::timerEventSource(', init)
+        exit_fn = function(fan_src, 'void IdeaVPC::exitPlatformControls(')
+        self.assertLess(exit_fn.index('removeEventSource(fanCurveWatchdog)'), exit_fn.index('unmapECFanWindow()'))
+        restore = function(fan_src, 'void IdeaVPC::restorePlatformFans(')
+        self.assertIn('restoreFanCurve();', restore)
+        exit_vpc = function(ideavpc_src, 'bool IdeaVPC::exitVPC(')
+        self.assertLess(exit_vpc.index('restorePlatformFans()'), exit_vpc.index('wmig = nullptr'))
+
+        curve = function(fan_src, 'IOReturn IdeaVPC::accessPlatformFanCurve(')
+        self.assertIn('commandGate->runAction(', curve)
+        self.assertLess(curve.index('fanCurveLease.renew('), curve.index('accessFanCurveGated('))
+        direct = function(fan_src, 'IOReturn IdeaVPC::accessPlatformFan(')
+        self.assertIn('fanCurveLease.cancel(request->fan)', direct)
+        expire = function(fan_src, 'void IdeaVPC::expireFanCurve(')
+        self.assertIn('fanCurveLease.expired(fan, now)', expire)
+        self.assertIn('restoreFanCurve()', expire)
+
+        sync = function(identity_src, 'void IdeaVPC::syncLegionFanCapability(')
+        self.assertIn('setProperty("ThinkFanAuthorizationVersion", kRYSMCFanAuthorizationVersion, 32)', sync)
+        self.assertIn('setProperty("ThinkFanCurveVersion", 1, 32)', sync)
+        self.assertIn('removeProperty("ThinkFanProtocolVersion")', sync)
+        self.assertLess(sync.index('curveActive'), sync.index('selectFanCurveBackend('))
+
         telemetry_src = (ROOT / 'ReYogaSMC/Platform/IdeaVPCTelemetry.cpp').read_text(encoding='utf-8')
-
-        self.assertIn('return kIOReturnUnsupported;', function(fan_src, 'IOReturn IdeaVPC::accessPlatformFan('))
-        self.assertIn('return kIOReturnUnsupported;', function(fan_src, 'IOReturn IdeaVPC::accessPlatformFanCurve('))
-        rpm_fn = function(fan_src, 'IOReturn IdeaVPC::readPlatformFanRPM(')
-        self.assertIn('readRPM >= ReYogaControl::kMaxValidFanRPM || readRPM == 0xFFFF', rpm_fn)
-        self.assertIn('return kIOReturnUnderrun;', rpm_fn)
-        self.assertIn('*control = 0xff;', rpm_fn)
-
-        self.assertIn('bridgeID == 0x52590101', identity_src)
-        for cleared in (
-            'ThinkFanProtocolVersion',
-            'ThinkFanAuthorizationVersion',
-            'ThinkFanCurveVersion',
-            'ThinkFanTelemetryVersion',
-            'CustomFanCurve',
-            'Dual fan',
-            'ThinkFanStatus',
-        ):
-            self.assertIn(f'removeProperty("{cleared}")', identity_src)
-
-        set_ctrl_fn = function(controls_src, 'IOReturn IdeaVPC::setControl(')
-        for key in ('Fan1TargetRPM', 'Fan2TargetRPM', 'FanControlMode', 'CustomFanCurve'):
-            self.assertIn(f'"{key}"', set_ctrl_fn)
-        self.assertIn('wmig->setFanFullSpeed', set_ctrl_fn)
-        self.assertIn('GAME_ZONE_WMI_SET_SMARTFAN_MODE', set_ctrl_fn)
-        self.assertIn('wmig->setPowerLimit', set_ctrl_fn)
-        self.assertIn('setYLogo(', set_ctrl_fn)
-        self.assertIn('setPortLighting(', set_ctrl_fn)
-
         status_fn = function(telemetry_src, 'void IdeaVPC::updateFeatureStatus(')
-        for key in ('FanControlMode', 'Fan1TargetRPM', 'Fan2TargetRPM', 'CustomFanCurve'):
-            self.assertIn(f'add("{key}", false', status_fn)
+        self.assertIn('add("CustomFanCurve", true, "", fanCurveBackendName(fanCurveBackend))', status_fn)
+        names = function(fan_src, 'const char *IdeaVPC::fanCurveBackendName(')
+        for backend in ('WMI Other Mode', 'WMI Fan Table', 'EC Fan Table', 'Unavailable'):
+            self.assertIn(f'"{backend}"', names)
+        self.assertIn('publishFanCurveTable()', sync)
+
+    @unittest.skipUnless(shutil.which('clang++') or shutil.which('g++'), 'C++ compiler required')
+    def test_curve_policy_host_matrix(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = pathlib.Path(directory) / ('legion-fan-curve.exe' if sys.platform == 'win32' else 'legion-fan-curve')
+            compiler = (
+                shutil.which('clang++') if sys.platform != 'win32' else (shutil.which('g++') or shutil.which('clang++'))
+            )
+            sanitizers = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if sys.platform != 'win32' else []
+            build = subprocess.run(
+                [
+                    compiler or shutil.which('g++'),
+                    '-std=c++14',
+                    '-Wall',
+                    '-Wextra',
+                    '-Werror',
+                    *sanitizers,
+                    str(ROOT / 'Tests/legion_fan_curve.cpp'),
+                    '-o',
+                    str(executable),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_ideavpc_backlight_timeout_descriptor_and_control(self):
         telemetry_src = (ROOT / 'ReYogaSMC/Platform/IdeaVPCTelemetry.cpp').read_text(encoding='utf-8')
@@ -121,13 +179,17 @@ class LegionFanRetirementStaticTests(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which('g++') or shutil.which('clang++'), 'C++ compiler required')
-class LegionFanRetirementCompiledTests(unittest.TestCase):
+class IdeaVPCFanCurveCompiledTests(unittest.TestCase):
     def test_compiled_ideavpc_fan_and_backlight_timeout_controls(self):
         production = kernel_sources('IdeaVPC')
         prod_code = '\n'.join(
             [
-                function(production, 'IOReturn IdeaVPC::accessPlatformFan('),
-                function(production, 'IOReturn IdeaVPC::accessPlatformFanCurve('),
+                function(production, 'bool IdeaVPC::readECCurve('),
+                function(production, 'bool IdeaVPC::writeECSpeeds('),
+                function(production, 'void IdeaVPC::publishFanCurveTable('),
+                function(production, 'bool IdeaVPC::commitFanCurve('),
+                function(production, 'bool IdeaVPC::restoreFanCurve('),
+                function(production, 'IOReturn IdeaVPC::accessFanCurveGated('),
                 function(production, 'IOReturn IdeaVPC::readPlatformFanRPM('),
                 function(production, 'bool IdeaVPC::evaluateProfileField('),
                 function(production, 'void IdeaVPC::restorePlatformFans('),
@@ -139,7 +201,7 @@ class LegionFanRetirementCompiledTests(unittest.TestCase):
 
         telemetry = (ROOT / 'ReYogaSMC/Platform/IdeaVPCTelemetry.cpp').read_text(encoding='utf-8')
         power_status = telemetry.split('    auto ranges = OSDictionary::withCapacity(2);', 1)[1].split(
-            '    add("CustomFanCurve"', 1
+            '    if (fanCurveBackend == FanCurveBackend::none)', 1
         )[0]
         prod_code += (
             '\nvoid IdeaVPC::updatePowerStatus() {\n    auto ranges = OSDictionary::withCapacity(2);\n'
@@ -148,7 +210,9 @@ class LegionFanRetirementCompiledTests(unittest.TestCase):
         )
 
         fixture = r'''
+#include "ReYogaSMC/ControlValidation.hpp"
 #include "ReYogaSMC/FirmwareIdentity.hpp"
+#include "ReYogaSMC/Platform/LegionFanCurve.hpp"
 #include "ReYogaSMC/SensorDescriptors.hpp"
 #include <cassert>
 #include <map>
@@ -180,6 +244,15 @@ constexpr int kIOReturnUnsupported = 2;
 constexpr int kIOReturnNotReady = 3;
 constexpr int kIOReturnIOError = 5;
 constexpr int kIOReturnUnderrun = 6;
+constexpr int kIOReturnBusy = 7;
+constexpr int kIOReturnNotPermitted = 8;
+
+struct IOTimerEventSource {
+    unsigned cancels{0};
+    void cancelTimeout() { ++cancels; }
+};
+struct IOMemoryMap;
+inline void OSSafeReleaseNULL(IOMemoryMap *&map) { map = nullptr; }
 
 enum {
     GAME_ZONE_WMI_CAP_SMARTFAN = 0x2B,
@@ -273,7 +346,22 @@ struct LenovoFanRange {
 
 struct IdeaWMIGameZone {
     bool hasFanMethod{false};
-    bool cpuPowerAccessEnabled{false};
+    bool tablePresent{false};
+    bool tableWriteFails{false};
+    bool tableIgnoresWrites{false};
+    unsigned tableWrites{0};
+    LegionFan::LevelTable fanTable{{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}};
+    bool getFanTable(LegionFan::LevelTable &table) {
+        if (!tablePresent) return false;
+        table = fanTable;
+        return true;
+    }
+    bool setFanTable(const LegionFan::LevelTable &table) {
+        ++tableWrites;
+        if (!tablePresent || tableWriteFails) return false;
+        if (!tableIgnoresWrites) fanTable = table;
+        return LegionFan::sameLevelTable(fanTable, table);
+    }
     bool legacyPresent[2]{false, false};
     UInt32 fanCount{2};
     bool fullFan{false};
@@ -338,10 +426,6 @@ struct IdeaWMIGameZone {
     }
 };
 
-namespace ReYogaControl {
-constexpr unsigned kMaxValidFanRPM = 20000;
-enum class CapabilityState { unknown, unsupported, temporarilyUnavailable, readWrite, readOnly };
-}
 namespace ReYogaProperty {
 inline void setNumber(OSDictionary *dict, const char *key, UInt32 value, unsigned) { dict->setObject(key, new OSNumber(value)); }
 
@@ -428,6 +512,25 @@ public:
     bool wmiFanManualModified{false};
     UInt8 wmiFanRestoreMask{0};
     bool wmiFanUsesWMIO[2]{false, false};
+    enum class FanCurveBackend : UInt8 { none, otherModeTarget, firmwareTable, ecTable };
+    FanCurveBackend fanCurveBackend{FanCurveBackend::none};
+    bool fanCurveDualFan{false};
+    IOTimerEventSource watchdog;
+    IOTimerEventSource *fanCurveWatchdog{&watchdog};
+    ReYogaControl::ThinkFanLease fanCurveLease{};
+    UInt8 fanCurveLevel[2]{0, 0};
+    bool fanCurveUsesWMIO[2]{false, false};
+    bool fanCurveRestorePending{false};
+    LegionFan::LevelTable fanTableBase{};
+    LegionFan::LevelTable fanTableWritten{};
+    bool fanTableModified{false};
+    UInt8 ecRAM[LegionFan::kECWindowBytes]{};
+    volatile UInt8 *ecFanWindow{nullptr};
+    LegionFan::ECCurve ecFactoryCurve{};
+    LegionFan::ECCurve ecWrittenCurve{};
+    bool ecCurveModified{false};
+    std::string fanStatus;
+    std::map<std::string, std::string> textProperties;
     bool dytcSupported{false};
     UInt32 lastThermalProfile{0};
     UInt32 lastTouchpadLockProp{99};
@@ -456,13 +559,19 @@ public:
         auto found = properties.find(key);
         return found != properties.end() ? found->second : nullptr;
     }
-    void setProperty(const char *, const char *) {}
+    void setProperty(const char *key, const char *value) {
+        if (!strcmp(key, "ThinkFanStatus")) fanStatus = value;
+        textProperties[key] = value;
+    }
     void setProperty(const char *key, UInt32 val, unsigned) {
         if (!strcmp(key, "TouchpadLock")) lastTouchpadLockProp = val;
     }
     void setProperty(const char *, bool) {}
     void setProperty(const char *key, OSObject *value) { properties[key] = value; }
-    void removeProperty(const char *) {}
+    void removeProperty(const char *key) {
+        if (!strcmp(key, "ThinkFanStatus")) fanStatus.clear();
+        textProperties.erase(key);
+    }
 
     bool supportsThermalProfiles() const { return dytcSupported; }
     bool setThermalProfile(UInt32 profile) { lastThermalProfile = profile; return true; }
@@ -488,8 +597,12 @@ public:
     bool setFnLock(bool) { return false; }
 
     bool evaluateProfileField(unsigned sensorIndex, UInt32 &value);
-    IOReturn accessPlatformFan(UInt32 fan, UInt32 request, UInt8 output[3]);
-    IOReturn accessPlatformFanCurve(UInt32 fan, UInt32 request, UInt8 output[3]);
+    bool readECCurve(LegionFan::ECCurve &curve, const char **cause);
+    bool writeECSpeeds(const LegionFan::ECCurve &curve, const char **cause);
+    void publishFanCurveTable();
+    bool commitFanCurve(const UInt8 levels[2]);
+    bool restoreFanCurve();
+    IOReturn accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3]);
     IOReturn readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control);
     void restorePlatformFans();
     bool applyFanFullSpeed(bool enable);
@@ -502,9 +615,9 @@ int main() {
     IdeaVPC dev;
     UInt8 out[3]{0xAA, 0xAA, 0xAA};
 
-    // Fan write entry points must fail closed with kIOReturnUnsupported
-    assert(dev.accessPlatformFan(0, 5, out) == kIOReturnUnsupported);
-    assert(dev.accessPlatformFanCurve(0, 5, out) == kIOReturnUnsupported);
+    // Without a backend every curve request, including an RPM query, fails closed.
+    assert(dev.accessFanCurveGated(0, 5, out) == kIOReturnUnsupported);
+    assert(dev.accessFanCurveGated(0, ReYogaControl::kThinkFanQueryRPM, out) == kIOReturnUnsupported);
     dev.restorePlatformFans();
 
     // Control requests for manual fan / custom curve must fail closed when WMI fan target is unsupported
@@ -544,6 +657,157 @@ int main() {
     failedFan.mockWMI.fanTargetSupported[0] = true;
     failedFan.restorePlatformFans();
     assert(!failedFan.wmiFanManualModified && failedFan.wmiFanRestoreMask == 0);
+
+    // WMI Other Mode fan targets: level 4 maps to 3400 RPM inside the 1600-5200 RPM range.
+    IdeaVPC target;
+    target.mockWMI.fanTargetSupported[0] = true;
+    target.fanCurveBackend = IdeaVPC::FanCurveBackend::otherModeTarget;
+    assert(target.accessFanCurveGated(1, 4, out) == kIOReturnUnsupported);
+    assert(target.accessFanCurveGated(0, 4, out) == kIOReturnSuccess);
+    assert(target.mockWMI.fanTarget[0] == 3400 && out[2] == 4 && (out[0] | out[1] << 8) == 2400);
+    assert(target.setControl("Fan1TargetRPM", &validRPM) == kIOReturnBusy && target.wmiFanRestoreMask == 0);
+    assert(target.accessFanCurveGated(0, 0x47, out) == kIOReturnSuccess);
+    assert(target.mockWMI.fanTarget[0] == 5200 && out[2] == 0x47);
+    assert(target.accessFanCurveGated(0, 0, out) == kIOReturnNotPermitted);
+    assert(target.accessFanCurveGated(0, 0x84, out) == kIOReturnSuccess);
+    assert(target.mockWMI.fanTarget[0] == 0 && out[2] == 0x80 && target.fanCurveLevel[0] == 0);
+    // Manual RPM control owns the targets until it returns them to Auto.
+    assert(target.setControl("Fan1TargetRPM", &validRPM) == kIOReturnSuccess);
+    assert(target.accessFanCurveGated(0, 4, out) == kIOReturnBusy && target.mockWMI.fanTarget[0] == 2400);
+    assert(target.setControl("FanControlMode", &zero) == kIOReturnSuccess);
+    // A failed write keeps the earlier level pending until restoration succeeds.
+    assert(target.accessFanCurveGated(0, 4, out) == kIOReturnSuccess);
+    target.mockWMI.fanWriteFails[0] = true;
+    assert(target.accessFanCurveGated(0, 6, out) == kIOReturnIOError && target.fanCurveRestorePending);
+    assert(!target.fanStatus.empty());
+    target.restorePlatformFans();
+    assert(target.fanCurveRestorePending && target.mockWMI.fanTarget[0] == 3400);
+    target.mockWMI.fanWriteFails[0] = false;
+    target.restorePlatformFans();
+    assert(!target.fanCurveRestorePending && target.mockWMI.fanTarget[0] == 0 && target.fanStatus.empty());
+    assert(target.watchdog.cancels > 0 && !target.fanCurveLease.active());
+
+    // Firmware fan table: levels only raise the base table and Auto writes the base back.
+    IdeaVPC firmware;
+    firmware.mockWMI.tablePresent = true;
+    firmware.fanCurveBackend = IdeaVPC::FanCurveBackend::firmwareTable;
+    const LegionFan::LevelTable factoryTable{{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}};
+    assert(firmware.accessFanCurveGated(1, 4, out) == kIOReturnUnsupported);
+    assert(firmware.accessFanCurveGated(0, 4, out) == kIOReturnSuccess && out[2] == 4);
+    assert(LegionFan::sameLevelTable(firmware.mockWMI.fanTable, {{6, 6, 6, 6, 6, 6, 7, 8, 9, 10}}));
+    assert(firmware.accessFanCurveGated(0, 0x80, out) == kIOReturnSuccess && out[2] == 0x80);
+    assert(LegionFan::sameLevelTable(firmware.mockWMI.fanTable, factoryTable) && !firmware.fanTableModified);
+    // A table reloaded by firmware, for example after a thermal-mode change, becomes the new base.
+    assert(firmware.accessFanCurveGated(0, 7, out) == kIOReturnSuccess);
+    const LegionFan::LevelTable reloaded{{2, 2, 3, 4, 5, 6, 7, 8, 9, 10}};
+    firmware.mockWMI.fanTable = reloaded;
+    assert(firmware.accessFanCurveGated(0, 1, out) == kIOReturnSuccess);
+    assert(LegionFan::sameLevelTable(firmware.mockWMI.fanTable, reloaded));
+    assert(firmware.accessFanCurveGated(0, 0x84, out) == kIOReturnSuccess);
+    assert(LegionFan::sameLevelTable(firmware.mockWMI.fanTable, reloaded) && !firmware.fanTableModified);
+    // Firmware that ignores the write fails the readback and keeps its own table.
+    firmware.mockWMI.tableIgnoresWrites = true;
+    assert(firmware.accessFanCurveGated(0, 7, out) == kIOReturnIOError);
+    assert(!firmware.fanCurveRestorePending && firmware.fanCurveLevel[0] == 0);
+    firmware.mockWMI.tableIgnoresWrites = false;
+    // A failed write whose recovery also fails allows only restoration.
+    assert(firmware.accessFanCurveGated(0, 7, out) == kIOReturnSuccess);
+    firmware.mockWMI.tableWriteFails = true;
+    assert(firmware.accessFanCurveGated(0, 3, out) == kIOReturnIOError && firmware.fanCurveRestorePending);
+    firmware.mockWMI.tableWriteFails = false;
+    const unsigned writesBefore = firmware.mockWMI.tableWrites;
+    assert(firmware.accessFanCurveGated(0, 4, out) == kIOReturnIOError && firmware.mockWMI.tableWrites == writesBefore);
+    firmware.restorePlatformFans();
+    assert(!firmware.fanCurveRestorePending && LegionFan::sameLevelTable(firmware.mockWMI.fanTable, reloaded));
+
+    // Gen 6 EC table: per-fan speed floors over the firmware curve, restored byte for byte.
+    // The table is the GKCN65WW one LenovoLegionLinux read from a Legion 5 15ACH6H in EC power
+    // mode 0 (issue #386).
+    IdeaVPC ecDevice;
+    const UInt8 fan1[9] = {0, 17, 19, 22, 23, 26, 29, 35, 38};
+    const UInt8 fan2[9] = {0, 19, 20, 21, 24, 27, 30, 35, 38};
+    const UInt8 upper[9] = {48, 54, 58, 62, 71, 76, 81, 90, 127};
+    const UInt8 lower[9] = {0, 45, 51, 55, 59, 68, 72, 78, 87};
+    UInt8 *const ecFan1 = ecDevice.ecRAM + LegionFan::ECv0::kFan1Speed;
+    UInt8 *const ecFan2 = ecDevice.ecRAM + LegionFan::ECv0::kFan2Speed;
+    // SPMO is the low nibble; the high nibble holds unrelated firmware flags.
+    ecDevice.ecRAM[LegionFan::ECv0::kPowerMode] = 0x30;
+    ecDevice.ecRAM[LegionFan::ECv0::kCurveSize] = 9;
+    memcpy(ecFan1, fan1, sizeof(fan1));
+    memcpy(ecFan2, fan2, sizeof(fan2));
+    memcpy(ecDevice.ecRAM + LegionFan::ECv0::kCPUUpper, upper, sizeof(upper));
+    memcpy(ecDevice.ecRAM + LegionFan::ECv0::kCPULower, lower, sizeof(lower));
+    UInt8 pristine[LegionFan::kECWindowBytes];
+    memcpy(pristine, ecDevice.ecRAM, sizeof(pristine));
+    ecDevice.ecFanWindow = ecDevice.ecRAM;
+    ecDevice.fanCurveBackend = IdeaVPC::FanCurveBackend::ecTable;
+    ecDevice.fanCurveDualFan = true;
+    const char *cause = nullptr;
+    assert(ecDevice.readECCurve(ecDevice.ecFactoryCurve, &cause) && ecDevice.ecFactoryCurve.powerMode == 0);
+    assert(ecDevice.accessFanCurveGated(0, 7, out) == kIOReturnSuccess && out[2] == 7);
+    for (unsigned i = 0; i < 9; ++i)
+        assert(ecFan1[i] == 38 && ecFan2[i] == fan2[i]);
+    // Level 4 on fan 2 raises every point to at least 30 (3000 RPM), a speed the table uses.
+    assert(ecDevice.accessFanCurveGated(1, 4, out) == kIOReturnSuccess && out[2] == 4);
+    for (unsigned i = 0; i < 9; ++i) {
+        assert(ecFan1[i] == 38 && ecFan2[i] == (fan2[i] > 30 ? fan2[i] : 30));
+    }
+    // Points past the active size are never written.
+    assert(ecFan1[9] == 0 && ecFan2[9] == 0);
+    assert(ecDevice.accessFanCurveGated(0, 0x80, out) == kIOReturnSuccess);
+    assert(!memcmp(ecFan1, fan1, sizeof(fan1)));
+    assert(ecDevice.accessFanCurveGated(1, 0x84, out) == kIOReturnSuccess && !ecDevice.ecCurveModified);
+    assert(!memcmp(ecDevice.ecRAM, pristine, sizeof(pristine)));
+    // A locked fan controller or an implausible table is never written.
+    ecDevice.ecRAM[LegionFan::ECv0::kLockFan] = 1;
+    assert(ecDevice.accessFanCurveGated(0, 4, out) == kIOReturnIOError);
+    ecDevice.ecRAM[LegionFan::ECv0::kLockFan] = 0;
+    ecFan1[8] = 61;
+    assert(ecDevice.accessFanCurveGated(0, 4, out) == kIOReturnIOError);
+    ecFan1[8] = 38;
+    // An out-of-range point count is rejected before any table byte is compared or written.
+    ecDevice.ecRAM[LegionFan::ECv0::kCurveSize] = 0xFF;
+    assert(ecDevice.accessFanCurveGated(0, 4, out) == kIOReturnIOError);
+    ecDevice.ecRAM[LegionFan::ECv0::kCurveSize] = 9;
+    assert(!memcmp(ecDevice.ecRAM, pristine, sizeof(pristine)));
+    // A table reloaded in the same mode while raised becomes the curve that Auto restores.
+    assert(ecDevice.accessFanCurveGated(0, 4, out) == kIOReturnSuccess);
+    const UInt8 reloadedFan1[9] = {0, 16, 18, 20, 22, 24, 26, 30, 34};
+    memcpy(ecFan1, reloadedFan1, sizeof(reloadedFan1));
+    ecDevice.restorePlatformFans();
+    assert(!memcmp(ecFan1, reloadedFan1, sizeof(reloadedFan1)) && !memcmp(ecFan2, fan2, sizeof(fan2)));
+    assert(!ecDevice.ecCurveModified && ecDevice.fanCurveLevel[0] == 0);
+    // A power-mode change while raised loads the firmware's own table, which is never
+    // overwritten with speeds derived from the previous mode.
+    memcpy(ecFan1, fan1, sizeof(fan1));
+    assert(ecDevice.accessFanCurveGated(0, 7, out) == kIOReturnSuccess && ecDevice.accessFanCurveGated(1, 7, out) == kIOReturnSuccess);
+    const UInt8 quietFan1[8] = {0, 15, 17, 19, 21, 23, 25, 28};
+    const UInt8 quietFan2[8] = {0, 16, 18, 20, 22, 24, 26, 29};
+    ecDevice.ecRAM[LegionFan::ECv0::kPowerMode] = 0x31;
+    ecDevice.ecRAM[LegionFan::ECv0::kCurveSize] = 8;
+    memcpy(ecFan1, quietFan1, sizeof(quietFan1));
+    memcpy(ecFan2, quietFan2, sizeof(quietFan2));
+    UInt8 quietMode[LegionFan::kECWindowBytes];
+    memcpy(quietMode, ecDevice.ecRAM, sizeof(quietMode));
+    LegionFan::ECCurve stale = ecDevice.ecWrittenCurve;
+    assert(stale.powerMode == 0 && !ecDevice.writeECSpeeds(stale, &cause));
+    assert(!strcmp(cause, "EC loaded a different fan table") && !memcmp(ecDevice.ecRAM, quietMode, sizeof(quietMode)));
+    ecDevice.restorePlatformFans();
+    assert(!memcmp(ecDevice.ecRAM, quietMode, sizeof(quietMode)) && !ecDevice.ecCurveModified);
+    assert(ecDevice.ecFactoryCurve.powerMode == 1 && ecDevice.ecFactoryCurve.points == 8);
+    assert(ecDevice.textProperties["FanCurveFirmwareTable"].rfind("mode=1 points=8 fan1=0,15,17,19,21,23,25,28 fan2=0,16,", 0) == 0);
+    // Curves started in the new mode derive their levels from its table.
+    assert(ecDevice.accessFanCurveGated(0, 7, out) == kIOReturnSuccess);
+    for (unsigned i = 0; i < 8; ++i)
+        assert(ecFan1[i] == 28);
+    // A pending restore ends once the firmware loads another mode's table, without a write.
+    ecDevice.fanCurveRestorePending = true;
+    ecDevice.ecRAM[LegionFan::ECv0::kPowerMode] = 0x32;
+    memcpy(ecFan1, quietFan1, sizeof(quietFan1));
+    memcpy(quietMode, ecDevice.ecRAM, sizeof(quietMode));
+    ecDevice.restorePlatformFans();
+    assert(!ecDevice.fanCurveRestorePending && !ecDevice.ecCurveModified && ecDevice.fanCurveLevel[0] == 0);
+    assert(!memcmp(ecDevice.ecRAM, quietMode, sizeof(quietMode)));
 
     // Each native attribute saves and restores independently of its absent/read-only peer.
     for (unsigned index = 0; index < 2; ++index) {
@@ -637,7 +901,6 @@ int main() {
     assert(late.setControl("CPUPowerReset", &zero) == kIOReturnSuccess);
     // Mixed legacy/native support cannot advertise edits against another pending backend.
     IdeaVPC mixed;
-    mixed.mockWMI.cpuPowerAccessEnabled = true;
     mixed.mockWMI.legacyPresent[0] = true;
     mixed.mockWMI.powerPresent[1] = true;
     mixed.updatePowerStatus();
@@ -760,9 +1023,9 @@ int main() {
 '''.replace('// PRODUCTION_INJECTIONS', prod_code)
 
         with tempfile.TemporaryDirectory() as directory:
-            source = pathlib.Path(directory) / 'ideavpc_retirement_test.cpp'
+            source = pathlib.Path(directory) / 'ideavpc_fan_curve_test.cpp'
             source.write_text(fixture, encoding='utf-8')
-            executable = pathlib.Path(directory) / 'ideavpc_retirement_test.exe'
+            executable = pathlib.Path(directory) / 'ideavpc_fan_curve_test.exe'
             compiler = shutil.which('g++') or shutil.which('clang++')
             build = subprocess.run(
                 [

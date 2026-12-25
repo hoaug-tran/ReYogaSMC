@@ -147,6 +147,7 @@ enum HardwareDiagnosticsExporter {
                 "ThinkFanAuthorizationVersion",
                 "ThinkFanStatus",
                 "ThinkFanAccessFailed",
+                "FanCurveFirmwareTable",
                 "ManualFanProtocolVersion",
                 "CPUPowerPendingProfile",
                 "CPUPowerRestoreReason",

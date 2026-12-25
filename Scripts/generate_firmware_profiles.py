@@ -22,7 +22,11 @@ _OEM_RE = re.compile(r"^[ -~]{1,8}$")
 _EC_PATH_RE = re.compile(r"^\\_SB(?:\.[A-Z_][A-Z0-9_]{0,3})+$")
 # Optional PCI identities must name Lenovo vendor 17aa plus a four-digit subsystem identifier.
 _PCI_RE = re.compile(r"^17aa:[0-9a-f]{4}$")
-# These retired raw-access/write keys must never re-enter generated read-only telemetry profiles.
+# Optional EC fan-curve layouts the kernel implements; the value is the generated layout number.
+_EC_FAN_CURVE_LAYOUTS = {"legion-gen6": 1}
+# Physical SystemMemory base written as eight uppercase hexadecimal digits.
+_EC_RAM_BASE_RE = re.compile(r"^0x[0-9A-F]{8}$")
+# Top-level keys of the retired raw-access schema; EC fan curves use the ec_fan_curve object.
 _RETIRED_MMIO_KEYS = (
     "verified_writes",
     "ec_base",
@@ -79,6 +83,24 @@ def _validate_identity(profile):
     return profile_id, machine_types, bios_families, oem_ids[0], namespace
 
 
+# Validate the optional EC fan-curve declaration: a known layout, the ERAX SystemMemory base
+# and an explicit verified_writes flag. Unverified layouts stay behind the -reyecfan boot argument.
+def _validate_ec_fan_curve(profile_id, curve):
+    if curve is None:
+        return
+    if not isinstance(curve, dict) or set(curve) != {"layout", "ram_base", "verified_writes", "sources"}:
+        raise ValueError(f"{profile_id}: ec_fan_curve needs layout, ram_base, verified_writes and sources")
+    if curve["layout"] not in _EC_FAN_CURVE_LAYOUTS:
+        raise ValueError(f"{profile_id}: unknown ec_fan_curve layout {curve['layout']!r}")
+    if not isinstance(curve["ram_base"], str) or not _EC_RAM_BASE_RE.fullmatch(curve["ram_base"]):
+        raise ValueError(f"{profile_id}: ec_fan_curve ram_base must look like 0xFE00D400")
+    if type(curve["verified_writes"]) is not bool:
+        raise ValueError(f"{profile_id}: ec_fan_curve verified_writes must be true or false")
+    sources = curve["sources"]
+    if not isinstance(sources, list) or not sources or not all(isinstance(item, str) and item for item in sources):
+        raise ValueError(f"{profile_id}: ec_fan_curve sources must list the evidence")
+
+
 # Reject duplicate/ambiguous identities, retired raw-write keys and invalid sensor scales.
 # Non-ACPI profiles are outside this kernel-table generator.
 def _validate_profiles(profiles):
@@ -120,6 +142,7 @@ def _validate_profiles(profiles):
         for retired_key in _RETIRED_MMIO_KEYS:
             if retired_key in profile:
                 raise ValueError(f"{profile_id}: retired raw-MMIO/write key '{retired_key}' is not allowed")
+        _validate_ec_fan_curve(profile_id, profile.get("ec_fan_curve"))
         sensors = profile.get("native_telemetry")
         if sensors is None:
             continue
@@ -136,7 +159,7 @@ def _validate_profiles(profiles):
 
 
 # Validate all source profiles, then emit deterministic rows for native telemetry only.
-# One row represents each machine-type/BIOS-family pair; no write capability is emitted.
+# One row represents each machine-type/BIOS-family pair with its optional EC fan-curve layout.
 def render(profiles):
     _validate_profiles(profiles)
     rows = []
@@ -146,12 +169,17 @@ def render(profiles):
         profile_id, machine_types, bios_families, oem_id, namespace = _validate_identity(profile)
         fields = ", ".join(json.dumps(namespace + "." + field) for field in _FIELD_ORDER)
         scales = ", ".join(str(sensor["scale"]) for sensor in profile["native_telemetry"])
+        curve = profile.get("ec_fan_curve")
+        layout = _EC_FAN_CURVE_LAYOUTS[curve["layout"]] if curve else 0
+        ram_base = curve["ram_base"] if curve else "0x00000000"
+        verified = "true" if curve and curve["verified_writes"] else "false"
         for machine in machine_types:
             for bios in bios_families:
                 rows.append(
                     f'    {{"{profile_id}", {json.dumps(profile["name"])}, '
                     f'{json.dumps(oem_id)}, {json.dumps(machine)}, {json.dumps(bios)}, '
-                    f'{{{fields}}}, {{{scales}}}, {json.dumps("|".join(profile.get("pci_subsystem_ids", [])))}}},'
+                    f'{{{fields}}}, {{{scales}}}, {json.dumps("|".join(profile.get("pci_subsystem_ids", [])))}, '
+                    f'{layout}, {ram_base}, {verified}}},'
                 )
     if not rows:
         raise ValueError("No native telemetry profiles found")
@@ -162,8 +190,9 @@ def render(profiles):
 
 #include <stdint.h>
 
-/* Reviewed model identity and read-only named-field telemetry.
- * Matching a row never authorizes raw EC access or firmware writes.
+/* Reviewed model identity, read-only named-field telemetry and an optional EC fan-curve
+ * layout. Matching a row never authorizes firmware writes by itself: an EC layout needs
+ * ecFanCurveVerified, or the -reyecfan test opt-in, plus the runtime ERAX region check.
  * String storage and this table have static lifetime; consumers borrow them.
  */
 struct ReYogaNativeProfile {
@@ -175,6 +204,9 @@ struct ReYogaNativeProfile {
     const char *fields[4];      // Absolute ACPI paths ordered fan 1, fan 2, CPU, GPU.
     unsigned scales[4];         // Multiply raw fields by these factors to obtain RPM or Celsius.
     const char *pciSubsystemIDs;// Optional model-specific Lenovo IDs (17aa:xxxx), separated by |.
+    unsigned ecFanCurveLayout;  // 0 for none, 1 for the Legion Gen 6 EC layout (LegionFan::ECv0).
+    uint32_t ecRAMBase;         // Physical base of the DSDT ERAX SystemMemory region.
+    bool ecFanCurveVerified;    // EC fan-curve writes confirmed on the target hardware.
 };
 
 // One deterministic row per reviewed machine-type/BIOS-family pair with native telemetry.

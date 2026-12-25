@@ -273,9 +273,6 @@
 "CPU Sustained Limit" = "Limite sostenuto CPU";
 "CPU Sustained Power Limit" = "Limite potenza sostenuta CPU";
 "CPU WMI power-limit range unavailable" = "Intervallo limiti potenza WMI CPU non disponibile";
-"CPU power access is opt-in (-reycpupower)" = "L'accesso alla potenza CPU richiede l'attivazione esplicita (-reycpupower)";
-"CPU power access is opt-in (-reycpupower): firmware getters may write SystemMemory" = "L'accesso alla potenza CPU richiede l'attivazione esplicita (-reycpupower): i getter firmware potrebbero scrivere in SystemMemory";
-"CPU power controls require boot-arg -reycpupower to permit firmware registers." = "I controlli di potenza CPU richiedono il boot-arg -reycpupower per consentire l'accesso ai registri firmware.";
 "CPU profile reset interface unavailable" = "Interfaccia di ripristino profilo CPU non disponibile";
 "CPU temperature keys discovered" = "Chiavi temperatura CPU rilevate";
 "Calculator" = "Calcolatrice";
@@ -745,6 +742,13 @@
 "Connect a matching driver with ACPI analysis support and valid EC/HKEY paths. Safe Mode must be off." = "Collega un driver corrispondente con supporto all'analisi ACPI e percorsi EC/HKEY validi. La modalità provvisoria deve essere disattivata.";
 "Custom Curve is not supported by this driver interface." = "La curva personalizzata non è supportata da questa interfaccia driver.";
 "Safe Mode blocks fan control. Disable -reysafe and restart macOS." = "La modalità provvisoria blocca il controllo delle ventole. Disabilita -reysafe e riavvia macOS.";
+"EC fan table writes are not yet verified on this model; boot with -reyecfan to test them" = "La scrittura della tabella ventole EC non è ancora verificata su questo modello; avvia con -reyecfan per provarla";
+"Firmware does not declare the expected EC RAM region; fan table writes stay disabled" = "Il firmware non dichiara la regione RAM EC prevista; la scrittura della tabella ventole resta disattivata";
+"EC RAM window could not be mapped" = "Impossibile mappare la finestra RAM EC";
+"EC fan table is locked or not plausible; firmware keeps fan control" = "La tabella ventole EC è bloccata o non plausibile; il firmware mantiene il controllo delle ventole";
+"Watchdog timer unavailable; curve writes disabled until driver restart" = "Timer watchdog non disponibile; scrittura della curva disattivata fino al riavvio del driver";
+"Fan curve recovery failed; select Auto and export diagnostics" = "Ripristino della curva ventole non riuscito; seleziona Auto ed esporta la diagnostica";
+"Firmware did not accept the fan level" = "Il firmware non ha accettato il livello della ventola";
 "Update the app and kext, then reconnect to enable ThinkPad fan control." = "Aggiorna l'app e la kext, quindi ricollega per abilitare il controllo ventole ThinkPad.";
 "Manual fan control needs EC read/write helpers. Open Diagnostics > Generate ThinkPad SSDT… to check and add missing helpers." = "Il controllo manuale delle ventole richiede gli helper di lettura/scrittura EC. Apri Diagnostica > Genera SSDT ThinkPad… per verificare e aggiungere gli helper mancanti.";
 "Fan access is paused pending selector recovery. Try Auto, then export diagnostics if recovery fails." = "L'accesso alle ventole è in pausa in attesa del ripristino del selettore. Prova Automatico, quindi esporta la diagnostica se il ripristino non riesce.";
@@ -811,6 +815,9 @@
 "Reset" = "Ripristina";
 "Reset (4 Points)" = "Ripristina (4 punti)";
 "Reset (10 Points)" = "Ripristina (10 punti)";
+"Edit curve for" = "Modifica curva per";
+"%@ (active)" = "%@ (attivo)";
+"Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Salvata per %@. Viene usata quando quel profilo energetico è attivo e la Curva personalizzata è attiva.";
 "Point %d of %d" = "Punto %d di %d";
 "CPU: %.0f °C" = "CPU: %.0f °C";
 "%d points" = "%d punti";

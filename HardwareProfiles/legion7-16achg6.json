@@ -65,6 +65,14 @@
       "scale": 1
     }
   ],
+  "ec_fan_curve": {
+    "layout": "legion-gen6",
+    "ram_base": "0xFE00D400",
+    "verified_writes": false,
+    "sources": [
+      "https://github.com/johnfanv2/LenovoLegionLinux/blob/ff72e4c2b437ec605d5f2e34c5b34111c57c9cc0/kernel_module/legion-laptop.c"
+    ]
+  },
   "hotkeys": {
     "id": "legion7-gen6-hotkeys",
     "keycodes": {

@@ -42,17 +42,6 @@ struct CoolingControlsPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if manager.hasPowerProfiles {
-                ControlSection(loc(.overviewSectionProfiles)) {
-                    ReportValueRow(
-                        loc(.overviewSectionProfiles),
-                        manager
-                            .powerProfilesReady ? controlValueLabel("SmartFanMode", target: manager.powerProfile) :
-                            loc(.commonUnavailable)
-                    )
-                }
-            }
-
             if manager.hasFanFullSpeed {
                 ControlSection(loc(.fanFullSpeed)) {
                     ControlFeatureRow(manager, .fanFullSpeed, "FanFullSpeed", "wind", manager.isFanFullSpeedOn, true) {
@@ -280,8 +269,33 @@ private struct ThinkPadFanControl: View {
         lastCalculatedMode = mode
     }
 
+    private var editableProfiles: [(id: Int, label: String)] {
+        [
+            (PowerProfileID.quiet, loc(.profileQuiet)),
+            (PowerProfileID.balanced, loc(.profileBalanced)),
+            (PowerProfileID.performance, loc(.profilePerformance))
+        ]
+    }
+
+    /// Curves are kept per standard power profile; another profile's curve can be edited
+    /// without switching the profile, and runs once that profile becomes active.
+    private var editsOtherProfile: Bool {
+        PowerProfileID.standard.contains(fan.currentPowerProfile) && draftProfile != fan.currentPowerProfile
+    }
+
+    private func selectDraftProfile(_ profile: Int) {
+        guard profile != draftProfile else {
+            return
+        }
+
+        draftProfile = profile
+        curveDraft = fan.savedCurveDraft(forProfile: profile)
+        syncedCurvePoints = curveDraft
+        selectedPointIndex = 0
+    }
+
     private func syncCurveDraftFromHelper() {
-        let saved = fan.savedCurveDraft
+        let saved = fan.savedCurveDraft(forProfile: draftProfile)
 
         if curveDraft == syncedCurvePoints {
             curveDraft = saved
@@ -447,9 +461,22 @@ private struct ThinkPadFanControl: View {
 
             if selectedMode == 2 && manager.thinkFanCurveSupported {
                 VStack(alignment: .leading, spacing: 8) {
+                    if PowerProfileID.standard.contains(fan.currentPowerProfile) {
+                        HStack(spacing: 8) {
+                            Text(localizedMessage("Edit curve for")).font(.caption).foregroundColor(.secondary)
+                            CurveProfileSelector(
+                                profiles: editableProfiles,
+                                selected: draftProfile,
+                                active: fan.currentPowerProfile,
+                                select: selectDraftProfile
+                            )
+                            .disabled(manager.isApplying)
+                        }
+                    }
+
                     let profile = draftProfile
                     CurveGraphView(points: Binding(get: { curveDraft }, set: { points in
-                        guard profile == draftProfile, profile == fan.currentPowerProfile else {
+                        guard profile == draftProfile else {
                             return
                         }
 
@@ -565,16 +592,26 @@ private struct ThinkPadFanControl: View {
                         }
                         .menuStyle(BorderlessButtonMenuStyle())
 
-                        Button(loc(.coolingApply)) {
-                            if !ReYogaConstants.isRendering && ControlRiskConfirmation.manualFan() {
-                                manager.startThinkFanCurve(fan, points: curveDraft)
+                        if !editsOtherProfile {
+                            Button(loc(.coolingApply)) {
+                                if !ReYogaConstants.isRendering && ControlRiskConfirmation.manualFan() {
+                                    manager.startThinkFanCurve(fan, points: curveDraft)
+                                }
                             }
+                            .font(.system(size: 11, weight: .semibold))
+                            .disabled(
+                                !fan.enable || !manager.thinkFanCurveSupported || !ThinkFanCurvePolicy
+                                    .valid(curveDraft)
+                            )
                         }
-                        .font(.system(size: 11, weight: .semibold))
-                        .disabled(
-                            !fan.enable || !manager.thinkFanCurveSupported || !ThinkFanCurvePolicy
-                                .valid(curveDraft)
-                        )
+                    }
+
+                    if editsOtherProfile, let label = editableProfiles.first(where: { $0.id == draftProfile })?.label {
+                        Text(localizedMessage(
+                            "Saved for %@. It runs while that power profile is active and Custom Curve is on.",
+                            label
+                        ))
+                            .font(.caption).foregroundColor(.secondary)
                     }
                 }
 
@@ -661,7 +698,7 @@ private struct ThinkPadFanControl: View {
                 selectedPointIndex = 0
             }
             .onChange(of: curveDraft) {
-                if !ReYogaConstants.isRendering && draftProfile == fan.currentPowerProfile && $0 != syncedCurvePoints {
+                if !ReYogaConstants.isRendering && $0 != syncedCurvePoints {
                     fan.saveCurveDraft($0, forProfile: draftProfile)
                 }
             }
@@ -871,6 +908,47 @@ private struct PowerLimitRow: View {
     }
 }
 
+/// Chooses which power profile's curve is edited. A green check marks the active profile,
+/// so Cooling needs no separate power profile row; selecting never changes the profile.
+private struct CurveProfileSelector: View {
+    let profiles: [(id: Int, label: String)]
+    let selected: Int
+    let active: Int
+    let select: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(profiles, id: \.id) { profile in
+                let isSelected = profile.id == selected
+                let isActive = profile.id == active
+                Button(action: { select(profile.id) }) {
+                    HStack(spacing: 4) {
+                        if isActive {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 10))
+                                .foregroundColor(AppTheme.connected)
+                        }
+
+                        Text(profile.label)
+                            .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                            .foregroundColor(isSelected ? .primary : .secondary)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(isSelected ? Color.primary.opacity(0.12) : Color.clear)
+                    .cornerRadius(6)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PlainButtonStyle())
+                .accessibilityLabel(isActive ? localizedMessage("%@ (active)", profile.label) : profile.label)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Color.primary.opacity(0.05))
+        .cornerRadius(8)
+    }
+}
+
 private struct CPUPowerControls: View {
     @ObservedObject var manager: HardwareManager
     var body: some View {
@@ -879,6 +957,16 @@ private struct CPUPowerControls: View {
                 SymbolLabel(loc(.coolingPowerAdvanced), systemImage: "exclamationmark.triangle").font(.system(size: 11))
                     .foregroundColor(.orange)
                 Spacer()
+
+                // Limits are saved per power profile; name the one they apply to.
+                if manager.hasPowerProfiles && manager.powerProfilesReady {
+                    Text(localizedMessage(
+                        "Power Profile: %@",
+                        localizedMessage(controlValueLabel("SmartFanMode", target: manager.powerProfile))
+                    ))
+                    .font(.system(size: 11)).foregroundColor(.secondary)
+                }
+
                 Button(loc(.coolingResetChanges)) { manager.resetPowerLimits() }
                     .disabled(
                         manager.applyingControl == "CPUPowerReset" || !manager.cpuPowerModified || manager
@@ -930,7 +1018,7 @@ private struct CPUPowerControls: View {
                 .available != true {
                 Text(localizedMessage(
                     manager.featureStatus["CPUBoostPower"]?
-                        .reason ?? "CPU power controls require boot-arg -reycpupower to permit firmware registers."
+                        .reason ?? "CPU WMI power-limit range unavailable"
                 ))
                 .font(.system(size: 11)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 .padding(

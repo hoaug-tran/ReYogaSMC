@@ -458,12 +458,23 @@ final class DriverConnection: NSObject {
         initializeThinkFans()
     }
 
+    /// ThinkPads drive the HFSP byte through EC helpers; IdeaVPC advertises a curve backend instead.
+    private var thinkFanBackendAvailable: Bool {
+        switch provider {
+        case "ThinkVPC":
+            return getString("EC Capability", context.service) == "RW"
+        case "IdeaVPC":
+            return getBoolean("CustomFanCurve", context.service)
+        default:
+            return false
+        }
+    }
+
     private func initializeThinkFans() {
         guard !manager.isShuttingDown, !manager.thinkFanAuthorizationBusy, fanHelper == nil,
               context.connect != 0, context.service != 0,
-              provider == "ThinkVPC",
               !defaults.bool(forKey: "DisableFan"),
-              getString("EC Capability", context.service) == "RW",
+              thinkFanBackendAvailable,
               getNumber("ThinkFanProtocolVersion", context.service) == 1 else {
             return
         }

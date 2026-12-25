@@ -343,12 +343,13 @@ class ThinkFanHelper: ObservableObject {
     }
 
     #if DEBUG
-        func loadUIReview(rpm: Int, curve: Bool) {
+        func loadUIReview(rpm: Int, curve: Bool, powerProfile: Int) {
             guard CommandLine.arguments.contains("--render-ui"), connect == 0 else {
                 return
             }
 
             self.rpm = rpm
+            currentPowerProfile = PowerProfileID.standard.contains(powerProfile) ? powerProfile : 0
             enable = true
             curveEnabled = curve
             savedLevel = curve ? 5 : Self.automaticLevel

@@ -46,7 +46,7 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 
 - Power profiles through ThinkPad DYTC (revision 4 and later) and Lenovo Game Zone, including Custom and read-only Extreme modes where firmware supports them.
 - ThinkPad manual fan levels, Full Speed and an editable fan curve backed by a kernel watchdog.
-- Legion and LOQ Full Speed and manual fan target RPM through Lenovo WMI, within the limits the firmware reports.
+- Legion and LOQ Full Speed, manual fan target RPM and Custom Curve through Lenovo WMI, within the limits the firmware reports.
 - CPU boost and sustained power limits on Lenovo models that publish them.
 
 **Battery**
@@ -169,7 +169,7 @@ The kext is unsigned and the app is ad-hoc signed. Installing the app does not i
 - **Start at login:** turn on **Start with macOS** in Settings. On macOS 13 and later, approve the app in System Settings > General > Login Items. **Hide window when logging in** keeps login launches in the menu bar.
 - **Function key mapping:** turn it on in Keyboard. F1-F20, media keys, recorded shortcuts and supported firmware keys can open apps, control media and brightness, or send up to 16 shortcuts. Fn combinations handled entirely by firmware cannot be remapped, and Secure Keyboard Entry pauses mapping.
 - **Permissions:** function key mapping needs Accessibility. Input Monitoring is needed for observe-only HID keys and ITE USB RGB keyboards. Bluetooth hotkeys ask for Bluetooth access.
-- **ThinkPad fan control:** the first Manual or Custom Curve selection asks for administrator approval to install the `org.reyoga.ReYogaSMC.FanAuthorization` helper. It stores no password and only grants fan access. [SECURITY.md](SECURITY.md) explains how to remove it.
+- **Fan control:** the first Manual or Custom Curve selection asks for administrator approval to install the `org.reyoga.ReYogaSMC.FanAuthorization` helper. It stores no password and only grants fan access. [SECURITY.md](SECURITY.md) explains how to remove it.
 
 > [!TIP]
 > If a ThinkPad is missing EC read/write helpers, open Diagnostics and run **Generate ThinkPad SSDT...** instead of copying ACPI samples by hand. The app reads the running tables, exports `.dsl`, `.aml` and an analysis file using your installed `iasl` or a checksum-verified download, and **Verify ThinkPad SSDT** confirms the result after reboot.
@@ -207,7 +207,7 @@ Diagnostics shows which source each sensor uses. When firmware does not report C
 <details>
 <summary>Fan controls are locked</summary>
 
-Cooling shows the exact reason. On ThinkPad, check that EC read/write helpers are loaded and that `-reysafe` is not set. On Legion, manual fan target RPM appears only when firmware provides WMI Other Mode, `CapData00` with `VALID`, `GET` and `SET`, and `FanTestData` RPM limits.
+Cooling shows the exact reason. On ThinkPad, check that EC read/write helpers are loaded and that `-reysafe` is not set. On Legion, manual fan target RPM appears only when firmware provides WMI Other Mode, `CapData00` with `VALID`, `GET` and `SET`, and `FanTestData` RPM limits. Custom Curve also accepts a working WMI fan table, or on Legion Gen 6 the EC fan table with `-reyecfan`.
 
 </details>
 
@@ -240,7 +240,7 @@ Keep `ReYogaSMC.app` in `/Applications`, check System Settings > General > Login
 | [Updates and EFI recovery](Docs/updates-and-recovery.md) | Release checks, signed updates, OpenCore inspection, Vault limits and rollback |
 | [Hardware report tool](Docs/hardware-tool.md) | Collecting ACPI dumps, Windows probes and EC snapshots for support requests |
 | [Hardware profiles](HardwareProfiles/README.md) | Shipped ACPI and USB RGB profiles and the profile schema |
-| [Legion fan control](Docs/Legion-Custom-Fan-Curve-Research.md) | Why raw MMIO fan writes were retired and which WMI paths are used |
+| [Legion fan control](Docs/Legion-Custom-Fan-Curve-Research.md) | Custom Curve backends on Legion and IdeaPad and the Gen 6 EC fan table |
 | [Contributing](CONTRIBUTING.md) | Code layout, building, testing, signing, packaging and CI |
 | [Security policy](SECURITY.md) | Reporting vulnerabilities, fan helper limits and helper removal |
 

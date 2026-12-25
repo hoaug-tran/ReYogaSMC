@@ -17,7 +17,7 @@ ThinkPad controls talk to HKEY and EC methods directly and do not require a JSON
 - Manual and Full Speed fan modes need ThinkPad fan protocol v1, EC read/write helpers, root fan authorization, and confirmed mode readback. Level 0 requires both the app's fan-stop preference and `-reyfanstop`.
 - Custom Curve also requires the driver watchdog (`ThinkFanCurveVersion = 1`) and fresh CPU temperature data while the app stays open. Stale readings, app exit, disconnect, or sleep stop the curve and request BIOS Auto, and the watchdog falls back to Auto if updates stop.
 
-Enabling **Restore fan mode at startup** restores confirmed Auto, Manual, or Full Speed selections for the same firmware identity. Saved curve drafts are stored per firmware and fan; with startup restore enabled, a saved Custom Curve waits for fresh temperature data before resuming.
+Enabling **Restore fan mode at startup** restores confirmed Auto, Manual, or Full Speed selections for the same firmware identity. Saved curve drafts are stored per firmware, fan and standard power profile, and Cooling can edit another profile's curve without switching to it; with startup restore enabled, a saved Custom Curve waits for fresh temperature data before resuming.
 
 > [!TIP]
 > Firmware skin temperature protection (STP) and lap mode (CQL) stay active by default. On desk setups affected by sticky 600 MHz (STP) or 14 W (CQL) throttling after boot or wake, add `-reynolap` or `-reynostp` to request clearing those states on supported firmware.
@@ -48,7 +48,7 @@ Generic battery conservation, rapid charge, keyboard backlight (legacy `HALS`/`S
 
 Lenovo Super Hotkey WMI (`CE6C0974` / `8FC0DE0C`) enables speaker and microphone mute LED sync when firmware reports supported versions (`MuteLEDSupport` / `MicMuteLEDSupport`), tracks camera shutter hotkey notifications (`0x0c`/`0x0d`), and triggers thermal-state refreshes on Fn+Q events. Lenovo WMI Other Mode (`DC2A8805`) paired with `CapData00` (`362A3AFE`) provides Fan 1/2 RPM fallback across attribute IDs `0x04030001` through `0x04030004`, CPU/GPU temperature fallback (`0x05040000` / `0x05050000`), `FanFullSpeed` (`0x04020000`) fallback when firmware advertises `VALID|GET|SET`, and native manual fan target RPM (`0x0403000x`) when both `CapData00` `VALID|GET|SET` and `FanTestData` (`B642801B`) RPM bounds are present. Manual WMI fan targets require multiples of 100 RPM within firmware min/max bounds (or `0` for BIOS Auto) and automatically reset to BIOS Auto on sleep, exit, or driver unload.
 
-Native `CapData01` (`7A8F5407`) paired with `OtherMode` discovers CPU boost (`SPPT` / `0x0101`) and sustained (`SPL` / `0x0102`) power-limit ranges and writability directly from firmware capability flags without `-reycpupower`. Controls stay writable only when firmware advertises `VALID|GET|SET` and the active thermal mode permits edits (for example, Custom `0xFF` mode when required). Game Zone `WMAA` queries `0x2D` before falling back to `0x37`, exposes Custom (`0xFF`) selection on Smart Fan version 4 or newer, and displays Extreme (`0xE0`) as read-only readback when reported. Legacy non-CapData `LENOVO_CPU_METHOD` (`14AFD777`) remains gated behind `-reycpupower`.
+Native `CapData01` (`7A8F5407`) paired with `OtherMode` discovers CPU boost (`SPPT` / `0x0101`) and sustained (`SPL` / `0x0102`) power-limit ranges and writability directly from firmware capability flags without `-reycpupower`. Controls stay writable only when firmware advertises `VALID|GET|SET` and the active thermal mode permits edits (for example, Custom `0xFF` mode when required). Game Zone `WMAA` queries `0x2D` before falling back to `0x37`, exposes Custom (`0xFF`) selection on Smart Fan version 4 or newer, and displays Extreme (`0xE0`) as read-only readback when reported. Without `CapData01`, the legacy `LENOVO_CPU_METHOD` (`14AFD777`) provides the same controls: its replies must report a nonzero step, a minimum below the maximum and a current value inside the range, and every write is read back.
 
 Native ACPI sensors use [HardwareProfiles](../HardwareProfiles/README.md). Matching requires a Lenovo DSDT, matching OEM table ID, and a unique machine type or PCI/ACPI `_SUB` subsystem ID. Reported BIOS families must agree, and conflicting identities disable model-specific access. Each sensor is checked independently, falling back to WMI where supported.
 
@@ -56,11 +56,13 @@ On Legion Game Zone WMI firmware:
 
 - Full Speed requires firmware capability and confirmed readback; a zero transport return alone does not confirm activation.
 - Power profiles, Display Overdrive, Touchpad Lock, Y-Logo lighting, and rear port lighting are exposed when firmware advertises capability and readable state.
-- CPU power limits on legacy `LENOVO_CPU_METHOD` (`14AFD777`) stay disabled by default, including getters. Add `-reycpupower` to allow sustained and boost wattage requests on those older systems within firmware range, step, and readback checks. Newer systems exposing native `CapData01` + `OtherMode` discover safe ranges and writability automatically without boot arguments. Saved limits stay bound to the edited power profile.
+- CPU power limits come from native `CapData01` + `OtherMode` when present, otherwise from the legacy `LENOVO_CPU_METHOD` (`14AFD777`). Some legacy firmware initializes its cached limits inside the getters, as it does under Windows. Writes stay within the reported range and step and are read back. Saved limits stay bound to the edited power profile.
 - Shared cooling loops, offline dGPUs, and EC policies vary by model and BIOS; an offline GPU sensor never changes thermal policy or unlocks writes.
 
+Custom Curve uses WMI Other Mode fan targets, the WMI fan table (`Fan_Set_Table`) or, on Legion Gen 6, the EC fan table, in that order. Levels only raise the firmware's own table, every write is read back, and firmware control returns when the app stops renewing the curve, on sleep, on quit and on unload.
+
 > [!WARNING]
-> IdeaVPC does not write raw EC memory for fan curves. Fan controls require a firmware interface with capability discovery, validated parameters, readback and recovery. Machine identity, readable RPM, boot arguments and read-only ACPI bridges do not provide that interface. See [Legion fan control contracts](Legion-Custom-Fan-Curve-Research.md).
+> The Legion Gen 6 EC fan table is not verified on hardware yet and needs `-reyecfan`. It also requires the profile's `ERAX` region in the DSDT and an unlocked, plausible firmware table. See [Legion fan control contracts](Legion-Custom-Fan-Curve-Research.md).
 
 ## HP WMI and Intel HID
 
@@ -102,8 +104,8 @@ Add only what your setup needs under `NVRAM > Add > 7C436110-AB2A-4BBB-A880-FE41
 | `-reynostp` | ThinkPad DYTC | Request clearing skin temperature protection (STP) on boot, wake, and polls |
 | `-reynobridge` | IdeaVPC | Disable native profile matching and `RYID` bridge discovery; keep generic ACPI |
 | `-reynowmi` | IdeaVPC, DYVPC | Disable vendor WMI probing |
-| `-reycpupower` | Legion Game Zone | Allow legacy `14AFD777` CPU boost and sustained power-limit getters and writes |
-| `-reyfanstop` | ThinkPad, IdeaVPC | Allow fan level 0 when the app's fan-stop option is also enabled |
+| `-reyecfan` | IdeaVPC | Test the unverified Legion Gen 6 EC fan table for Custom Curve |
+| `-reyfanstop` | ThinkPad | Allow fan level 0 when the app's fan-stop option is also enabled |
 | `-reynosmc` | IdeaSMC | Skip publishing IdeaPad/Legion fan and temperature keys to VirtualSMC |
 | `-reynosensors` | IdeaSMC | Same as `-reynosmc`; disables IdeaSMC sensor key publication |
 | `-ideabr` | IdeaVPC | Enable the IdeaPad/Legion display brightness polling timer |

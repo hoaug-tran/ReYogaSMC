@@ -52,26 +52,25 @@ class BootSafetyTests(unittest.TestCase):
         stop = function(manager, 'public func stopMonitoring(')
         self.assertLess(stop.index('stopCurve(reason: .monitoringStopped)'), stop.index('holdCurveActivity(false)'))
 
-    def test_cpu_power_defaults_to_disabled_and_requires_opt_in(self):
+    def test_cpu_power_accepts_only_validated_records_and_reads_back(self):
         header = source('ReYogaSMC/WMI/IdeaWMI.hpp')
         impl = source('ReYogaSMC/WMI/IdeaWMI.cpp')
-        self.assertRegex(header, r'bool\s+cpuPowerAccessEnabled\s*\{\s*false\s*\}')
-        self.assertIn('cpuPowerAccessEnabled = PE_parse_boot_argn("-reycpupower"', impl)
-        for method in ('getPowerLimit', 'setPowerLimit'):
-            body = impl.split(f'bool IdeaWMIGameZone::{method}(', 1)[1]
-            body = body.split('\n}', 1)[0]
-            self.assertLess(body.index('!cpuPowerAccessEnabled'), body.index('YWMI->'))
-        self.assertIn('(query != 3 && query != 5)', impl)
-        self.assertIn('(query != 4 && query != 6)', impl)
+        self.assertNotIn('cpuPowerAccessEnabled', header + impl)
+        self.assertNotIn('-reycpupower', impl)
+        getter = function(impl, 'bool IdeaWMIGameZone::getPowerLimit(')
+        self.assertIn('(query != 3 && query != 5)', getter)
+        self.assertIn('data->getLength() == 16', getter)
+        self.assertIn('range[1] > 0 && range[2] <= range[0] && range[0] <= range[3] && range[2] < range[3]', getter)
+        setter = function(impl, 'bool IdeaWMIGameZone::setPowerLimit(')
+        self.assertIn('(query != 4 && query != 6)', setter)
+        self.assertLess(setter.index('evaluateMethod('), setter.index('getPowerLimit(query - 1, readback)'))
+        self.assertIn('readback[0] == watts', setter)
 
-    def test_feature_refresh_does_not_repeat_power_getters_for_reset(self):
-        body = (
-            source('ReYogaSMC/Platform/IdeaVPC.cpp')
-            .split('void IdeaVPC::updateFeatureStatus()', 1)[1]
-            .split('\nvoid ', 1)[0]
-        )
+    def test_feature_refresh_prefers_capdata_and_probes_legacy_once(self):
+        body = function(source('ReYogaSMC/Platform/IdeaVPC.cpp'), 'void IdeaVPC::updateFeatureStatus(')
         self.assertEqual(body.count('getPowerLimit('), 1)  # loop executes at most twice
-        self.assertRegex(body, r'powerAccess\s*&&[^;]*wmig->getPowerLimit')
+        self.assertLess(body.index('getOtherModePowerLimit('), body.index('wmig->getPowerLimit('))
+        self.assertRegex(body, r'!\(hasNative\s*&&\s*nativeWritable\)\s*&&\s*!nativeBound\s*&&\s*wmig\s*&&\s*wmig->getPowerLimit')
         self.assertIn('(!powerLimitModified[0] || powerSupported[0])', body)
         self.assertIn('(!powerLimitModified[1] || powerSupported[1])', body)
 

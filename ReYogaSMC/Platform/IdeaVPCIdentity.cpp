@@ -305,14 +305,50 @@ void IdeaVPC::initNativeProfile() {
 }
 
 void IdeaVPC::syncLegionFanCapability() {
-    // Manual fan RPM targets and custom fan curves are unsupported on IdeaVPC.
-    removeProperty("ThinkFanProtocolVersion");
-    removeProperty("ThinkFanAuthorizationVersion");
-    removeProperty("ThinkFanCurveVersion");
+    // A backend that is driving the fans stays selected until firmware control returns.
+    const bool curveActive = fanCurveLevel[0] || fanCurveLevel[1] || fanCurveRestorePending || fanTableModified ||
+                             ecCurveModified || fanCurveLease.active();
+
+    if (!curveActive) {
+        const char *reason = nullptr;
+        const FanCurveBackend previous = fanCurveBackend;
+        fanCurveBackend = selectFanCurveBackend(&reason);
+
+        if (fanCurveBackend != previous || reason != fanCurveReason)
+            AlwaysLog("Custom fan curve: %s%s%s", fanCurveBackendName(fanCurveBackend), reason ? "; " : "",
+                      reason ? reason : "");
+        fanCurveReason = reason;
+
+        if (fanCurveBackend != FanCurveBackend::ecTable)
+            unmapECFanWindow();
+        else
+            publishFanCurveTable();
+    }
+
     removeProperty("ThinkFanTelemetryVersion");
-    removeProperty("CustomFanCurve");
-    removeProperty("Dual fan");
-    removeProperty("ThinkFanStatus");
+
+    if (fanCurveBackend == FanCurveBackend::none) {
+        removeProperty("ThinkFanProtocolVersion");
+        removeProperty("ThinkFanAuthorizationVersion");
+        removeProperty("ThinkFanCurveVersion");
+        removeProperty("CustomFanCurve");
+        removeProperty("Dual fan");
+        removeProperty("ThinkFanStatus");
+
+        return;
+    }
+
+    auto fanNumber = OSDynamicCast(OSNumber, getProperty("Fan number"));
+    setProperty("ThinkFanProtocolVersion", 1, 32);
+    setProperty("ThinkFanAuthorizationVersion", kRYSMCFanAuthorizationVersion, 32);
+    setProperty("ThinkFanCurveVersion", 1, 32);
+    setProperty("CustomFanCurve", true);
+
+    // "Dual fan" also sets the displayed fan count, so a single-table backend leaves it unset.
+    if (fanCurveDualFan && fanNumber && fanNumber->unsigned32BitValue() >= 2)
+        setProperty("Dual fan", true);
+    else
+        removeProperty("Dual fan");
 }
 
 void IdeaVPC::initBridge() {

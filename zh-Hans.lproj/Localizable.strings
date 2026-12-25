@@ -255,9 +255,6 @@
 "CPU Sustained Limit" = "CPU 持续功耗限制";
 "CPU Sustained Power Limit" = "CPU 持续功耗限制";
 "CPU WMI power-limit range unavailable" = "CPU WMI 功耗限制范围不可用";
-"CPU power access is opt-in (-reycpupower)" = "CPU 功耗访问需要主动启用（-reycpupower）";
-"CPU power access is opt-in (-reycpupower): firmware getters may write SystemMemory" = "CPU 功耗访问需要主动启用（-reycpupower）：固件读取方法可能写入 SystemMemory";
-"CPU power controls require boot-arg -reycpupower to permit firmware registers." = "CPU 功耗控制需要启动参数 -reycpupower 来允许访问固件寄存器。";
 "CPU profile reset interface unavailable" = "CPU 模式重置接口不可用";
 "CPU temperature keys discovered" = "已发现 CPU 温度键";
 "Calculator" = "计算器";
@@ -702,6 +699,13 @@
 "Connect a matching driver with ACPI analysis support and valid EC/HKEY paths. Safe Mode must be off." = "请连接支持 ACPI 分析且 EC/HKEY 路径有效的匹配驱动。安全模式必须关闭。";
 "Custom Curve is not supported by this driver interface." = "此驱动接口不支持自定义曲线。";
 "Safe Mode blocks fan control. Disable -reysafe and restart macOS." = "安全模式阻止风扇控制。请禁用 -reysafe 并重启 macOS。";
+"EC fan table writes are not yet verified on this model; boot with -reyecfan to test them" = "此机型尚未验证 EC 风扇表写入；使用 -reyecfan 启动以进行测试";
+"Firmware does not declare the expected EC RAM region; fan table writes stay disabled" = "固件未声明预期的 EC RAM 区域；风扇表写入保持禁用";
+"EC RAM window could not be mapped" = "无法映射 EC RAM 窗口";
+"EC fan table is locked or not plausible; firmware keeps fan control" = "EC 风扇表已锁定或数值不合理；风扇由固件控制";
+"Watchdog timer unavailable; curve writes disabled until driver restart" = "看门狗计时器不可用；在重新启动驱动前禁用曲线写入";
+"Fan curve recovery failed; select Auto and export diagnostics" = "风扇曲线恢复失败；请选择自动并导出诊断信息";
+"Firmware did not accept the fan level" = "固件未接受该风扇档位";
 "Update the app and kext, then reconnect to enable ThinkPad fan control." = "请更新应用与驱动，再重新连接以启用 ThinkPad 风扇控制。";
 "Manual fan control needs EC read/write helpers. Open Diagnostics > Generate ThinkPad SSDT… to check and add missing helpers." = "手动风扇控制需要 EC 读写辅助方法。请打开诊断 > 生成 ThinkPad SSDT… 检查并添加缺失的方法。";
 "Fan access is paused pending selector recovery. Try Auto, then export diagnostics if recovery fails." = "风扇访问已暂停，正在等待选择器恢复。请尝试自动模式，如果恢复失败则导出诊断。";
@@ -755,6 +759,9 @@
 "Reset" = "重置";
 "Reset (4 Points)" = "重置为 4 个点";
 "Reset (10 Points)" = "重置为 10 个点";
+"Edit curve for" = "编辑曲线：";
+"%@ (active)" = "%@（当前）";
+"Saved for %@. It runs while that power profile is active and Custom Curve is on." = "已为 %@ 保存。该电源模式启用且自定义曲线开启时生效。";
 "Point %d of %d" = "第 %d 个点，共 %d 个";
 "CPU: %.0f °C" = "CPU：%.0f °C";
 "%d points" = "%d 个点";

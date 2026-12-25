@@ -27,6 +27,8 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 - Add capability states shared by the driver and the app (`read_write`, `read_only`, `firmware_blocked`, `temporarily_unavailable`, `unsupported`, `unknown`) to Diagnostics.
 - Add Lenovo WMI Other Mode (`DC2A8805`) and `CapData00` support: fan RPM, CPU and GPU temperature fallback, Full Speed fallback and manual fan target RPM within the `FanTestData` range. Fans return to BIOS Auto on sleep, quit or unload.
 - Add CPU boost (`SPPT`) and sustained (`SPL`) power limits from `CapData01` without `-reycpupower`, following the firmware `VALID`, `GET` and `SET` flags and the active thermal mode.
+- Add Custom Curve on Legion, LOQ and IdeaPad through WMI Other Mode fan targets or the WMI fan table (`Fan_Set_Table`). Curve levels only raise the firmware's own table, writes are read back, and fans return to BIOS Auto when the app stops renewing the curve, on sleep, quit or unload.
+- Add a Legion Gen 6 EC fan table backend for Custom Curve (BIOS `GKCN` and `HHCN`). It is off until verified on hardware; boot with `-reyecfan` to test it. It needs the profile's `ERAX` region in the DSDT, writes only fan speeds the firmware table already uses, follows the table the EC loads for each power mode and shows the captured table in Diagnostics.
 - Add Lenovo Super Hotkey WMI speaker and microphone mute LED sync, camera shutter events and Fn+Q thermal refresh.
 - Add Custom (`0xFF`) thermal mode on Game Zone Smart Fan v4 and later, and read-only Extreme (`0xE0`) readback.
 - Add ThinkPad `InhibitCharge` and `ForceDischarge` battery controls, gated by firmware capability bits and never restored at startup.
@@ -61,9 +63,10 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 
 ### Changed
 
+- Read the legacy Legion CPU power limits (`14AFD777`) without `-reycpupower`, which is no longer used. `CapData01` is preferred when present, legacy replies must pass range checks, and every write is read back.
 - Group Settings into appearance and language, startup, updates, diagnostics, compatibility and shortcuts.
 - Move charging controls and Always-On USB to Battery; Fn Lock, touchpad, hotkey permissions, keyboard backlight and idle timeout to Keyboard & Lighting; and display overdrive to Overview.
-- Move power profile selection to Overview and the menu bar. Cooling shows the active profile without a second selector.
+- Move power profile selection to Overview and the menu bar. Cooling names the active profile in the fan curve editor and CPU power limits, and can edit the curve of Quiet, Balanced or Performance without switching to it.
 - Replace the shortcut table with a compact function key grid and collect privacy controls in Settings.
 - Match native profiles by machine type, BIOS family, OEM table ID, PCI/ACPI subsystem IDs and required ACPI declarations instead of DSDT hashes. Reject ambiguous OEM-only matches and key saved settings by hardware and protocol identity.
 - Group Diagnostics support actions by task with contextual help. Redact serial numbers, recognized credentials, MAC addresses and Wi-Fi names across the whole export, and stop if a file cannot be cleaned.

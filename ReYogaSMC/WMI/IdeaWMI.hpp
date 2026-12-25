@@ -312,6 +312,10 @@ struct LenovoOtherModeCache {
     LenovoOtherModePowerCache powerCache[2]{};
 };
 
+namespace LegionFan {
+struct LevelTable;
+}
+
 /* Legacy GameZone plus separately discovered Lenovo fan/lighting/OtherMode
  * interfaces. Readability and capability data are checked before exposing controls.
  */
@@ -334,7 +338,6 @@ public:
     bool hasFanMethod{false};
     UInt32 fanCount{0};
     bool hasLightingMethod{false};
-    bool cpuPowerAccessEnabled{false};
 
     /* Query one GameZone method at instance 0 using zero UInt32 input.
      * result receives low 32 bits of integer reply on transport/type success.
@@ -374,6 +377,14 @@ public:
     UInt32 getFanTarget(UInt32 fanId) const;
     LenovoOtherModeCache otherModeCache{};
 
+    /* Read the active firmware fan table through Fan_Get_Table; false unless the
+     * firmware returns ten valid, non-decreasing table levels.
+     */
+    bool getFanTable(LegionFan::LevelTable &table);
+
+    /* Write a valid table through Fan_Set_Table and confirm it with Fan_Get_Table. */
+    bool setFanTable(const LegionFan::LevelTable &table);
+
     /* Query Lenovo fan-method sensor ID (CPU=3, GPU=4); caller validates Celsius range. */
     bool getSensorTemperature(UInt32 sensorId, UInt32 *result);
 
@@ -383,12 +394,13 @@ public:
     /* Require discovered interface and readable supported state before state writes. */
     bool supportsStateLighting(UInt8 component);
 
-    /* Query CPU limit range into [current, step, min, max], in watts. Requires
-     * explicit CPU-power access policy; valid transport alone is insufficient.
+    /* Query legacy CPU method 3/5 into [current, step, min, max], in watts. Only a
+     * 16-byte record with step > 0, min < max and min <= current <= max is accepted.
+     * Some firmware initializes cached SystemMemory fields inside these getters.
      */
     bool getPowerLimit(UInt32 query, UInt32 range[4]);
 
-    /* Validate allowed CPU query and watts against returned range/step before write. */
+    /* Send legacy CPU method 4/6 and confirm the paired getter reads back watts. */
     bool setPowerLimit(UInt32 query, UInt32 watts);
 
     /* Query feature 1/2 into [current,step,min,max] watts and explicit mode write policy. */

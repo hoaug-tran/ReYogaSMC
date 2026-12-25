@@ -6,6 +6,7 @@
 
 #include "ReYogaVPC.hpp"
 #include "../FirmwareIdentity.hpp"
+#include "LegionFanCurve.hpp"
 #include <pexpert/pexpert.h>
 
 // Legacy brightness recovery poll delay in milliseconds, not telemetry cadence.
@@ -295,8 +296,84 @@ private:
     /* Discover optional RY bridge signature/version and only supported sensor methods. */
     void initBridge();
 
-    /* Merge profile/bridge telemetry evidence into published fan availability. */
+    static constexpr const char *kUnsupportedManualFanReason =
+        "Manual fan speed and custom fan curve control is unsupported on this firmware; use firmware thermal profiles or WMI full-speed mode where supported";
+
+    /* Select the Custom Curve backend and publish the fan protocol it supports. */
     void syncLegionFanCapability();
+
+    // Custom Curve backends in order of preference: WMI Other Mode fan targets, the
+    // firmware fan table (Fan_Set_Table) and the Gen 6 EC fan table.
+    enum class FanCurveBackend : UInt8 {
+        none,
+        otherModeTarget,
+        firmwareTable,
+        ecTable
+    };
+    FanCurveBackend fanCurveBackend{FanCurveBackend::none};
+
+    /* Status label published in FeatureStatus and logs; none maps to "Unavailable". */
+    static const char *fanCurveBackendName(FanCurveBackend backend);
+    bool fanCurveDualFan{false};
+    // Static reason published while no backend is available.
+    const char *fanCurveReason{nullptr};
+    // Owned workloop timer; restores firmware control when the app stops renewing a curve.
+    IOTimerEventSource *fanCurveWatchdog{nullptr};
+    ReYogaControl::ThinkFanLease fanCurveLease{};
+    // Applied level per fan: 0 is firmware control, otherwise 1-7 or full speed (0x47).
+    UInt8 fanCurveLevel[2]{0, 0};
+    bool fanCurveUsesWMIO[2]{false, false};
+    // Set after a failed write: only restoration is allowed and the saved firmware
+    // table is never recaptured until restoration succeeds.
+    bool fanCurveRestorePending{false};
+    // Firmware fan table captured before the first write, and the table last written.
+    LegionFan::LevelTable fanTableBase{};
+    LegionFan::LevelTable fanTableWritten{};
+    bool fanTableModified{false};
+    // Owned mapping of the profile's EC RAM window; the map retains its descriptor.
+    IOMemoryMap *ecFanMap{nullptr};
+    volatile UInt8 *ecFanWindow{nullptr};
+    // EC table the firmware loaded for its current power mode, and the table last written.
+    LegionFan::ECCurve ecFactoryCurve{};
+    LegionFan::ECCurve ecWrittenCurve{};
+    bool ecCurveModified{false};
+
+    /* Return the first usable backend; reason receives a static explanation otherwise. */
+    FanCurveBackend selectFanCurveBackend(const char **reason);
+
+    /* Map the generated profile's EC window after checking the DSDT declares its region. */
+    bool mapECFanWindow(const char **reason);
+
+    /* Release the EC window mapping; the caller has restored the firmware table. */
+    void unmapECFanWindow();
+
+    /* Read the EC fan table and power mode twice and accept only a stable, plausible,
+     * unlocked table. cause receives a static explanation on failure.
+     */
+    bool readECCurve(LegionFan::ECCurve &curve, const char **cause);
+
+    /* Write changed speed bytes without breaking monotonic order, then read them back.
+     * Nothing is written unless the EC still holds a table for curve's power mode and
+     * point count. cause receives a static explanation on failure.
+     */
+    bool writeECSpeeds(const LegionFan::ECCurve &curve, const char **cause);
+
+    /* Publish the captured firmware fan table for diagnostics, or remove it. */
+    void publishFanCurveTable();
+
+    /* Gate-only: drive both fans to levels (0 restores firmware control) on the
+     * selected backend. On failure firmware recovery is attempted and kept pending.
+     */
+    bool commitFanCurve(const UInt8 levels[2]);
+
+    /* Gate-only: restore firmware control for every fan the curve changed. */
+    bool restoreFanCurve();
+
+    /* Gate-only fan request: RPM query, Auto, or a curve level. */
+    IOReturn accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3]);
+
+    /* Watchdog action: restore firmware control for fans whose lease expired. */
+    void expireFanCurve(OSObject *owner, IOTimerEventSource *timer);
 
     /* Merge a discovered WMI provider's bounded physical fan count; table instances
      * are not physical fan count.
