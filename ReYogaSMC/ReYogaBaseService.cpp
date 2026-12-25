@@ -8,6 +8,11 @@ OSDefineMetaClassAndStructors(ReYogaBaseService, IOService);
 // Matching-notification priority, not a timeout: higher values run earlier. Same value as upstream YogaSMC.
 static constexpr SInt32 kNotificationPriority = 10000;
 
+// Release builds pass the prerelease label (for example beta.4); local builds leave it empty.
+#ifndef REYOGA_PRERELEASE_TAG
+#define REYOGA_PRERELEASE_TAG
+#endif
+
 bool ReYogaBaseService::init(OSDictionary *dictionary) {
     if (!super::init(dictionary))
         return false;
@@ -40,6 +45,15 @@ bool ReYogaBaseService::start(IOService *provider) {
     if (!super::start(provider))
         return false;
     setProperty("VersionInfo", kextVersion);
+    // The app refuses firmware writes unless this matches its own release, so both must come from one build.
+    const char *prerelease = xStringify(REYOGA_PRERELEASE_TAG);
+    char release[48];
+
+    if (prerelease[0])
+        snprintf(release, sizeof(release), "%s-%s", xStringify(MODULE_VERSION), prerelease);
+    else
+        snprintf(release, sizeof(release), "%s", xStringify(MODULE_VERSION));
+    setProperty("ReleaseVersion", release);
     setProperty("ForkName", "ReYogaSMC");
     setProperty("DiagnosticSchemaVersion", 1, 32);
     workLoop = IOWorkLoop::workLoop();

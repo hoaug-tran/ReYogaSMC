@@ -184,10 +184,13 @@ let linkBefore = SystemMetricsReader.networkCounters(withUnsafeBytes(of: &link) 
 link.ifm_data.ifi_ibytes = 200; link.ifm_data.ifi_lastchange.tv_sec = 2
 let linkAfter = SystemMetricsReader.networkCounters(withUnsafeBytes(of: &link) { Data($0) })!.first!
 precondition(linkBefore.id == linkAfter.id, "Link change made a selected interface disappear")
-precondition(linkBefore.counterEpoch != linkAfter.counterEpoch)
+link.ifm_data.ifi_ibytes = 50; link.ifm_data.ifi_lastchange.tv_sec = 3
+let linkReset = SystemMetricsReader.networkCounters(withUnsafeBytes(of: &link) { Data($0) })!.first!
 var linkHistory = SystemMetricsHistory()
 linkHistory.append(SystemCounters(uptime: 1, cpu: nil, memory: nil, networks: [linkBefore], disks: [], volumes: [], errors: []), thermal: [], profile: nil)
 linkHistory.append(SystemCounters(uptime: 2, cpu: nil, memory: nil, networks: [linkAfter], disks: [], volumes: [], errors: []), thermal: [], profile: nil)
+precondition(linkHistory.samples.last?.networks.first?.receivedBytesPerSecond == 100, "Traffic that touches ifi_lastchange lost its rate")
+linkHistory.append(SystemCounters(uptime: 3, cpu: nil, memory: nil, networks: [linkReset], disks: [], volumes: [], errors: []), thermal: [], profile: nil)
 precondition(linkHistory.samples.last?.networks.first?.receivedBytesPerSecond == nil, "Link reset inherited the old counter baseline")
 let suite = "org.reyoga.MonitorTest." + UUID().uuidString
 let defaults = UserDefaults(suiteName: suite)!

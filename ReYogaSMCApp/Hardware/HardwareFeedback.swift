@@ -13,4 +13,5 @@ enum HardwareFeedback {
     case rgbResult(title: String, failure: String?)
     case fanAccessFailed(Int32)
     case invalidFanLevel
+    case driverRelease(DriverRelease.Compatibility)
 }

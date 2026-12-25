@@ -118,6 +118,12 @@ def command(arguments, output, name, environment, timeout=900):
 
 
 # Expected DEBUG fixture basenames in both themes. Missing and extra renders both fail coverage.
+UI_LANGUAGES = ('en', 'vi', 'zh-Hans', 'it')
+NATIVE_BUILDS = (
+    ('support', ['bash', 'Scripts/test-support.sh']),
+    ('debug', ['bash', 'Scripts/build.sh', 'Debug']),
+    ('release', ['bash', 'Scripts/build.sh', 'Release']),
+)
 UI_IMAGES = {
     f'{name}-{theme}.png'
     for name in (
@@ -185,6 +191,10 @@ UI_IMAGES = {
         'hud-export-error',
         'overview-cpu-two-fans',
         'overview-model-unknown',
+        'overview-driver-mismatch',
+        'overview-driver-incompatible',
+        'overview-sidebar-collapsed',
+        'efi-inspection',
         'performance-full',
         'performance-logical-full',
         'performance-memory-full',
@@ -198,7 +208,7 @@ UI_IMAGES = {
 }
 
 
-# Render DEBUG fixtures for en/vi/zh-Hans/it and require the exact expected nonempty PNG set.
+# Render DEBUG fixtures for every UI_LANGUAGES entry and require the exact expected nonempty PNG set.
 # Each language runs in its own process with a private output directory and defaults suite,
 # so the renders run concurrently. Fixture images verify rendered states, not
 # interactive controls or physical device behavior.
@@ -229,10 +239,15 @@ def render_ui(output, environment):
             rendered['state'] = 'failed'
         return rendered
 
-    languages = ('en', 'vi', 'zh-Hans', 'it')
-    with concurrent.futures.ThreadPoolExecutor(max_workers=len(languages)) as pool:
-        results = list(pool.map(render, languages))
-    return {'ui-' + language: rendered for language, rendered in zip(languages, results)}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(UI_LANGUAGES)) as pool:
+        results = list(pool.map(render, UI_LANGUAGES))
+    return {'ui-' + language: rendered for language, rendered in zip(UI_LANGUAGES, results)}
+
+
+# Native validation passes only when every build and every language render ran and passed.
+def native_passed(checks):
+    expected = {name for name, _ in NATIVE_BUILDS} | {'ui-' + language for language in UI_LANGUAGES}
+    return set(checks) == expected and all(item['state'] == 'passed' for item in checks.values())
 
 
 # Run source-linked tests, profile/format checks and connected replay with a source snapshot.
@@ -312,24 +327,15 @@ def run(output, native=False):
     }
     if native:
         native_checks = {}
-        for name, arguments in [
-            ('support', ['bash', 'Scripts/test-support.sh']),
-            ('debug', ['bash', 'Scripts/build.sh', 'Debug']),
-            ('release', ['bash', 'Scripts/build.sh', 'Release']),
-        ]:
+        for name, arguments in NATIVE_BUILDS:
             native_checks[name] = command(arguments, output, 'native-' + name, environment)
             if native_checks[name]['state'] != 'passed':
                 break
-        if len(native_checks) == 3 and all(item['state'] == 'passed' for item in native_checks.values()):
+        if len(native_checks) == len(NATIVE_BUILDS) and all(
+            item['state'] == 'passed' for item in native_checks.values()
+        ):
             native_checks.update(render_ui(output, environment))
-        report['native'] = {
-            'state': (
-                'passed'
-                if len(native_checks) == 6 and all(item['state'] == 'passed' for item in native_checks.values())
-                else 'failed'
-            ),
-            'checks': native_checks,
-        }
+        report['native'] = {'state': 'passed' if native_passed(native_checks) else 'failed', 'checks': native_checks}
     report['sourceUnchanged'] = source_snapshot() == before
     matrix_ok = False
     if flow_report.exists():

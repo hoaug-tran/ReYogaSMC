@@ -1,22 +1,31 @@
 import SwiftUI
 import AppKit
 
-struct SidebarMaterial: View {
+/// Window background: the blurred window material under a light tint of the window color, or the solid window
+/// color. Reduce Transparency and Increase Contrast always get the solid color.
+/// Every app window and sheet uses this background, so they share one look.
+struct WindowBackground: View {
+    @AppStorage(AppTheme.translucentWindowKey) private var translucent = true
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
-        if reduceTransparency || contrast == .increased {
-            Color(NSColor.controlBackgroundColor)
+        // Review renders use the solid color so images do not depend on the desktop behind the window.
+        if translucent && !reduceTransparency && contrast != .increased && !ReYogaConstants.isRendering {
+            ZStack {
+                WindowVisualEffect()
+                // The tint keeps text contrast steady over bright or busy wallpapers.
+                Color(NSColor.windowBackgroundColor).opacity(0.55)
+            }
         } else {
-            SidebarVisualEffect()
+            Color(NSColor.windowBackgroundColor)
         }
     }
 }
 
-private struct SidebarVisualEffect: NSViewRepresentable {
+private struct WindowVisualEffect: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
-        view.material = .sidebar
+        view.material = .underWindowBackground
         view.blendingMode = .behindWindow
         view.state = .followsWindowActiveState
 
@@ -82,6 +91,18 @@ struct SymbolLabel: View {
             Text(localizedMessage(title))
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Warns when the loaded driver and the app come from different releases.
+struct DriverReleaseNotice: View {
+    let compatibility: DriverRelease.Compatibility
+
+    var body: some View {
+        if let message = driverReleaseMessage(compatibility) {
+            SymbolLabel(message, systemImage: "exclamationmark.triangle")
+                .foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

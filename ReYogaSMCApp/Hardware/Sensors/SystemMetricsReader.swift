@@ -346,8 +346,7 @@ final class SystemMetricsReader {
                 name: names[counter.name] ?? counter.name,
                 received: counter.received,
                 sent: counter.sent,
-                isVirtual: !physical.contains(counter.name),
-                counterEpoch: counter.counterEpoch
+                isVirtual: !physical.contains(counter.name)
             )
             result.details = DeviceDetails(
                 bsdName: counter.name,
@@ -400,14 +399,15 @@ final class SystemMetricsReader {
 
                     if if_indextoname(UInt32(details.ifm_index), &name) != nil {
                         let label = String(cString: name)
-                        // Link state changes must not invalidate selection of the same interface.
+                        // Link state changes must not invalidate selection of the same interface. ifi_lastchange is
+                        // not a reset marker: XNU's ifnet_stat_increment touches it whenever a driver reports
+                        // traffic, as AirportItlwm does. A counter reset shows up as a decrease instead.
                         let identity = "\(details.ifm_index):\(details.ifm_data.ifi_type):\(label)"
                         devices.append(DeviceCounters(
                             id: identity,
                             name: label,
                             received: details.ifm_data.ifi_ibytes,
-                            sent: details.ifm_data.ifi_obytes,
-                            counterEpoch: "\(details.ifm_data.ifi_lastchange.tv_sec):\(details.ifm_data.ifi_lastchange.tv_usec)"
+                            sent: details.ifm_data.ifi_obytes
                         ))
                     }
                 }

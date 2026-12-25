@@ -2,84 +2,92 @@
 
 ## 2.2.2
 
-New version adds a Monitoring page, signed in-app updates, function key mapping and wider Lenovo firmware support, and reorganizes the app around fewer pages. These notes cover everything since 2.2.1. The four pre-releases below keep their original notes.
+Changes since 2.2.1. The pre-release sections below keep their original notes.
 
-### Before you upgrade
-
-- Install the kext and the app from the same release.
-- The Device page is gone. Its controls moved to Overview, Battery and Keyboard & Lighting.
-- Manual fan levels and custom fan curves now ask for confirmation. Saved fan RPM overrides and CPU power limits are no longer reapplied after the driver reconnects.
-- Profiles no longer use firmware-content hashes. Matching a profile still never enables firmware writes.
+> [!IMPORTANT]
+> - Install the kext and the app from the same release. A kext more than two releases away, or older than 2.2.2, keeps firmware controls off.
+> - The Device page is gone. Its controls moved to Overview, Battery and Keyboard & Lighting.
+> - Manual fan levels and custom fan curves ask for confirmation. Saved fan RPM overrides and CPU power limits are not reapplied after the driver reconnects.
+> - Profiles no longer use firmware-content hashes. Matching a profile never enables firmware writes.
 
 ### Added
 
-- Monitoring page with live CPU (overall and per logical core), memory, storage, network, GPU and sensor history. Recording keeps up to 300 samples for CSV export, and an off switch stops sampling.
-- AppleSMC temperatures and read-only NVMe SMART drive temperatures. Sensors can be pinned to Overview, and the menu bar shows readings and the power profile.
-- Signed app and EFI driver updates (Ed25519) with EFI partition selection, read-only OpenCore inspection, verified backups and recovery of interrupted installs. OpenCore Vault setups still need a manual update.
-- Pre-release builds show their label, such as `2.2.2-beta.4`, and offer the stable release once it is published.
-- Opt-in function key mapping for F1-F20, recorded keys and shortcuts. Keys can trigger media actions, open apps or send shortcut sequences. Mapping works without the Lenovo driver, survives sleep and wake, and stops recording under Secure Keyboard Entry.
-- Keyboard backlight idle timeout, offered only when the keyboard wake notification works.
-- **Hide window when logging in** keeps login launches in the menu bar (#18).
-- In-app language selection and a complete Simplified Chinese translation.
-- Subtle and Colorful sensor styles, battery charge and Low Power Mode indicators, an interactive fan curve graph with drafts per power profile, and a live log in Diagnostics.
-- DYTC revision 4 and later: thermal profile capabilities are detected without boot arguments. The driver uses `FCAP` when firmware reports it; otherwise it checks `\_SB.IETM.DPTE` and runs a non-destructive `MMC` Balance probe. Profile controls show as `firmware_blocked` while firmware requires DPTF and are checked again after lap mode ends.
-- Capability states shared by the driver and the app (`read_write`, `read_only`, `firmware_blocked`, `temporarily_unavailable`, `unsupported`, `unknown`), shown in Diagnostics.
-- Lenovo WMI Other Mode (`DC2A8805`) and `CapData00`: fan RPM, CPU and GPU temperature fallback, Full Speed fallback, and manual fan target RPM within the `FanTestData` range. Fans return to BIOS Auto on sleep, quit or unload.
-- CPU boost (`SPPT`) and sustained (`SPL`) power limits discovered from `CapData01` without `-reycpupower`. Writes follow the firmware `VALID`, `GET` and `SET` flags and the active thermal mode.
-- Lenovo Super Hotkey WMI: speaker and microphone mute LED sync, camera shutter events and Fn+Q thermal refresh.
-- Custom (`0xFF`) thermal mode on Game Zone Smart Fan v4 and later, and read-only Extreme (`0xE0`) readback.
-- ThinkPad `InhibitCharge` and `ForceDischarge` battery controls, gated by firmware capability bits and never restored at startup.
-- Read-only ThinkPad PrivacyGuard state in Diagnostics when firmware reports it through `GSSS`, refreshed on the PrivacyGuard key (`0x130F`) and on wake.
-- ThinkPad HKEY events `0x131A`, `0x131B`, `0x131F` and `0x1401`, and Intel HID IDs `INTC107B`, `INTC10CB`, `INTC10CC`, `INTC10F1` and `INTC10F2`.
-- App support for the standalone `ReYogaVPC` (`VPC0000`) backend, with DYTC and keyboard backlight capability reporting.
-- Lenovo Legion Y7000 2025 profile (`83LY`/`83DG`, BIOS `PTCN`) (#17).
-- Diagnostic archive names include the app version and the detected model.
-- The driver keeps its own boot and recent log lines, and exports contain them as `driver-log.txt`. The shared kernel buffer read by `dmesg` can lose them within minutes, and the unified log can be empty for a kext injected by OpenCore.
-- `report.plist` lists the firmware strings and Lenovo PCI subsystem IDs used to name the laptop.
-
-### Changed
-
-- Settings is grouped into appearance and language, startup, updates, diagnostics, compatibility and shortcuts.
-- Charging controls and Always-On USB moved to Battery. Fn Lock, touchpad, hotkey permissions, keyboard backlight and idle timeout moved to Keyboard & Lighting. Display overdrive moved to Overview.
-- Power profile selection is on Overview and in the menu bar. Cooling shows the active profile without a second selector.
-- Shortcuts use a compact function key grid instead of a long table, and privacy controls are collected in Settings.
-- Native profiles match by machine type, BIOS family, OEM table ID, PCI/ACPI subsystem IDs and required ACPI declarations instead of DSDT hashes. Ambiguous OEM-only matches are rejected, and saved settings are keyed by hardware and protocol identity.
-- Diagnostics groups support actions by task with contextual help. Exports redact serial numbers, recognized credentials, MAC addresses and Wi-Fi names across the whole ZIP and stop if a file cannot be cleaned. The connection history panel is removed.
-- The model catalog covers 2,161 machine types and 267 PCI subsystem IDs. When several models share a subsystem ID, the app shows the common part of the name, lists the candidates in the diagnostic export and shows a yellow **!** on Overview that explains the OpenCore setting for the exact model.
-- Detailed logging records only the driver values that changed after the first complete snapshot, so the log covers a longer period.
-- Provider priority is `ThinkVPC`, `IdeaVPC`, `ReYogaVPC`, then `DYVPC`.
-- Kernel sensor and telemetry timers allow a 10% delivery leeway so macOS can batch wakeups, and IdeaPad and Legion sensor status is republished only when it changes. The fan watchdog keeps exact timing.
-- The app opts out of App Nap while a fan curve runs, so a hidden window cannot delay temperature updates past the curve's 3 second limit.
-- All kext builds use the pinned Lilu and VirtualSMC releases. Firmware values that were inline literals have names, and the app, installer and release signer share one set of update limits.
-- CI runs support checks next to the main tests, renders the three UI languages in parallel, and builds on push only for `main`, `develop` and tags.
-- Bug reports ask for the kext build, boot arguments, power state and a diagnostic export, and device requests need firmware evidence from the laptop.
+- Add a Monitoring page with live CPU (overall and per logical core), memory, storage, network, GPU and sensor history, CSV recording of up to 300 samples and an off switch.
+- Add AppleSMC temperatures and read-only NVMe SMART drive temperatures, sensor pinning on Overview, and sensor readings and power profiles in the menu bar.
+- Add signed app and EFI driver updates (Ed25519) with EFI partition selection, read-only OpenCore inspection, verified backups and recovery of interrupted installs. OpenCore Vault setups still need a manual update.
+- Add pre-release labels, such as `2.2.2-beta.4`, and an update channel in Settings. Releases offers stable releases; Pre-releases also offers newer betas. Prepare update installs stable releases only.
+- Add a kext and app release check: Overview and Diagnostics warn when the releases differ.
+- Add opt-in function key mapping for F1-F20, recorded keys and shortcuts to run media actions, open apps or send shortcut sequences. Mapping works without the Lenovo driver, survives sleep and stops under Secure Keyboard Entry.
+- Add a keyboard backlight idle timeout on models whose keyboard wake notification works.
+- Add **Hide window when logging in** to keep login launches in the menu bar (#18).
+- Add in-app language selection, an Auto, Light or Dark appearance setting, and Simplified Chinese and Italian translations.
+- Add a collapsible sidebar. The sidebar (Control-Command-S) and About buttons sit in the title bar, and Quit is at the end of the menu bar menu.
+- Add Subtle and Colorful sensor styles, battery charge and Low Power Mode indicators, an interactive fan curve graph with drafts per power profile, and a live log in Diagnostics.
+- Add DYTC revision 4 and later thermal profile detection without boot arguments, using `FCAP` or, without it, `\_SB.IETM.DPTE` and a non-destructive `MMC` Balance probe. Show profiles as `firmware_blocked` while firmware requires DPTF and check again after lap mode ends.
+- Add capability states shared by the driver and the app (`read_write`, `read_only`, `firmware_blocked`, `temporarily_unavailable`, `unsupported`, `unknown`) to Diagnostics.
+- Add Lenovo WMI Other Mode (`DC2A8805`) and `CapData00` support: fan RPM, CPU and GPU temperature fallback, Full Speed fallback and manual fan target RPM within the `FanTestData` range. Fans return to BIOS Auto on sleep, quit or unload.
+- Add CPU boost (`SPPT`) and sustained (`SPL`) power limits from `CapData01` without `-reycpupower`, following the firmware `VALID`, `GET` and `SET` flags and the active thermal mode.
+- Add Lenovo Super Hotkey WMI speaker and microphone mute LED sync, camera shutter events and Fn+Q thermal refresh.
+- Add Custom (`0xFF`) thermal mode on Game Zone Smart Fan v4 and later, and read-only Extreme (`0xE0`) readback.
+- Add ThinkPad `InhibitCharge` and `ForceDischarge` battery controls, gated by firmware capability bits and never restored at startup.
+- Add read-only ThinkPad PrivacyGuard state to Diagnostics when firmware reports it through `GSSS`, refreshed on the PrivacyGuard key (`0x130F`) and on wake.
+- Add ThinkPad HKEY events `0x131A`, `0x131B`, `0x131F` and `0x1401`, and Intel HID IDs `INTC107B`, `INTC10CB`, `INTC10CC`, `INTC10F1` and `INTC10F2`.
+- Add app support for the standalone `ReYogaVPC` (`VPC0000`) backend with DYTC and keyboard backlight.
+- Add the Lenovo Legion Y7000 2025 profile (`83LY`/`83DG`, BIOS `PTCN`) (#17).
+- Add a driver log (`driver-log.txt`) to diagnostic exports with the driver's boot and recent lines, which `dmesg` and the unified log can lose.
+- Add the app version and detected model to diagnostic archive names, and the firmware strings and PCI subsystem IDs used to name the laptop to `report.plist`.
 
 ### Fixed
 
-- Fan discovery and VirtualSMC fan counts. Invalid WMI fan numbers are capped, and native ACPI readings stay available when WMI data is partial.
-- Legion Gen 6, 7 and 8 thermal mode readback now queries `0x2D` before `0x37` and rejects zero.
-- Firmware commands are rejected during sleep. Stale control and authorization callbacks are canceled on disconnect or sleep, and RGB software effects stop before sleep.
-- Fan curve drafts survive power profile changes, reloaded Legion factory tables are recaptured without writing the previous profile's curve, and failed controls are reported even when telemetry matches.
-- Per-fan Auto recovery stays pending after a failed WMI response, and ThinkPad curve writes are refused when the watchdog cannot be scheduled.
-- CPU power limits are restored per changed attribute through the original provider. A failed change falls back to a bounded reset to the driver's baseline and keeps the original error.
-- ThinkPad and HP identity is read from `/efi/platform` and `IOPlatformExpertDevice`, so saved settings and fan curves survive spoofed SMBIOS.
-- Wrong names in the model catalog: 80 machine types were corrected, 42 without a source were removed, and the PCI subsystem table was rebuilt from hardware reports (`17aa:2250` was listed as the T480, for example).
-- The driver and app read the machine type from OpenCore's `oem-product` and `oem-board` variables, and Apple board IDs are no longer read as Lenovo machine types.
-- Named ACPI sensor and fan fields resolve without a Lilu string helper, including alternate bridge paths.
-- IdeaPad 3-level `KBLC` keyboard backlight, Always-On USB bit 15 gating and `VPCR`/`VPCW` touchpad lock fallback. IdeaSMC fallback reads are serialized, and valid DYTC profiles stay available after one mode is rejected.
-- `IdeaVPC` teardown and wake restore manual fans before power limits and before releasing WMI.
-- ThinkPad mic mute LED is left to firmware when `MMTG` reports the hardware-managed `HDMC` bit. Failed DYTC AMT toggles return an error.
-- `IdeaSMC` and `DYSMC` stop sensor polling before releasing WMI. `DYVPC` and `ReYogaWMI` deliver ACPI events on the command gate, and single-digit WMI notify IDs are formatted correctly.
-- Notification port ownership, allocation failure cleanup, ACPI response validation and partial initialization and teardown.
-- Legacy registry keys for raw EC, fan, numeric DYTC, PSC, thermal protection, BIOS, battery and LED access require administrator rights.
+- Fix Always-On USB AC + Battery reporting a failure on Legion models: the state was read from the wrong `HALS` bit. Report the mode as unsupported on models without the capability.
+- Fix ThinkPads that turn on AMT in Balanced showing no active power profile.
+- Fix the app window losing focus after an administrator password prompt.
+- Fix fan discovery and VirtualSMC fan counts, cap invalid WMI fan numbers and keep native ACPI readings when WMI data is partial.
+- Fix Legion Gen 6, 7 and 8 thermal mode readback by querying `0x2D` before `0x37` and rejecting zero.
+- Reject firmware commands during sleep, cancel stale control and authorization callbacks on disconnect or sleep, and stop RGB software effects before sleep.
+- Keep fan curve drafts across power profile changes, recapture reloaded Legion factory tables without writing the previous profile's curve, and report failed controls even when telemetry matches.
+- Keep per-fan Auto recovery pending after a failed WMI response, and refuse ThinkPad curve writes when the watchdog cannot be scheduled.
+- Restore CPU power limits per changed attribute through the original provider, with a bounded reset to the driver's baseline that keeps the original error.
+- Read ThinkPad and HP identity from `/efi/platform` and `IOPlatformExpertDevice`, so saved settings and fan curves survive spoofed SMBIOS.
+- Fix wrong model names: correct 80 machine types, remove 42 without a source and rebuild the PCI subsystem table from hardware reports (`17aa:2250` was listed as the T480).
+- Read the machine type from OpenCore's `oem-product` and `oem-board` variables, and stop reading Apple board IDs as Lenovo machine types.
+- Resolve named ACPI sensor and fan fields without a Lilu string helper, including alternate bridge paths.
+- Fix IdeaPad 3-level `KBLC` keyboard backlight and the `VPCR`/`VPCW` touchpad lock fallback, serialize IdeaSMC fallback reads, and keep valid DYTC profiles after one mode is rejected.
+- Restore manual fans before power limits and before releasing WMI on `IdeaVPC` teardown and wake.
+- Leave the ThinkPad mic mute LED to firmware when `MMTG` reports the hardware-managed `HDMC` bit, and return an error for failed DYTC AMT toggles.
+- Stop `IdeaSMC` and `DYSMC` sensor polling before releasing WMI, deliver `DYVPC` and `ReYogaWMI` ACPI events on the command gate, and format single-digit WMI notify IDs correctly.
+- Fix notification port ownership, allocation failure cleanup, ACPI response validation and partial initialization and teardown.
+- Require administrator rights for legacy registry keys for raw EC, fan, numeric DYTC, PSC, thermal protection, BIOS, battery and LED access.
+
+### Changed
+
+- Group Settings into appearance and language, startup, updates, diagnostics, compatibility and shortcuts.
+- Move charging controls and Always-On USB to Battery; Fn Lock, touchpad, hotkey permissions, keyboard backlight and idle timeout to Keyboard & Lighting; and display overdrive to Overview.
+- Move power profile selection to Overview and the menu bar. Cooling shows the active profile without a second selector.
+- Replace the shortcut table with a compact function key grid and collect privacy controls in Settings.
+- Match native profiles by machine type, BIOS family, OEM table ID, PCI/ACPI subsystem IDs and required ACPI declarations instead of DSDT hashes. Reject ambiguous OEM-only matches and key saved settings by hardware and protocol identity.
+- Group Diagnostics support actions by task with contextual help. Redact serial numbers, recognized credentials, MAC addresses and Wi-Fi names across the whole export, and stop if a file cannot be cleaned.
+- Extend the model catalog to 2,161 machine types and 267 PCI subsystem IDs. When several models share an ID, show the common name, list the candidates in the export and explain the OpenCore setting for the exact model on Overview.
+- Record only changed driver values after the first complete snapshot in detailed logging, and write driver snapshots, sensor samples and RGB transfers to `telemetry.jsonl` so they cannot rotate control results out of `events.jsonl`.
+- Ask macOS for access from the permission buttons, show a green check mark for granted permissions and follow permission changes without a restart.
+- Use separate symbols for failed changes and warnings in notifications, and a red thermometer for temperatures at 80 °C and above.
+- Give windows and sheets one lightly tinted, blurred background that runs under the window buttons. Turn it off with Translucent window in Settings; Reduce Transparency also turns it off. The Colorful style puts sidebar symbols on equal colored tiles.
+- Set provider priority to `ThinkVPC`, `IdeaVPC`, `ReYogaVPC`, then `DYVPC`.
+- Allow a 10% delivery leeway on kernel sensor and telemetry timers so macOS can batch wakeups, and republish IdeaPad and Legion sensor status only when it changes. The fan watchdog keeps exact timing.
+- Opt out of App Nap while a fan curve runs, so a hidden window cannot delay temperature updates past the curve's 3 second limit.
+- Build every kext against the pinned Lilu and VirtualSMC releases, name firmware values that were inline literals, and share one set of update limits between the app, installer and release signer.
+- Run CI support checks next to the main tests, render the UI in every language in parallel, and build on push only for `main`, `develop` and tags.
+- Ask for the kext build, boot arguments, power state and a diagnostic export in bug reports, and for firmware evidence in device requests.
 
 ### Removed
 
-- Firmware-content hashes, per-profile write-verification flags, the unused raw MMIO fan writer, raw-offset AML write methods and the `SSDT-ReYoga.template.dsl` writer template. Named sensor reads, ThinkPad fan controls and supported WMI controls remain.
+- Remove firmware-content hashes, per-profile write-verification flags, the unused raw MMIO fan writer, raw-offset AML write methods and the `SSDT-ReYoga.template.dsl` writer template. Named sensor reads, ThinkPad fan controls and supported WMI controls remain.
+- Remove the Diagnostics connection history panel.
 
 ### Thanks
 
-- @CreateRan for the Legion Y7000 2025 report and firmware data (#17), @jim040296 for the login window request (#18), and @Baio1977 for the ThinkPad X1 Tablet Gen 3 diagnostics (#22).
+- @5T33Z0 for the design review behind the Monitoring page, the Battery and Keyboard & Lighting layout and the keyboard backlight timeout (#1).
+- @CreateRan for the Legion Y7000 2025 report and firmware data (#17), @jim040296 for the login window request (#18), and @Baio1977 for the ThinkPad X1 Tablet Gen 3 diagnostics (#22) and the Italian translation (#24).
 
 ## 2.2.2-beta.4
 

@@ -22,6 +22,8 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var modelNeedsOEMNames = false
     @Published public private(set) var cpuBrand: String = ""
     @Published public private(set) var driverVersion = "Unavailable"
+    /// Whether the loaded driver and this app come from the same release; incompatible pairs keep controls off.
+    @Published private(set) var driverRelease: DriverRelease.Compatibility = .matched
     @Published public private(set) var profileMatchState = "Unavailable"
     @Published public private(set) var firmwareProfileID = ""
     public var localizedModelName: String {
@@ -71,7 +73,7 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var hasSpeakerMuteLED: Bool = false
     @Published public private(set) var syncSpeakerMuteLED: Bool = HardwareSnapshot.isThinkMuteLEDFixupEnabled()
     @Published public private(set) var hasAlwaysOnUSB: Bool = false
-    @Published public private(set) var alwaysOnUSBBatteryCap: Bool = true
+    @Published public private(set) var alwaysOnUSBBatteryCap: Bool = false
 
     // MARK: - Published readings and control state
 
@@ -243,6 +245,7 @@ public final class HardwareManager: ObservableObject {
                 acpiECPath = ""
                 acpiHKEYPath = ""
                 driverVersion = "Unavailable"
+                driverRelease = .matched
                 profileMatchState = "Unavailable"
                 firmwareProfileID = ""
                 featurePollingSupported = false
@@ -264,7 +267,7 @@ public final class HardwareManager: ObservableObject {
                 hasPortLighting = false
                 hasSpeakerMuteLED = false
                 hasAlwaysOnUSB = false
-                alwaysOnUSBBatteryCap = true
+                alwaysOnUSBBatteryCap = false
                 hasFanFullSpeed = false
                 isFanFullSpeedOn = false
                 preferenceIdentity = ""
@@ -281,6 +284,7 @@ public final class HardwareManager: ObservableObject {
         }
     }
 
+    private static let appRelease = ReleaseService.installedVersion() ?? ""
     private var timer: Timer?
     private var curveActivity: NSObjectProtocol?
 
@@ -349,6 +353,7 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var hasRGBHardware = false
     @Published public private(set) var rgbApplying = false
     @Published public private(set) var rgbMode = "Factory"
+    @Published public private(set) var hasAccessibilityPermission = false
     @Published public private(set) var hasInputMonitoringPermission = false
     @Published public private(set) var hotkeyProfileID = ""
     @Published public private(set) var detailedLogging = UserDefaults.standard.bool(forKey: "DetailedLogging")
@@ -365,8 +370,23 @@ public final class HardwareManager: ObservableObject {
             startMonitoring()
         }
 
-        hotkeyManager.$hasInputMonitoringPermission.sink { [weak self] in self?.hasInputMonitoringPermission = $0 }
-            .store(in: &subscriptions)
+        hotkeyManager.$hasAccessibilityPermission.removeDuplicates()
+            .sink { [weak self] in self?.hasAccessibilityPermission = $0 }.store(in: &subscriptions)
+        hotkeyManager.$hasInputMonitoringPermission.removeDuplicates().sink { [weak self] granted in
+            guard let self = self else {
+                return
+            }
+
+            let gained = granted && !self.hasInputMonitoringPermission
+            self.hasInputMonitoringPermission = granted
+
+            // USB RGB discovery needs Input Monitoring; retry once it is granted instead of waiting for a relaunch.
+            if gained, self.providerClass != "ThinkVPC", !ReYogaConstants.isRendering,
+               !ReYogaConstants.isCheckingDriver {
+                self.retryRGBDiscovery()
+            }
+        }
+        .store(in: &subscriptions)
 
         guard !ReYogaConstants.isRendering, !ReYogaConstants.isCheckingDriver else {
             return
@@ -1126,6 +1146,24 @@ extension HardwareManager {
             props["ThinkPadACPIAnalysisVersion"] as? Int == 1 && props["SafeMode"] as? Bool != true
         )
         publish(\.driverVersion, (props["VersionInfo"] as? String) ?? "Unavailable")
+        let release = DriverRelease.compatibility(app: Self.appRelease, driver: props["ReleaseVersion"] as? String)
+
+        if release != driverRelease, release != .matched {
+            ReYogaDiagnostics.shared.record(
+                "driver_release_mismatch",
+                [
+                    "app": Self.appRelease,
+                    "driver": (props["ReleaseVersion"] as? String) ?? "absent",
+                    "controlsBlocked": release.blocksControls
+                ]
+            )
+
+            if !ReYogaConstants.isRendering {
+                feedback(.driverRelease(release))
+            }
+        }
+
+        publish(\.driverRelease, release)
         publish(\.profileMatchState, (props["ProfileMatchState"] as? String) ?? "Not reported")
         publish(\.firmwareProfileID, (props["HardwareProfile"] as? String) ?? "")
         featurePollingSupported = props["FeaturePollingVersion"] as? Int == 1
@@ -1137,7 +1175,8 @@ extension HardwareManager {
             ] !=
                 nil
         )
-        let curveReason = ThinkFanCurvePolicy.unavailableReason(props)
+        let curveReason = driverRelease.blocksControls ? DriverRelease.blockedReason :
+            ThinkFanCurvePolicy.unavailableReason(props)
         publish(\.thinkFanCurveSupported, curveReason == nil)
         publish(\.thinkFanCurveReason, curveReason ?? "")
         publish(
@@ -1180,7 +1219,7 @@ extension HardwareManager {
             rgbMode: rgbMode,
             sampleIsStale: sampleIsStale
         )
-        let availability = capabilities.features
+        let availability = DriverRelease.gate(capabilities.features, compatibility: driverRelease)
         publish(\.fanStepsRPM, capabilities.fanStepsRPM)
 
         if let state = capabilities.conservationState {
@@ -1213,7 +1252,7 @@ extension HardwareManager {
         publish(\.hasInhibitCharge, supported("InhibitCharge"))
         publish(\.hasForceDischarge, supported("ForceDischarge"))
         publish(\.hasAlwaysOnUSB, supported("AlwaysOnUSBState"))
-        publish(\.alwaysOnUSBBatteryCap, HardwareSnapshot.alwaysOnUSBBatteryCap(props))
+        publish(\.alwaysOnUSBBatteryCap, HardwareSnapshot.offersAlwaysOnUSBBattery(props))
         publish(\.supportsCustomThermalMode, (props["CustomThermalModeSupported"] as? Bool) == true)
         publish(\.hasPowerProfiles, descriptors["SmartFanMode"]?["Available"] as? Bool == true)
         publish(\.powerProfilesReady, supported("SmartFanMode"))
@@ -1624,7 +1663,7 @@ extension HardwareManager {
     }
 
     public func setAlwaysOnUSBState(_ state: Int) {
-        guard (0 ... 2).contains(state) else {
+        guard (0 ... 1).contains(state) || (state == 2 && alwaysOnUSBBatteryCap) else {
             return
         }
 
@@ -1875,6 +1914,11 @@ extension HardwareManager {
             additionalTemperatures = []
             let snapshot = props.mutableCopy() as! NSMutableDictionary
             let reviewState = props["UIReview"] as? [String: Any] ?? [:]
+
+            // Fixtures describe a driver from this release unless they set ReleaseVersion themselves.
+            if snapshot["ReleaseVersion"] == nil {
+                snapshot["ReleaseVersion"] = Self.appRelease
+            }
             snapshot["SensorSampleTimeMS"] = reviewState["Stale"] as? Bool == true ? 0 : ProcessInfo.processInfo
                 .systemUptime * 1000
             applyPreview(HardwarePreviewSnapshot.fixture(snapshot))
@@ -1958,6 +2002,11 @@ extension HardwareManager {
 
             liveBattery = preview.liveBattery
             batteryDetails = preview.batteryDetails
+        }
+
+        func loadDriverReleasePreview(_ compatibility: DriverRelease.Compatibility) {
+            driverRelease = compatibility
+            featureStatus = DriverRelease.gate(featureStatus, compatibility: compatibility)
         }
 
         func loadUnknownModelPreview() {

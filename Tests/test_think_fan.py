@@ -110,6 +110,10 @@ print("PASS plot domain, nonuniform spacing, inverse transforms, levels and resi
             source.write_text(
                 (ROOT / 'ReYogaSMCApp/Hardware/HardwareFeedback.swift').read_text(encoding='utf-8')
                 + '\n'
+                + (ROOT / 'ReYogaSMCApp/Hardware/Controls/HardwareFeatureStatus.swift').read_text(encoding='utf-8')
+                + '\n'
+                + (ROOT / 'ReYogaSMCApp/Hardware/Driver/DriverRelease.swift').read_text(encoding='utf-8')
+                + '\n'
                 + (ROOT / 'ReYogaSMCApp/Hardware/Controls/PowerProfileID.swift').read_text(encoding='utf-8')
                 + '\n'
                 + helper.replace('import AppKit', '')

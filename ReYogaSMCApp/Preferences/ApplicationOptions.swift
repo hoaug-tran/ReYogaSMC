@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// Supported AppleLanguages values. The system choice removes the app override.
 enum AppLanguage: String, CaseIterable {
@@ -53,6 +53,50 @@ enum AppLanguage: String, CaseIterable {
             defaults.removeObject(forKey: "AppleLanguages")
         } else {
             defaults.set([rawValue], forKey: "AppleLanguages")
+        }
+    }
+}
+
+/// App appearance stored under `AppAppearance`. Auto follows the macOS Light or Dark setting.
+enum AppAppearance: String, CaseIterable {
+    case auto
+    case light
+    case dark
+
+    var title: String {
+        switch self {
+        case .auto:
+            return localizedMessage("Auto")
+        case .light:
+            return localizedMessage("Light")
+        case .dark:
+            return localizedMessage("Dark")
+        }
+    }
+
+    static func saved(in defaults: UserDefaults) -> AppAppearance {
+        defaults.string(forKey: "AppAppearance").flatMap(AppAppearance.init(rawValue:)) ?? .auto
+    }
+
+    func save(in defaults: UserDefaults) {
+        if self == .auto {
+            defaults.removeObject(forKey: "AppAppearance")
+        } else {
+            defaults.set(rawValue, forKey: "AppAppearance")
+        }
+    }
+}
+
+extension AppAppearance {
+    /// Applies the choice to every window; nil lets AppKit follow the system appearance.
+    func apply() {
+        switch self {
+        case .auto:
+            NSApp.appearance = nil
+        case .light:
+            NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark:
+            NSApp.appearance = NSAppearance(named: .darkAqua)
         }
     }
 }

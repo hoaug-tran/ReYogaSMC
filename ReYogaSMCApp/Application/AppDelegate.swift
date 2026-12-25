@@ -126,6 +126,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         ReYogaPreferences.shared.begin()
+
+        if !ReYogaConstants.isRendering {
+            ReYogaPreferences.shared.appearance.apply()
+        }
+
         setupStatusItem()
         setupControlsWindow()
         driver.configureEventActions(
@@ -260,22 +265,41 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         controlsWindow?.makeKeyAndOrderFront(nil)
     }
 
+    /// The controls window frame. DEBUG review renders use the same frame so screenshots match the app.
+    static func makeControlsWindow(size: NSSize, showAbout: @escaping () -> Void) -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        // Like Finder and System Settings, the sidebar runs up under the window buttons.
+        // The title stays set for Mission Control and the Window menu.
+        window.title = "ReYogaSMC"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        let titlebarControls = NSTitlebarAccessoryViewController()
+        titlebarControls.layoutAttribute = .leading
+        titlebarControls.view = NSHostingView(rootView: TitlebarControls(showAbout: showAbout))
+        titlebarControls.view.frame = NSRect(x: 0, y: 0, width: 66, height: 28)
+        window.addTitlebarAccessoryViewController(titlebarControls)
+
+        return window
+    }
+
     func setupControlsWindow() {
         guard controlsWindow == nil else {
             return
         }
 
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: AppTheme.windowWidth, height: AppTheme.windowHeight),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
-            backing: .buffered,
-            defer: false
+        let window = Self.makeControlsWindow(
+            size: NSSize(width: AppTheme.windowWidth, height: AppTheme.windowHeight),
+            showAbout: { [weak self] in self?.openAboutPanel(nil) }
         )
-        window.title = "ReYogaSMC"
         window.contentMinSize = NSSize(width: AppTheme.width, height: AppTheme.height)
         window.isReleasedWhenClosed = false
         let actions = HardwareControlsActions(
-            showAbout: { [weak self] in self?.openAboutPanel(nil) },
             retryDriverConnection: { [weak self] in self?.attemptDriverConnection() },
             resetShortcuts: { [weak self] in self?.resetShortcutsToDefaults() }
         )

@@ -78,6 +78,7 @@ void setBoolean(OSDictionary *d, const char *key, bool value) {
 // SET/GET protocol model from supplied ACPI; SMI, EC timing and completion are not emulated.
 struct Firmware {
     bool lap = true, mmc = false, psc = false, csc = false, amt = false, fieldsAvailable = true;
+    bool amtReportsFunction = false; // Some PSC firmware names AMT as the active GET function while it is on.
     bool rejectPSC = false; // Inject command-specific firmware rejection, not a model capability.
     bool transportFailure = false, ignoreClear = false;
     bool fcapSupported = true, dptePresent = false;
@@ -142,7 +143,10 @@ struct Firmware {
                 function = 14;
             else if (lap)
                 function = 1;
-            else if (mmc) {
+            else if (amt && amtReportsFunction) {
+                function = 15;
+                mode = amtMode;
+            } else if (mmc) {
                 function = 11;
                 mode = mmcMode;
             } else if (psc) {
@@ -1015,6 +1019,16 @@ int main(int argc, char **argv) {
         assert(device.setThermalProfile(3));
         assert(!device.firmware.amt && device.firmware.amtMode == 15);
         assert(device.published.strings.at("PerfMode") == "Performance");
+    } else if (test == "amt-readback") {
+        device.DYTCCap = 0xa013;
+        device.firmware.lap = false;
+        device.firmware.amtReportsFunction = true;
+        assert(device.setThermalProfile(2));
+        assert(device.firmware.amt);
+        assert(device.updateDYTC());
+        assert(device.activeThermalProfile == 2);
+        assert(device.published.strings.at("FuncMode") == "Auto");
+        assert(device.published.strings.at("PerfMode") == "Balance");
     } else if (test == "t14g1-profiles") {
         // ThinkPad T14 Gen 1 (Intel, 20S0/20S1, BIOS N2XET44W): DYTC rev 6.0, FCAP=0x7813, MMC_GET.
         ReYogaVPC t14;

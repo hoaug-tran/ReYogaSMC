@@ -110,8 +110,9 @@ private struct TelemetryTile: View {
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Text(verbatim: reading.unit).font(.system(size: 10)).foregroundColor(.secondary)
 
-                if reading.unit == "°C" && reading.value >= 80 {
-                    Image(systemName: "exclamationmark.triangle.fill").font(.caption).foregroundColor(.orange)
+                if reading.unit == "°C" && reading.value >= AppTheme.hotCelsius {
+                    Image(systemName: AppTheme.hotSymbol).font(.caption).foregroundColor(AppTheme.critical)
+                        .accessibilityHidden(true)
                 }
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
@@ -130,6 +131,6 @@ private struct TelemetryTile: View {
                         String(format: "%.1f", locale: Locale.current, reading.value)
                     )
             )
-            .accessibilityHint(reading.unit == "°C" && reading.value >= 80 ? localizedMessage("High temperature") : "")
+            .accessibilityHint(reading.unit == "°C" && reading.value >= AppTheme.hotCelsius ? localizedMessage("High temperature") : "")
     }
 }

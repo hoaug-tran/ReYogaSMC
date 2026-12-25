@@ -32,3 +32,17 @@ func scriptHelper(_ source: String, _ name: String, _ image: NSString? = nil) ->
 
     return nil
 }
+
+/// The administrator password dialog belongs to SecurityAgent or osascript, and macOS does not hand focus back
+/// when it closes. Reactivate the app only when one of its windows is on screen, so a menu-bar-only session stays
+/// in the background. Safe to call from any thread.
+func returnFocusAfterAdministratorPrompt() {
+    DispatchQueue.main.async {
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeKey }) else {
+            return
+        }
+
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+}

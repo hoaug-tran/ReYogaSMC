@@ -123,7 +123,7 @@ struct ThinkFanCurvePolicy {
         }
 
         guard ioClass == "IdeaVPC" || properties["EC Capability"] as? String == "RW" else {
-            return "Manual fan control needs EC read/write helpers. Open Diagnostics → Generate ThinkPad SSDT… to check and add missing helpers."
+            return "Manual fan control needs EC read/write helpers. Open Diagnostics > Generate ThinkPad SSDT… to check and add missing helpers."
         }
 
         guard properties["ThinkFanAccessFailed"] as? Bool != true

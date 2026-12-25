@@ -161,3 +161,27 @@ func controlValueLabel(_ key: String, target: Int) -> String {
         return target == 0 ? "Off" : "On"
     }
 }
+
+/// User-facing explanation for a driver from another release; nil when the releases match.
+func driverReleaseMessage(_ compatibility: DriverRelease.Compatibility) -> String? {
+    switch compatibility {
+    case .matched:
+        return nil
+    case let .mismatched(app, driver):
+        return localizedMessage(
+            "Driver %@ and app %@ come from different releases. Install both from the same release and restart.",
+            driver,
+            app
+        )
+    case let .incompatible(app, driver?):
+        return localizedMessage(
+            "Driver %@ is too far from app %@. Controls stay off until both come from the same release and you restart.",
+            driver,
+            app
+        )
+    case .incompatible(_, nil):
+        return localizedMessage(
+            "The loaded driver is older than this app. Controls stay off until you install the matching driver and restart."
+        )
+    }
+}

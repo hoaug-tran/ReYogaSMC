@@ -74,7 +74,8 @@ for state in ["completed", "command_failed", "timeout", "launch_failed"] {
             source = source.replace('import Darwin', 'import Glibc')
         checks = (ROOT / 'Tests/main.swift').read_text(encoding='utf-8')
         source += '\n' + function(checks, 'func require(') + '\n' + function(checks, 'func testDiagnostics()')
-        source += '\ntry testDiagnostics()\n'
+        # AppKit focus handling lives in AppleScriptActions.swift, outside this command-line fixture.
+        source += '\nfunc returnFocusAfterAdministratorPrompt() {}\ntry testDiagnostics()\n'
         with tempfile.TemporaryDirectory() as directory:
             main = pathlib.Path(directory) / 'main.swift'
             main.write_text(source, encoding='utf-8')

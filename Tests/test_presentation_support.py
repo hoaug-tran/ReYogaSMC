@@ -222,7 +222,7 @@ for name in [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, 
         let surface = components(NSColor.controlBackgroundColor)
         let dark = name == .darkAqua || name == .accessibilityHighContrastDarkAqua
         let opacity = dark ? 0.30 : 0.24
-        let palette = [AppTheme.cpu, AppTheme.gpu, AppTheme.memory, AppTheme.storage, AppTheme.warning, AppTheme.connected, AppTheme.Colors.lowBattery]
+        let palette = [AppTheme.cpu, AppTheme.gpu, AppTheme.memory, AppTheme.storage, AppTheme.warning, AppTheme.connected, AppTheme.critical]
         for color in palette {
             let foreground = components(NSColor(color))
             let filled = zip(background, foreground).map { $0 * (1 - opacity) + $1 * opacity }
@@ -261,10 +261,10 @@ for name in [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, 
     NSAppearance(named: name)!.performAsCurrentDrawingAppearance {
         for percent in [0, 19, 20, 39, 40, 79, 80, 100] {
             let actual = BatteryValueFormat.chargeColor(live(percent))
-            let expected: Color = percent < 20 ? AppTheme.Colors.lowBattery : percent < 40 ? AppTheme.warning : percent < 80 ? AppTheme.cpu : AppTheme.connected
+            let expected: Color = percent < 20 ? AppTheme.critical : percent < 40 ? AppTheme.warning : percent < 80 ? AppTheme.cpu : AppTheme.connected
             precondition(equal(actual, expected))
         }
-        precondition(equal(BatteryValueFormat.chargeColor(live(15, charging: true), lowPowerMode: true), AppTheme.Colors.lowBattery))
+        precondition(equal(BatteryValueFormat.chargeColor(live(15, charging: true), lowPowerMode: true), AppTheme.critical))
         precondition(equal(BatteryValueFormat.chargeColor(live(60, charging: true)), AppTheme.connected))
         precondition(equal(BatteryValueFormat.chargeColor(live(90, charging: true), lowPowerMode: true), AppTheme.warning))
         precondition(equal(BatteryValueFormat.chargeColor(LiveBatterySnapshot(properties: [:])), .secondary))

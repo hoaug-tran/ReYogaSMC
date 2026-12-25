@@ -53,7 +53,6 @@ public struct HardwareFeatureStatus: Equatable {
         "FanControlMode": "Manual Fan Control",
         "Fan1TargetRPM": "Fan 1 Minimum", "Fan2TargetRPM": "Fan 2 Minimum",
         "CPUBoostPower": "CPU Boost Power Limit", "CPUSustainedPower": "CPU Sustained Power Limit",
-        "CPUPowerReset": "Reset CPU Power Limits", "GPUPowerLimit": "GPU Power Limit", "CPUOverclock": "CPU Overclock",
-        "GPUOverclock": "GPU Overclock", "HybridGraphics": "Hybrid / Discrete Graphics"
+        "CPUPowerReset": "Reset CPU Power Limits"
     ]
 }

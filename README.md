@@ -25,14 +25,14 @@
 <br>
 
 <a href="Assets/Screenshots/overview-dark.png">
-  <img src="Assets/Screenshots/overview-dark.png" alt="ReYogaSMC Overview showing CPU, GPU, storage, memory proximity, fan speeds, battery state, and power profiles" width="680">
+  <img src="Assets/Screenshots/overview-dark.png" alt="ReYogaSMC Overview on a Legion 7 with CPU, GPU, storage and RAM temperatures, fan speeds, battery state and power profiles" width="680">
 </a>
 
 <p><sub>Overview rendered from a Lenovo Legion 7 16ACHg6 preview fixture. Available controls depend on your laptop and firmware.</sub></p>
 
 </div>
 
-ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](https://github.com/zhen-zen). It has two parts: a kernel driver (`ReYogaSMC.kext`) that talks to Lenovo and HP firmware and publishes sensors through VirtualSMC, and a menu bar app (`ReYogaSMC.app`) in English, Vietnamese and Simplified Chinese.
+ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](https://github.com/zhen-zen). It has two parts: a kernel driver (`ReYogaSMC.kext`) that talks to Lenovo and HP firmware and publishes sensors through VirtualSMC, and a menu bar app (`ReYogaSMC.app`) in English, Vietnamese, Simplified Chinese and Italian.
 
 ## Features
 
@@ -98,34 +98,34 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
   </tr>
   <tr>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/device-legion-dark.png"><img src="Assets/Screenshots/device-legion-dark.png" alt="Keyboard shortcuts and hotkey permissions"></a>
-      <br><sub>Keyboard shortcuts and permissions</sub>
+      <a href="Assets/Screenshots/keyboard-legion-dark.png"><img src="Assets/Screenshots/keyboard-legion-dark.png" alt="Legion Keyboard and Lighting with Fn lock, backlight brightness and RGB zones"></a>
+      <br><sub>Legion keyboard and RGB lighting</sub>
     </td>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/device-thinkpad-dark.png"><img src="Assets/Screenshots/device-thinkpad-dark.png" alt="ThinkPad charging controls and battery health"></a>
-      <br><sub>ThinkPad charging and battery health</sub>
+      <a href="Assets/Screenshots/battery-thinkpad-dark.png"><img src="Assets/Screenshots/battery-thinkpad-dark.png" alt="ThinkPad Battery with charge thresholds, capacity and wear"></a>
+      <br><sub>ThinkPad charge thresholds and battery health</sub>
     </td>
   </tr>
 </table>
 
 <details>
-<summary>More screenshots: Legion Cooling, Battery, Overview, Diagnostics, Settings</summary>
+<summary>More screenshots: Legion Cooling, Legion Battery, Function key mapping, Diagnostics, Settings</summary>
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/cooling-legion-dark.png"><img src="Assets/Screenshots/cooling-legion-dark.png" alt="Legion Cooling showing Full Speed and locked unverified controls"></a>
+      <a href="Assets/Screenshots/cooling-legion-dark.png"><img src="Assets/Screenshots/cooling-legion-dark.png" alt="Legion Cooling with the power profile and fan controls that stay locked until verified"></a>
       <br><sub>Legion Cooling</sub>
     </td>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/battery-dark.png"><img src="Assets/Screenshots/battery-dark.png" alt="Battery capacity, wear, and electrical report"></a>
-      <br><sub>Battery report</sub>
+      <a href="Assets/Screenshots/battery-dark.png"><img src="Assets/Screenshots/battery-dark.png" alt="Legion Battery with Conservation, Rapid charge, capacity and wear"></a>
+      <br><sub>Legion charging and battery health</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/overview-dark.png"><img src="Assets/Screenshots/overview-dark.png" alt="Overview with sensor readings and power profile selection"></a>
-      <br><sub>Overview and power profiles</sub>
+      <a href="Assets/Screenshots/keyboard-mapping-dark.png"><img src="Assets/Screenshots/keyboard-mapping-dark.png" alt="Function key mapping with F1 set to Mute and F12 set to Calculator"></a>
+      <br><sub>Function key mapping</sub>
     </td>
     <td align="center" width="50%">
       <a href="Assets/Screenshots/diagnostics-dark.png"><img src="Assets/Screenshots/diagnostics-dark.png" alt="Diagnostics identity, driver build, and telemetry sources"></a>
@@ -135,7 +135,7 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 </table>
 
 <p align="center">
-  <a href="Assets/Screenshots/settings-dark.png"><img src="Assets/Screenshots/settings-dark.png" alt="Settings with language, startup options, and update controls" width="520"></a>
+  <a href="Assets/Screenshots/settings-dark.png"><img src="Assets/Screenshots/settings-dark.png" alt="Settings with language, appearance, color style, startup and update options" width="520"></a>
   <br><sub>Settings</sub>
 </p>
 
@@ -180,6 +180,13 @@ The kext is unsigned and the app is ad-hoc signed. Installing the app does not i
 <summary>The driver shows as missing after reboot</summary>
 
 Check `Kernel > Add` in `config.plist` and the load order (Lilu, then VirtualSMC, then ReYogaSMC). Make sure the app and kext come from the same release, and look for `RYSMC` lines in the kernel log.
+
+</details>
+
+<details>
+<summary>Overview says the driver comes from a different release</summary>
+
+The kext loaded at boot and the app are from different releases. Copy `ReYogaSMC.kext` from the same release as the app to `EFI/OC/Kexts` and restart. Until then, a kext more than two releases older, or one built before 2.2.2, keeps firmware controls off.
 
 </details>
 

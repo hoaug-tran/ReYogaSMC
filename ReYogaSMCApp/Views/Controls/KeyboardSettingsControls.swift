@@ -101,6 +101,8 @@ struct FunctionKeyMappingControls: View {
     @ObservedObject var store: FunctionKeyMappingStore
     @ObservedObject var firmware: SpecialKeyStore
     let provider: String
+    /// Mapping can stop for reasons other than permission; the Accessibility button appears only when it is missing.
+    let accessibilityGranted: Bool
     @State private var editing: KeyMappingRule?
     @State private var recordingNewInput = false
     private var standard: [KeyMappingTrigger] {
@@ -114,7 +116,7 @@ struct FunctionKeyMappingControls: View {
         ControlSection(
             localizedMessage("Function Key Mapping"),
             help: localizedMessage(
-                "Remap function keys, media keys and recorded shortcuts across all keyboards. F1–F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved. Click a function key to edit it; Record another key detects media, macro and modified inputs. Accessibility is required for interception. Optional HID Input Monitoring access is managed in Settings - Permissions."
+                "Remap function keys, media keys and recorded shortcuts across all keyboards. F1-F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved. Click a function key to edit it; Record another key detects media, macro and modified inputs. Accessibility is required for interception. Optional HID Input Monitoring access is managed in Settings - Permissions."
             )
         ) {
             HStack {
@@ -144,8 +146,11 @@ struct FunctionKeyMappingControls: View {
                         Text(localizedMessage(store.status)).font(.caption).fixedSize(horizontal: false, vertical: true)
 
                         Spacer(minLength: 4)
-                        PrivacySettingsButton(title: "Accessibility") {
-                            HotkeyPermissionActions.openAccessibilitySettings()
+
+                        if !accessibilityGranted {
+                            PrivacySettingsButton(title: "Accessibility") {
+                                HotkeyPermissionActions.requestAccessibility()
+                            }
                         }
 
                         Button(action: { store.restart() }) { Image(systemName: "arrow.clockwise") }
@@ -155,7 +160,7 @@ struct FunctionKeyMappingControls: View {
 
                 keyGrid(Array(standard.prefix(12)))
                     .padding(.top, 10)
-                DisclosureGroup(localizedMessage("More function keys (F13–F20)")) {
+                DisclosureGroup(localizedMessage("More function keys (F13-F20)")) {
                     keyGrid(Array(standard.dropFirst(12))).padding(.vertical, 8)
                 }.font(.system(size: 11)).padding(.top, 10)
 
@@ -417,7 +422,7 @@ struct KeyMappingEditor: View {
                     }
                 }.disabled(!draft.isValid || store.recording || needsInput)
             }
-        }.padding(20).frame(width: 500).background(Color(NSColor.windowBackgroundColor))
+        }.padding(20).frame(width: 500).background(WindowBackground())
             .onAppear {
                 if recordInputOnAppear {
                     captureOutput = false

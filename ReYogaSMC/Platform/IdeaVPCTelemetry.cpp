@@ -749,15 +749,6 @@ void IdeaVPC::updateFeatureStatus() {
     else
         removeProperty("CPUPowerPendingProfile");
     setProperty("CPUPowerReset", static_cast<UInt64>(0), 32);
-    add("GPUPowerLimit", false,
-        "Requires an active supported graphics driver; firmware NPF notifications alone do not apply the limit",
-        "Graphics driver required");
-    add("GPUOverclock", false, "No verified macOS graphics overclock backend is available for this firmware",
-        "Graphics driver required");
-    add("HybridGraphics", false,
-        "Graphics topology changes require compatible graphics drivers and a reboot; not exposed as a live toggle",
-        "Boot configuration");
-    add("CPUOverclock", false, "No verified overclock interface for this CPU/firmware", "Unavailable");
     add("CustomFanCurve", false, kUnsupportedManualFanReason, "Unavailable");
 
     if (ranges) {

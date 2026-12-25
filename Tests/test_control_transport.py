@@ -72,6 +72,8 @@ run([pending, reply(1, pending: true)], success: true, polls: 1)
 run([pending, reply(0, command: 1)], success: false, polls: 1, reason: "Rejected by firmware")
 run([reply(0, property: nil)], success: true, polls: 0)
 run([reply(1)], success: false, polls: 0)
+// IOKit delivers a 32-bit IOReturn such as kIOReturnIOError (0xE00002CA) as a negative CFNumber.
+run([reply(-536870198, command: -536870198)], success: false, polls: 0, reason: "Rejected by firmware")
 var accepted = reply(0)
 var acceptance = accepted["LastControlResult"] as! [String: Any]
 acceptance["Code"] = "command_accepted"
@@ -81,7 +83,7 @@ run([accepted], success: true, polls: 0, reason: "Firmware accepted the fan targ
 
 run([pending, reply(0, id: "other")], success: false, polls: 1)
 run([pending, reply(0, property: "Other")], success: false, polls: 1)
-for invalid: Any in [true, -1, 0.5, 4_294_967_296, "0", NSNull()] {
+for invalid: Any in [true, -2_147_483_649, 0.5, 4_294_967_296, "0", NSNull()] {
     run([reply(invalid)], success: false, polls: 0)
     run([pending, reply(invalid)], success: false, polls: 1)
     run([pending, reply(0, command: invalid)], success: false, polls: 1)

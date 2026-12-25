@@ -32,6 +32,8 @@ struct DiagnosticsPage: View {
                     SymbolLabel(manager.modelWarning, systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundColor(.orange).padding(.top, 10)
                 }
+
+                DriverReleaseNotice(compatibility: manager.driverRelease).font(.caption)
             }
 
             ControlSection(loc(.diagnosticsSectionTelemetrySources)) {

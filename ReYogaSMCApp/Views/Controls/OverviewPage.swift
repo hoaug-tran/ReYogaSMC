@@ -26,6 +26,8 @@ struct OverviewPage: View {
                     SymbolLabel(manager.modelWarning, systemImage: "exclamationmark.triangle")
                         .font(.system(size: 10)).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
                 }
+
+                DriverReleaseNotice(compatibility: manager.driverRelease).font(.system(size: 10))
             }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
                 .background(AppTheme.surface).cornerRadius(10)
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(NSColor.separatorColor), lineWidth: 0.5))

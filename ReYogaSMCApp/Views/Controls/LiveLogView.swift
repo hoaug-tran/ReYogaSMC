@@ -38,6 +38,7 @@ private struct LiveLogContent: View {
                 Text(localizedMessage("No application events yet.")).font(.caption).foregroundColor(.secondary)
             } else {
                 SelectableLogText(text: text).frame(height: 200)
+                    .background(Color.primary.opacity(0.04)).cornerRadius(6)
                     .accessibilityLabel(localizedMessage("Recent application events"))
             }
 
@@ -94,6 +95,8 @@ private struct SelectableLogText: NSViewRepresentable {
         let scroll = NSTextView.scrollableTextView()
         scroll.hasVerticalScroller = true
         scroll.borderType = .noBorder
+        // The log sits on its card, so it shares the window's tint and blur instead of a solid text background.
+        scroll.drawsBackground = false
 
         guard let view = scroll.documentView as? NSTextView else {
             return scroll
@@ -103,7 +106,7 @@ private struct SelectableLogText: NSViewRepresentable {
         view.isSelectable = true
         view.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         view.textColor = .labelColor
-        view.backgroundColor = .textBackgroundColor
+        view.drawsBackground = false
         view.textContainerInset = NSSize(width: 6, height: 6)
         view.isVerticallyResizable = true
         view.isHorizontallyResizable = false

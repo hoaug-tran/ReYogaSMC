@@ -261,5 +261,67 @@ class AppSafetyTests(unittest.TestCase):
         self.assertNotIn('ReYogaPreferences', lighting)
 
 
+    def test_granted_accessibility_restarts_mapping_and_settings_reads_live_state(self):
+        hotkeys = read('ReYogaSMCApp/Hardware/Input/HardwareHotkeyManager.swift')
+        self.assertIn('"com.apple.accessibility.api"', hotkeys)
+        self.assertIn('accessibilityGained || !autoRestartedAfterFailure', hotkeys)
+        stop = function(hotkeys, 'func stop(')
+        self.assertIn('removeObserver', stop)
+        self.assertIn('guard !stopped', function(hotkeys, 'func refreshPermissions('))
+        settings = read('ReYogaSMCApp/Views/Controls/SettingsPage.swift')
+        self.assertIn('manager.hasAccessibilityPermission', settings)
+        self.assertNotIn('AXIsProcessTrusted', settings)
+
+    def test_administrator_prompts_return_focus(self):
+        for path in (
+            'ReYogaSMCApp/System/FanAuthorization.swift',
+            'ReYogaSMCApp/Diagnostics/DiagnosticCollector.swift',
+            'ReYogaSMCApp/Preferences/Services/UpdateCoordinator.swift',
+        ):
+            with self.subTest(path=path):
+                self.assertIn('returnFocusAfterAdministratorPrompt()', read(path))
+
+    def test_driver_and_app_share_one_release(self):
+        def compact(source):
+            return ''.join(normalized_code(source).split())
+
+        kernel = compact(function(read('ReYogaSMC/ReYogaBaseService.cpp'), 'bool ReYogaBaseService::start('))
+        self.assertIn('setProperty("ReleaseVersion",release)', kernel)
+        self.assertIn('xStringify(REYOGA_PRERELEASE_TAG)', kernel)
+        project = read('ReYogaSMC.xcodeproj/project.pbxproj')
+        for configuration in ('6F08ACEF24746B8B00681A63 /* Debug */', '6F08ACF024746B8B00681A63 /* Release */'):
+            with self.subTest(configuration=configuration):
+                settings = project.split(configuration + ' = {', 1)[1].split('name = ', 1)[0]
+                self.assertIn('"REYOGA_PRERELEASE_TAG=$(REYOGA_PRERELEASE_TAG)"', settings)
+        manager = compact(read('ReYogaSMCApp/Hardware/HardwareManager.swift'))
+        self.assertIn('DriverRelease.compatibility(app:Self.appRelease,driver:props["ReleaseVersion"]as?String)', manager)
+        self.assertIn('letavailability=DriverRelease.gate(capabilities.features,compatibility:driverRelease)', manager)
+        self.assertIn('driverRelease.blocksControls?DriverRelease.blockedReason:', manager)
+
+    def test_periodic_samples_cannot_rotate_control_results_away(self):
+        log = ''.join(normalized_code(read('ReYogaSMCApp/Diagnostics/DiagnosticLog.swift')).split())
+        self.assertIn('sampleEvents:Set<String>=["driver_snapshot","telemetry","rgb_transport"]', log)
+        self.assertIn('letstream=Self.sampleEvents.contains(event)?"telemetry":"events"', log)
+        self.assertIn('forstreaminSelf.streams', log)
+
+    def test_user_text_uses_plain_punctuation(self):
+        # Middle dots, dashes, arrows and curly apostrophes read as generated text; menus use ">" and "-".
+        # Button ellipses follow the macOS convention, and Chinese quotation marks are standard there.
+        decorative = ('\u00b7', '\u2013', '\u2014', '\u2192', '\u2019', '\u2022')
+        sources = [ROOT / name / 'Localizable.strings' for name in ('en.lproj', 'vi.lproj', 'zh-Hans.lproj', 'it.lproj')]
+        sources += sorted((ROOT / 'ReYogaSMCApp').rglob('*.swift'))
+        for path in sources:
+            for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+                if line.strip() == '124: "\u2192",':
+                    continue  # Key cap label for the Right Arrow key.
+                found = [character for character in decorative if character in line]
+                self.assertFalse(found, f'{path.relative_to(ROOT)}:{number} uses {found}')
+
+    def test_hud_failures_use_a_distinct_symbol(self):
+        presenter = read('ReYogaSMCApp/Views/HUD/HardwareFeedbackPresenter.swift')
+        self.assertIn('failure == nil ? ReYogaBrand.controlSymbol(key, value: target) : failureSymbol', presenter)
+        self.assertIn('symbol: failure == nil ? "lightbulb" : failureSymbol', presenter)
+
+
 if __name__ == '__main__':
     unittest.main()

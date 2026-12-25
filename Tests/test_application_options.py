@@ -15,7 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 class ApplicationOptionsTests(unittest.TestCase):
     def test_language_persistence_and_login_presentation(self):
         source = (ROOT / 'ReYogaSMCApp/Preferences/ReYogaPreferences.swift').read_text(encoding='utf-8')
-        methods = '\n'.join(function(source, signature) for signature in ('func setHideOnLogin(', 'func setLanguage('))
+        methods = '\n'.join(function(source, signature) for signature in ('func setHideOnLogin(', 'func setLanguage(', 'func setAppearance('))
         fixture = r'''import Foundation
 func localizedMessage(_ source: String) -> String { source }
 enum ReYogaConstants { static let suiteName = "ReYogaOptionsTests-" + UUID().uuidString }
@@ -23,6 +23,7 @@ final class Preferences {
     let defaults: UserDefaults
     var hideOnLogin = false
     var language = AppLanguage.system
+    var appearance = AppAppearance.auto
     init(_ defaults: UserDefaults) { self.defaults = defaults }
     METHODS
 }
@@ -54,7 +55,15 @@ for hidden in [false, true] {
         precondition(LaunchPresentation.showsWindow(isLoginLaunch: login, hideOnLogin: hidden) == !(login && hidden))
     }
 }
-print("PASS language persistence, region aliases, malformed values, and login/manual launch matrix")
+precondition(AppAppearance.saved(in: defaults) == .auto)
+for appearance in AppAppearance.allCases {
+    preferences.setAppearance(appearance)
+    precondition(preferences.appearance == appearance && AppAppearance.saved(in: defaults) == appearance)
+    precondition((defaults.string(forKey: "AppAppearance") == nil) == (appearance == .auto))
+}
+defaults.set("sepia", forKey: "AppAppearance")
+precondition(AppAppearance.saved(in: defaults) == .auto)
+print("PASS language and appearance persistence, region aliases, malformed values, and login/manual launch matrix")
 '''.replace('METHODS', methods)
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory)

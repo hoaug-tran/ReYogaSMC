@@ -13,6 +13,8 @@ public enum AppTheme {
     public static let height: CGFloat = 360
     public static let windowWidth: CGFloat = 680
     public static let windowHeight: CGFloat = 560
+    /// Settings key for the translucent window background. It defaults to on.
+    static let translucentWindowKey = "TranslucentWindow"
 
     public static var accent: Color {
         Colors.accent
@@ -45,6 +47,17 @@ public enum AppTheme {
     static var warning: Color {
         Colors.warning
     }
+
+    /// Low battery and temperatures at or above `hotCelsius`.
+    static var critical: Color {
+        Colors.critical
+    }
+
+    static let hotCelsius = 80.0
+
+    /// SF Symbols 4 adds a filled-level thermometer; macOS 11 and 12 fall back to the plain one.
+    static let hotSymbol = NSImage(systemSymbolName: "thermometer.high", accessibilityDescription: nil) != nil ?
+        "thermometer.high" : "thermometer"
 
     static func sensorColor(id: String, unit: String) -> Color {
         if unit == "RPM" || id == "cpu" {
@@ -80,7 +93,9 @@ public enum AppTheme {
 
     public enum Colors {
         public static let accent = adaptive(light: (0.78, 0.29, 0.16), dark: (0.96, 0.56, 0.36))
-        public static let surface = Color(NSColor.controlBackgroundColor)
+        /// Card fill. Partly see-through so cards pick up the window tint and blur instead of reading as solid
+        /// blocks on a translucent window.
+        public static let surface = Color(NSColor.controlBackgroundColor).opacity(0.6)
         public static let windowBackground = Color(NSColor.windowBackgroundColor)
 
         public static let cpu = adaptive(light: (0.06, 0.44, 0.54), dark: (0.30, 0.76, 0.86))
@@ -89,7 +104,7 @@ public enum AppTheme {
         static let memory = adaptive(light: (0.47, 0.32, 0.69), dark: (0.73, 0.61, 0.94))
         static let storage = adaptive(light: (0.18, 0.42, 0.70), dark: (0.43, 0.67, 0.96))
         static let warning = adaptive(light: (0.60, 0.38, 0.04), dark: (0.98, 0.77, 0.30))
-        static let lowBattery = adaptive(light: (0.78, 0.20, 0.18), dark: (0.98, 0.49, 0.43))
+        static let critical = adaptive(light: (0.78, 0.20, 0.18), dark: (0.98, 0.49, 0.43))
 
         public static func profile(_ mode: Int) -> Color {
             switch mode {
@@ -133,7 +148,7 @@ public enum AppTheme {
                 return warning
             }
 
-            return lowBattery
+            return critical
         }
 
         public static func adaptive(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {

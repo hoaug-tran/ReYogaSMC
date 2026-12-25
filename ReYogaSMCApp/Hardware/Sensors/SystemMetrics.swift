@@ -147,7 +147,6 @@ struct DeviceCounters: Equatable, Identifiable {
     let received: UInt64
     let sent: UInt64
     var isVirtual = false
-    var counterEpoch: String? = nil
     var details: DeviceDetails = DeviceDetails()
 }
 
@@ -259,8 +258,7 @@ struct SystemMetricsHistory {
             devices.map { device in
                 let old = continuous ? before.first { $0.id == device.id } : nil
 
-                guard let old = old, device.counterEpoch == old.counterEpoch,
-                      device.received >= old.received, device.sent >= old.sent else {
+                guard let old = old, device.received >= old.received, device.sent >= old.sent else {
                     return DeviceRate(
                         id: device.id,
                         name: device.name,

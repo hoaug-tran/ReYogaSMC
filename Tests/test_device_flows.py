@@ -59,6 +59,7 @@ class DeviceFlowTests(unittest.TestCase):
             if name not in ('liveBattery', 'batteryDetails', 'driverState'):
                 declarations.append('    ' + declaration.replace('UserDefaults.standard', 'Fixture.defaults'))
         declarations.append(function(manager, 'private struct QueuedControl'))
+        declarations.append('    private static let appRelease = Fixture.appRelease')
         identity = (ROOT / 'ReYogaSMCApp/Hardware/Profiles/LaptopIdentity.swift').read_text(encoding='utf-8')
         # The resolver/catalog loader is production code; live IORegistry discovery is a separate native gate.
         identity = identity[: identity.index('    static func text(')].replace('import IOKit', '') + '\n}\n'
@@ -67,6 +68,7 @@ class DeviceFlowTests(unittest.TestCase):
             'Shared/OperationCancellation.swift',
             'Hardware/HardwareFeedback.swift',
             'Hardware/Controls/HardwareFeatureStatus.swift',
+            'Hardware/Driver/DriverRelease.swift',
             'Hardware/Controls/HardwareSnapshot.swift',
             'Hardware/Controls/HardwareCapabilities.swift',
             'Hardware/Controls/PowerProfileID.swift',

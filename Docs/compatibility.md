@@ -9,7 +9,7 @@ ReYogaSMC binds to specific firmware interfaces rather than promising uniform su
 
 ThinkPad controls talk to HKEY and EC methods directly and do not require a JSON profile from `HardwareProfiles/`.
 
-- Charge thresholds accept start 0-99% and stop 1-100% when supported by firmware. Dual-battery selection appears only when firmware exposes individual battery addressing. `InhibitCharge` (`BICG`/`BICS`) and `ForceDischarge` (`BDSG`/`BDSS`) appear only when advertised by firmware capability bits. Verified against captured diagnostics on ThinkPad T14 Gen 1 (`20S0`/`20S1`, Comet Lake `CML`, BIOS `N2XET44W` 1.34, `BICG=0x70`, `BDSG=0x700`, DYTC rev 6.0 `FCAP=0x7813`).
+- Charge thresholds accept start 0-99% and stop 1-100% when supported by firmware. Dual-battery selection appears only when firmware exposes individual battery addressing. `InhibitCharge` (`BICG`/`BICS`) and `ForceDischarge` (`BDSG`/`BDSS`) appear only when advertised by firmware capability bits. Values match diagnostics from a ThinkPad T14 Gen 1 (`20S0`/`20S1`, Comet Lake `CML`, BIOS `N2XET44W` 1.34, `BICG=0x70`, `BDSG=0x700`, DYTC rev 6.0 `FCAP=0x7813`).
 - Power profiles use dynamically discovered DYTC revision 4 or newer capabilities. See [DYTC power profiles](#dytc-power-profiles) for mode encodings, dependency handling and readback.
 - Speaker mute LED sync requires firmware `SSMS` (`MuteLEDSupport`) and CoreAudio output mute observation. Mic mute LED sync requires `MMTS` (`MicMuteLEDSupport`) without the `HDMC` hardware-managed bit (`0x10000`) set in `MMTG`.
 - PrivacyGuard status appears in Diagnostics only when `GSSS` reports bit 16, read the same way as Linux `thinkpad_acpi`. Bit 0 is published as `PrivacyGuardActive` and refreshed on the PrivacyGuard key (`0x130F`) and on wake. The panel is changed with its hardware key; ReYogaSMC does not call `SSSS`.
@@ -60,7 +60,7 @@ On Legion Game Zone WMI firmware:
 - Shared cooling loops, offline dGPUs, and EC policies vary by model and BIOS; an offline GPU sensor never changes thermal policy or unlocks writes.
 
 > [!WARNING]
-> IdeaVPC raw-MMIO custom fan writes have been removed. Fan controls require a firmware interface with capability discovery, validated parameters, readback and recovery. Machine identity, readable RPM, boot arguments and read-only ACPI bridges do not provide that interface. See [Legion fan control contracts](Legion-Custom-Fan-Curve-Research.md).
+> IdeaVPC does not write raw EC memory for fan curves. Fan controls require a firmware interface with capability discovery, validated parameters, readback and recovery. Machine identity, readable RPM, boot arguments and read-only ACPI bridges do not provide that interface. See [Legion fan control contracts](Legion-Custom-Fan-Curve-Research.md).
 
 ## HP WMI and Intel HID
 
@@ -111,4 +111,4 @@ Add only what your setup needs under `NVRAM > Add > 7C436110-AB2A-4BBB-A880-FE41
 
 Remove `-reytrace` after collecting logs. A user-space timeout cannot abort an ACPI method stuck inside firmware.
 
-WMI manual fan target responses confirm command acceptance, not the physical fan speed. The firmware interface does not expose target readback; the driver reports measured RPM separately. A failed response can follow an applied command, so pending Auto recovery stays bound to the original provider until the Auto command succeeds. CPU power-limit restoration tracks only modified attributes, retains failed restorations for retry, and cannot redirect a saved limit to another provider. These software contracts still require validation on each target BIOS, including sleep/wake and partial failures.
+WMI manual fan target responses confirm command acceptance, not the physical fan speed. The firmware interface does not expose target readback; the driver reports measured RPM separately. A failed response can follow an applied command, so pending Auto recovery stays bound to the original provider until the Auto command succeeds. CPU power-limit restoration tracks only modified attributes, retries failed restorations, and never moves a saved limit to another provider.

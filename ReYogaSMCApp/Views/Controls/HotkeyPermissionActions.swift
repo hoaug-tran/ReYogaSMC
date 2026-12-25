@@ -1,15 +1,25 @@
 import AppKit
+import ApplicationServices
 import SwiftUI
 
+/// Asks macOS for a permission, which also adds ReYogaSMC to the privacy list, then opens that list.
 enum HotkeyPermissionActions {
-    static func openAccessibilitySettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
+    static func requestAccessibility() {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+
+        if !AXIsProcessTrustedWithOptions(options) {
+            open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
         }
     }
 
-    static func openInputMonitoringSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
+    static func requestInputMonitoring() {
+        if !CGRequestListenEventAccess() {
+            open("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
+        }
+    }
+
+    private static func open(_ address: String) {
+        if let url = URL(string: address) {
             NSWorkspace.shared.open(url)
         }
     }

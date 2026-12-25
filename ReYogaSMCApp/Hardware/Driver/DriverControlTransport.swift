@@ -48,9 +48,15 @@ enum DriverControlTransport {
         }
 
         var correlated = matchesRequest(result)
+        // IOReturn is a 32-bit value. IOKit hands a 32-bit OSNumber over as a signed CFNumber, so an error such as
+        // 0xE00002CA arrives as -536870198 and must be read back by bit pattern.
         func statusCode(_ value: Any?) -> UInt32? {
             guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else {
                 return nil
+            }
+
+            if let signed = Int32(exactly: number) {
+                return UInt32(bitPattern: signed)
             }
 
             return UInt32(exactly: number)

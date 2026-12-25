@@ -140,8 +140,15 @@ struct HardwareSnapshot {
         ["ThinkVPC", "IdeaVPC"].contains(providerClass) && (properties["MicMuteLEDSupport"] as? Bool == true)
     }
 
+    /// Readback validation: drivers older than the capability key may still report state 2 set by firmware.
     static func alwaysOnUSBBatteryCap(_ properties: NSDictionary) -> Bool {
         (properties["AlwaysOnUSBBatteryCap"] as? Bool) ?? true
+    }
+
+    /// Offering AC + Battery needs the driver to report the capability, or firmware already in that state.
+    /// Older drivers without the key reject the write, so an absent key does not offer it.
+    static func offersAlwaysOnUSBBattery(_ properties: NSDictionary) -> Bool {
+        properties["AlwaysOnUSBBatteryCap"] as? Bool == true || integer(properties["AlwaysOnUSBState"]) == 2
     }
 
     static func isThinkMuteLEDFixupEnabled(_ defaults: UserDefaults = ReYogaConstants.userDefaults) -> Bool {

@@ -6,7 +6,6 @@ import AppKit
         let mode: String
         private var actions: HardwareControlsActions {
             HardwareControlsActions(
-                showAbout: {},
                 retryDriverConnection: {},
                 resetShortcuts: {}
             )
@@ -18,35 +17,49 @@ import AppKit
             mode.replacingOccurrences(of: "-full", with: "")
         }
 
+        private static let editorModes: Set = [
+            "keyboard-editor",
+            "keyboard-sequence",
+            "keyboard-capture",
+            "keyboard-conflict",
+            "keyboard-application",
+            "keyboard-hid"
+        ]
+
+        /// True when the mode renders the whole controls window rather than one sheet or section.
+        static func showsControlsWindow(_ mode: String) -> Bool {
+            let page = mode.replacingOccurrences(of: "-full", with: "")
+
+            return !editorModes.contains(page) && !page.hasPrefix("permissions-") && page != "efi-inspection" &&
+                page != "rgb"
+        }
+
         var body: some View {
             if pageMode ==
                 "missing-driver" {
                 HardwareControlsView(manager: manager, actions: actions, monitor: monitor)
-            } else if [
-                "keyboard-editor",
-                "keyboard-sequence",
-                "keyboard-capture",
-                "keyboard-conflict",
-                "keyboard-application",
-                "keyboard-hid"
-            ].contains(pageMode) {
+            } else if Self.editorModes.contains(pageMode) {
                 KeyMappingEditor(
                     store: manager.keyMapping,
                     original: editorRule,
                     recordInputOnAppear: pageMode == "keyboard-capture",
                     close: {}
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(NSColor.windowBackgroundColor))
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(WindowBackground())
             } else if pageMode.hasPrefix("permissions-") {
                 SettingsPage.preview(manager: manager, actions: actions, granted: pageMode == "permissions-granted")
                     .permissionsSection.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .background(Color(NSColor.windowBackgroundColor))
+                    .background(WindowBackground())
+            } else if pageMode == "efi-inspection" {
+                DriverInstallationView.preview().padding(16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .background(WindowBackground())
             } else if pageMode == "rgb" {
                 RGBControls(manager: manager).padding(16).frame(
                     width: 420,
                     height: 480,
                     alignment: .top
-                ).background(Color(NSColor.windowBackgroundColor))
+                ).background(WindowBackground())
             } else if pageMode == "settings" {
                 HardwareControlsView(
                     manager: manager,

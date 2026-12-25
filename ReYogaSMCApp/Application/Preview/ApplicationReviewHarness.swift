@@ -128,6 +128,10 @@
                 "settings-full",
                 "overview-cpu-two-fans",
                 "overview-model-unknown",
+                "overview-driver-mismatch",
+                "overview-driver-incompatible",
+                "overview-sidebar-collapsed",
+                "efi-inspection",
                 "performance-full",
                 "performance-logical-full",
                 "performance-memory-full",
@@ -135,7 +139,9 @@
                 "performance-network-full",
                 "performance-sensors-full"
             ] + (0 ... 10).map { "overview-sensors-\($0)" } + [3, 5, 7].map { "overview-sensors-\($0)-wide" }
-            var jobs = [() -> Void]()
+            // Each job calls its completion once its image is written, so captures never overlap the next job
+            // and the app does not quit before the last capture finishes.
+            var jobs: [(_ done: @escaping () -> Void) -> Void] = []
 
             for dark in [false, true] {
                 let theme = dark ? "dark" : "light"
@@ -178,17 +184,17 @@
                             localizedMessage("CPU Boost Power Limit"),
                             localizedMessage("Firmware error")
                         ),
-                        "exclamationmark.triangle"
+                        "xmark.octagon"
                     ),
                     (
                         "transport-error",
                         String(format: localizedMessage("IOKit transport failed (0x%08x)"), UInt32(0xe00002c7)),
-                        "exclamationmark.triangle"
+                        "xmark.octagon"
                     ),
                     (
                         "battery-error",
                         localizedMessage("Conservation: Firmware did not confirm the requested state"),
-                        "battery.75"
+                        "xmark.octagon"
                     ),
                     (
                         "rgb-success",
@@ -204,7 +210,7 @@
                                 "macOS denied HID access. Enable Input Monitoring for ReYogaSMC, then retry discovery."
                             )
                         ),
-                        "exclamationmark.triangle"
+                        "xmark.octagon"
                     ),
                     (
                         "export-success",
@@ -219,7 +225,7 @@
                         "exclamationmark.triangle"
                     )
                 ] {
-                    jobs.append {
+                    jobs.append { done in
                         let window = NSWindow(
                             contentRect: NSRect(x: 0, y: 0, width: 320, height: 64),
                             styleMask: [.borderless],
@@ -240,14 +246,17 @@
                         window.displayIfNeeded()
                         // Glass and vibrancy are composited outside the cached view bitmap.
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                            defer { window.orderOut(nil) }
+                            defer {
+                                window.orderOut(nil)
+                                done()
+                            }
                             let file = directory.appendingPathComponent("hud-\(name)-\(theme).png")
                             captureHUD(window, to: file)
                         }
                     }
                 }
 
-                jobs.append {
+                jobs.append { done in
                     let alert = NSAlert()
                     alert.alertStyle = .warning
                     alert.messageText = localizedMessage("Change fan minimum?")
@@ -263,7 +272,10 @@
                     alert.window.orderFront(nil)
                     alert.window.displayIfNeeded()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                        defer { alert.window.orderOut(nil) }
+                        defer {
+                            alert.window.orderOut(nil)
+                            done()
+                        }
 
                         if let screenshot = CGWindowListCreateImage(
                             .null,
@@ -281,7 +293,7 @@
                     }
                 }
 
-                jobs.append {
+                jobs.append { done in
                     let alert = NSAlert()
                     alert.alertStyle = .warning
                     alert.messageText = localizedMessage("Change CPU power limits?")
@@ -297,7 +309,10 @@
                     alert.window.orderFront(nil)
                     alert.window.displayIfNeeded()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                        defer { alert.window.orderOut(nil) }
+                        defer {
+                            alert.window.orderOut(nil)
+                            done()
+                        }
 
                         if let screenshot = CGWindowListCreateImage(
                             .null,
@@ -315,7 +330,7 @@
                 }
 
                 for mode in modes {
-                    jobs.append {
+                    jobs.append { done in
                         reviewDefaults.set("*", forKey: "PinnedSensorKeys")
 
                         if let fixture = fixture {
@@ -348,6 +363,16 @@
                         if mode == "overview-model-unknown" {
                             manager.loadUnknownModelPreview()
                         }
+
+                        if mode == "overview-driver-mismatch" {
+                            manager.loadDriverReleasePreview(.mismatched(app: "2.2.3", driver: "2.2.2"))
+                        }
+
+                        if mode == "overview-driver-incompatible" {
+                            manager.loadDriverReleasePreview(.incompatible(app: "2.2.2", driver: nil))
+                        }
+
+                        reviewDefaults.set(mode == "overview-sidebar-collapsed", forKey: "SidebarCollapsed")
 
                         if mode == "overview-cpu-two-fans" {
                             manager.loadSensorLayoutPreview(count: 4, includesGPU: false)
@@ -422,7 +447,13 @@
                             .frame(width: size.width, height: size.height)
                             .defaultAppStorage(reviewDefaults)
                         let controller = NSHostingController(rootView: root)
-                        let window = NSWindow(
+                        let file = directory.appendingPathComponent("\(mode)-\(theme).png")
+                        // Pages at the app's window size render in the app's own window frame, so the window
+                        // buttons and title bar controls appear as they do on screen. Taller and wider pages, and
+                        // views that are not the controls window, are cached offscreen.
+                        let framed = size == NSSize(width: AppTheme.windowWidth, height: AppTheme.windowHeight) &&
+                            ReYogaReviewView.showsControlsWindow(mode)
+                        let window = framed ? AppDelegate.makeControlsWindow(size: size, showAbout: {}) : NSWindow(
                             contentRect: NSRect(origin: .zero, size: size),
                             styleMask: [.borderless],
                             backing: .buffered,
@@ -433,11 +464,29 @@
                         window.setContentSize(size)
                         controller.view.frame = NSRect(origin: .zero, size: size)
                         controller.view.layoutSubtreeIfNeeded()
-                        // Let SwiftUI onAppear and layout updates finish before caching the view.
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                            _ = window
+
+                        if framed {
+                            window.center()
+                            window.orderFrontRegardless()
+                        }
+
+                        // Let SwiftUI onAppear and layout updates finish, and the window server show a framed
+                        // window, before capturing.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + (framed ? 0.25 : 0.12)) {
                             controller.view.layoutSubtreeIfNeeded()
-                            save(controller.view, to: directory.appendingPathComponent("\(mode)-\(theme).png"))
+
+                            guard framed else {
+                                save(controller.view, to: file)
+                                done()
+
+                                return
+                            }
+
+                            window.displayIfNeeded()
+                            captureWindow(window, to: file, attempts: 20) {
+                                window.orderOut(nil)
+                                done()
+                            }
                         }
                     }
                 }
@@ -452,14 +501,19 @@
                     return
                 }
 
-                jobs[index]()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { next(index + 1) }
+                let job = jobs[index]
+
+                job {
+                    // A short pause lets the window server remove the previous window before the next one appears.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { next(index + 1) }
+                }
             }
 
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { next(0) }
         }
 
-        private static func captureHUD(_ window: NSWindow, to url: URL) {
+        /// Image of one on-screen window as the window server composites it, including glass and window buttons.
+        private static func windowImage(_ window: NSWindow) -> NSBitmapImageRep? {
             guard window.isVisible,
                   let image = CGWindowListCreateImage(
                       .null,
@@ -467,12 +521,57 @@
                       CGWindowID(window.windowNumber),
                       [.boundsIgnoreFraming, .bestResolution]
                   ) else {
+                return nil
+            }
+
+            return NSBitmapImageRep(cgImage: image)
+        }
+
+        /// A newly shown window can take several frames to reach the window server when other renders run at the
+        /// same time; retry 100 ms apart. A window that never appears is saved from its content view, without the
+        /// window frame, so the image set stays complete.
+        private static func captureWindow(
+            _ window: NSWindow,
+            to url: URL,
+            attempts: Int,
+            completion: @escaping () -> Void
+        ) {
+            if let data = windowImage(window)?.representation(using: .png, properties: [:]) {
+                do {
+                    try data.write(to: url)
+                } catch {
+                    print("Window capture failed: \(error)")
+                }
+
+                completion()
+
+                return
+            }
+
+            guard attempts > 1 else {
+                print("Window not captured, saved without its frame: \(url.lastPathComponent)")
+
+                if let view = window.contentView {
+                    save(view, to: url)
+                }
+
+                completion()
+
+                return
+            }
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                captureWindow(window, to: url, attempts: attempts - 1, completion: completion)
+            }
+        }
+
+        private static func captureHUD(_ window: NSWindow, to url: URL) {
+            guard let bitmap = windowImage(window) else {
                 print("Cannot capture HUD window: \(url.lastPathComponent)")
 
                 return
             }
 
-            let bitmap = NSBitmapImageRep(cgImage: image)
             var darkest: CGFloat = 1
             var lightest: CGFloat = 0
             // Sample the text area only. A rounded border or an icon alone is insufficient.

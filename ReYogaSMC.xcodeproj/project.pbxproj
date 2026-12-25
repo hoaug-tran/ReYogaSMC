@@ -111,6 +111,7 @@
 		CFBA2A744748D93555F64FDC /* PowerLimitInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = C584EE1B487B4CC07F265FB4 /* PowerLimitInput.swift */; };
 		D73E0A9C215BCCE30070E43B /* SavedHardwareSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 376FBD090614B171AED6BDE1 /* SavedHardwareSettings.swift */; };
 		67563459F14CD0BC58926FEE /* DriverControlTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD48FD6284443FE3B5EA4C24 /* DriverControlTransport.swift */; };
+		4A1C7E2D9B3F5A6C8D0E1F21 /* DriverRelease.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1C7E2D9B3F5A6C8D0E1F22 /* DriverRelease.swift */; };
 		CE02D4883967FEC439D1461F /* DriverEventContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D7F00418ECF723AC2EC33A2 /* DriverEventContext.swift */; };
 		93E861040C7A4391EBA57EF2 /* DriverNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77FF9A594442D60788689706 /* DriverNotifications.swift */; };
 		B1630D57F190A639AC9EFAA2 /* IORegistryAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F2EB6463FF2DE1971D0E757 /* IORegistryAccess.swift */; };
@@ -383,6 +384,7 @@
 		C584EE1B487B4CC07F265FB4 /* PowerLimitInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerLimitInput.swift; sourceTree = "<group>"; };
 		376FBD090614B171AED6BDE1 /* SavedHardwareSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedHardwareSettings.swift; sourceTree = "<group>"; };
 		FD48FD6284443FE3B5EA4C24 /* DriverControlTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverControlTransport.swift; sourceTree = "<group>"; };
+		4A1C7E2D9B3F5A6C8D0E1F22 /* DriverRelease.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverRelease.swift; sourceTree = "<group>"; };
 		7D7F00418ECF723AC2EC33A2 /* DriverEventContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverEventContext.swift; sourceTree = "<group>"; };
 		77FF9A594442D60788689706 /* DriverNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverNotifications.swift; sourceTree = "<group>"; };
 		5F2EB6463FF2DE1971D0E757 /* IORegistryAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IORegistryAccess.swift; sourceTree = "<group>"; };
@@ -834,6 +836,7 @@
 			children = (
 				FD48FD6284443FE3B5EA4C24 /* DriverControlTransport.swift */,
 				7D7F00418ECF723AC2EC33A2 /* DriverEventContext.swift */,
+				4A1C7E2D9B3F5A6C8D0E1F22 /* DriverRelease.swift */,
 				77FF9A594442D60788689706 /* DriverNotifications.swift */,
 				5F2EB6463FF2DE1971D0E757 /* IORegistryAccess.swift */,
 				6FD083002537E87400491976 /* ReYogaSMC-Bridging-Header.h */,
@@ -1319,6 +1322,7 @@
 				D73E0A9C215BCCE30070E43B /* SavedHardwareSettings.swift in Sources */,
 				67563459F14CD0BC58926FEE /* DriverControlTransport.swift in Sources */,
 				CE02D4883967FEC439D1461F /* DriverEventContext.swift in Sources */,
+				4A1C7E2D9B3F5A6C8D0E1F21 /* DriverRelease.swift in Sources */,
 				93E861040C7A4391EBA57EF2 /* DriverNotifications.swift in Sources */,
 				B1630D57F190A639AC9EFAA2 /* IORegistryAccess.swift in Sources */,
 				6FB5BE15255521E1001BFDFF /* ThinkFanHelper.swift in Sources */,
@@ -1587,6 +1591,7 @@
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"MODULE_VERSION=$(MODULE_VERSION)",
 					"PRODUCT_NAME=$(PRODUCT_NAME)",
+					"REYOGA_PRERELEASE_TAG=$(REYOGA_PRERELEASE_TAG)",
 					"$(inherited)",
 				);
 				HEADER_SEARCH_PATHS = (
@@ -1620,6 +1625,7 @@
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"MODULE_VERSION=$(MODULE_VERSION)",
 					"PRODUCT_NAME=$(PRODUCT_NAME)",
+					"REYOGA_PRERELEASE_TAG=$(REYOGA_PRERELEASE_TAG)",
 					"$(inherited)",
 				);
 				HEADER_SEARCH_PATHS = (

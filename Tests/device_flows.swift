@@ -42,6 +42,7 @@ func localizedMessage(_ key: String, _ arguments: CVarArg...) -> String {
 enum ReYogaConstants {
     static let hardwareDefaults = Fixture.defaults
     static let userDefaults = Fixture.defaults
+    static let isRendering = false
 }
 
 final class ReYogaDiagnostics {
@@ -79,6 +80,8 @@ enum Fixture {
     }
 
     static var reply: Reply = .matched
+    /// Release reported by both sides unless a flow overrides the driver's `ReleaseVersion`.
+    static let appRelease = "2.2.2"
     static var snapshot: [String: Any] = [:]
     static var requests: [NSDictionary] = []
     static var references = 0, polls = 0
@@ -350,6 +353,7 @@ let document = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as
 let cases = (document["cases"] as! [[String: Any]]).map { entry -> [String: Any] in
     var result = entry
     var snapshot = entry["snapshot"] as! [String: Any]
+    snapshot["ReleaseVersion"] = snapshot["ReleaseVersion"] ?? Fixture.appRelease
 
     if snapshot["FirmwareMachineType"] == nil {
         snapshot["FirmwareMachineType"] = "TEST"
@@ -596,6 +600,13 @@ for reply in [
     check(Fixture.references == 0, "Failure leaked service")
 }
 
+Fixture.reset(baseline)
+Fixture.snapshot.removeValue(forKey: "ReleaseVersion")
+let legacyDriver = HardwareManager()
+legacyDriver.receive(Fixture.snapshot)
+check(legacyDriver.driverRelease.blocksControls, "Driver without a release was accepted")
+check(legacyDriver.featureStatus.values.allSatisfy { !$0.available && $0.state == .firmwareBlocked },
+      "Driver without a release kept controls")
 Fixture.reset(baseline)
 Fixture.reply = .pending
 Fixture.snapshot["BacklightLevel"] = 0

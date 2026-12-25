@@ -81,6 +81,15 @@ final class MenuBarControls: NSObject {
         )
         controls.target = self
         menu.addItem(controls)
+        // A menu bar app keeps Quit at the end of its status menu, which stays reachable when the window is hidden.
+        menu.addItem(.separator())
+        let quit = NSMenuItem(
+            title: loc(.sidebarQuitApp),
+            action: #selector(NSApplication.terminate(_:)),
+            keyEquivalent: "q"
+        )
+        quit.target = NSApp
+        menu.addItem(quit)
         menu.autoenablesItems = false
 
         for item in menu.items where item.action == nil {

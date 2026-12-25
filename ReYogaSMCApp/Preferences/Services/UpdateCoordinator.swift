@@ -113,14 +113,15 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
     func prepare() {
         guard !busy, configured,
               let repository = Bundle.main.object(forInfoDictionaryKey: "ReYogaRepositoryID") as? String,
-              let request = ReleaseService.request(repository: repository),
+              // Signed installation accepts stable releases only; the installer's version contract has no
+              // prerelease label.
+              let request = ReleaseService.request(repository: repository, channel: .stable),
               let keyText = Bundle.main.object(forInfoDictionaryKey: "ReYogaUpdatePublicKey") as? String,
               let key = Data(base64Encoded: keyText) else {
             return
         }
 
         busy = true
-        progress = 0
         status = "Preparing update..."
         preparedVersion = ""
         package = nil
@@ -163,7 +164,7 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                 let manifest = try UpdateManifest.verified(data, signature: signature, publicKey: key)
                 let current = ReleaseService.installedVersion() ?? "0"
 
-                guard ReleaseService.isStableVersion(manifest.version, newerThan: current)
+                guard ReleaseService.isNewerVersion(manifest.version, than: current)
                 else {
                     throw SupportError.message("No newer signed installer is available.")
                 }
@@ -495,6 +496,7 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                 }
 
                 let script = "do shell script \"/usr/sbin/diskutil mount " + partition.device + "\" with administrator privileges"
+                defer { returnFocusAfterAdministratorPrompt() }
                 _ = try self.command("/usr/bin/osascript", ["-e", script])
                 let after = try self.diskInfo(partition.device)
 
@@ -541,6 +543,8 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
 
     private func beginOperation() -> OperationCancellation {
         cancellation?.cancel()
+        // Only the package download reports bytes; every operation starts without a measured fraction.
+        progress = 0
         let cancellation = OperationCancellation()
         self.cancellation = cancellation
 

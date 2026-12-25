@@ -9,7 +9,8 @@
 "SIDEBAR_STATUS_KEXT_LOADED" = "Kext loaded";
 "SIDEBAR_STATUS_KEXT_UNLOADED" = "Kext unloaded";
 "SIDEBAR_SETTINGS_TOOLTIP" = "Settings";
-"SIDEBAR_APP_MENU_TOOLTIP" = "Application menu";
+"SIDEBAR_SHOW_LABELS" = "Expand Sidebar";
+"SIDEBAR_HIDE_LABELS" = "Collapse Sidebar";
 "SIDEBAR_ABOUT_APP" = "About ReYogaSMC";
 "SIDEBAR_QUIT_APP" = "Quit ReYogaSMC";
 
@@ -38,7 +39,7 @@
 "SETTINGS_VIEW_RELEASE" = "View release…";
 "SETTINGS_LOGGING_HEADER" = "Diagnostics & logging";
 "SETTINGS_DETAILED_LOGGING" = "Detailed logging";
-"SETTINGS_DETAILED_LOGGING_DESC" = "Saves additional hardware samples to the app’s local diagnostic logs.";
+"SETTINGS_DETAILED_LOGGING_DESC" = "Saves additional hardware samples to the app's local diagnostic logs.";
 "SETTINGS_SHORTCUTS_HEADER" = "Keyboard shortcuts";
 "SETTINGS_RESET_SHORTCUTS_TITLE" = "Reset shortcuts to defaults";
 "SETTINGS_RESET_SHORTCUTS_DESC" = "Restores function, media, macro and firmware key mappings to their defaults.";
@@ -193,7 +194,7 @@
 "FAN_AUTO" = "Auto";
 "FAN_FULL_SPEED" = "Full speed";
 "FAN_LEVEL_FORMAT" = "Level %d";
-"FAN_INTERFACE_REQUIRED" = "In Diagnostics, choose Generate ThinkPad SSDT…. Review the analysis, add the compiled AML in OpenCore ACPI → Add and reboot. Keep existing EC/battery patches. Then choose Verify ThinkPad SSDT.";
+"FAN_INTERFACE_REQUIRED" = "In Diagnostics, choose Generate ThinkPad SSDT… and review the analysis. Then add the compiled AML in OpenCore ACPI > Add and reboot. Keep existing EC/battery patches, then choose Verify ThinkPad SSDT.";
 "CHARGE_THRESHOLDS" = "Charge thresholds";
 "BATTERY_PRIMARY" = "Primary";
 "BATTERY_SECONDARY" = "Secondary";
@@ -245,7 +246,7 @@
 "Applied colors and effects return when this app opens. Breathing and Spectrum run while it is open." = "Applied colors and effects return when this app opens. Breathing and Spectrum run while it is open.";
 "Applied minimum: %d RPM" = "Applied minimum: %d RPM";
 "Applied minimum: -" = "Applied minimum: -";
-"Approve ReYogaSMC in System Settings → Login Items." = "Approve ReYogaSMC in System Settings → Login Items.";
+"Approve ReYogaSMC in System Settings > Login Items." = "Approve ReYogaSMC in System Settings > Login Items.";
 "Automatic fan restoration failed; inspect firmware and restart" = "Automatic fan restoration failed; inspect firmware and restart";
 "Automatic update checks: %@" = "Automatic update checks: %@";
 "Available" = "Available";
@@ -259,7 +260,6 @@
 "Battery setter mapping requires the updated SSDT" = "Battery setter mapping requires the updated SSDT";
 "Battery threshold capability, setter or paired threshold unavailable" = "Battery threshold capability, setter or paired threshold unavailable";
 "Bluetooth unavailable!" = "Bluetooth unavailable!";
-"Boot configuration" = "Boot configuration";
 "Boot the matching ReYogaSMC driver to verify support" = "Boot the matching ReYogaSMC driver to verify support";
 "Breathing" = "Breathing";
 "Bridge requires a matching hardware profile and firmware identity" = "Bridge requires a matching hardware profile and firmware identity";
@@ -268,7 +268,6 @@
 "Brightness Up" = "Brightness up";
 "CPU Boost Limit" = "CPU boost limit";
 "CPU Boost Power Limit" = "CPU boost power limit";
-"CPU Overclock" = "CPU overclock";
 "CPU Power Limits" = "CPU power limits";
 "CPU SMC sensor returned an invalid value or unsupported encoding" = "CPU SMC sensor returned an invalid value or unsupported encoding";
 "CPU Sustained Limit" = "CPU sustained limit";
@@ -319,7 +318,7 @@
 "Display Settings" = "Display settings";
 "Dock Attached" = "Dock attached";
 "Dock Detached" = "Dock detached";
-"Don’t show this explanation again" = "Don’t show this explanation again";
+"Don't show this explanation again" = "Don't show this explanation again";
 "Driver did not provide a reason" = "Driver did not provide a reason";
 "Driver response missing or request ID mismatch" = "Driver response missing or request ID mismatch";
 "Driver safe mode is active; firmware controls are disabled" = "Driver safe mode is active; firmware controls are disabled";
@@ -374,15 +373,11 @@
 "FnLock" = "FnLock";
 "Privacy Screen Guard" = "Privacy Screen Guard";
 "Fully charged" = "Fully charged";
-"GPU Overclock" = "GPU overclock";
-"GPU Power Limit" = "GPU power limit";
 "GPU SMC sensor returned zero, an invalid value or an unsupported encoding" = "GPU SMC sensor returned zero, an invalid value or an unsupported encoding";
 "GPU temperature keys discovered" = "GPU temperature keys discovered";
 "GitHub update service returned HTTP %@." = "GitHub update service returned HTTP %@.";
 "Grant Accessibility and Input Monitoring. If macOS requests a restart, quit and reopen ReYogaSMC." = "Grant Accessibility and Input Monitoring. If macOS requests a restart, quit and reopen ReYogaSMC.";
 "Granted" = "Granted";
-"Graphics driver required" = "Graphics driver required";
-"Graphics topology changes require compatible graphics drivers and a reboot; not exposed as a live toggle" = "Graphics topology changes require compatible graphics drivers and a reboot; not exposed as a live toggle";
 "HALS Always-On USB capability is clear" = "HALS always-On USB capability is clear";
 "HALS Fn Lock capability is clear" = "HALS Fn lock capability is clear";
 "HID discovery failed: 0x%08x" = "HID discovery failed: 0x%08x";
@@ -393,7 +388,6 @@
 "Higher limits can increase heat, fan noise and battery drain. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile." = "Higher limits can increase heat, fan noise and battery drain. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile.";
 "Hotkey mapping needs support: %@" = "Hotkey mapping needs support: %@";
 "Hotkey privacy access is missing. Check Accessibility and Input Monitoring, then enable the mapper again." = "Hotkey privacy access is missing. Check Accessibility and Input Monitoring, then enable the mapper again.";
-"Hybrid / Discrete Graphics" = "Hybrid / discrete graphics";
 "IOKit driver discovery failed (0x%08x)." = "IOKit driver discovery failed (0x%08x).";
 "IOKit transport failed (0x%08x)" = "IOKit transport failed (0x%08x)";
 "IORegistry read failed" = "IORegistry read failed";
@@ -473,9 +467,7 @@
 "No unique compatible hardware profile matches. Export diagnostics for firmware review." = "No unique compatible hardware profile matches. Export diagnostics for firmware review.";
 "No verified CPU power interface" = "No verified CPU power interface";
 "No verified interface on this device" = "No verified interface on this device";
-"No verified macOS graphics overclock backend is available for this firmware" = "No verified macOS graphics overclock backend is available for this firmware";
 "No verified manual fan interface" = "No verified manual fan interface";
-"No verified overclock interface for this CPU/firmware" = "No verified overclock interface for this CPU/firmware";
 "Not charging" = "Not charging";
 "Not installed" = "Not installed";
 "Not reported" = "Not reported";
@@ -533,7 +525,6 @@
 "Report export: " = "Report export: ";
 "Report export: %@" = "Report export: %@";
 "Required" = "Required";
-"Requires an active supported graphics driver; firmware NPF notifications alone do not apply the limit" = "Requires an active supported graphics driver; firmware NPF notifications alone do not apply the limit";
 "Reset CPU Power Limits" = "Reset CPU power limits";
 "Restore RGB preferences" = "Restore RGB preferences";
 "Restored" = "Restored";
@@ -759,7 +750,7 @@
 "Custom Curve is not supported by this driver interface." = "Custom Curve is not supported by this driver interface.";
 "Safe Mode blocks fan control. Disable -reysafe and restart macOS." = "Safe Mode blocks fan control. Disable -reysafe and restart macOS.";
 "Update the app and kext, then reconnect to enable ThinkPad fan control." = "Update the app and kext, then reconnect to enable ThinkPad fan control.";
-"Manual fan control needs EC read/write helpers. Open Diagnostics → Generate ThinkPad SSDT… to check and add missing helpers." = "Manual fan control needs EC read/write helpers. Open Diagnostics → Generate ThinkPad SSDT… to check and add missing helpers.";
+"Manual fan control needs EC read/write helpers. Open Diagnostics > Generate ThinkPad SSDT… to check and add missing helpers." = "Manual fan control needs EC read/write helpers. Open Diagnostics > Generate ThinkPad SSDT… to check and add missing helpers.";
 "Fan access is paused pending selector recovery. Try Auto, then export diagnostics if recovery fails." = "Fan access is paused pending selector recovery. Try Auto, then export diagnostics if recovery fails.";
 "Custom Curve needs a driver watchdog. Update both the app and kext, then restart macOS." = "Custom Curve needs a driver watchdog. Update both the app and kext, then restart macOS.";
 "CPU temperature is unavailable or stale. Wait for a fresh reading before starting Custom Curve." = "CPU temperature is unavailable or stale. Wait for a fresh reading before starting Custom Curve.";
@@ -932,16 +923,9 @@
 "Open ReYogaSMC" = "Open ReYogaSMC";
 "Installed app" = "Installed app";
 "Loaded driver" = "Loaded driver";
-"Inspecting configuration..." = "Inspecting configuration...";
 "Inspect OpenCore configuration..." = "Inspect OpenCore configuration...";
 "Read-only inspection of a config.plist you select. No partition is mounted and no files are changed." = "Read-only inspection of a config.plist you select. No partition is mounted and no files are changed.";
 "No matching ReYogaSMC driver entry was found." = "No matching ReYogaSMC driver entry was found.";
-"Version on disk" = "Version on disk";
-"Entry enabled" = "Entry enabled";
-"Architecture" = "Architecture";
-"Minimum Darwin version" = "Minimum Darwin version";
-"Maximum Darwin version" = "Maximum Darwin version";
-"Vault setting" = "Vault setting";
 "Vault integrity may cover this driver. Replacing files can prevent booting. This app does not modify Vault." = "Vault integrity may cover this driver. Replacing files can prevent booting. This app does not modify Vault.";
 "This folder is not confirmed as the current boot source. A version difference alone does not prove that a restart will load this driver." = "This folder is not confirmed as the current boot source. A version difference alone does not prove that a restart will load this driver.";
 "Select config.plist from an OpenCore folder that is already accessible." = "Select config.plist from an OpenCore folder that is already accessible.";
@@ -980,17 +964,20 @@
 "Saving recording..." = "Saving recording...";
 "Recording saved" = "Recording saved";
 "The recording exceeds its limit." = "The recording exceeds its limit.";
-"Connection history" = "Connection history";
 "Last sample" = "Last sample";
 "%@ seconds ago" = "%@ seconds ago";
 "App and driver update" = "App and driver update";
 "This build has no release verification key. Signed automatic updates are unavailable." = "This build has no release verification key. Signed automatic updates are unavailable.";
 "Prepare update" = "Prepare update";
+"Update channel" = "Update channel";
+"Releases" = "Releases";
+"Pre-releases" = "Pre-releases";
+"Pre-releases get less testing. Download them from the release page; Prepare update installs releases only." = "Pre-releases get less testing. Download them from the release page; Prepare update installs releases only.";
 "Find EFI partitions" = "Find EFI partitions";
 "Update progress" = "Update progress";
 "EFI target" = "EFI target";
 "Select a partition" = "Select a partition";
-"Mount selected EFI..." = "Mount selected EFI...";
+"Mount..." = "Mount...";
 "Install app and driver..." = "Install app and driver...";
 "Restore previous version..." = "Restore previous version...";
 "Driver update staged: %@. Restart to load it, then verify the loaded version in Diagnostics." = "Driver update staged: %@. Restart to load it, then verify the loaded version in Diagnostics.";
@@ -1078,10 +1065,14 @@
 "Storage B" = "Storage B";
 "Appearance" = "Appearance";
 "Color style" = "Color style";
+"Translucent window" = "Translucent window";
+"Auto" = "Auto";
+"Light" = "Light";
+"Dark" = "Dark";
+"Appearance sets light or dark mode for this app. Colorful adds color to sensors, charts and sidebar icons; warning colors stay on in both styles." = "Appearance sets light or dark mode for this app. Colorful adds color to sensors, charts and sidebar icons; warning colors stay on in both styles.";
 "Subtle" = "Subtle";
 "Colorful" = "Colorful";
 "Low Power Mode" = "Low Power Mode";
-"Adds gentle color to sensors and charts. Warning colors remain active in both styles." = "Adds gentle color to sensors and charts. Warning colors remain active in both styles.";
 "Appearance and language" = "Appearance and language";
 "Language" = "Language";
 "System language" = "System language";
@@ -1191,7 +1182,7 @@
 "Mapping is invalid or the 128-rule limit was reached." = "Mapping is invalid or the 128-rule limit was reached.";
 "Media key %@" = "Media key %@";
 "Microphone mute" = "Microphone mute";
-"More function keys (F13–F20)" = "More function keys (F13–F20)";
+"More function keys (F13-F20)" = "More function keys (F13-F20)";
 "Next track" = "Next track";
 "Observe only" = "Observe only";
 "Observe-only: the original HID action cannot be blocked." = "Observe-only: the original HID action cannot be blocked.";
@@ -1203,7 +1194,7 @@
 "Record input" = "Record input";
 "Record shortcut" = "Record shortcut";
 "Recording… Press keys, then click Done. Use the mouse to cancel. Keys handled entirely by firmware cannot be recorded." = "Recording… Press keys, then click Done. Use the mouse to cancel. Keys handled entirely by firmware cannot be recorded.";
-"Remap function keys, media keys and recorded shortcuts across all keyboards. F1–F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved." = "Remap function keys, media keys and recorded shortcuts across all keyboards. F1–F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved.";
+"Remap function keys, media keys and recorded shortcuts across all keyboards. F1-F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved." = "Remap function keys, media keys and recorded shortcuts across all keyboards. F1-F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved.";
 "Replace mapping" = "Replace mapping";
 "Retry" = "Retry";
 "Return" = "Return";
@@ -1265,7 +1256,7 @@
 "Extra keys and USB RGB" = "Extra keys and USB RGB";
 "Accessibility is required for key remapping. Input Monitoring enables optional HID keys and USB RGB access. These permissions do not control system monitoring." = "Accessibility is required for key remapping. Input Monitoring enables optional HID keys and USB RGB access. These permissions do not control system monitoring.";
 "Charts show the last 60 seconds. Recording stores up to 300 samples. Export saves a local CSV file. Pausing, sleep and unavailable readings leave gaps. Network interfaces and storage drivers are measured separately; APFS volume capacities are not added together." = "Charts show the last 60 seconds. Recording stores up to 300 samples. Export saves a local CSV file. Pausing, sleep and unavailable readings leave gaps. Network interfaces and storage drivers are measured separately; APFS volume capacities are not added together.";
-"Remap function keys, media keys and recorded shortcuts across all keyboards. F1–F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved. Click a function key to edit it; Record another key detects media, macro and modified inputs. Accessibility is required for interception. Optional HID Input Monitoring access is managed in Settings - Permissions." = "Remap function keys, media keys and recorded shortcuts across all keyboards. F1–F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved. Click a function key to edit it; Record another key detects media, macro and modified inputs. Accessibility is required for interception. Optional HID Input Monitoring access is managed in Settings - Permissions.";
+"Remap function keys, media keys and recorded shortcuts across all keyboards. F1-F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved. Click a function key to edit it; Record another key detects media, macro and modified inputs. Accessibility is required for interception. Optional HID Input Monitoring access is managed in Settings - Permissions." = "Remap function keys, media keys and recorded shortcuts across all keyboards. F1-F20 refer to events macOS receives; use Record input if your keyboard sends media instead. Fn combinations require an observable Fn key. Keys swallowed by firmware cannot be recorded. macOS pauses interception during Secure Keyboard Entry. Firmware keys depend on your Lenovo model. Observe-only HID cannot block the original action. No key history is saved. Click a function key to edit it; Record another key detects media, macro and modified inputs. Accessibility is required for interception. Optional HID Input Monitoring access is managed in Settings - Permissions.";
 "GPU" = "GPU";
 "GPU usage" = "GPU usage";
 "Driver" = "Driver";
@@ -1304,3 +1295,19 @@
 "Control is temporarily unavailable; inspect FeatureStatus and pending CPU power profile" = "Control is temporarily unavailable; inspect FeatureStatus and pending CPU power profile";
 
 "ACPI tools" = "ACPI tools";
+"Open Settings" = "Open Settings";
+"Driver %@ and app %@ come from different releases. Install both from the same release and restart." = "Driver %@ and app %@ come from different releases. Install both from the same release and restart.";
+"Driver %@ is too far from app %@. Controls stay off until both come from the same release and you restart." = "Driver %@ is too far from app %@. Controls stay off until both come from the same release and you restart.";
+"The loaded driver is older than this app. Controls stay off until you install the matching driver and restart." = "The loaded driver is older than this app. Controls stay off until you install the matching driver and restart.";
+"The driver comes from a different release than the app. Install both from the same release and restart." = "The driver comes from a different release than the app. Install both from the same release and restart.";
+"Already on in System Settings? Each update changes the app signature, so remove ReYogaSMC with the minus button and add it again." = "Already on in System Settings? Each update changes the app signature, so remove ReYogaSMC with the minus button and add it again.";
+"Inspect again..." = "Inspect again...";
+"Clear result" = "Clear result";
+"Vault: %@" = "Vault: %@";
+"Entry disabled" = "Entry disabled";
+"Same version as this app" = "Same version as this app";
+"This app is %@" = "This app is %@";
+"Version %@" = "Version %@";
+"Darwin %@ or later" = "Darwin %@ or later";
+"Darwin %@ or earlier" = "Darwin %@ or earlier";
+"Darwin %@ to %@" = "Darwin %@ to %@";

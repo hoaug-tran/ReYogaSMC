@@ -139,7 +139,7 @@ class LegionFanRetirementCompiledTests(unittest.TestCase):
 
         telemetry = (ROOT / 'ReYogaSMC/Platform/IdeaVPCTelemetry.cpp').read_text(encoding='utf-8')
         power_status = telemetry.split('    auto ranges = OSDictionary::withCapacity(2);', 1)[1].split(
-            '    add("GPUPowerLimit"', 1
+            '    add("CustomFanCurve"', 1
         )[0]
         prod_code += (
             '\nvoid IdeaVPC::updatePowerStatus() {\n    auto ranges = OSDictionary::withCapacity(2);\n'
@@ -476,6 +476,7 @@ public:
     }
 
     bool restorePowerLimits();
+    bool alwaysOnUSBCap = false, alwaysOnUSBBatCap = false;
     bool setAlwaysOnUSBState(UInt32) { return false; }
     bool setUserBacklight(UInt32) { return false; }
     bool setBacklightTimeout(UInt32 seconds) { lastBacklightTimeout = seconds; return true; }

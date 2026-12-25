@@ -5,7 +5,7 @@ import os.log
 /// Log writes and export collection use separate queues so collection cannot block the live log.
 final class ReYogaDiagnostics {
     /// Export and log policy: ASCII filename components are capped at 80 characters; recent reads at 64 KiB/100 events.
-    /// Rotate after 2 MiB, retain three older files and cap a serialized event at 1 MiB.
+    /// Each stream rotates after 2 MiB, retains three older files and caps a serialized event at 1 MiB.
     private enum Limits {
         static let filenameComponentCharacters = 80
         static let recentLogBytes = 64 * 1024
@@ -14,6 +14,10 @@ final class ReYogaDiagnostics {
         static let retainedLogArchives = 3
         static let eventBytes = 1024 * 1024
     }
+
+    /// Periodic samples go to their own files so they cannot rotate control results and lifecycle events away.
+    private static let sampleEvents: Set<String> = ["driver_snapshot", "telemetry", "rgb_transport"]
+    private static let streams = ["events", "telemetry"]
 
     static let shared = ReYogaDiagnostics()
     let directory: URL
@@ -99,12 +103,14 @@ final class ReYogaDiagnostics {
                 try data.write(to: folder.appendingPathComponent("report.plist"))
                 progress("Copying recent application logs…")
                 try self.queue.sync {
-                    for index in 0 ... Limits.retainedLogArchives {
-                        let name = index == 0 ? "events.jsonl" : "events.\(index).jsonl"
-                        let source = self.directory.appendingPathComponent(name)
+                    for stream in Self.streams {
+                        for index in 0 ... Limits.retainedLogArchives {
+                            let name = index == 0 ? "\(stream).jsonl" : "\(stream).\(index).jsonl"
+                            let source = self.directory.appendingPathComponent(name)
 
-                        if FileManager.default.fileExists(atPath: source.path) {
-                            try FileManager.default.copyItem(at: source, to: folder.appendingPathComponent(name))
+                            if FileManager.default.fileExists(atPath: source.path) {
+                                try FileManager.default.copyItem(at: source, to: folder.appendingPathComponent(name))
+                            }
                         }
                     }
                 }
@@ -217,15 +223,16 @@ final class ReYogaDiagnostics {
         queue.async {
             do {
                 try FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
-                let file = self.directory.appendingPathComponent("events.jsonl")
+                let stream = Self.sampleEvents.contains(event) ? "telemetry" : "events"
+                let file = self.directory.appendingPathComponent("\(stream).jsonl")
                 let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?
                     .intValue ?? 0
 
                 if size > Limits.rotatedLogBytes {
                     for index in stride(from: Limits.retainedLogArchives, through: 1, by: -1) {
                         let source = self.directory
-                            .appendingPathComponent(index == 1 ? "events.jsonl" : "events.\(index - 1).jsonl")
-                        let target = self.directory.appendingPathComponent("events.\(index).jsonl")
+                            .appendingPathComponent(index == 1 ? "\(stream).jsonl" : "\(stream).\(index - 1).jsonl")
+                        let target = self.directory.appendingPathComponent("\(stream).\(index).jsonl")
                         try? FileManager.default.removeItem(at: target)
 
                         if FileManager.default.fileExists(atPath: source.path) {

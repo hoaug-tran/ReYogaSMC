@@ -122,6 +122,7 @@ class DYTCReplayTests(unittest.TestCase):
                 'rev4-mmc-quiet-mode1',
                 't480-rev42-quiet',
                 'amt-psc-toggle',
+                'amt-readback',
                 't14g1-profiles',
                 'rev4-cql-recovery',
             ):

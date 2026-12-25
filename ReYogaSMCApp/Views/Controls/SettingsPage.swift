@@ -1,15 +1,15 @@
 import SwiftUI
 import AppKit
 import ServiceManagement
-import ApplicationServices
 
 struct SettingsPage: View {
     @AppStorage("ColorStyle") private var colorStyle = AppTheme.ColorStyle.subtle
+    @AppStorage(AppTheme.translucentWindowKey) private var translucentWindow = true
     @ObservedObject var manager: HardwareManager
     @ObservedObject private var preferences = ReYogaPreferences.shared
     let actions: HardwareControlsActions
-    @State private var accessibility = AXIsProcessTrusted()
-    @State private var inputMonitoring = CGPreflightListenEventAccess()
+    // Fixture override; the live page reads permission state from the hotkey manager.
+    private var previewGranted: Bool?
 
     init(manager: HardwareManager, actions: HardwareControlsActions) {
         self.manager = manager
@@ -20,15 +20,21 @@ struct SettingsPage: View {
         VStack(alignment: .leading, spacing: 18) {
             ControlSection(
                 localizedMessage("Appearance and language"),
-                help: "Adds gentle color to sensors and charts. Warning colors remain active in both styles."
+                help: "Appearance sets light or dark mode for this app. Colorful adds color to sensors, charts and sidebar icons; warning colors stay on in both styles."
             ) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Picker(localizedMessage("Language"), selection: Binding(
-                        get: { preferences.language }, set: { preferences.setLanguage($0) }
-                    )) {
-                        ForEach(AppLanguage.allCases, id: \.self) { language in
-                            Text(verbatim: language.title).tag(language)
+                    // Before macOS 26 a picker in a VStack fills the row; fixedSize keeps it at its content width.
+                    HStack {
+                        Text(localizedMessage("Language")).font(.system(size: 12, weight: .medium))
+                        Spacer(minLength: 12)
+                        Picker(localizedMessage("Language"), selection: Binding(
+                            get: { preferences.language }, set: { preferences.setLanguage($0) }
+                        )) {
+                            ForEach(AppLanguage.allCases, id: \.self) { language in
+                                Text(verbatim: language.title).tag(language)
+                            }
                         }
+                        .labelsHidden().fixedSize()
                     }
 
                     if preferences.languageChangePending {
@@ -41,15 +47,34 @@ struct SettingsPage: View {
                     }
 
                     Divider()
-                    HStack(spacing: 5) {
-                        Text(localizedMessage("Color style")).font(.system(size: 12, weight: .medium))
+                    HStack {
+                        Text(localizedMessage("Appearance")).font(.system(size: 12, weight: .medium))
+                        Spacer(minLength: 12)
+                        Picker(localizedMessage("Appearance"), selection: Binding(
+                            get: { preferences.appearance },
+                            set: { appearance in
+                                preferences.setAppearance(appearance)
+                                appearance.apply()
+                            }
+                        )) {
+                            ForEach(AppAppearance.allCases, id: \.self) { appearance in
+                                Text(appearance.title).tag(appearance)
+                            }
+                        }.pickerStyle(SegmentedPickerStyle()).labelsHidden().fixedSize()
+                            .accessibilityLabel(localizedMessage("Appearance"))
                     }
-
-                    Picker(localizedMessage("Color style"), selection: $colorStyle) {
-                        Text(localizedMessage("Subtle")).tag(AppTheme.ColorStyle.subtle)
-                        Text(localizedMessage("Colorful")).tag(AppTheme.ColorStyle.colorful)
-                    }.pickerStyle(SegmentedPickerStyle()).labelsHidden()
-                        .accessibilityLabel(localizedMessage("Color style"))
+                    Divider()
+                    HStack {
+                        Text(localizedMessage("Color style")).font(.system(size: 12, weight: .medium))
+                        Spacer(minLength: 12)
+                        Picker(localizedMessage("Color style"), selection: $colorStyle) {
+                            Text(localizedMessage("Subtle")).tag(AppTheme.ColorStyle.subtle)
+                            Text(localizedMessage("Colorful")).tag(AppTheme.ColorStyle.colorful)
+                        }.pickerStyle(SegmentedPickerStyle()).labelsHidden().fixedSize()
+                            .accessibilityLabel(localizedMessage("Color style"))
+                    }
+                    Divider()
+                    settingsToggle(localizedMessage("Translucent window"), value: $translucentWindow)
                 }.padding(.vertical, 4)
             }
 
@@ -102,6 +127,27 @@ struct SettingsPage: View {
                     settingsToggle(loc(.settingsAutoUpdates), value: Binding(
                         get: { preferences.automaticUpdates }, set: { preferences.setAutomaticUpdates($0) }
                     ))
+                    HStack {
+                        Text(localizedMessage("Update channel")).font(.system(size: 12, weight: .medium))
+                        Spacer(minLength: 12)
+                        Picker(localizedMessage("Update channel"), selection: Binding(
+                            get: { preferences.updateChannel }, set: { preferences.setUpdateChannel($0) }
+                        )) {
+                            Text(localizedMessage("Releases")).tag(UpdateChannel.stable)
+                            Text(localizedMessage("Pre-releases")).tag(UpdateChannel.prerelease)
+                        }.pickerStyle(SegmentedPickerStyle()).labelsHidden().fixedSize()
+                            .accessibilityLabel(localizedMessage("Update channel"))
+                    }
+
+                    if preferences.updateChannel == .prerelease {
+                        Text(
+                            localizedMessage(
+                                "Pre-releases get less testing. Download them from the release page; Prepare update installs releases only."
+                            )
+                        )
+                        .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+
                     HStack(spacing: 10) {
                         Button(loc(.settingsCheckNow)) { preferences.checkForUpdates(manual: true) }
                             .disabled(preferences.checking)
@@ -170,15 +216,10 @@ struct SettingsPage: View {
                 }.padding(.vertical, 6)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            guard !ReYogaConstants.isRendering else {
-                return
-            }
-
-            accessibility = AXIsProcessTrusted()
-            inputMonitoring = CGPreflightListenEventAccess()
-        }
     }
+
+    private var accessibility: Bool { previewGranted ?? manager.hasAccessibilityPermission }
+    private var inputMonitoring: Bool { previewGranted ?? manager.hasInputMonitoringPermission }
 
     var permissionsSection: some View {
         ControlSection(
@@ -187,31 +228,62 @@ struct SettingsPage: View {
                 "Accessibility is required for key remapping. Input Monitoring enables optional HID keys and USB RGB access. These permissions do not control system monitoring."
             )
         ) {
-            HStack {
-                Text(localizedMessage("Key remapping")).font(.system(size: 12, weight: .medium))
-                Spacer()
-                Text(localizedMessage(accessibility ? "Granted" : "Required"))
-                    .font(.caption).foregroundColor(.secondary)
-                PrivacySettingsButton(title: "Accessibility") { HotkeyPermissionActions.openAccessibilitySettings() }
-            }.padding(.vertical, 6)
+            permissionRow(
+                title: "Key remapping",
+                permission: "Accessibility",
+                granted: accessibility,
+                missing: "Required"
+            ) { HotkeyPermissionActions.requestAccessibility() }
             Divider()
-            HStack {
-                Text(localizedMessage("Extra keys and USB RGB")).font(.system(size: 12, weight: .medium))
-                Spacer()
-                Text(localizedMessage(inputMonitoring ? "Granted" : "Optional"))
-                    .font(.caption).foregroundColor(.secondary)
-                PrivacySettingsButton(title: "Input Monitoring") {
-                    HotkeyPermissionActions.openInputMonitoringSettings()
-                }
-            }.padding(.vertical, 6)
+            permissionRow(
+                title: "Extra keys and USB RGB",
+                permission: "Input Monitoring",
+                granted: inputMonitoring,
+                missing: "Optional"
+            ) { HotkeyPermissionActions.requestInputMonitoring() }
+
+            if !accessibility || !inputMonitoring {
+                Text(localizedMessage(
+                    "Already on in System Settings? Each update changes the app signature, so remove ReYogaSMC with the minus button and add it again."
+                ))
+                .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
+            }
         }
+    }
+
+    /// A granted permission shows a check mark and needs no button; a missing one links to its privacy pane.
+    private func permissionRow(
+        title: String,
+        permission: String,
+        granted: Bool,
+        missing: String,
+        open: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(localizedMessage(title)).font(.system(size: 12, weight: .medium))
+                Text(localizedMessage(permission)).font(.caption).foregroundColor(.secondary)
+            }
+
+            Spacer(minLength: 8)
+
+            if granted {
+                Label(localizedMessage("Granted"), systemImage: "checkmark.circle.fill")
+                    .font(.caption).foregroundColor(AppTheme.connected)
+            } else {
+                Text(localizedMessage(missing)).font(.caption).foregroundColor(.secondary)
+                PrivacySettingsButton(title: "Open Settings", action: open)
+            }
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
     }
 
     #if DEBUG
         static func preview(manager: HardwareManager, actions: HardwareControlsActions, granted: Bool) -> SettingsPage {
             var page = SettingsPage(manager: manager, actions: actions)
-            page._accessibility = State(initialValue: granted)
-            page._inputMonitoring = State(initialValue: granted)
+            page.previewGranted = granted
 
             return page
         }

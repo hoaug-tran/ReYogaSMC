@@ -12,11 +12,13 @@ final class ReYogaPreferences: ObservableObject {
     @Published private(set) var hideOnLogin = ReYogaConstants.userDefaults.bool(forKey: "HideOnLogin")
     @Published private(set) var language = AppLanguage.saved(in: ReYogaConstants.userDefaults)
     private var launchLanguage = AppLanguage.saved(in: ReYogaConstants.userDefaults)
+    @Published private(set) var appearance = AppAppearance.saved(in: ReYogaConstants.userDefaults)
     var languageChangePending: Bool {
         language != launchLanguage
     }
 
     @Published private(set) var automaticUpdates = false
+    @Published private(set) var updateChannel = ReYogaPreferences.savedUpdateChannel(in: ReYogaConstants.userDefaults)
     @Published private(set) var checking = false
     @Published private(set) var updateStatus = ""
     @Published private(set) var releaseURL: URL?
@@ -59,9 +61,11 @@ final class ReYogaPreferences: ObservableObject {
         stop()
         stopped = false
         automaticUpdates = defaults.bool(forKey: "AutomaticUpdateChecks")
+        updateChannel = Self.savedUpdateChannel(in: defaults)
         hideOnLogin = defaults.bool(forKey: "HideOnLogin")
         language = AppLanguage.saved(in: defaults)
         launchLanguage = language
+        appearance = AppAppearance.saved(in: defaults)
         lastUpdateCheck = defaults.object(forKey: "LastUpdateCheck") as? Date
         refreshLoginStatus()
         checkIfDue()
@@ -72,7 +76,7 @@ final class ReYogaPreferences: ObservableObject {
         if #available(macOS 13.0, *) {
             let status = SMAppService.mainApp.status
             startAtLogin = status == .enabled || status == .requiresApproval
-            loginStatus = status == .requiresApproval ? "Approve ReYogaSMC in System Settings → Login Items." : ""
+            loginStatus = status == .requiresApproval ? "Approve ReYogaSMC in System Settings > Login Items." : ""
         } else {
             startAtLogin = defaults.bool(forKey: "StartAtLogin")
         }
@@ -129,6 +133,34 @@ final class ReYogaPreferences: ObservableObject {
         }
     }
 
+    /// The saved channel, or Prerelease when nothing is saved and this app is itself a prerelease build.
+    static func savedUpdateChannel(
+        in defaults: UserDefaults,
+        installedVersion: String? = ReleaseService.installedVersion()
+    ) -> UpdateChannel {
+        if let saved = defaults.string(forKey: "UpdateChannel").flatMap(UpdateChannel.init(rawValue:)) {
+            return saved
+        }
+
+        return installedVersion?.contains("-") == true ? .prerelease : .stable
+    }
+
+    /// Saves the channel and clears the previous check's result, which belonged to the other channel.
+    func setUpdateChannel(_ channel: UpdateChannel) {
+        guard channel != updateChannel else {
+            return
+        }
+
+        defaults.set(channel.rawValue, forKey: "UpdateChannel")
+        updateChannel = channel
+        updateGeneration &+= 1
+        updateTask?.cancel()
+        updateTask = nil
+        checking = false
+        updateStatus = ""
+        releaseURL = nil
+    }
+
     func setHideOnLogin(_ enabled: Bool) {
         hideOnLogin = enabled
         defaults.set(enabled, forKey: "HideOnLogin")
@@ -137,6 +169,11 @@ final class ReYogaPreferences: ObservableObject {
     func setLanguage(_ language: AppLanguage) {
         language.save(in: defaults)
         self.language = language
+    }
+
+    func setAppearance(_ appearance: AppAppearance) {
+        appearance.save(in: defaults)
+        self.appearance = appearance
     }
 
     private func checkIfDue() {
@@ -154,7 +191,10 @@ final class ReYogaPreferences: ObservableObject {
         }
 
         guard let request = ReleaseService
-            .request(repository: Bundle.main.object(forInfoDictionaryKey: "ReYogaRepositoryID") as? String) else {
+            .request(
+                repository: Bundle.main.object(forInfoDictionaryKey: "ReYogaRepositoryID") as? String,
+                channel: updateChannel
+            ) else {
             updateStatus = "The release repository is not configured in this app build."
 
             return
@@ -166,7 +206,11 @@ final class ReYogaPreferences: ObservableObject {
         defaults.set(Date(), forKey: "LastUpdateAttempt")
         let generation = updateGeneration
         let current = ReleaseService.installedVersion() ?? "0"
-        updateTask = ReleaseService.check(request: request, currentVersion: current) { [weak self] result in
+        updateTask = ReleaseService.check(
+            request: request,
+            currentVersion: current,
+            channel: updateChannel
+        ) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self = self, !self.stopped, generation == self.updateGeneration else {
                     return

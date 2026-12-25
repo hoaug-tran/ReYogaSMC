@@ -588,6 +588,51 @@ func testHardwareSnapshot() {
         usbLegacyCaps.features["AlwaysOnUSBState"]?.available == true,
         "Legacy AlwaysOnUSBState=2 rejected when AlwaysOnUSBBatteryCap absent"
     )
+    require(
+        !HardwareSnapshot.offersAlwaysOnUSBBattery(["AlwaysOnUSBState": 1]) &&
+            HardwareSnapshot.offersAlwaysOnUSBBattery(["AlwaysOnUSBState": 2]) &&
+            HardwareSnapshot.offersAlwaysOnUSBBattery(["AlwaysOnUSBState": 0, "AlwaysOnUSBBatteryCap": true]) &&
+            !HardwareSnapshot.offersAlwaysOnUSBBattery(["AlwaysOnUSBState": 1, "AlwaysOnUSBBatteryCap": false]),
+        "AC + Battery offered without a reported capability"
+    )
+    require(
+        DriverRelease.compatibility(app: "2.2.2", driver: "2.2.2") == .matched &&
+            DriverRelease.compatibility(app: "2.2.2-beta.5", driver: "2.2.2-beta.5") == .matched &&
+            DriverRelease.compatibility(app: "2.2.2-beta.5", driver: "2.2.2-beta.3") ==
+            .mismatched(app: "2.2.2-beta.5", driver: "2.2.2-beta.3") &&
+            DriverRelease.compatibility(app: "2.2.2", driver: "2.2.2-rc.1") ==
+            .mismatched(app: "2.2.2", driver: "2.2.2-rc.1") &&
+            DriverRelease.compatibility(app: "2.2.4", driver: "2.2.2") == .mismatched(app: "2.2.4", driver: "2.2.2"),
+        "Releases within two steps were not reported as a mismatch"
+    )
+    require(
+        DriverRelease.compatibility(app: "2.2.2", driver: nil) == .incompatible(app: "2.2.2", driver: nil) &&
+            DriverRelease.compatibility(app: "2.2.2", driver: "") == .incompatible(app: "2.2.2", driver: nil) &&
+            DriverRelease.compatibility(app: "2.2.5", driver: "2.2.2") ==
+            .incompatible(app: "2.2.5", driver: "2.2.2") &&
+            DriverRelease.compatibility(app: "2.3.0", driver: "2.2.2") ==
+            .incompatible(app: "2.3.0", driver: "2.2.2") &&
+            DriverRelease.compatibility(app: "2.2.2-beta.5", driver: "2.2.2-beta.1") ==
+            .incompatible(app: "2.2.2-beta.5", driver: "2.2.2-beta.1") &&
+            DriverRelease.compatibility(app: "2.2.2", driver: "DBG-222-2026-12-14") ==
+            .incompatible(app: "2.2.2", driver: "DBG-222-2026-12-14") &&
+            DriverRelease("2.2") == nil && DriverRelease("2.2.2-beta") == nil && DriverRelease("2.2.2-beta.0") == nil &&
+            DriverRelease("2.2.2-nightly.1") == nil,
+        "Missing, distant or unreadable driver releases were not refused"
+    )
+    let blockedRelease = DriverRelease.gate(
+        ["FnlockMode": HardwareFeatureStatus(available: true, reason: "Ready", backend: "IdeaVPC")],
+        compatibility: .incompatible(app: "2.2.2", driver: nil)
+    )
+    let keptRelease = DriverRelease.gate(
+        ["FnlockMode": HardwareFeatureStatus(available: true, reason: "Ready", backend: "IdeaVPC")],
+        compatibility: .mismatched(app: "2.2.2", driver: "2.2.2-rc.1")
+    )
+    require(
+        blockedRelease["FnlockMode"]?.available == false && blockedRelease["FnlockMode"]?.state == .firmwareBlocked &&
+            blockedRelease["FnlockMode"]?.backend == "IdeaVPC" && keptRelease["FnlockMode"]?.available == true,
+        "Release gate kept controls for an incompatible driver or removed them for a close one"
+    )
     let stateCaps = HardwareCapabilities(
         [
             "IOClass": "ThinkVPC",

@@ -37,6 +37,9 @@ void DriverLog::write(const char *format, ...) {
     va_end(copied);
     size_t length = strlen(line);
 
+    if (length == 0)
+        return;
+
     if (line[length - 1] != '\n')
         line[length < sizeof(line) - 1 ? length++ : length - 1] = '\n';
 

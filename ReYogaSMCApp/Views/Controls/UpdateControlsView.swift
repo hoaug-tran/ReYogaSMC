@@ -31,9 +31,16 @@ struct UpdateControlsView: View {
                 }
             }
 
-            if updater
-                .busy {
-                ProgressView(value: updater.progress).accessibilityLabel(localizedMessage("Update progress"))
+            // GitHub requests, signature checks, disk scans and mounts have no measurable fraction, so they show
+            // an indeterminate bar. The package download reports bytes and shows a filling bar.
+            if updater.busy {
+                Group {
+                    if updater.progress > 0 {
+                        ProgressView(value: updater.progress)
+                    } else {
+                        ProgressView().progressViewStyle(LinearProgressViewStyle())
+                    }
+                }.accessibilityLabel(localizedMessage("Update progress"))
             }
 
             if !updater.preparedVersion.isEmpty {
@@ -46,25 +53,34 @@ struct UpdateControlsView: View {
 
             DisclosureGroup(localizedMessage("EFI and OpenCore"), isExpanded: $showTarget) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Button { updater.discoverPartitions() } label: {
-                        SymbolLabel(localizedMessage("Find EFI partitions"), systemImage: "externaldrive")
-                    }.buttonStyle(BorderlessButtonStyle()).foregroundColor(.accentColor).disabled(updater.busy)
-
-                    if !updater.partitions.isEmpty {
-                        Picker(localizedMessage("EFI target"), selection: $selected) {
-                            Text(localizedMessage("Select a partition")).tag("")
-                            ForEach(updater.partitions) { partition in
-                                Text(verbatim: partition.device + " (" + partition.uuid + ")").tag(partition.id)
+                    // One row: target, mount and a rescan button. The picker shows the device name and its
+                    // tooltip shows the partition UUID.
+                    HStack(spacing: 8) {
+                        if updater.partitions.isEmpty {
+                            Button { updater.discoverPartitions() } label: {
+                                SymbolLabel(localizedMessage("Find EFI partitions"), systemImage: "externaldrive")
+                            }.disabled(updater.busy)
+                        } else {
+                            Text(localizedMessage("EFI target")).foregroundColor(.secondary)
+                            Picker(localizedMessage("EFI target"), selection: $selected) {
+                                Text(localizedMessage("Select a partition")).tag("")
+                                ForEach(updater.partitions) { partition in
+                                    Text(verbatim: partition.device).tag(partition.id)
+                                }
                             }
-                        }
+                            .labelsHidden().fixedSize()
+                            .help(updater.partitions.first(where: { $0.id == selected })?.uuid ?? "")
 
-                        Button { mount() } label: {
-                            SymbolLabel(
-                                localizedMessage("Mount selected EFI..."),
-                                systemImage: "externaldrive.badge.plus"
-                            )
-                        }.buttonStyle(BorderlessButtonStyle()).foregroundColor(.accentColor)
-                            .disabled(selected.isEmpty || updater.busy)
+                            Button(localizedMessage("Mount...")) { mount() }
+                                .disabled(selected.isEmpty || updater.busy)
+                            Spacer(minLength: 0)
+                            Button { updater.discoverPartitions() } label: {
+                                Image(systemName: "arrow.clockwise").frame(width: 16, height: 16)
+                            }.buttonStyle(BorderlessButtonStyle()).foregroundColor(.secondary)
+                                .disabled(updater.busy)
+                                .help(localizedMessage("Find EFI partitions"))
+                                .accessibilityLabel(localizedMessage("Find EFI partitions"))
+                        }
                     }
 
                     if !updater.preparedVersion.isEmpty {

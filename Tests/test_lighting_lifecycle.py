@@ -33,11 +33,6 @@ class LightingLifecycleTests(unittest.TestCase):
 import Foundation
 import Dispatch
 
-struct HardwareFeatureStatus: Equatable {
-    let available: Bool
-    let reason: String
-    let backend: String
-}
 final class ReYogaDiagnostics {
     static let shared = ReYogaDiagnostics()
     func record(_ event: String, _ details: [String: Any]) {}
@@ -206,7 +201,16 @@ print("PASS RGB lifecycle: queued completion, retry ordering, publication guards
             folder = pathlib.Path(folder)
             main = folder / 'main.swift'
             main.write_text(
-                (ROOT / 'ReYogaSMCApp/Hardware/HardwareFeedback.swift').read_text(encoding='utf-8') + '\n' + fixture,
+                '\n'.join(
+                    (ROOT / 'ReYogaSMCApp' / path).read_text(encoding='utf-8')
+                    for path in (
+                        'Hardware/HardwareFeedback.swift',
+                        'Hardware/Controls/HardwareFeatureStatus.swift',
+                        'Hardware/Driver/DriverRelease.swift',
+                    )
+                )
+                + '\n'
+                + fixture,
                 encoding='utf-8',
             )
             executable = folder / 'lighting-lifecycle.exe'

@@ -235,6 +235,7 @@ enum DiagnosticCollector {
             "do shell script \"" + escaped + "\" with administrator privileges without altering line endings"
         var progressBuffer = Data()
         var authorizationReported = false
+        defer { returnFocusAfterAdministratorPrompt() }
         var result = try run(
             "/usr/bin/osascript",
             ["-e", script],

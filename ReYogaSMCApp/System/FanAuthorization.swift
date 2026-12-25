@@ -154,6 +154,7 @@ enum FanAuthorization {
 
         var error: NSDictionary?
         _ = script.executeAndReturnError(&error)
+        returnFocusAfterAdministratorPrompt()
 
         if let error = error {
             let number = error[NSAppleScript.errorNumber] as? Int ?? 0

@@ -12,7 +12,8 @@ public enum LocalizedKey: String {
     case sidebarStatusKextLoaded = "SIDEBAR_STATUS_KEXT_LOADED"
     case sidebarStatusKextUnloaded = "SIDEBAR_STATUS_KEXT_UNLOADED"
     case sidebarSettingsTooltip = "SIDEBAR_SETTINGS_TOOLTIP"
-    case sidebarAppMenuTooltip = "SIDEBAR_APP_MENU_TOOLTIP"
+    case sidebarShowLabels = "SIDEBAR_SHOW_LABELS"
+    case sidebarHideLabels = "SIDEBAR_HIDE_LABELS"
     case sidebarAboutApp = "SIDEBAR_ABOUT_APP"
     case sidebarQuitApp = "SIDEBAR_QUIT_APP"
 

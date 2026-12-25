@@ -22,6 +22,7 @@ sources=(
     ReYogaSMCApp/Hardware/Controls/SavedHardwareSettings.swift
     ReYogaSMCApp/Hardware/Controls/HardwareSnapshot.swift
     ReYogaSMCApp/Hardware/Controls/HardwareFeatureStatus.swift
+    ReYogaSMCApp/Hardware/Driver/DriverRelease.swift
     ReYogaSMCApp/Hardware/Controls/HardwareCapabilities.swift
     ReYogaSMCApp/Hardware/Controls/PowerProfileID.swift
     ReYogaSMCApp/Shared/SupportError.swift

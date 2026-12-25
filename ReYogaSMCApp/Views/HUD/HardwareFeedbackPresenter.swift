@@ -3,6 +3,10 @@ import IOKit
 
 /// Translates hardware feedback into localized HUD and status presentation.
 enum HardwareFeedbackPresenter {
+    /// One symbol per outcome so a failed change never looks like a confirmed one.
+    private static let failureSymbol = "xmark.octagon"
+    private static let warningSymbol = "exclamationmark.triangle"
+
     static func show(_ feedback: HardwareFeedback) {
         switch feedback {
         case let .fanMinimumNotReached(label, target, actual):
@@ -11,7 +15,7 @@ enum HardwareFeedbackPresenter {
                 localizedMessage(label),
                 String(target),
                 String(actual)
-            ), duration: 4000)
+            ), duration: 4000, symbol: warningSymbol)
         case .powerProfile(let mode):
             showOSDRaw(
                 localizedMessage(
@@ -21,50 +25,64 @@ enum HardwareFeedbackPresenter {
                 symbol: ReYogaBrand.controlSymbol("SmartFanMode", value: mode)
             )
         case .curveRejected(let reason):
-            showOSDRaw(reason)
+            showOSDRaw(reason, symbol: warningSymbol)
         case let .control(key, target, title, failure):
             let value = failure ?? controlValueLabel(key, target: target)
             showOSDRaw(
                 localizedMessage("%@: %@", localizedMessage(title), localizedMessage(value)),
                 duration: failure == nil ? 1500 : 3000,
-                symbol: ReYogaBrand.controlSymbol(key, value: target)
+                symbol: failure == nil ? ReYogaBrand.controlSymbol(key, value: target) : failureSymbol
             )
         case .logoUnavailable(let reason):
-            showOSDRaw(reason, symbol: "exclamationmark.triangle")
+            showOSDRaw(reason, symbol: warningSymbol)
         case .detailedLogging(let enabled):
             showOSDRaw(localizedMessage("Detailed Logging: %@", localizedMessage(enabled ? "On" : "Off")))
         case let .message(message, duration):
             showOSDRaw(message, duration: duration)
         case let .rgbDiscovery(available, reason):
-            showOSDRaw(available ? "RGB controller ready" : reason, duration: 3000)
+            showOSDRaw(
+                available ? "RGB controller ready" : reason,
+                duration: 3000,
+                symbol: available ? "checkmark.circle" : warningSymbol
+            )
         case .rgbStopped(let reason):
             showOSDRaw(
                 localizedMessage("RGB effect stopped: %@", reason),
                 duration: 3000,
-                symbol: "exclamationmark.triangle"
+                symbol: warningSymbol
             )
         case .rgbUnavailable(let reason):
-            showOSDRaw(localizedMessage("RGB: %@", localizedMessage(reason)))
+            showOSDRaw(localizedMessage("RGB: %@", localizedMessage(reason)), symbol: warningSymbol)
         case let .rgbResult(title, failure):
             let message = failure.map { localizedMessage("%@: %@", localizedMessage(title), $0) } ??
                 localizedMessage("%@: sent to controller", localizedMessage(title))
-            showOSDRaw(message, duration: failure == nil ? 1500 : 3000, symbol: "lightbulb")
+            showOSDRaw(
+                message,
+                duration: failure == nil ? 1500 : 3000,
+                symbol: failure == nil ? "lightbulb" : failureSymbol
+            )
         case .fanAccessFailed(let failure):
             if failure == kIOReturnNotPermitted {
                 showOSDRaw(
                     localizedMessage(
                         "Fan control permission was denied. Update both app and kext, then reconnect and authorize fan control."
-                    )
+                    ),
+                    duration: 3000,
+                    symbol: failureSymbol
                 )
             } else {
                 showOSDRaw(String(
                     format: localizedMessage("ThinkPad fan access failed (0x%08x). Retry the driver connection."),
                     failure
-                ))
+                ), duration: 3000, symbol: failureSymbol)
             }
 
+        case .driverRelease(let compatibility):
+            if let message = driverReleaseMessage(compatibility) {
+                showOSDRaw(message, duration: 6000, symbol: warningSymbol)
+            }
         case .invalidFanLevel:
-            showOSDRaw("Fan level is invalid; use Auto or a supported level")
+            showOSDRaw("Fan level is invalid; use Auto or a supported level", symbol: warningSymbol)
         }
     }
 }

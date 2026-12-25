@@ -572,6 +572,10 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         if (number == nullptr || target > 2)
             return kIOReturnBadArgument;
 
+        // No firmware call is made without the capability bit, so report it as unsupported, not as a failed call.
+        if (!alwaysOnUSBCap || (target == 2 && !alwaysOnUSBBatCap))
+            return kIOReturnUnsupported;
+
         return setAlwaysOnUSBState(target) ? kIOReturnSuccess : kIOReturnIOError;
     }
 

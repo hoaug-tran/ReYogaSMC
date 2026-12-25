@@ -11,6 +11,11 @@ final class LegionRGBController {
     private var softwareMode = false
     private(set) var matchedProfileID: String?
     private var layout = "Keyboard ANSI"
+    /// Software effects send a frame many times a second. Detailed logging keeps one successful transport per
+    /// command change or per interval, with the number skipped, so frames do not rotate other events out.
+    private var lastLoggedTransport: (command: Int, uptime: TimeInterval)?
+    private var skippedTransports = 0
+    private static let transportLogIntervalSeconds: TimeInterval = 5
     private(set) var status = HardwareFeatureStatus(
         available: false,
         reason: "No reviewed RGB USB profile matched",
@@ -231,15 +236,28 @@ final class LegionRGBController {
             bytes.count
         ) }
 
-        if ret != kIOReturnSuccess || UserDefaults.standard.bool(forKey: "DetailedLogging") {
+        let command = bytes.count > 1 ? Int(bytes[1]) : -1
+        let now = ProcessInfo.processInfo.systemUptime
+        let repeated = lastLoggedTransport.map {
+            $0.command == command && now - $0.uptime < Self.transportLogIntervalSeconds
+        } ?? false
+
+        let detailed = UserDefaults.standard.bool(forKey: "DetailedLogging")
+
+        if ret != kIOReturnSuccess || (detailed && !repeated) {
             ReYogaDiagnostics.shared.record("rgb_transport", [
                 "reportID": report,
                 "bytes": bytes.count,
-                "command": bytes.count > 1 ? Int(bytes[1]) : -1,
+                "command": command,
                 "status": ret,
+                "skippedSinceLast": skippedTransports,
                 "profile": matchedProfileID ?? "unmatched",
                 "acknowledgement": "Transport only; not physical color readback"
             ])
+            lastLoggedTransport = (command, now)
+            skippedTransports = 0
+        } else if detailed {
+            skippedTransports += 1
         }
 
         guard ret == kIOReturnSuccess else {

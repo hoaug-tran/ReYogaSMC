@@ -27,6 +27,15 @@ class DeviceFlowRunnerTests(unittest.TestCase):
             self.assertEqual(checks['ui-vi']['state'], 'failed')
             self.assertEqual(checks['ui-vi']['missing'], ['hud-fan-error-dark.png'])
             self.assertEqual(checks['ui-vi']['unexpected'], ['extra.png'])
+            self.assertEqual(set(checks), {'ui-' + language for language in runner.UI_LANGUAGES})
+
+    def test_native_passes_only_with_every_build_and_language(self):
+        checks = {name: {'state': 'passed'} for name, _ in runner.NATIVE_BUILDS}
+        checks.update({'ui-' + language: {'state': 'passed'} for language in runner.UI_LANGUAGES})
+        self.assertTrue(runner.native_passed(checks))
+        self.assertFalse(runner.native_passed({key: value for key, value in checks.items() if key != 'ui-it'}))
+        self.assertFalse(runner.native_passed(dict(checks, release={'state': 'failed'})))
+        self.assertFalse(runner.native_passed({}))
 
     def test_missing_tools_are_incomplete_without_running_commands(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(

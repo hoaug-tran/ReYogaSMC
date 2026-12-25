@@ -48,7 +48,8 @@ struct LightingControlsPage: View {
             FunctionKeyMappingControls(
                 store: manager.keyMapping,
                 firmware: manager.specialKeys,
-                provider: manager.providerClass
+                provider: manager.providerClass,
+                accessibilityGranted: manager.hasAccessibilityPermission
             )
         }
     }
@@ -117,7 +118,7 @@ struct RGBControls: View {
                 HStack {
                     if !manager.hasInputMonitoringPermission {
                         PrivacySettingsButton(title: "Input Monitoring") {
-                            HotkeyPermissionActions.openInputMonitoringSettings()
+                            HotkeyPermissionActions.requestInputMonitoring()
                         }
                     }
 

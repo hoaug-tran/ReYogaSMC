@@ -45,9 +45,11 @@ enum Fixture {
 enum NSApp { static var terminations = 0; static func terminate(_ value: Any?) { terminations += 1 } }
 enum SupportError: Error { case message(String) }
 func localizedMessage(_ source: String) -> String { source }
+func returnFocusAfterAdministratorPrompt() {}
 final class Coordinator {
     struct Partition { let device: String, uuid: String }
     var busy = false, handedToInstaller = false, canCancel = true
+    var progress = 0.0
     var generation: UInt64 = 0
     var cancellation: OperationCancellation?
     var task: URLSessionTask?, session: URLSession?

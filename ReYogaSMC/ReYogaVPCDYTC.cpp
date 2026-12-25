@@ -466,6 +466,14 @@ bool ReYogaVPC::parseDYTC(DYTC_RESULT result) {
 
         break;
 
+    // Balanced on PSC firmware turns AMT on, and GET then reports AMT as the active function.
+    // thinkpad_acpi convert_dytc_to_profile maps AMT to balanced the same way.
+    case DYTC_FUNCTION_AMT:
+        activeThermalProfile = 2;
+        ReYogaProperty::setString(DYTCStatus, "FuncMode", "Auto");
+        ReYogaProperty::setString(DYTCStatus, "PerfMode", "Balance");
+        break;
+
     case DYTC_FUNCTION_CSC:
         ReYogaProperty::setString(DYTCStatus, "FuncMode", "Custom");
         ReYogaProperty::setString(DYTCStatus, "PerfMode", "Unavailable while custom mode masks the thermal profile");

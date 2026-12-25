@@ -2,16 +2,13 @@ import SwiftUI
 import AppKit
 
 public struct HardwareControlsActions {
-    let showAbout: () -> Void
     let retryDriverConnection: () -> Void
     let resetShortcuts: () -> Void
 
     public init(
-        showAbout: @escaping () -> Void,
         retryDriverConnection: @escaping () -> Void,
         resetShortcuts: @escaping () -> Void
     ) {
-        self.showAbout = showAbout
         self.retryDriverConnection = retryDriverConnection
         self.resetShortcuts = resetShortcuts
     }
@@ -23,6 +20,9 @@ public struct HardwareControlsView: View {
     @ObservedObject private var export: ExportActivity
     @AppStorage("ControlsPage") private var savedPage = 0
     @AppStorage("PerformanceSection") private var performanceSection = "cpu"
+    @AppStorage("SidebarCollapsed") private var sidebarCollapsed = false
+    @AppStorage("ColorStyle") private var colorStyle = AppTheme.ColorStyle.subtle
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var reviewPage = 0
     private var page: ControlsPage {
         get { (ControlsPage(rawValue: ReYogaConstants.isRendering ? reviewPage : savedPage) ?? .overview).destination }
@@ -53,72 +53,119 @@ public struct HardwareControlsView: View {
             .frame(minWidth: AppTheme.width, maxWidth: .infinity, minHeight: AppTheme.height, maxHeight: .infinity)
     }
 
+    // Sidebar layout. Symbols share one square frame; the Colorful style puts them on equal tiles, as in
+    // System Settings, so wide symbols such as the battery and round ones such as the gauge read as one size.
+    private static let tileSize: CGFloat = 22
+    private static let sidebarWidth: CGFloat = 164
+    /// Wide enough for the window buttons, which sit over the sidebar.
+    private static let collapsedSidebarWidth: CGFloat = 72
+    private static let sidebarInset: CGFloat = 10
+
+    private var sidebar: some View {
+        VStack(alignment: sidebarCollapsed ? .center : .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Image(nsImage: ReYogaBrand.menuImage(size: 22)).renderingMode(.template)
+                    .frame(width: Self.tileSize).accessibilityHidden(true)
+
+                if !sidebarCollapsed {
+                    Text(localizedMessage("ReYogaSMC")).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                }
+            }.padding(.horizontal, sidebarCollapsed ? 0 : 6).padding(.bottom, 14).padding(.top, 2)
+
+            ForEach(ControlsPage.sidebar, id: \.self) { destination in
+                sidebarRow(destination)
+            }
+
+            Spacer()
+            driverStatus
+            Divider().padding(.vertical, 6)
+            sidebarFooter
+        }.buttonStyle(FeedbackButtonStyle()).padding(.horizontal, Self.sidebarInset).padding(.bottom, Self.sidebarInset)
+            .frame(width: sidebarCollapsed ? Self.collapsedSidebarWidth : Self.sidebarWidth)
+            .background(Color.primary.opacity(0.04).edgesIgnoringSafeArea(.top))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: sidebarCollapsed)
+    }
+
+    private func sidebarRow(_ destination: ControlsPage) -> some View {
+        let selected = page == destination
+
+        return Button(action: { page = destination }) {
+            HStack(spacing: 9) {
+                sidebarSymbol(destination, selected: selected)
+
+                if !sidebarCollapsed {
+                    Text(loc(destination.sidebarTitle)).font(.system(size: 13)).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: sidebarCollapsed ? .center : .leading)
+            .padding(.horizontal, sidebarCollapsed ? 0 : 6).padding(.vertical, 7)
+            .foregroundColor(.primary)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(selected ? Color.primary.opacity(0.1) : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }.buttonStyle(NavigationButtonStyle())
+            .modifier(StateAnimation(value: selected))
+            .accessibilityLabel(loc(destination.title))
+            .help(loc(destination.title))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private func sidebarSymbol(_ destination: ControlsPage, selected: Bool) -> some View {
+        let symbol = Image(systemName: destination.symbol).imageScale(.medium)
+
+        switch colorStyle {
+        case .colorful:
+            symbol.font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
+                .frame(width: Self.tileSize, height: Self.tileSize)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(destination.tint))
+                .accessibilityHidden(true)
+        case .subtle:
+            symbol.font(.system(size: 13)).foregroundColor(selected ? AppTheme.accent : .secondary)
+                .frame(width: Self.tileSize, height: Self.tileSize)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var driverStatus: some View {
+        let status = manager.isConnected ? loc(.sidebarStatusKextLoaded) : loc(.sidebarStatusKextUnloaded)
+        let color = manager.isConnected ? AppTheme.connected : Color.secondary
+
+        return HStack(spacing: 9) {
+            Circle().fill(color).frame(width: 7, height: 7).frame(width: Self.tileSize, height: 16)
+
+            if !sidebarCollapsed {
+                Text(localizedMessage(status)).font(.system(size: 11, weight: .medium))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+            }
+        }.foregroundColor(color)
+            .frame(maxWidth: .infinity, alignment: sidebarCollapsed ? .center : .leading)
+            .padding(.horizontal, sidebarCollapsed ? 0 : 6).padding(.vertical, 6)
+            .help(localizedMessage(status)).accessibilityElement(children: .combine)
+    }
+
+    private var sidebarFooter: some View {
+        let settings = Button(action: { page = (page == .settings ? .overview : .settings) }) {
+            AnimatedSymbol("gearshape").frame(width: 18, height: 18)
+                .padding(6)
+                .foregroundColor(page == .settings ? AppTheme.accent : .secondary)
+                .background(page == .settings ? Color.primary.opacity(0.1) : Color.clear)
+                .cornerRadius(7).contentShape(Rectangle())
+        }.keyboardShortcut(",", modifiers: .command).help(loc(.sidebarSettingsTooltip))
+            .accessibilityLabel(loc(.sidebarSettingsTooltip))
+            .accessibilityAddTraits(page == .settings ? .isSelected : [])
+
+        return settings.frame(maxWidth: .infinity, alignment: sidebarCollapsed ? .center : .leading)
+            .foregroundColor(.secondary)
+    }
+
     private var dashboard: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Image(nsImage: ReYogaBrand.menuImage(size: 24)).renderingMode(.template)
-                    Text(localizedMessage("ReYogaSMC")).font(.system(size: 15, weight: .semibold))
-                }.padding(.bottom, 12).padding(.top, 4)
-                ForEach(ControlsPage.sidebar, id: \.self) { destination in
-                    Button(action: { page = destination }) {
-                        HStack(spacing: 9) {
-                            Image(systemName: destination.symbol)
-                                .font(.system(size: 12, weight: .regular))
-                                .frame(width: 18, height: 18, alignment: .leading).accessibilityHidden(true)
-                            Text(loc(destination.sidebarTitle)).lineLimit(1)
-                        }
-                        .font(.system(size: 12, weight: page == destination ? .semibold : .regular))
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 9).padding(.vertical, 8)
-                        .foregroundColor(page == destination ? AppTheme.accent : .primary)
-                        .background(page == destination ? AppTheme.accent.opacity(0.12) : Color.clear)
-                        .cornerRadius(8).contentShape(Rectangle())
-                    }.buttonStyle(NavigationButtonStyle())
-                        .modifier(StateAnimation(value: page == destination))
-                        .accessibilityLabel(loc(destination.title))
-                        .help(loc(destination.title))
-                        .accessibilityAddTraits(page == destination ? .isSelected : [])
-                }
-
-                Spacer()
-                HStack(spacing: 9) {
-                    Circle().fill(manager.isConnected ? AppTheme.connected : .gray)
-                        .frame(width: 6, height: 6).frame(width: 18, height: 18)
-                    Text(localizedMessage(
-                        manager
-                            .isConnected ? loc(.sidebarStatusKextLoaded) : loc(.sidebarStatusKextUnloaded)
-                    ))
-                    .font(.system(size: 11, weight: .medium))
-                    Spacer(minLength: 0)
-                }.foregroundColor(manager.isConnected ? AppTheme.connected : .secondary)
-                    .padding(.horizontal, 9).padding(.vertical, 7)
-                    .background((manager.isConnected ? AppTheme.connected : .gray).opacity(0.07))
-                    .cornerRadius(8).accessibilityElement(children: .combine)
-
-                Divider()
-                HStack(spacing: 8) {
-                    Button(action: { page = (page == .settings ? .overview : .settings) }) {
-                        AnimatedSymbol("gearshape").frame(width: 18, height: 18)
-                            .padding(8)
-                            .foregroundColor(page == .settings ? AppTheme.accent : .primary)
-                            .background(page == .settings ? AppTheme.accent.opacity(0.12) : Color.clear)
-                            .cornerRadius(8).contentShape(Rectangle())
-                    }.keyboardShortcut(",", modifiers: .command).help(loc(.sidebarSettingsTooltip))
-                        .accessibilityLabel(loc(.sidebarSettingsTooltip))
-                        .accessibilityAddTraits(page == .settings ? .isSelected : [])
-                    Spacer()
-                    Menu {
-                        Button(loc(.sidebarAboutApp)) { actions.showAbout() }
-                        Divider()
-                        Button(loc(.sidebarQuitApp)) { NSApp.terminate(nil) }.keyboardShortcut("q", modifiers: .command)
-                    } label: {
-                        AnimatedSymbol("ellipsis").frame(width: 22, height: 28)
-                    }.menuStyle(BorderlessButtonMenuStyle()).fixedSize().help(loc(.sidebarAppMenuTooltip))
-                        .accessibilityLabel(loc(.sidebarAppMenuTooltip))
-                }.foregroundColor(.secondary)
-            }.buttonStyle(FeedbackButtonStyle()).padding(12).frame(width: 154)
-                .background(SidebarMaterial())
-            Divider()
+            sidebar
+            Divider().edgesIgnoringSafeArea(.top)
             VStack(spacing: 0) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
@@ -222,10 +269,59 @@ public struct HardwareControlsView: View {
                 }.frame(maxHeight: .infinity).layoutPriority(1)
             }
         }.frame(minWidth: AppTheme.width, maxWidth: .infinity, minHeight: AppTheme.height, maxHeight: .infinity)
-            .background(Color(NSColor.windowBackgroundColor))
+            // One background for the sidebar, header and page, so the window is solid or translucent as a whole.
+            .background(WindowBackground().edgesIgnoringSafeArea(.top))
     }
 
     private var pageSubtitle: String {
         return loc(page.subtitle)
+    }
+}
+
+/// Sidebar and About buttons in the title bar next to the window buttons. They keep one position whether the
+/// sidebar is expanded or collapsed.
+struct TitlebarControls: View {
+    let showAbout: () -> Void
+    @AppStorage("SidebarCollapsed") private var sidebarCollapsed = false
+
+    var body: some View {
+        let label = loc(sidebarCollapsed ? .sidebarShowLabels : .sidebarHideLabels)
+
+        HStack(spacing: 2) {
+            Button(action: { sidebarCollapsed.toggle() }) {
+                Image(systemName: "sidebar.left").font(.system(size: 14))
+                    .frame(width: 28, height: 24).contentShape(Rectangle())
+            }.buttonStyle(FeedbackButtonStyle())
+                .keyboardShortcut("s", modifiers: [.command, .control])
+                .help(label).accessibilityLabel(label)
+
+            Button(action: showAbout) {
+                Image(systemName: "info.circle").font(.system(size: 14))
+                    .frame(width: 28, height: 24).contentShape(Rectangle())
+            }.buttonStyle(FeedbackButtonStyle())
+                .help(loc(.sidebarAboutApp)).accessibilityLabel(loc(.sidebarAboutApp))
+        }.foregroundColor(.secondary)
+    }
+}
+
+private extension ControlsPage {
+    /// Tile color behind the page symbol in the sidebar.
+    var tint: Color {
+        switch self {
+        case .overview:
+            return Color(NSColor.systemBlue)
+        case .performance:
+            return Color(NSColor.systemPurple)
+        case .cooling:
+            return Color(NSColor.systemTeal)
+        case .battery:
+            return Color(NSColor.systemGreen)
+        case .lighting:
+            return Color(NSColor.systemIndigo)
+        case .diagnostics:
+            return Color(NSColor.systemPink)
+        case .device, .settings:
+            return Color(NSColor.systemGray)
+        }
     }
 }

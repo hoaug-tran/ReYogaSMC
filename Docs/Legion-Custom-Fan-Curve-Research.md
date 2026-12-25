@@ -1,7 +1,5 @@
 # Legion fan control contracts
 
-The experimental IdeaVPC raw EC MMIO fan-curve writer and raw-offset AML bridge v2 (`SSDT-ReYoga.template.dsl`, `RYER`/`RYFS`/`RYVW`/`RYFA`) have been retired.
-
 > [!NOTE]
 > ReYogaSMC does not support raw EC MMIO fan-curve writes or custom fan curves on IdeaPad/Legion (`IdeaVPC`). Manual fan target RPM is supported only through Lenovo WMI Other Mode (`DC2A8805`) when firmware advertises `CapData00` `VALID|GET|SET` and `FanTestData` (`B642801B`) RPM bounds. Recognizing a machine, matching a hardware profile, or reading fan RPM never authorizes raw EC memory writes.
 
@@ -13,11 +11,10 @@ The experimental IdeaVPC raw EC MMIO fan-curve writer and raw-offset AML bridge 
 
 ThinkPad (`ThinkVPC`) HKEY/EC fan controls remain supported separately through the ThinkPad ACPI/EC protocol.
 
-## Why raw EC MMIO fan writes were retired
+## Why there are no raw EC fan-curve writes
 
-- No verified native Lenovo WMI fan-table write protocol is implemented in ReYogaSMC.
-- Raw EC `SystemMemory` offsets and curve-table layouts vary across BIOS and EC generations without a safe cross-generation firmware contract.
-- Keeping dead write code behind an unshippable `verified_writes` flag increased kernel attack surface and maintenance risk without delivering a validated user feature.
+- Lenovo has no documented WMI method for writing a fan table, so there is no firmware interface to validate against.
+- Raw EC `SystemMemory` offsets and curve-table layouts differ between BIOS and EC generations, and a wrong write can stop the fans.
 
 ## References
 

@@ -2,7 +2,7 @@
 
 Hardware profiles describe model-specific ACPI sensor layouts and USB RGB controllers. ThinkPad HKEY controls and generic IdeaPad/Yoga ACPI features (conservation mode, rapid charge, keyboard backlight including `KBLC`, Fn Lock, Touchpad Lock fallback, and Always-On USB) do not require a profile from this directory.
 
-A model match never grants write access. ACPI hardware profiles are read-only named-field telemetry and hardware identity definitions; raw EC MMIO fan writes and raw-offset AML bridges are retired. See [Compatibility](../Docs/compatibility.md) for runtime behavior and [CONTRIBUTING.md](../CONTRIBUTING.md#change-device-support) for hardware validation requirements.
+A model match never grants write access. ACPI hardware profiles define read-only named-field telemetry and hardware identity; they never enable raw EC fan writes. See [Compatibility](../Docs/compatibility.md) for runtime behavior and [CONTRIBUTING.md](../CONTRIBUTING.md#change-device-support) for hardware validation requirements.
 
 ## Shipped ACPI profiles
 
