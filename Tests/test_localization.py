@@ -86,7 +86,7 @@ print("PASS English/Vietnamese fan reason and unchanged protocol identifier")
         expected = {key for key in info if key.endswith('UsageDescription')}
         project = (ROOT / 'ReYogaSMC.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
         self.assertIn('InfoPlist.strings in Resources', project)
-        for language in ('en', 'vi', 'zh-Hans'):
+        for language in ('en', 'vi', 'zh-Hans', 'it'):
             path = f'{language}.lproj/InfoPlist.strings'
             pairs = [
                 (json.loads('"' + key + '"'), json.loads('"' + value + '"'))
@@ -118,14 +118,14 @@ print("PASS English/Vietnamese fan reason and unchanged protocol identifier")
 
     def test_languages_have_identical_keys_without_duplicates(self):
         english = dict(catalog('en'))
-        for language in ('en', 'vi', 'zh-Hans'):
+        for language in ('en', 'vi', 'zh-Hans', 'it'):
             entries = catalog(language)
             self.assertEqual(len(entries), len(dict(entries)), 'Duplicate localization key')
             self.assertEqual(set(english), set(dict(entries)), language)
             self.assertTrue(all(value.strip() for _, value in entries), language)
 
     def test_translations_preserve_format_arguments(self):
-        for language in ('vi', 'zh-Hans'):
+        for language in ('vi', 'zh-Hans', 'it'):
             translated = dict(catalog(language))
             for key, english in catalog('en'):
                 with self.subTest(language=language, key=key):

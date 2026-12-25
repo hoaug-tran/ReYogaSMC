@@ -198,9 +198,9 @@ UI_IMAGES = {
 }
 
 
-# Render DEBUG fixtures for en/vi/zh-Hans and require the exact expected nonempty PNG set.
+# Render DEBUG fixtures for en/vi/zh-Hans/it and require the exact expected nonempty PNG set.
 # Each language runs in its own process with a private output directory and defaults suite,
-# so the three renders run concurrently. Fixture images verify rendered states, not
+# so the renders run concurrently. Fixture images verify rendered states, not
 # interactive controls or physical device behavior.
 def render_ui(output, environment):
     def render(language):
@@ -229,7 +229,7 @@ def render_ui(output, environment):
             rendered['state'] = 'failed'
         return rendered
 
-    languages = ('en', 'vi', 'zh-Hans')
+    languages = ('en', 'vi', 'zh-Hans', 'it')
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(languages)) as pool:
         results = list(pool.map(render, languages))
     return {'ui-' + language: rendered for language, rendered in zip(languages, results)}

@@ -122,7 +122,7 @@ def shipped(path):
         return True
     localizations = {
         f'{language}.lproj/{name}.strings'
-        for language in ('en', 'vi', 'zh-Hans')
+        for language in ('en', 'vi', 'zh-Hans', 'it')
         for name in ('Localizable', 'InfoPlist')
     }
     return (

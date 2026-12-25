@@ -7,48 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		001DEA4C9FAFDFA6A630BF7F /* HardwareFeedbackPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD23E602CE53C733EEEE98A5 /* HardwareFeedbackPresenter.swift */; };
-		014A45356EFF823BC1733310 /* StorageTemperatureReader.m in Sources */ = {isa = PBXBuildFile; fileRef = 2AB7003E1862EE392BB18C9E /* StorageTemperatureReader.m */; };
-		026489713B5A52F3BE539612 /* ColorPanelPlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 949009770C37F1F576664006 /* ColorPanelPlacement.swift */; };
-		0650CDA9D134A587CA30B274 /* KeyboardSettingsControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDCDBA8DEC417328BF838F76 /* KeyboardSettingsControls.swift */; };
-		0BED0C0BA4C0A5CBEB56834B /* UpdateTransaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49A3C421A0D40F721854B3A1 /* UpdateTransaction.swift */; };
-		0DA030A7F7A5C62C5B73DCFE /* DiagnosticCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ABB5F08FED7C2FD0909A955 /* DiagnosticCollector.swift */; };
-		0E16C99A5995BE1D2CBF4D8F /* SMCTemperatureReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 988386187A9E201555983F69 /* SMCTemperatureReader.swift */; };
-		0FD338D05806476A31F5D5A2 /* DriverConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8B93BE324B7CA3E6F74E385 /* DriverConnection.swift */; };
-		12892F301A63E4662FE1FE61 /* ExportStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 769D6D8B11C3FAD356B5495D /* ExportStatusView.swift */; };
-		1353E1937FB2EB834D53C84B /* SystemMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5027D654C89AA50C0B25F8E /* SystemMetrics.swift */; };
-		1547CFE653D196B31E2C43F5 /* SettingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC4DC1ECAC104FB208EF7810 /* SettingsPage.swift */; };
-		15C6AE573A6B9915FB070F4F /* KeyMappingModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3C9EA426589566F8FC5F896 /* KeyMappingModel.swift */; };
-		17DB11D8F2FC14B02529C6BA /* SupportError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C63B54A14ED3CB8D411C649 /* SupportError.swift */; };
-		2098A1687FF4C04C75FF6322 /* ThinkVPCFan.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B2C5FBB6ECEE2846DFA759DC /* ThinkVPCFan.cpp */; };
-		265FAB97C5E5EA5510047FE9 /* MetricHistoryChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77B3430F95FA1B4B35696CAD /* MetricHistoryChart.swift */; };
-		278955B9813A2CF74828A6EB /* ReYogaReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF29495811AF7EFA0EBF8003 /* ReYogaReviewView.swift */; };
-		284FE6C2CB02F461941D818E /* ThinkVPCACPI.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 388EF8D33CB660803DFF3676 /* ThinkVPCACPI.cpp */; };
-		2B50B624FEC35E9D2A80696E /* SystemMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A28F3128857F0F43AD9AE9 /* SystemMonitor.swift */; };
-		2D4DB0731E8C002822034F70 /* HardwareDiagnosticsExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 699153FC38AB8094CDBD0849 /* HardwareDiagnosticsExporter.swift */; };
-		30B9E74F017DDBFB0956AD16 /* DesktopActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1446AB44123A393272F172CB /* DesktopActions.swift */; };
-		31BFEFAB9BBAB3DD046D3E91 /* OverviewPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C2EDBA9B5976712C8876258 /* OverviewPage.swift */; };
-		33640AFAA2CBF162715F9548 /* EventPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6432BB76321B57C5107DD1FC /* EventPreferences.swift */; };
-		33E256E2F06C82D2DA4FFA38 /* HardwarePreviewSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B84E7390E12DB5B9696963AD /* HardwarePreviewSnapshot.swift */; };
-		378967784791C98330DDFB1B /* EventAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88B6B0C39BC1B85B9550DFD9 /* EventAction.swift */; };
-		37ACD930C038AB5806E5B6F1 /* PerformancePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56FA1DB7EAEFE2E4920958B9 /* PerformancePage.swift */; };
-		38F66692ADE59BB6B9DE2037 /* HardwareCapabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E926D526CA0B408796F360A /* HardwareCapabilities.swift */; };
-		3A1C4E703043EA08EF81B5F1 /* ReYogaVPCDYTC.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 85BF7846FB9F58A0A2C8CA71 /* ReYogaVPCDYTC.cpp */; };
-		3F3F5AF4C777AF7D29B7B5BB /* HardwareFeatureStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65E505960C1AB48B148FB3A4 /* HardwareFeatureStatus.swift */; };
-		3F4A7BF677A040A8FC65D379 /* TelemetrySummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6C2E655824CA033A0DD3A82 /* TelemetrySummary.swift */; };
-		4120B47B8B7AAC3F973FBA15 /* HardwareLightingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F6FCEF071D2B47D5A72EC7D /* HardwareLightingManager.swift */; };
-		4124095A8DA11D612DF754A9 /* IdeaVPCControls.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F1F61ED34DD282433CD563D9 /* IdeaVPCControls.cpp */; };
-		44012586A11DEDED53AB96E1 /* BatterySummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C10B7B098B2209010D0D50A /* BatterySummary.swift */; };
-		447B813D6062B4C1CEE8B34A /* IdeaWMIYoga.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 8E012543B5A9EDE5539FBEE6 /* IdeaWMIYoga.cpp */; };
-		49CA5CDBA66813DD0B3093BC /* LaptopIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = D44A0FF8746E170A33303BA7 /* LaptopIdentity.swift */; };
-		53522C3C7674A95107EE7588 /* SystemHotkeyActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 091AB69B7520B17FFE565CEA /* SystemHotkeyActions.swift */; };
-		575C95408421902C5A8769A0 /* SystemMetricsPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2BB7A244AA18BCE6788CF6E /* SystemMetricsPreview.swift */; };
-		5B7823485F782903FA6FDCAA /* ReYogaBrand.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBA9BCEEA4BC42E715AA657D /* ReYogaBrand.swift */; };
-		5BE643C0781E4CC481C9FA65 /* ReleaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F8CEA94B0D9434B2F36131A /* ReleaseService.swift */; };
-		5EE6FD0D39E0410D2659EA70 /* IdeaVPCTelemetry.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 72899053AEB96C376C59D022 /* IdeaVPCTelemetry.cpp */; };
-		60B9515B2603DFB79118F613 /* ACPIExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 318779C2ED36329E4F9E1F39 /* ACPIExport.swift */; };
-		67563459F14CD0BC58926FEE /* DriverControlTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD48FD6284443FE3B5EA4C24 /* DriverControlTransport.swift */; };
-		6CC73543BB977EC8AE709039 /* FunctionKeyMappingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE081D0531283AFA2AE80813 /* FunctionKeyMappingStore.swift */; };
+        A50000000000000000000001 /* OperationCancellation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000002 /* OperationCancellation.swift */; };
+        A40000000000000000000001 /* ApplicationOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000002 /* ApplicationOptions.swift */; };
+        A30000000000000000000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000002 /* InfoPlist.strings */; };
+        A10000000000000000000003 /* HardwareProfiles in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* HardwareProfiles */; };
 		6F0095B525455F02002C8E1F /* IOBluetooth.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6F8611CD253AA2FA008FB857 /* IOBluetooth.framework */; };
 		6F0095B625455F09002C8E1F /* CoreWLAN.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6F8611E0253AB869008FB857 /* CoreWLAN.framework */; };
 		6F0095B725455F2C002C8E1F /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6F1C709F251473CD007D1DFC /* IOKit.framework */; };
@@ -58,12 +20,8 @@
 		6F05D7E3252E35A000471F57 /* ReYogaSMCUserClientPrivate.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 6F05D7E1252E35A000471F57 /* ReYogaSMCUserClientPrivate.hpp */; };
 		6F08ACE824746B8B00681A63 /* ReYogaWMI.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 6F08ACE724746B8B00681A63 /* ReYogaWMI.hpp */; };
 		6F08ACEA24746B8B00681A63 /* ReYogaWMI.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6F08ACE924746B8B00681A63 /* ReYogaWMI.cpp */; };
-		6F0A987A25343357002F9F65 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F0A987925343357002F9F65 /* AppDelegate.swift */; };
 		6F0A987E25343359002F9F65 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6F0A987D25343359002F9F65 /* Assets.xcassets */; };
 		6F0A988125343359002F9F65 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 6F0A987F25343359002F9F65 /* Main.storyboard */; };
-		6F0A989A25343357002F9F65 /* HardwareManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F0A989C25343357002F9F65 /* HardwareManager.swift */; };
-		6F14956F2580BF7200A3BA83 /* AudioHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F14956E2580BF7200A3BA83 /* AudioHelper.swift */; };
-		6F1BD272BD48BB7EDF11ECE7 /* DriverInstallationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CD67FFDAF987F3090718F87 /* DriverInstallationView.swift */; };
 		6F2D45CC24C9494B00A75751 /* LICENSE in CopyFiles */ = {isa = PBXBuildFile; fileRef = 6F2D45CB24C9494B00A75751 /* LICENSE */; };
 		6F3DA56F2584968A00A498C9 /* FunctionKeyOff.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 6F3DA56D2584968A00A498C9 /* FunctionKeyOff.pdf */; };
 		6F3DA5702584968A00A498C9 /* FunctionKeyOn.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 6F3DA56E2584968A00A498C9 /* FunctionKeyOn.pdf */; };
@@ -72,7 +30,7 @@
 		6F48676324A293A0003AD4CA /* IdeaWMI.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6F48676124A293A0003AD4CA /* IdeaWMI.cpp */; };
 		6F48676424A293A0003AD4CA /* IdeaWMI.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 6F48676224A293A0003AD4CA /* IdeaWMI.hpp */; };
 		6F53F8382564C51F00CC4140 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 6F53F83A2564C51F00CC4140 /* Localizable.strings */; };
-		6F5FA081290679FB00267678 /* Assets/Brand/ReYogaSMC.icns in Resources */ = {isa = PBXBuildFile; fileRef = 6F5FA080290679FB00267678 /* Assets/Brand/ReYogaSMC.icns */; };
+		6F5FA081290679FB00267678 /* ReYogaSMC.icns in Resources */ = {isa = PBXBuildFile; fileRef = 6F5FA080290679FB00267678 /* ReYogaSMC.icns */; };
 		6F64A28325A7FA7D00070265 /* DYVPC.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6F64A28125A7FA7D00070265 /* DYVPC.cpp */; };
 		6F64A28525A7FA7D00070265 /* DYVPC.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 6F64A28225A7FA7D00070265 /* DYVPC.hpp */; };
 		6F6CEDA424BC14C2004D553F /* ThinkVPC.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6F6CEDA224BC14C2004D553F /* ThinkVPC.cpp */; };
@@ -123,9 +81,7 @@
 		6F984C33253E1A8A00629109 /* NotificationCenter.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6F984C32253E1A8A00629109 /* NotificationCenter.framework */; };
 		6F98BCF825532AD300ACFD99 /* ReYogaHIDD.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6F98BCF625532AD300ACFD99 /* ReYogaHIDD.cpp */; };
 		6F98BCFA25532AD300ACFD99 /* ReYogaHIDD.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 6F98BCF725532AD300ACFD99 /* ReYogaHIDD.hpp */; };
-		6FA102B12D00000100215EBB /* IdeaVPCFan.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6FA102B02D00000100215EBB /* IdeaVPCFan.cpp */; };
 		6FA75308253D68C600EBE9D7 /* FunctionKey.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 6FA75307253D68C600EBE9D7 /* FunctionKey.pdf */; };
-		6FB5BE15255521E1001BFDFF /* ThinkFanHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FB5BE14255521E1001BFDFF /* ThinkFanHelper.swift */; };
 		6FB613ED28977075005561EF /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6FB613EC28977074005561EF /* CoreGraphics.framework */; };
 		6FCF7F592474B74800A82B13 /* WMI.h in Headers */ = {isa = PBXBuildFile; fileRef = 6FCF7F572474B74800A82B13 /* WMI.h */; };
 		6FCF7F5A2474B74800A82B13 /* WMI.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6FCF7F582474B74800A82B13 /* WMI.cpp */; };
@@ -133,77 +89,121 @@
 		6FD2BB49247721040018EA36 /* bmfdec.c in Sources */ = {isa = PBXBuildFile; fileRef = 6FD2BB47247721040018EA36 /* bmfdec.c */; };
 		6FD2BB8D247B37A20018EA36 /* bmfparser.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6FD2BB8B247B37A20018EA36 /* bmfparser.cpp */; };
 		6FD2BB8E247B37A20018EA36 /* bmfparser.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 6FD2BB8C247B37A20018EA36 /* bmfparser.hpp */; };
-		6FD44A8853EA889E6EF2FA86 /* ColorWell.swift in Sources */ = {isa = PBXBuildFile; fileRef = B29BF4CD7814EBB8B91F0318 /* ColorWell.swift */; };
-		71432CFDBFD017083A70C687 /* SystemMetricsReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CCB6CD1463F02A56C2A4A11 /* SystemMetricsReader.swift */; };
-		72D92FBC50A6D29470F21554 /* MenuBarControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C0C753F32F8BE72F08B1B1F /* MenuBarControls.swift */; };
-		7300F960BDBFB3B2F354997A /* IdeaWMIBattery.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FA90D5C67C204471138ECF25 /* IdeaWMIBattery.cpp */; };
-		73BE7564B76BAD5CB50113A0 /* RGBColorConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = E47B7DB4C7655892DAEB9176 /* RGBColorConversion.swift */; };
-		74324395C45D5B20CFD612E2 /* UpdateManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06EBD0E4D4F8D1A213C9AF82 /* UpdateManifest.swift */; };
-		752765649AFBB32619A07BF1 /* ReYogaPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2755BF3F24FBF69B90F47E85 /* ReYogaPreferences.swift */; };
-		7549E193CD2ABD8502794F12 /* StatusHUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76F777C03730EAF8222783E8 /* StatusHUD.swift */; };
-		7685A7C2055C341D1812A090 /* PowerProfileID.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56F960C52B97B0789008DD8C /* PowerProfileID.swift */; };
-		7A249454118F67C97BE3ECB1 /* ExportActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 094B6583CFD823D7CDC281B4 /* ExportActivity.swift */; };
-		7FD0FADCA4C3F81E5BAA14BB /* SystemMetricsCSV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E8FB072F5C72E143C65B769 /* SystemMetricsCSV.swift */; };
-		8D05F2F88E135821E1FAE668 /* LiveLogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF029A3CB3B75F51BEA91934 /* LiveLogView.swift */; };
-		8D26D9083CE4E72E32E78A78 /* EFIInstallation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0437E0CB718DBAEC4EDE80F0 /* EFIInstallation.swift */; };
-		8FFB2EE46698D770470EBE36 /* RGBMatchProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = B56D3CCD6967C2279C0F2BCF /* RGBMatchProfile.swift */; };
-		93E861040C7A4391EBA57EF2 /* DriverNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77FF9A594442D60788689706 /* DriverNotifications.swift */; };
-		9540238B8C0F1346AC212B1E /* TelemetryLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 502D98630C185F00C4BEE77D /* TelemetryLayout.swift */; };
-		959555EE814F786B7472AE41 /* HardwareACPIAnalysis.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1F25E36B7094A4797505AC3 /* HardwareACPIAnalysis.swift */; };
-		9B5523A8652532F551C7624E /* DriverEventActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 674AC15C12C9872743394F5C /* DriverEventActions.swift */; };
-		9D68FB893AC0533979C2EDB6 /* ControlComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E860D47A52A0EC301598A9F /* ControlComponents.swift */; };
-		9DEE50856442F66C78300D7D /* LightingControlsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CC48B00D1AA22EC137C4ADA /* LightingControlsPage.swift */; };
-		9F7F463A9C99831279D64087 /* SavedRGBSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37B3786A539E1E6E8314F883 /* SavedRGBSettings.swift */; };
-		A10000000000000000000003 /* HardwareProfiles in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* HardwareProfiles */; };
-		A10000000000000000000005 /* LocalizedKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006 /* LocalizedKey.swift */; };
-		A10000000000000000000007 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* AppTheme.swift */; };
-		A112F666C3F3818FD1EC3381 /* LegionRGBController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F77F88FBDF09E62616E72F1 /* LegionRGBController.swift */; };
-		A20000000000000000000001 /* ThinkPadACPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* ThinkPadACPI.swift */; };
-		A2DFCA49379172D05D539455 /* UpdateArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE12B50B1F86010DC6FF3775 /* UpdateArchive.swift */; };
-		A30000000000000000000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000002 /* InfoPlist.strings */; };
-		A40000000000000000000001 /* ApplicationOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000002 /* ApplicationOptions.swift */; };
-		A50000000000000000000001 /* OperationCancellation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000002 /* OperationCancellation.swift */; };
-		A65C3592BD6BAFB70E65CCDF /* MetricCurve.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BFF232F9E1B87A4903E2146 /* MetricCurve.swift */; };
-		ABBF374794196C49EE0C2AC2 /* ReYogaVPCProperties.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F1649C0601AB19736D5CE35C /* ReYogaVPCProperties.cpp */; };
-		B1630D57F190A639AC9EFAA2 /* IORegistryAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F2EB6463FF2DE1971D0E757 /* IORegistryAccess.swift */; };
-		B2842977E11D34A925715E97 /* UpdateControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64D1DDFD3A064C6B1933E2A0 /* UpdateControlsView.swift */; };
+		6F0A987A25343357002F9F65 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F0A987925343357002F9F65 /* AppDelegate.swift */; };
+		0FD338D05806476A31F5D5A2 /* DriverConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8B93BE324B7CA3E6F74E385 /* DriverConnection.swift */; };
+		EAF67DBCAC76DF48ABBB775D /* ApplicationReviewHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F0A0D17E5C5B7A73263B1C9 /* ApplicationReviewHarness.swift */; };
+		33E256E2F06C82D2DA4FFA38 /* HardwarePreviewSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B84E7390E12DB5B9696963AD /* HardwarePreviewSnapshot.swift */; };
+		278955B9813A2CF74828A6EB /* ReYogaReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF29495811AF7EFA0EBF8003 /* ReYogaReviewView.swift */; };
 		B42D9E7C8F1440A1B5D38201 /* DiagnosticRedaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = B42D9E7C8F1440A1B5D38202 /* DiagnosticRedaction.swift */; };
-		B6886CFA060EB3DC16819A2B /* ReYogaConstants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 393CE87CEC362CF4A6CBC612 /* ReYogaConstants.swift */; };
-		B6D72D453772DBAA013E4B58 /* ThinkVPCControls.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4B7D204BF9D60BE7064A713C /* ThinkVPCControls.cpp */; };
-		B787A9605C4D80E4B7D788B6 /* IdeaVPCIdentity.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5CA801E93F3713A8F9ED7944 /* IdeaVPCIdentity.cpp */; };
-		B80F83415DBA77C32B770971 /* HardwareHotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E6DFDAE8F6AE9A08BA79FAA /* HardwareHotkeyManager.swift */; };
-		B8E002B562A82AFD1BDFC202 /* DiagnosticsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67ACFCDA4222B3AE83F42777 /* DiagnosticsPage.swift */; };
-		B8F208335142E4FE497BC2FA /* KeyMappingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0501ADD979F32387CF433399 /* KeyMappingEngine.swift */; };
+		0DA030A7F7A5C62C5B73DCFE /* DiagnosticCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ABB5F08FED7C2FD0909A955 /* DiagnosticCollector.swift */; };
+		DD04BDC23E9E3A18718C0033 /* DiagnosticLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D90E2B82CE94EE5AC3D47578 /* DiagnosticLog.swift */; };
+		2D4DB0731E8C002822034F70 /* HardwareDiagnosticsExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 699153FC38AB8094CDBD0849 /* HardwareDiagnosticsExporter.swift */; };
+		E4882613F19EA6906C91AAA1 /* DefaultEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B546ACF112DB955CE0C937B8 /* DefaultEvents.swift */; };
+		378967784791C98330DDFB1B /* EventAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88B6B0C39BC1B85B9550DFD9 /* EventAction.swift */; };
+		33640AFAA2CBF162715F9548 /* EventPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6432BB76321B57C5107DD1FC /* EventPreferences.swift */; };
+		60B9515B2603DFB79118F613 /* ACPIExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 318779C2ED36329E4F9E1F39 /* ACPIExport.swift */; };
+		959555EE814F786B7472AE41 /* HardwareACPIAnalysis.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1F25E36B7094A4797505AC3 /* HardwareACPIAnalysis.swift */; };
+		A20000000000000000000001 /* ThinkPadACPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* ThinkPadACPI.swift */; };
+		38F66692ADE59BB6B9DE2037 /* HardwareCapabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E926D526CA0B408796F360A /* HardwareCapabilities.swift */; };
+		7685A7C2055C341D1812A090 /* PowerProfileID.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56F960C52B97B0789008DD8C /* PowerProfileID.swift */; };
+		3F3F5AF4C777AF7D29B7B5BB /* HardwareFeatureStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65E505960C1AB48B148FB3A4 /* HardwareFeatureStatus.swift */; };
 		BFE35B7AE0EDED4B5AEC9A37 /* HardwareSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BAD72AE85F1A118CA785A4F /* HardwareSnapshot.swift */; };
-		C34D0A5D275C3C4EC19C9B52 /* ControlRiskConfirmation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 057EDAD3F351B92D3EEDC294 /* ControlRiskConfirmation.swift */; };
-		C4D21B7A5E0F4F6D9A3B1C03 /* DriverLog.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C4D21B7A5E0F4F6D9A3B1C02 /* DriverLog.cpp */; };
-		C67EF8A8D6207DDABB583346 /* BatteryReportPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FFFF3093625DA2B268B2CDD /* BatteryReportPage.swift */; };
-		CA3F17B7134F90D97D8B97F5 /* IdeaWMIPaper.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 218D79FB8C196B2A451CC66C /* IdeaWMIPaper.cpp */; };
-		CC24162287364F83BD1B9B38 /* SpecialKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7737E7312C034D00AB26578A /* SpecialKeyStore.swift */; };
-		CE02D4883967FEC439D1461F /* DriverEventContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D7F00418ECF723AC2EC33A2 /* DriverEventContext.swift */; };
-		CEE408B3FB44A809AEFD9657 /* WirelessActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDBF85C7026015A16F4445FC /* WirelessActions.swift */; };
-		CF1929E57EE35F223E779931 /* BatterySnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DBD0AE4A5527E6B325AB17C /* BatterySnapshot.swift */; };
 		CFBA2A744748D93555F64FDC /* PowerLimitInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = C584EE1B487B4CC07F265FB4 /* PowerLimitInput.swift */; };
 		D73E0A9C215BCCE30070E43B /* SavedHardwareSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 376FBD090614B171AED6BDE1 /* SavedHardwareSettings.swift */; };
-		DBF7C1663CDD4BAADDD6E908 /* ControlPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C76E85CBAAB0F3C6C2FA9FEE /* ControlPresentation.swift */; };
-		DC9F41E1868BDBDAD9F1D096 /* HardwareControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4BBB5591F0B579AE06BF78E /* HardwareControlsView.swift */; };
-		DD04BDC23E9E3A18718C0033 /* DiagnosticLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D90E2B82CE94EE5AC3D47578 /* DiagnosticLog.swift */; };
-		E0295BDA0F4BD834A1CABE53 /* AppleScriptActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75090157DC8175BFD37DA23C /* AppleScriptActions.swift */; };
+		67563459F14CD0BC58926FEE /* DriverControlTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD48FD6284443FE3B5EA4C24 /* DriverControlTransport.swift */; };
+		CE02D4883967FEC439D1461F /* DriverEventContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D7F00418ECF723AC2EC33A2 /* DriverEventContext.swift */; };
+		93E861040C7A4391EBA57EF2 /* DriverNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77FF9A594442D60788689706 /* DriverNotifications.swift */; };
+		B1630D57F190A639AC9EFAA2 /* IORegistryAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F2EB6463FF2DE1971D0E757 /* IORegistryAccess.swift */; };
+		6FB5BE15255521E1001BFDFF /* ThinkFanHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FB5BE14255521E1001BFDFF /* ThinkFanHelper.swift */; };
+		6F0A989A25343357002F9F65 /* HardwareManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F0A989C25343357002F9F65 /* HardwareManager.swift */; };
+		53522C3C7674A95107EE7588 /* SystemHotkeyActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 091AB69B7520B17FFE565CEA /* SystemHotkeyActions.swift */; };
+		B80F83415DBA77C32B770971 /* HardwareHotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E6DFDAE8F6AE9A08BA79FAA /* HardwareHotkeyManager.swift */; };
+		4120B47B8B7AAC3F973FBA15 /* HardwareLightingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F6FCEF071D2B47D5A72EC7D /* HardwareLightingManager.swift */; };
+		A112F666C3F3818FD1EC3381 /* LegionRGBController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F77F88FBDF09E62616E72F1 /* LegionRGBController.swift */; };
+		8FFB2EE46698D770470EBE36 /* RGBMatchProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = B56D3CCD6967C2279C0F2BCF /* RGBMatchProfile.swift */; };
+		9F7F463A9C99831279D64087 /* SavedRGBSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37B3786A539E1E6E8314F883 /* SavedRGBSettings.swift */; };
 		E09196A7EF11E3425E0495D0 /* HardwareProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 856197165DA114B9E76999F0 /* HardwareProfiles.swift */; };
-		E4882613F19EA6906C91AAA1 /* DefaultEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B546ACF112DB955CE0C937B8 /* DefaultEvents.swift */; };
-		E4B952642EEC1E1367696DE4 /* IASLCompiler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63C61131812B1F1858A2123E /* IASLCompiler.swift */; };
-		E80DD444BF8E54D25E00193D /* IdeaWMIGameZone.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CCE66B5271AF702F017B4488 /* IdeaWMIGameZone.cpp */; };
-		E8432341B040B14339D0F826 /* ACPIExportActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = E78C5FC93AFCE8F7C60DFF3A /* ACPIExportActions.swift */; };
+		49CA5CDBA66813DD0B3093BC /* LaptopIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = D44A0FF8746E170A33303BA7 /* LaptopIdentity.swift */; };
+		CF1929E57EE35F223E779931 /* BatterySnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DBD0AE4A5527E6B325AB17C /* BatterySnapshot.swift */; };
+		0E16C99A5995BE1D2CBF4D8F /* SMCTemperatureReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 988386187A9E201555983F69 /* SMCTemperatureReader.swift */; };
+		752765649AFBB32619A07BF1 /* ReYogaPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2755BF3F24FBF69B90F47E85 /* ReYogaPreferences.swift */; };
+		5BE643C0781E4CC481C9FA65 /* ReleaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F8CEA94B0D9434B2F36131A /* ReleaseService.swift */; };
+		A10000000000000000000005 /* LocalizedKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006 /* LocalizedKey.swift */; };
+		B6886CFA060EB3DC16819A2B /* ReYogaConstants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 393CE87CEC362CF4A6CBC612 /* ReYogaConstants.swift */; };
+		17DB11D8F2FC14B02529C6BA /* SupportError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C63B54A14ED3CB8D411C649 /* SupportError.swift */; };
+		E0295BDA0F4BD834A1CABE53 /* AppleScriptActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75090157DC8175BFD37DA23C /* AppleScriptActions.swift */; };
+		6F14956F2580BF7200A3BA83 /* AudioHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F14956E2580BF7200A3BA83 /* AudioHelper.swift */; };
+		30B9E74F017DDBFB0956AD16 /* DesktopActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1446AB44123A393272F172CB /* DesktopActions.swift */; };
+		CEE408B3FB44A809AEFD9657 /* WirelessActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDBF85C7026015A16F4445FC /* WirelessActions.swift */; };
+		A10000000000000000000007 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* AppTheme.swift */; };
+		44012586A11DEDED53AB96E1 /* BatterySummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C10B7B098B2209010D0D50A /* BatterySummary.swift */; };
+		026489713B5A52F3BE539612 /* ColorPanelPlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 949009770C37F1F576664006 /* ColorPanelPlacement.swift */; };
+		6FD44A8853EA889E6EF2FA86 /* ColorWell.swift in Sources */ = {isa = PBXBuildFile; fileRef = B29BF4CD7814EBB8B91F0318 /* ColorWell.swift */; };
+		9D68FB893AC0533979C2EDB6 /* ControlComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E860D47A52A0EC301598A9F /* ControlComponents.swift */; };
+		F6135160659DBAC651116B2E /* ReportValueRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4D8635FC102425A8470519D /* ReportValueRow.swift */; };
+		5B7823485F782903FA6FDCAA /* ReYogaBrand.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBA9BCEEA4BC42E715AA657D /* ReYogaBrand.swift */; };
+		73BE7564B76BAD5CB50113A0 /* RGBColorConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = E47B7DB4C7655892DAEB9176 /* RGBColorConversion.swift */; };
+		3F4A7BF677A040A8FC65D379 /* TelemetrySummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6C2E655824CA033A0DD3A82 /* TelemetrySummary.swift */; };
+		C67EF8A8D6207DDABB583346 /* BatteryReportPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FFFF3093625DA2B268B2CDD /* BatteryReportPage.swift */; };
+		DBF7C1663CDD4BAADDD6E908 /* ControlPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C76E85CBAAB0F3C6C2FA9FEE /* ControlPresentation.swift */; };
+		C34D0A5D275C3C4EC19C9B52 /* ControlRiskConfirmation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 057EDAD3F351B92D3EEDC294 /* ControlRiskConfirmation.swift */; };
+		F35082863A3AF84141217005 /* CoolingControlsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1629365CBCFC17A47F25ED /* CoolingControlsPage.swift */; };
+		0650CDA9D134A587CA30B274 /* KeyboardSettingsControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDCDBA8DEC417328BF838F76 /* KeyboardSettingsControls.swift */; };
+		B8E002B562A82AFD1BDFC202 /* DiagnosticsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67ACFCDA4222B3AE83F42777 /* DiagnosticsPage.swift */; };
+		DC9F41E1868BDBDAD9F1D096 /* HardwareControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4BBB5591F0B579AE06BF78E /* HardwareControlsView.swift */; };
+		9DEE50856442F66C78300D7D /* LightingControlsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CC48B00D1AA22EC137C4ADA /* LightingControlsPage.swift */; };
+		31BFEFAB9BBAB3DD046D3E91 /* OverviewPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C2EDBA9B5976712C8876258 /* OverviewPage.swift */; };
+		1547CFE653D196B31E2C43F5 /* SettingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC4DC1ECAC104FB208EF7810 /* SettingsPage.swift */; };
 		E8EDDD7DD003E269DD5E4599 /* EventImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C53D3406E4B764585EFB012D /* EventImage.swift */; };
-		EA98EEEF93A6045D0BE29C84 /* UpdateCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46C5EA9D908319EB405191DA /* UpdateCoordinator.swift */; };
-		EAF67DBCAC76DF48ABBB775D /* ApplicationReviewHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F0A0D17E5C5B7A73263B1C9 /* ApplicationReviewHarness.swift */; };
+		7549E193CD2ABD8502794F12 /* StatusHUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76F777C03730EAF8222783E8 /* StatusHUD.swift */; };
+		6FA102B12D00000100215EBB /* IdeaVPCFan.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6FA102B02D00000100215EBB /* IdeaVPCFan.cpp */; };
+		4124095A8DA11D612DF754A9 /* IdeaVPCControls.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F1F61ED34DD282433CD563D9 /* IdeaVPCControls.cpp */; };
+		B787A9605C4D80E4B7D788B6 /* IdeaVPCIdentity.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5CA801E93F3713A8F9ED7944 /* IdeaVPCIdentity.cpp */; };
+		5EE6FD0D39E0410D2659EA70 /* IdeaVPCTelemetry.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 72899053AEB96C376C59D022 /* IdeaVPCTelemetry.cpp */; };
+		284FE6C2CB02F461941D818E /* ThinkVPCACPI.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 388EF8D33CB660803DFF3676 /* ThinkVPCACPI.cpp */; };
+		B6D72D453772DBAA013E4B58 /* ThinkVPCControls.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4B7D204BF9D60BE7064A713C /* ThinkVPCControls.cpp */; };
+		2098A1687FF4C04C75FF6322 /* ThinkVPCFan.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B2C5FBB6ECEE2846DFA759DC /* ThinkVPCFan.cpp */; };
+		3A1C4E703043EA08EF81B5F1 /* ReYogaVPCDYTC.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 85BF7846FB9F58A0A2C8CA71 /* ReYogaVPCDYTC.cpp */; };
+		C4D21B7A5E0F4F6D9A3B1C03 /* DriverLog.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C4D21B7A5E0F4F6D9A3B1C02 /* DriverLog.cpp */; };
+		ABBF374794196C49EE0C2AC2 /* ReYogaVPCProperties.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F1649C0601AB19736D5CE35C /* ReYogaVPCProperties.cpp */; };
+		7300F960BDBFB3B2F354997A /* IdeaWMIBattery.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FA90D5C67C204471138ECF25 /* IdeaWMIBattery.cpp */; };
+		E80DD444BF8E54D25E00193D /* IdeaWMIGameZone.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CCE66B5271AF702F017B4488 /* IdeaWMIGameZone.cpp */; };
+		CA3F17B7134F90D97D8B97F5 /* IdeaWMIPaper.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 218D79FB8C196B2A451CC66C /* IdeaWMIPaper.cpp */; };
+		F537B4A62488AA24E8B6EA76 /* IdeaWMISuperRes.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D995142920079362CE8E567B /* IdeaWMISuperRes.cpp */; };
+		447B813D6062B4C1CEE8B34A /* IdeaWMIYoga.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 8E012543B5A9EDE5539FBEE6 /* IdeaWMIYoga.cpp */; };
+		E4B952642EEC1E1367696DE4 /* IASLCompiler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63C61131812B1F1858A2123E /* IASLCompiler.swift */; };
+		E8432341B040B14339D0F826 /* ACPIExportActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = E78C5FC93AFCE8F7C60DFF3A /* ACPIExportActions.swift */; };
+		001DEA4C9FAFDFA6A630BF7F /* HardwareFeedbackPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD23E602CE53C733EEEE98A5 /* HardwareFeedbackPresenter.swift */; };
+		F8A5A24CFE35511AEBD9C727 /* HardwareFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = B91320EBA18E5CD5E972A754 /* HardwareFeedback.swift */; };
 		EFD0AA5710F384BCED28D202 /* HotkeyPermissionActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 857C83A2AA1CBBF8AD41946F /* HotkeyPermissionActions.swift */; };
+		9B5523A8652532F551C7624E /* DriverEventActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 674AC15C12C9872743394F5C /* DriverEventActions.swift */; };
 		F22000000000000000000001 /* FanAuthorization.swift in Sources */ = {isa = PBXBuildFile; fileRef = F22000000000000000000002 /* FanAuthorization.swift */; };
 		F22000000000000000000003 /* FanAuthorizationClient.m in Sources */ = {isa = PBXBuildFile; fileRef = F22000000000000000000004 /* FanAuthorizationClient.m */; };
-		F35082863A3AF84141217005 /* CoolingControlsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1629365CBCFC17A47F25ED /* CoolingControlsPage.swift */; };
-		F537B4A62488AA24E8B6EA76 /* IdeaWMISuperRes.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D995142920079362CE8E567B /* IdeaWMISuperRes.cpp */; };
-		F6135160659DBAC651116B2E /* ReportValueRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4D8635FC102425A8470519D /* ReportValueRow.swift */; };
-		F8A5A24CFE35511AEBD9C727 /* HardwareFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = B91320EBA18E5CD5E972A754 /* HardwareFeedback.swift */; };
+		7A249454118F67C97BE3ECB1 /* ExportActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 094B6583CFD823D7CDC281B4 /* ExportActivity.swift */; };
+		12892F301A63E4662FE1FE61 /* ExportStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 769D6D8B11C3FAD356B5495D /* ExportStatusView.swift */; };
+		8D05F2F88E135821E1FAE668 /* LiveLogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF029A3CB3B75F51BEA91934 /* LiveLogView.swift */; };
+		1353E1937FB2EB834D53C84B /* SystemMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5027D654C89AA50C0B25F8E /* SystemMetrics.swift */; };
+		71432CFDBFD017083A70C687 /* SystemMetricsReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CCB6CD1463F02A56C2A4A11 /* SystemMetricsReader.swift */; };
+		2B50B624FEC35E9D2A80696E /* SystemMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A28F3128857F0F43AD9AE9 /* SystemMonitor.swift */; };
+		265FAB97C5E5EA5510047FE9 /* MetricHistoryChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77B3430F95FA1B4B35696CAD /* MetricHistoryChart.swift */; };
+		37ACD930C038AB5806E5B6F1 /* PerformancePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56FA1DB7EAEFE2E4920958B9 /* PerformancePage.swift */; };
+		575C95408421902C5A8769A0 /* SystemMetricsPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2BB7A244AA18BCE6788CF6E /* SystemMetricsPreview.swift */; };
+		8D26D9083CE4E72E32E78A78 /* EFIInstallation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0437E0CB718DBAEC4EDE80F0 /* EFIInstallation.swift */; };
+		6F1BD272BD48BB7EDF11ECE7 /* DriverInstallationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CD67FFDAF987F3090718F87 /* DriverInstallationView.swift */; };
+		72D92FBC50A6D29470F21554 /* MenuBarControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C0C753F32F8BE72F08B1B1F /* MenuBarControls.swift */; };
+		9540238B8C0F1346AC212B1E /* TelemetryLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 502D98630C185F00C4BEE77D /* TelemetryLayout.swift */; };
+		A65C3592BD6BAFB70E65CCDF /* MetricCurve.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BFF232F9E1B87A4903E2146 /* MetricCurve.swift */; };
+		7FD0FADCA4C3F81E5BAA14BB /* SystemMetricsCSV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E8FB072F5C72E143C65B769 /* SystemMetricsCSV.swift */; };
+		74324395C45D5B20CFD612E2 /* UpdateManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06EBD0E4D4F8D1A213C9AF82 /* UpdateManifest.swift */; };
+		0BED0C0BA4C0A5CBEB56834B /* UpdateTransaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49A3C421A0D40F721854B3A1 /* UpdateTransaction.swift */; };
+		EA98EEEF93A6045D0BE29C84 /* UpdateCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46C5EA9D908319EB405191DA /* UpdateCoordinator.swift */; };
+		B2842977E11D34A925715E97 /* UpdateControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64D1DDFD3A064C6B1933E2A0 /* UpdateControlsView.swift */; };
+		014A45356EFF823BC1733310 /* StorageTemperatureReader.m in Sources */ = {isa = PBXBuildFile; fileRef = 2AB7003E1862EE392BB18C9E /* StorageTemperatureReader.m */; };
+		A2DFCA49379172D05D539455 /* UpdateArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE12B50B1F86010DC6FF3775 /* UpdateArchive.swift */; };
+		CC24162287364F83BD1B9B38 /* SpecialKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7737E7312C034D00AB26578A /* SpecialKeyStore.swift */; };
+		15C6AE573A6B9915FB070F4F /* KeyMappingModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3C9EA426589566F8FC5F896 /* KeyMappingModel.swift */; };
+		B8F208335142E4FE497BC2FA /* KeyMappingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0501ADD979F32387CF433399 /* KeyMappingEngine.swift */; };
+		6CC73543BB977EC8AE709039 /* FunctionKeyMappingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE081D0531283AFA2AE80813 /* FunctionKeyMappingStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -255,53 +255,18 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		0437E0CB718DBAEC4EDE80F0 /* EFIInstallation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EFIInstallation.swift; sourceTree = "<group>"; };
-		0501ADD979F32387CF433399 /* KeyMappingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMappingEngine.swift; sourceTree = "<group>"; };
-		057EDAD3F351B92D3EEDC294 /* ControlRiskConfirmation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlRiskConfirmation.swift; sourceTree = "<group>"; };
-		06EBD0E4D4F8D1A213C9AF82 /* UpdateManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateManifest.swift; sourceTree = "<group>"; };
-		091AB69B7520B17FFE565CEA /* SystemHotkeyActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemHotkeyActions.swift; sourceTree = "<group>"; };
-		094B6583CFD823D7CDC281B4 /* ExportActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportActivity.swift; sourceTree = "<group>"; };
-		0CC48B00D1AA22EC137C4ADA /* LightingControlsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightingControlsPage.swift; sourceTree = "<group>"; };
-		0CCB6CD1463F02A56C2A4A11 /* SystemMetricsReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMetricsReader.swift; sourceTree = "<group>"; };
-		0DBD0AE4A5527E6B325AB17C /* BatterySnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatterySnapshot.swift; sourceTree = "<group>"; };
-		1446AB44123A393272F172CB /* DesktopActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopActions.swift; sourceTree = "<group>"; };
-		1BFF232F9E1B87A4903E2146 /* MetricCurve.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricCurve.swift; sourceTree = "<group>"; };
-		1F8CEA94B0D9434B2F36131A /* ReleaseService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseService.swift; sourceTree = "<group>"; };
-		218D79FB8C196B2A451CC66C /* IdeaWMIPaper.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaWMIPaper.cpp; sourceTree = "<group>"; };
-		2755BF3F24FBF69B90F47E85 /* ReYogaPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReYogaPreferences.swift; sourceTree = "<group>"; };
-		2AB7003E1862EE392BB18C9E /* StorageTemperatureReader.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = StorageTemperatureReader.m; sourceTree = "<group>"; };
-		2FFFF3093625DA2B268B2CDD /* BatteryReportPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryReportPage.swift; sourceTree = "<group>"; };
-		318779C2ED36329E4F9E1F39 /* ACPIExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACPIExport.swift; sourceTree = "<group>"; };
-		376FBD090614B171AED6BDE1 /* SavedHardwareSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedHardwareSettings.swift; sourceTree = "<group>"; };
-		37B3786A539E1E6E8314F883 /* SavedRGBSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedRGBSettings.swift; sourceTree = "<group>"; };
-		388EF8D33CB660803DFF3676 /* ThinkVPCACPI.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ThinkVPCACPI.cpp; sourceTree = "<group>"; };
-		393CE87CEC362CF4A6CBC612 /* ReYogaConstants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReYogaConstants.swift; sourceTree = "<group>"; };
-		3C0C753F32F8BE72F08B1B1F /* MenuBarControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarControls.swift; sourceTree = "<group>"; };
-		46C5EA9D908319EB405191DA /* UpdateCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateCoordinator.swift; sourceTree = "<group>"; };
-		49A3C421A0D40F721854B3A1 /* UpdateTransaction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateTransaction.swift; sourceTree = "<group>"; };
-		4B7D204BF9D60BE7064A713C /* ThinkVPCControls.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ThinkVPCControls.cpp; sourceTree = "<group>"; };
-		4C37A13B30DD943C0063F901 /* it */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = it; path = it.lproj/Main.strings; sourceTree = "<group>"; };
-		4C37A13C30DD943C0063F901 /* it */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = it; path = it.lproj/Localizable.strings; sourceTree = "<group>"; };
-		4C37A13D30DD943C0063F901 /* it */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = it; path = it.lproj/InfoPlist.strings; sourceTree = "<group>"; };
-		4CD67FFDAF987F3090718F87 /* DriverInstallationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverInstallationView.swift; sourceTree = "<group>"; };
-		4E8FB072F5C72E143C65B769 /* SystemMetricsCSV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMetricsCSV.swift; sourceTree = "<group>"; };
-		4F6FCEF071D2B47D5A72EC7D /* HardwareLightingManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareLightingManager.swift; sourceTree = "<group>"; };
-		4F77F88FBDF09E62616E72F1 /* LegionRGBController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegionRGBController.swift; sourceTree = "<group>"; };
-		502D98630C185F00C4BEE77D /* TelemetryLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryLayout.swift; sourceTree = "<group>"; };
-		56F960C52B97B0789008DD8C /* PowerProfileID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerProfileID.swift; sourceTree = "<group>"; };
-		56FA1DB7EAEFE2E4920958B9 /* PerformancePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformancePage.swift; sourceTree = "<group>"; };
-		5CA801E93F3713A8F9ED7944 /* IdeaVPCIdentity.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaVPCIdentity.cpp; sourceTree = "<group>"; };
-		5D42F520686752B1617C94B6 /* ControlRequest.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = ControlRequest.hpp; sourceTree = "<group>"; };
-		5F2EB6463FF2DE1971D0E757 /* IORegistryAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IORegistryAccess.swift; sourceTree = "<group>"; };
-		63C61131812B1F1858A2123E /* IASLCompiler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IASLCompiler.swift; sourceTree = "<group>"; };
-		6432BB76321B57C5107DD1FC /* EventPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventPreferences.swift; sourceTree = "<group>"; };
-		64D1DDFD3A064C6B1933E2A0 /* UpdateControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateControlsView.swift; sourceTree = "<group>"; };
-		65E505960C1AB48B148FB3A4 /* HardwareFeatureStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareFeatureStatus.swift; sourceTree = "<group>"; };
-		674AC15C12C9872743394F5C /* DriverEventActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverEventActions.swift; sourceTree = "<group>"; };
-		67ACFCDA4222B3AE83F42777 /* DiagnosticsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsPage.swift; sourceTree = "<group>"; };
-		699153FC38AB8094CDBD0849 /* HardwareDiagnosticsExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareDiagnosticsExporter.swift; sourceTree = "<group>"; };
-		6C63B54A14ED3CB8D411C649 /* SupportError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportError.swift; sourceTree = "<group>"; };
-		6E926D526CA0B408796F360A /* HardwareCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareCapabilities.swift; sourceTree = "<group>"; };
+        A50000000000000000000002 /* OperationCancellation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperationCancellation.swift; sourceTree = "<group>"; };
+        A40000000000000000000002 /* ApplicationOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationOptions.swift; sourceTree = "<group>"; };
+        A40000000000000000000003 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
+        A40000000000000000000004 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+        A60000000000000000000001 /* it */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = it; path = it.lproj/Localizable.strings; sourceTree = "<group>"; };
+        A60000000000000000000002 /* it */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = it; path = it.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+        D03FAD9100BB41B4A07CBC7C /* FirmwareIdentity.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = FirmwareIdentity.hpp; sourceTree = "<group>"; };
+        8AEFF9521DE8C2C2B046AB59 /* SensorDescriptors.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = SensorDescriptors.hpp; sourceTree = "<group>"; };
+        5D42F520686752B1617C94B6 /* ControlRequest.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = ControlRequest.hpp; sourceTree = "<group>"; };
+        A30000000000000000000003 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+        A30000000000000000000004 /* vi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = vi; path = vi.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+        A10000000000000000000004 /* HardwareProfiles */ = {isa = PBXFileReference; lastKnownFileType = folder; path = HardwareProfiles; sourceTree = SOURCE_ROOT; };
 		6F05D7E0252E35A000471F57 /* ReYogaSMCUserClient.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ReYogaSMCUserClient.cpp; sourceTree = "<group>"; };
 		6F05D7E1252E35A000471F57 /* ReYogaSMCUserClientPrivate.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = ReYogaSMCUserClientPrivate.hpp; sourceTree = "<group>"; };
 		6F05D7F125300CDE00471F57 /* libkmod.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libkmod.a; path = MacKernelSDK/Library/x86_64/libkmod.a; sourceTree = "<group>"; };
@@ -310,12 +275,9 @@
 		6F08ACE924746B8B00681A63 /* ReYogaWMI.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ReYogaWMI.cpp; sourceTree = "<group>"; };
 		6F08ACEB24746B8B00681A63 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		6F0A987725343357002F9F65 /* ReYogaSMC.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ReYogaSMC.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		6F0A987925343357002F9F65 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		6F0A987D25343359002F9F65 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6F0A988025343359002F9F65 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		6F0A988225343359002F9F65 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		6F0A989C25343357002F9F65 /* HardwareManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareManager.swift; sourceTree = "<group>"; };
-		6F14956E2580BF7200A3BA83 /* AudioHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioHelper.swift; sourceTree = "<group>"; };
 		6F1C709F251473CD007D1DFC /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = System/Library/Frameworks/IOKit.framework; sourceTree = SDKROOT; };
 		6F1C70A1251473DF007D1DFC /* CoreFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreFoundation.framework; path = System/Library/Frameworks/CoreFoundation.framework; sourceTree = SDKROOT; };
 		6F1C70A3251473E7007D1DFC /* AppKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppKit.framework; path = System/Library/Frameworks/AppKit.framework; sourceTree = SDKROOT; };
@@ -328,7 +290,7 @@
 		6F48676224A293A0003AD4CA /* IdeaWMI.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = IdeaWMI.hpp; sourceTree = "<group>"; };
 		6F53F8392564C51F00CC4140 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		6F53F83B2564C51F00CC4140 /* vi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = vi; path = vi.lproj/Localizable.strings; sourceTree = "<group>"; };
-		6F5FA080290679FB00267678 /* Assets/Brand/ReYogaSMC.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = Assets/Brand/ReYogaSMC.icns; sourceTree = SOURCE_ROOT; };
+		6F5FA080290679FB00267678 /* ReYogaSMC.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = Assets/Brand/ReYogaSMC.icns; sourceTree = SOURCE_ROOT; };
 		6F64A28125A7FA7D00070265 /* DYVPC.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = DYVPC.cpp; sourceTree = "<group>"; };
 		6F64A28225A7FA7D00070265 /* DYVPC.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = DYVPC.hpp; sourceTree = "<group>"; };
 		6F6CEDA224BC14C2004D553F /* ThinkVPC.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ThinkVPC.cpp; sourceTree = "<group>"; };
@@ -388,101 +350,138 @@
 		6F98BCF625532AD300ACFD99 /* ReYogaHIDD.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ReYogaHIDD.cpp; sourceTree = "<group>"; };
 		6F98BCF725532AD300ACFD99 /* ReYogaHIDD.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = ReYogaHIDD.hpp; sourceTree = "<group>"; };
 		6F9B2AB124D2ADD800005C16 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
-		6FA102B02D00000100215EBB /* IdeaVPCFan.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaVPCFan.cpp; sourceTree = "<group>"; };
 		6FA75307253D68C600EBE9D7 /* FunctionKey.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = FunctionKey.pdf; sourceTree = "<group>"; };
-		6FB5BE14255521E1001BFDFF /* ThinkFanHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThinkFanHelper.swift; sourceTree = "<group>"; };
 		6FB613EC28977074005561EF /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
 		6FCF7F572474B74800A82B13 /* WMI.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WMI.h; sourceTree = "<group>"; };
 		6FCF7F582474B74800A82B13 /* WMI.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WMI.cpp; sourceTree = "<group>"; };
 		6FCF7F5B2474B89000A82B13 /* common.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = common.h; sourceTree = "<group>"; };
-		6FD083002537E87400491976 /* ReYogaSMC-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "ReYogaSMC-Bridging-Header.h"; sourceTree = "<group>"; };
 		6FD2BB47247721040018EA36 /* bmfdec.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bmfdec.c; sourceTree = "<group>"; };
 		6FD2BB8B247B37A20018EA36 /* bmfparser.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = bmfparser.cpp; sourceTree = "<group>"; };
 		6FD2BB8C247B37A20018EA36 /* bmfparser.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = bmfparser.hpp; sourceTree = "<group>"; };
 		6FE3698824F76A5D008B29E4 /* DYTC.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DYTC.h; sourceTree = "<group>"; };
-		72899053AEB96C376C59D022 /* IdeaVPCTelemetry.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaVPCTelemetry.cpp; sourceTree = "<group>"; };
-		75090157DC8175BFD37DA23C /* AppleScriptActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleScriptActions.swift; sourceTree = "<group>"; };
-		769D6D8B11C3FAD356B5495D /* ExportStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportStatusView.swift; sourceTree = "<group>"; };
-		76F777C03730EAF8222783E8 /* StatusHUD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusHUD.swift; sourceTree = "<group>"; };
-		7737E7312C034D00AB26578A /* SpecialKeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpecialKeyStore.swift; sourceTree = "<group>"; };
-		77A29AF4DE3EF3FCA2E1724B /* StorageTemperatureReader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = StorageTemperatureReader.h; sourceTree = "<group>"; };
-		77B3430F95FA1B4B35696CAD /* MetricHistoryChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricHistoryChart.swift; sourceTree = "<group>"; };
-		77FF9A594442D60788689706 /* DriverNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverNotifications.swift; sourceTree = "<group>"; };
-		7D7F00418ECF723AC2EC33A2 /* DriverEventContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverEventContext.swift; sourceTree = "<group>"; };
-		7E860D47A52A0EC301598A9F /* ControlComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlComponents.swift; sourceTree = "<group>"; };
-		856197165DA114B9E76999F0 /* HardwareProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareProfiles.swift; sourceTree = "<group>"; };
-		857C83A2AA1CBBF8AD41946F /* HotkeyPermissionActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyPermissionActions.swift; sourceTree = "<group>"; };
-		85BF7846FB9F58A0A2C8CA71 /* ReYogaVPCDYTC.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ReYogaVPCDYTC.cpp; sourceTree = "<group>"; };
-		88B6B0C39BC1B85B9550DFD9 /* EventAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventAction.swift; sourceTree = "<group>"; };
-		8AEFF9521DE8C2C2B046AB59 /* SensorDescriptors.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = SensorDescriptors.hpp; sourceTree = "<group>"; };
-		8C10B7B098B2209010D0D50A /* BatterySummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatterySummary.swift; sourceTree = "<group>"; };
-		8C2EDBA9B5976712C8876258 /* OverviewPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewPage.swift; sourceTree = "<group>"; };
-		8E012543B5A9EDE5539FBEE6 /* IdeaWMIYoga.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaWMIYoga.cpp; sourceTree = "<group>"; };
-		8E6DFDAE8F6AE9A08BA79FAA /* HardwareHotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareHotkeyManager.swift; sourceTree = "<group>"; };
-		8F0A0D17E5C5B7A73263B1C9 /* ApplicationReviewHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationReviewHarness.swift; sourceTree = "<group>"; };
-		949009770C37F1F576664006 /* ColorPanelPlacement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorPanelPlacement.swift; sourceTree = "<group>"; };
-		988386187A9E201555983F69 /* SMCTemperatureReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SMCTemperatureReader.swift; sourceTree = "<group>"; };
-		9ABB5F08FED7C2FD0909A955 /* DiagnosticCollector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticCollector.swift; sourceTree = "<group>"; };
-		9BAD72AE85F1A118CA785A4F /* HardwareSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareSnapshot.swift; sourceTree = "<group>"; };
-		A10000000000000000000004 /* HardwareProfiles */ = {isa = PBXFileReference; lastKnownFileType = folder; path = HardwareProfiles; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000006 /* LocalizedKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedKey.swift; sourceTree = "<group>"; };
-		A10000000000000000000008 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
 		A10000000000000000000010 /* ControlValidation.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = ControlValidation.hpp; sourceTree = "<group>"; };
 		A10000000000000000000011 /* ReYogaFirmwareProfiles.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = ReYogaFirmwareProfiles.hpp; sourceTree = "<group>"; };
-		A20000000000000000000002 /* ThinkPadACPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThinkPadACPI.swift; sourceTree = "<group>"; };
-		A30000000000000000000003 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
-		A30000000000000000000004 /* vi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = vi; path = vi.lproj/InfoPlist.strings; sourceTree = "<group>"; };
-		A40000000000000000000002 /* ApplicationOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationOptions.swift; sourceTree = "<group>"; };
-		A40000000000000000000003 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
-		A40000000000000000000004 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
-		A4D8635FC102425A8470519D /* ReportValueRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportValueRow.swift; sourceTree = "<group>"; };
-		A50000000000000000000002 /* OperationCancellation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperationCancellation.swift; sourceTree = "<group>"; };
-		A66102FD30783968F66AB859 /* Update.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Update.xcconfig; sourceTree = "<group>"; };
-		AC1629365CBCFC17A47F25ED /* CoolingControlsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoolingControlsPage.swift; sourceTree = "<group>"; };
-		AC4DC1ECAC104FB208EF7810 /* SettingsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPage.swift; sourceTree = "<group>"; };
-		AD23E602CE53C733EEEE98A5 /* HardwareFeedbackPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareFeedbackPresenter.swift; sourceTree = "<group>"; };
-		B29BF4CD7814EBB8B91F0318 /* ColorWell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorWell.swift; sourceTree = "<group>"; };
-		B2C5FBB6ECEE2846DFA759DC /* ThinkVPCFan.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ThinkVPCFan.cpp; sourceTree = "<group>"; };
-		B42D9E7C8F1440A1B5D38202 /* DiagnosticRedaction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticRedaction.swift; sourceTree = "<group>"; };
-		B546ACF112DB955CE0C937B8 /* DefaultEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DefaultEvents.swift; sourceTree = "<group>"; };
-		B56D3CCD6967C2279C0F2BCF /* RGBMatchProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RGBMatchProfile.swift; sourceTree = "<group>"; };
+		6F0A987925343357002F9F65 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		F8B93BE324B7CA3E6F74E385 /* DriverConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverConnection.swift; sourceTree = "<group>"; };
+		8F0A0D17E5C5B7A73263B1C9 /* ApplicationReviewHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationReviewHarness.swift; sourceTree = "<group>"; };
 		B84E7390E12DB5B9696963AD /* HardwarePreviewSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwarePreviewSnapshot.swift; sourceTree = "<group>"; };
-		B91320EBA18E5CD5E972A754 /* HardwareFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareFeedback.swift; sourceTree = "<group>"; };
 		BF29495811AF7EFA0EBF8003 /* ReYogaReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReYogaReviewView.swift; sourceTree = "<group>"; };
-		C3C9EA426589566F8FC5F896 /* KeyMappingModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMappingModel.swift; sourceTree = "<group>"; };
+		B42D9E7C8F1440A1B5D38202 /* DiagnosticRedaction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticRedaction.swift; sourceTree = "<group>"; };
+		9ABB5F08FED7C2FD0909A955 /* DiagnosticCollector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticCollector.swift; sourceTree = "<group>"; };
+		D90E2B82CE94EE5AC3D47578 /* DiagnosticLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticLog.swift; sourceTree = "<group>"; };
+		699153FC38AB8094CDBD0849 /* HardwareDiagnosticsExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareDiagnosticsExporter.swift; sourceTree = "<group>"; };
+		B546ACF112DB955CE0C937B8 /* DefaultEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DefaultEvents.swift; sourceTree = "<group>"; };
+		88B6B0C39BC1B85B9550DFD9 /* EventAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventAction.swift; sourceTree = "<group>"; };
+		6432BB76321B57C5107DD1FC /* EventPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventPreferences.swift; sourceTree = "<group>"; };
+		318779C2ED36329E4F9E1F39 /* ACPIExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACPIExport.swift; sourceTree = "<group>"; };
+		F1F25E36B7094A4797505AC3 /* HardwareACPIAnalysis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareACPIAnalysis.swift; sourceTree = "<group>"; };
+		A20000000000000000000002 /* ThinkPadACPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThinkPadACPI.swift; sourceTree = "<group>"; };
+		6E926D526CA0B408796F360A /* HardwareCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareCapabilities.swift; sourceTree = "<group>"; };
+		56F960C52B97B0789008DD8C /* PowerProfileID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerProfileID.swift; sourceTree = "<group>"; };
+		65E505960C1AB48B148FB3A4 /* HardwareFeatureStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareFeatureStatus.swift; sourceTree = "<group>"; };
+		9BAD72AE85F1A118CA785A4F /* HardwareSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareSnapshot.swift; sourceTree = "<group>"; };
+		C584EE1B487B4CC07F265FB4 /* PowerLimitInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerLimitInput.swift; sourceTree = "<group>"; };
+		376FBD090614B171AED6BDE1 /* SavedHardwareSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedHardwareSettings.swift; sourceTree = "<group>"; };
+		FD48FD6284443FE3B5EA4C24 /* DriverControlTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverControlTransport.swift; sourceTree = "<group>"; };
+		7D7F00418ECF723AC2EC33A2 /* DriverEventContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverEventContext.swift; sourceTree = "<group>"; };
+		77FF9A594442D60788689706 /* DriverNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverNotifications.swift; sourceTree = "<group>"; };
+		5F2EB6463FF2DE1971D0E757 /* IORegistryAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IORegistryAccess.swift; sourceTree = "<group>"; };
+		6FB5BE14255521E1001BFDFF /* ThinkFanHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThinkFanHelper.swift; sourceTree = "<group>"; };
+		6F0A989C25343357002F9F65 /* HardwareManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareManager.swift; sourceTree = "<group>"; };
+		091AB69B7520B17FFE565CEA /* SystemHotkeyActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemHotkeyActions.swift; sourceTree = "<group>"; };
+		8E6DFDAE8F6AE9A08BA79FAA /* HardwareHotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareHotkeyManager.swift; sourceTree = "<group>"; };
+		4F6FCEF071D2B47D5A72EC7D /* HardwareLightingManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareLightingManager.swift; sourceTree = "<group>"; };
+		4F77F88FBDF09E62616E72F1 /* LegionRGBController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegionRGBController.swift; sourceTree = "<group>"; };
+		B56D3CCD6967C2279C0F2BCF /* RGBMatchProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RGBMatchProfile.swift; sourceTree = "<group>"; };
+		37B3786A539E1E6E8314F883 /* SavedRGBSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedRGBSettings.swift; sourceTree = "<group>"; };
+		856197165DA114B9E76999F0 /* HardwareProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareProfiles.swift; sourceTree = "<group>"; };
+		D44A0FF8746E170A33303BA7 /* LaptopIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaptopIdentity.swift; sourceTree = "<group>"; };
+		0DBD0AE4A5527E6B325AB17C /* BatterySnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatterySnapshot.swift; sourceTree = "<group>"; };
+		988386187A9E201555983F69 /* SMCTemperatureReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SMCTemperatureReader.swift; sourceTree = "<group>"; };
+		2755BF3F24FBF69B90F47E85 /* ReYogaPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReYogaPreferences.swift; sourceTree = "<group>"; };
+		1F8CEA94B0D9434B2F36131A /* ReleaseService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseService.swift; sourceTree = "<group>"; };
+		A10000000000000000000006 /* LocalizedKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedKey.swift; sourceTree = "<group>"; };
+		393CE87CEC362CF4A6CBC612 /* ReYogaConstants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReYogaConstants.swift; sourceTree = "<group>"; };
+		6C63B54A14ED3CB8D411C649 /* SupportError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportError.swift; sourceTree = "<group>"; };
+		75090157DC8175BFD37DA23C /* AppleScriptActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleScriptActions.swift; sourceTree = "<group>"; };
+		6F14956E2580BF7200A3BA83 /* AudioHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioHelper.swift; sourceTree = "<group>"; };
+		1446AB44123A393272F172CB /* DesktopActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopActions.swift; sourceTree = "<group>"; };
+		CDBF85C7026015A16F4445FC /* WirelessActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirelessActions.swift; sourceTree = "<group>"; };
+		A10000000000000000000008 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
+		8C10B7B098B2209010D0D50A /* BatterySummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatterySummary.swift; sourceTree = "<group>"; };
+		949009770C37F1F576664006 /* ColorPanelPlacement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorPanelPlacement.swift; sourceTree = "<group>"; };
+		B29BF4CD7814EBB8B91F0318 /* ColorWell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorWell.swift; sourceTree = "<group>"; };
+		7E860D47A52A0EC301598A9F /* ControlComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlComponents.swift; sourceTree = "<group>"; };
+		A4D8635FC102425A8470519D /* ReportValueRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportValueRow.swift; sourceTree = "<group>"; };
+		EBA9BCEEA4BC42E715AA657D /* ReYogaBrand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReYogaBrand.swift; sourceTree = "<group>"; };
+		E47B7DB4C7655892DAEB9176 /* RGBColorConversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RGBColorConversion.swift; sourceTree = "<group>"; };
+		C6C2E655824CA033A0DD3A82 /* TelemetrySummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetrySummary.swift; sourceTree = "<group>"; };
+		2FFFF3093625DA2B268B2CDD /* BatteryReportPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryReportPage.swift; sourceTree = "<group>"; };
+		C76E85CBAAB0F3C6C2FA9FEE /* ControlPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPresentation.swift; sourceTree = "<group>"; };
+		057EDAD3F351B92D3EEDC294 /* ControlRiskConfirmation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlRiskConfirmation.swift; sourceTree = "<group>"; };
+		AC1629365CBCFC17A47F25ED /* CoolingControlsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoolingControlsPage.swift; sourceTree = "<group>"; };
+		FDCDBA8DEC417328BF838F76 /* KeyboardSettingsControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSettingsControls.swift; sourceTree = "<group>"; };
+		67ACFCDA4222B3AE83F42777 /* DiagnosticsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsPage.swift; sourceTree = "<group>"; };
 		C4BBB5591F0B579AE06BF78E /* HardwareControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareControlsView.swift; sourceTree = "<group>"; };
+		0CC48B00D1AA22EC137C4ADA /* LightingControlsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightingControlsPage.swift; sourceTree = "<group>"; };
+		8C2EDBA9B5976712C8876258 /* OverviewPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewPage.swift; sourceTree = "<group>"; };
+		AC4DC1ECAC104FB208EF7810 /* SettingsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPage.swift; sourceTree = "<group>"; };
+		C53D3406E4B764585EFB012D /* EventImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventImage.swift; sourceTree = "<group>"; };
+		76F777C03730EAF8222783E8 /* StatusHUD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusHUD.swift; sourceTree = "<group>"; };
+		6FD083002537E87400491976 /* ReYogaSMC-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ReYogaSMC-Bridging-Header.h; sourceTree = "<group>"; };
+		6FA102B02D00000100215EBB /* IdeaVPCFan.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaVPCFan.cpp; sourceTree = "<group>"; };
+		F1F61ED34DD282433CD563D9 /* IdeaVPCControls.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaVPCControls.cpp; sourceTree = "<group>"; };
+		5CA801E93F3713A8F9ED7944 /* IdeaVPCIdentity.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaVPCIdentity.cpp; sourceTree = "<group>"; };
+		72899053AEB96C376C59D022 /* IdeaVPCTelemetry.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaVPCTelemetry.cpp; sourceTree = "<group>"; };
+		388EF8D33CB660803DFF3676 /* ThinkVPCACPI.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ThinkVPCACPI.cpp; sourceTree = "<group>"; };
+		4B7D204BF9D60BE7064A713C /* ThinkVPCControls.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ThinkVPCControls.cpp; sourceTree = "<group>"; };
+		B2C5FBB6ECEE2846DFA759DC /* ThinkVPCFan.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ThinkVPCFan.cpp; sourceTree = "<group>"; };
+		85BF7846FB9F58A0A2C8CA71 /* ReYogaVPCDYTC.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ReYogaVPCDYTC.cpp; sourceTree = "<group>"; };
 		C4D21B7A5E0F4F6D9A3B1C01 /* DriverLog.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = DriverLog.hpp; sourceTree = "<group>"; };
 		C4D21B7A5E0F4F6D9A3B1C02 /* DriverLog.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = DriverLog.cpp; sourceTree = "<group>"; };
-		C53D3406E4B764585EFB012D /* EventImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventImage.swift; sourceTree = "<group>"; };
-		C584EE1B487B4CC07F265FB4 /* PowerLimitInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerLimitInput.swift; sourceTree = "<group>"; };
-		C6C2E655824CA033A0DD3A82 /* TelemetrySummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetrySummary.swift; sourceTree = "<group>"; };
-		C76E85CBAAB0F3C6C2FA9FEE /* ControlPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPresentation.swift; sourceTree = "<group>"; };
-		CCE66B5271AF702F017B4488 /* IdeaWMIGameZone.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaWMIGameZone.cpp; sourceTree = "<group>"; };
-		CDBF85C7026015A16F4445FC /* WirelessActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirelessActions.swift; sourceTree = "<group>"; };
-		D03FAD9100BB41B4A07CBC7C /* FirmwareIdentity.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = FirmwareIdentity.hpp; sourceTree = "<group>"; };
-		D44A0FF8746E170A33303BA7 /* LaptopIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaptopIdentity.swift; sourceTree = "<group>"; };
-		D5027D654C89AA50C0B25F8E /* SystemMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMetrics.swift; sourceTree = "<group>"; };
-		D90E2B82CE94EE5AC3D47578 /* DiagnosticLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticLog.swift; sourceTree = "<group>"; };
-		D995142920079362CE8E567B /* IdeaWMISuperRes.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaWMISuperRes.cpp; sourceTree = "<group>"; };
-		DE12B50B1F86010DC6FF3775 /* UpdateArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateArchive.swift; sourceTree = "<group>"; };
-		DF029A3CB3B75F51BEA91934 /* LiveLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveLogView.swift; sourceTree = "<group>"; };
-		E1A28F3128857F0F43AD9AE9 /* SystemMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMonitor.swift; sourceTree = "<group>"; };
-		E47B7DB4C7655892DAEB9176 /* RGBColorConversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RGBColorConversion.swift; sourceTree = "<group>"; };
-		E78C5FC93AFCE8F7C60DFF3A /* ACPIExportActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACPIExportActions.swift; sourceTree = "<group>"; };
-		EBA9BCEEA4BC42E715AA657D /* ReYogaBrand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReYogaBrand.swift; sourceTree = "<group>"; };
-		EE081D0531283AFA2AE80813 /* FunctionKeyMappingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FunctionKeyMappingStore.swift; sourceTree = "<group>"; };
 		F1649C0601AB19736D5CE35C /* ReYogaVPCProperties.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ReYogaVPCProperties.cpp; sourceTree = "<group>"; };
-		F1F25E36B7094A4797505AC3 /* HardwareACPIAnalysis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareACPIAnalysis.swift; sourceTree = "<group>"; };
-		F1F61ED34DD282433CD563D9 /* IdeaVPCControls.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaVPCControls.cpp; sourceTree = "<group>"; };
+		FA90D5C67C204471138ECF25 /* IdeaWMIBattery.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaWMIBattery.cpp; sourceTree = "<group>"; };
+		CCE66B5271AF702F017B4488 /* IdeaWMIGameZone.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaWMIGameZone.cpp; sourceTree = "<group>"; };
+		218D79FB8C196B2A451CC66C /* IdeaWMIPaper.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaWMIPaper.cpp; sourceTree = "<group>"; };
+		D995142920079362CE8E567B /* IdeaWMISuperRes.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaWMISuperRes.cpp; sourceTree = "<group>"; };
+		8E012543B5A9EDE5539FBEE6 /* IdeaWMIYoga.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaWMIYoga.cpp; sourceTree = "<group>"; };
+		63C61131812B1F1858A2123E /* IASLCompiler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IASLCompiler.swift; sourceTree = "<group>"; };
+		E78C5FC93AFCE8F7C60DFF3A /* ACPIExportActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACPIExportActions.swift; sourceTree = "<group>"; };
+		AD23E602CE53C733EEEE98A5 /* HardwareFeedbackPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareFeedbackPresenter.swift; sourceTree = "<group>"; };
+		B91320EBA18E5CD5E972A754 /* HardwareFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareFeedback.swift; sourceTree = "<group>"; };
+		857C83A2AA1CBBF8AD41946F /* HotkeyPermissionActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyPermissionActions.swift; sourceTree = "<group>"; };
+		674AC15C12C9872743394F5C /* DriverEventActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverEventActions.swift; sourceTree = "<group>"; };
 		F22000000000000000000002 /* FanAuthorization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanAuthorization.swift; sourceTree = "<group>"; };
 		F22000000000000000000004 /* FanAuthorizationClient.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = FanAuthorizationClient.m; sourceTree = "<group>"; };
 		F22000000000000000000005 /* FanAuthorizationClient.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FanAuthorizationClient.h; sourceTree = "<group>"; };
 		F22000000000000000000006 /* main.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
+		094B6583CFD823D7CDC281B4 /* ExportActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportActivity.swift; sourceTree = "<group>"; };
+		769D6D8B11C3FAD356B5495D /* ExportStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportStatusView.swift; sourceTree = "<group>"; };
+		DF029A3CB3B75F51BEA91934 /* LiveLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveLogView.swift; sourceTree = "<group>"; };
+		D5027D654C89AA50C0B25F8E /* SystemMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMetrics.swift; sourceTree = "<group>"; };
+		0CCB6CD1463F02A56C2A4A11 /* SystemMetricsReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMetricsReader.swift; sourceTree = "<group>"; };
+		E1A28F3128857F0F43AD9AE9 /* SystemMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMonitor.swift; sourceTree = "<group>"; };
+		77B3430F95FA1B4B35696CAD /* MetricHistoryChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricHistoryChart.swift; sourceTree = "<group>"; };
+		56FA1DB7EAEFE2E4920958B9 /* PerformancePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformancePage.swift; sourceTree = "<group>"; };
 		F2BB7A244AA18BCE6788CF6E /* SystemMetricsPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMetricsPreview.swift; sourceTree = "<group>"; };
-		F8B93BE324B7CA3E6F74E385 /* DriverConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverConnection.swift; sourceTree = "<group>"; };
-		FA90D5C67C204471138ECF25 /* IdeaWMIBattery.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IdeaWMIBattery.cpp; sourceTree = "<group>"; };
-		FD48FD6284443FE3B5EA4C24 /* DriverControlTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverControlTransport.swift; sourceTree = "<group>"; };
-		FDCDBA8DEC417328BF838F76 /* KeyboardSettingsControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSettingsControls.swift; sourceTree = "<group>"; };
+		0437E0CB718DBAEC4EDE80F0 /* EFIInstallation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EFIInstallation.swift; sourceTree = "<group>"; };
+		4CD67FFDAF987F3090718F87 /* DriverInstallationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverInstallationView.swift; sourceTree = "<group>"; };
+		3C0C753F32F8BE72F08B1B1F /* MenuBarControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarControls.swift; sourceTree = "<group>"; };
+		502D98630C185F00C4BEE77D /* TelemetryLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryLayout.swift; sourceTree = "<group>"; };
+		1BFF232F9E1B87A4903E2146 /* MetricCurve.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricCurve.swift; sourceTree = "<group>"; };
+		4E8FB072F5C72E143C65B769 /* SystemMetricsCSV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMetricsCSV.swift; sourceTree = "<group>"; };
+		06EBD0E4D4F8D1A213C9AF82 /* UpdateManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateManifest.swift; sourceTree = "<group>"; };
+		49A3C421A0D40F721854B3A1 /* UpdateTransaction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateTransaction.swift; sourceTree = "<group>"; };
+		46C5EA9D908319EB405191DA /* UpdateCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateCoordinator.swift; sourceTree = "<group>"; };
+		64D1DDFD3A064C6B1933E2A0 /* UpdateControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateControlsView.swift; sourceTree = "<group>"; };
+		2AB7003E1862EE392BB18C9E /* StorageTemperatureReader.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = StorageTemperatureReader.m; sourceTree = "<group>"; };
+		77A29AF4DE3EF3FCA2E1724B /* StorageTemperatureReader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = StorageTemperatureReader.h; sourceTree = "<group>"; };
+		DE12B50B1F86010DC6FF3775 /* UpdateArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateArchive.swift; sourceTree = "<group>"; };
+		A66102FD30783968F66AB859 /* Update.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Update.xcconfig; sourceTree = "<group>"; };
+		7737E7312C034D00AB26578A /* SpecialKeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpecialKeyStore.swift; sourceTree = "<group>"; };
+		C3C9EA426589566F8FC5F896 /* KeyMappingModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMappingModel.swift; sourceTree = "<group>"; };
+		0501ADD979F32387CF433399 /* KeyMappingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMappingEngine.swift; sourceTree = "<group>"; };
+		EE081D0531283AFA2AE80813 /* FunctionKeyMappingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FunctionKeyMappingStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -521,95 +520,13 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		2852597C89DB1DFCD2A8F939 /* Controls */ = {
-			isa = PBXGroup;
-			children = (
-				6E926D526CA0B408796F360A /* HardwareCapabilities.swift */,
-				56F960C52B97B0789008DD8C /* PowerProfileID.swift */,
-				65E505960C1AB48B148FB3A4 /* HardwareFeatureStatus.swift */,
-				9BAD72AE85F1A118CA785A4F /* HardwareSnapshot.swift */,
-				C584EE1B487B4CC07F265FB4 /* PowerLimitInput.swift */,
-				376FBD090614B171AED6BDE1 /* SavedHardwareSettings.swift */,
-			);
-			path = Controls;
-			sourceTree = "<group>";
-		};
-		30BED3BD852D8E6F00EF1DAE /* Application */ = {
-			isa = PBXGroup;
-			children = (
-				6F0A987925343357002F9F65 /* AppDelegate.swift */,
-				F8B93BE324B7CA3E6F74E385 /* DriverConnection.swift */,
-				DCB5EF310B75CC6CBDAE4034 /* Preview */,
-				3C0C753F32F8BE72F08B1B1F /* MenuBarControls.swift */,
-				E1A28F3128857F0F43AD9AE9 /* SystemMonitor.swift */,
-			);
-			path = Application;
-			sourceTree = "<group>";
-		};
-		486A0FD7A5E23E94A7A1E360 /* Diagnostics */ = {
-			isa = PBXGroup;
-			children = (
-				4E8FB072F5C72E143C65B769 /* SystemMetricsCSV.swift */,
-				B42D9E7C8F1440A1B5D38202 /* DiagnosticRedaction.swift */,
-				9ABB5F08FED7C2FD0909A955 /* DiagnosticCollector.swift */,
-				D90E2B82CE94EE5AC3D47578 /* DiagnosticLog.swift */,
-				094B6583CFD823D7CDC281B4 /* ExportActivity.swift */,
-				699153FC38AB8094CDBD0849 /* HardwareDiagnosticsExporter.swift */,
-			);
-			path = Diagnostics;
-			sourceTree = "<group>";
-		};
-		515E9253ADFE920C5C9FDB98 /* Components */ = {
-			isa = PBXGroup;
-			children = (
-				E78C5FC93AFCE8F7C60DFF3A /* ACPIExportActions.swift */,
-				A10000000000000000000008 /* AppTheme.swift */,
-				8C10B7B098B2209010D0D50A /* BatterySummary.swift */,
-				949009770C37F1F576664006 /* ColorPanelPlacement.swift */,
-				B29BF4CD7814EBB8B91F0318 /* ColorWell.swift */,
-				7E860D47A52A0EC301598A9F /* ControlComponents.swift */,
-				769D6D8B11C3FAD356B5495D /* ExportStatusView.swift */,
-				E47B7DB4C7655892DAEB9176 /* RGBColorConversion.swift */,
-				EBA9BCEEA4BC42E715AA657D /* ReYogaBrand.swift */,
-				A4D8635FC102425A8470519D /* ReportValueRow.swift */,
-				C6C2E655824CA033A0DD3A82 /* TelemetrySummary.swift */,
-				77B3430F95FA1B4B35696CAD /* MetricHistoryChart.swift */,
-				502D98630C185F00C4BEE77D /* TelemetryLayout.swift */,
-				1BFF232F9E1B87A4903E2146 /* MetricCurve.swift */,
-			);
-			path = Components;
-			sourceTree = "<group>";
-		};
-		56E2EABE83840E98CDA51E41 /* Driver */ = {
-			isa = PBXGroup;
-			children = (
-				FD48FD6284443FE3B5EA4C24 /* DriverControlTransport.swift */,
-				7D7F00418ECF723AC2EC33A2 /* DriverEventContext.swift */,
-				77FF9A594442D60788689706 /* DriverNotifications.swift */,
-				5F2EB6463FF2DE1971D0E757 /* IORegistryAccess.swift */,
-				6FD083002537E87400491976 /* ReYogaSMC-Bridging-Header.h */,
-			);
-			path = Driver;
-			sourceTree = "<group>";
-		};
-		6299DEAAB7A12079C8E57E49 /* Input */ = {
-			isa = PBXGroup;
-			children = (
-				8E6DFDAE8F6AE9A08BA79FAA /* HardwareHotkeyManager.swift */,
-				EE081D0531283AFA2AE80813 /* FunctionKeyMappingStore.swift */,
-				0501ADD979F32387CF433399 /* KeyMappingEngine.swift */,
-				C3C9EA426589566F8FC5F896 /* KeyMappingModel.swift */,
-			);
-			path = Input;
-			sourceTree = "<group>";
-		};
 		6F08ACDA24746B8B00681A63 = {
 			isa = PBXGroup;
 			children = (
 				6F70425F24D2CF5200FD5659 /* Docs */,
 				6F1C709E251473CC007D1DFC /* Frameworks */,
 				6F53F83A2564C51F00CC4140 /* Localizable.strings */,
-				A30000000000000000000002 /* InfoPlist.strings */,
+                A30000000000000000000002 /* InfoPlist.strings */,
 				6F83586324D0BFEE0031512F /* SDK */,
 				6F08ACE624746B8B00681A63 /* ReYogaSMC */,
 				6F0A987825343357002F9F65 /* ReYogaSMCApp */,
@@ -646,9 +563,9 @@
 				6FD2BB8B247B37A20018EA36 /* bmfparser.cpp */,
 				6FCF7F5B2474B89000A82B13 /* common.h */,
 				A10000000000000000000010 /* ControlValidation.hpp */,
-				D03FAD9100BB41B4A07CBC7C /* FirmwareIdentity.hpp */,
-				8AEFF9521DE8C2C2B046AB59 /* SensorDescriptors.hpp */,
-				5D42F520686752B1617C94B6 /* ControlRequest.hpp */,
+                D03FAD9100BB41B4A07CBC7C /* FirmwareIdentity.hpp */,
+                8AEFF9521DE8C2C2B046AB59 /* SensorDescriptors.hpp */,
+                5D42F520686752B1617C94B6 /* ControlRequest.hpp */,
 				A10000000000000000000011 /* ReYogaFirmwareProfiles.hpp */,
 				6F96F4D524CD9593005A7686 /* message.h */,
 				6F83587224D0C2B50031512F /* KeyImplementations.hpp */,
@@ -683,7 +600,7 @@
 				C43CCA800020B14A4E78E4F1 /* Views */,
 				6F86121D253AF7FA008FB857 /* Resources */,
 				6F8B1FEA2538D64B003DD8A8 /* ReYogaSMCApp.entitlements */,
-				A10000000000000000000004 /* HardwareProfiles */,
+                A10000000000000000000004 /* HardwareProfiles */,
 				6F0A987D25343359002F9F65 /* Assets.xcassets */,
 				6F0A987F25343359002F9F65 /* Main.storyboard */,
 				6F0A988225343359002F9F65 /* Info.plist */,
@@ -770,7 +687,7 @@
 		6F86121D253AF7FA008FB857 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
-				6F5FA080290679FB00267678 /* Assets/Brand/ReYogaSMC.icns */,
+				6F5FA080290679FB00267678 /* ReYogaSMC.icns */,
 				6F86122D253B692C008FB857 /* AirplaneMode.pdf */,
 				6F86122E253B692C008FB857 /* Antenna.pdf */,
 				6F861214253AF7E4008FB857 /* BacklightHigh.pdf */,
@@ -798,6 +715,7 @@
 			path = Resources;
 			sourceTree = "<group>";
 		};
+
 		6F9553BC24BA516100215EBB /* Platform */ = {
 			isa = PBXGroup;
 			children = (
@@ -822,124 +740,40 @@
 			path = Platform;
 			sourceTree = "<group>";
 		};
-		7C441326A7526F3CFA086DFC /* Sensors */ = {
+		30BED3BD852D8E6F00EF1DAE /* Application */ = {
 			isa = PBXGroup;
 			children = (
-				0DBD0AE4A5527E6B325AB17C /* BatterySnapshot.swift */,
-				988386187A9E201555983F69 /* SMCTemperatureReader.swift */,
-				D5027D654C89AA50C0B25F8E /* SystemMetrics.swift */,
-				77A29AF4DE3EF3FCA2E1724B /* StorageTemperatureReader.h */,
-				2AB7003E1862EE392BB18C9E /* StorageTemperatureReader.m */,
-				0CCB6CD1463F02A56C2A4A11 /* SystemMetricsReader.swift */,
+				6F0A987925343357002F9F65 /* AppDelegate.swift */,
+				F8B93BE324B7CA3E6F74E385 /* DriverConnection.swift */,
+				DCB5EF310B75CC6CBDAE4034 /* Preview */,
+				3C0C753F32F8BE72F08B1B1F /* MenuBarControls.swift */,
+				E1A28F3128857F0F43AD9AE9 /* SystemMonitor.swift */,
 			);
-			path = Sensors;
+			path = Application;
 			sourceTree = "<group>";
 		};
-		7CD04BC83A1D07CD8D56B5A6 /* Fans */ = {
+		DCB5EF310B75CC6CBDAE4034 /* Preview */ = {
 			isa = PBXGroup;
 			children = (
-				6FB5BE14255521E1001BFDFF /* ThinkFanHelper.swift */,
+				8F0A0D17E5C5B7A73263B1C9 /* ApplicationReviewHarness.swift */,
+				B84E7390E12DB5B9696963AD /* HardwarePreviewSnapshot.swift */,
+				BF29495811AF7EFA0EBF8003 /* ReYogaReviewView.swift */,
+				F2BB7A244AA18BCE6788CF6E /* SystemMetricsPreview.swift */,
 			);
-			path = Fans;
+			path = Preview;
 			sourceTree = "<group>";
 		};
-		81EE7111FF409745EC66ECAD /* Shared */ = {
+		486A0FD7A5E23E94A7A1E360 /* Diagnostics */ = {
 			isa = PBXGroup;
 			children = (
-				A10000000000000000000006 /* LocalizedKey.swift */,
-				393CE87CEC362CF4A6CBC612 /* ReYogaConstants.swift */,
-				A50000000000000000000002 /* OperationCancellation.swift */,
-				6C63B54A14ED3CB8D411C649 /* SupportError.swift */,
+				4E8FB072F5C72E143C65B769 /* SystemMetricsCSV.swift */,
+				B42D9E7C8F1440A1B5D38202 /* DiagnosticRedaction.swift */,
+				9ABB5F08FED7C2FD0909A955 /* DiagnosticCollector.swift */,
+				D90E2B82CE94EE5AC3D47578 /* DiagnosticLog.swift */,
+				094B6583CFD823D7CDC281B4 /* ExportActivity.swift */,
+				699153FC38AB8094CDBD0849 /* HardwareDiagnosticsExporter.swift */,
 			);
-			path = Shared;
-			sourceTree = "<group>";
-		};
-		8607A7FD869A7FD9A338E7A0 /* Profiles */ = {
-			isa = PBXGroup;
-			children = (
-				856197165DA114B9E76999F0 /* HardwareProfiles.swift */,
-				D44A0FF8746E170A33303BA7 /* LaptopIdentity.swift */,
-			);
-			path = Profiles;
-			sourceTree = "<group>";
-		};
-		8B7F648BB24B3C2CEB2ABA8C /* System */ = {
-			isa = PBXGroup;
-			children = (
-				F22000000000000000000002 /* FanAuthorization.swift */,
-				091AB69B7520B17FFE565CEA /* SystemHotkeyActions.swift */,
-				75090157DC8175BFD37DA23C /* AppleScriptActions.swift */,
-				6F14956E2580BF7200A3BA83 /* AudioHelper.swift */,
-				1446AB44123A393272F172CB /* DesktopActions.swift */,
-				CDBF85C7026015A16F4445FC /* WirelessActions.swift */,
-			);
-			path = System;
-			sourceTree = "<group>";
-		};
-		9D27ED31DF0A8525CE3B1724 /* ACPI */ = {
-			isa = PBXGroup;
-			children = (
-				63C61131812B1F1858A2123E /* IASLCompiler.swift */,
-				318779C2ED36329E4F9E1F39 /* ACPIExport.swift */,
-				F1F25E36B7094A4797505AC3 /* HardwareACPIAnalysis.swift */,
-				A20000000000000000000002 /* ThinkPadACPI.swift */,
-			);
-			path = ACPI;
-			sourceTree = "<group>";
-		};
-		A03E7301F44E8F1A055A0B9E /* HUD */ = {
-			isa = PBXGroup;
-			children = (
-				AD23E602CE53C733EEEE98A5 /* HardwareFeedbackPresenter.swift */,
-				C53D3406E4B764585EFB012D /* EventImage.swift */,
-				76F777C03730EAF8222783E8 /* StatusHUD.swift */,
-			);
-			path = HUD;
-			sourceTree = "<group>";
-		};
-		A2DCC71627EC73EC6C903C82 /* Controls */ = {
-			isa = PBXGroup;
-			children = (
-				857C83A2AA1CBBF8AD41946F /* HotkeyPermissionActions.swift */,
-				2FFFF3093625DA2B268B2CDD /* BatteryReportPage.swift */,
-				C76E85CBAAB0F3C6C2FA9FEE /* ControlPresentation.swift */,
-				057EDAD3F351B92D3EEDC294 /* ControlRiskConfirmation.swift */,
-				AC1629365CBCFC17A47F25ED /* CoolingControlsPage.swift */,
-				FDCDBA8DEC417328BF838F76 /* KeyboardSettingsControls.swift */,
-				67ACFCDA4222B3AE83F42777 /* DiagnosticsPage.swift */,
-				DF029A3CB3B75F51BEA91934 /* LiveLogView.swift */,
-				C4BBB5591F0B579AE06BF78E /* HardwareControlsView.swift */,
-				0CC48B00D1AA22EC137C4ADA /* LightingControlsPage.swift */,
-				8C2EDBA9B5976712C8876258 /* OverviewPage.swift */,
-				64D1DDFD3A064C6B1933E2A0 /* UpdateControlsView.swift */,
-				AC4DC1ECAC104FB208EF7810 /* SettingsPage.swift */,
-				56FA1DB7EAEFE2E4920958B9 /* PerformancePage.swift */,
-				4CD67FFDAF987F3090718F87 /* DriverInstallationView.swift */,
-			);
-			path = Controls;
-			sourceTree = "<group>";
-		};
-		A7C0E5E035827C394960E103 /* Services */ = {
-			isa = PBXGroup;
-			children = (
-				DE12B50B1F86010DC6FF3775 /* UpdateArchive.swift */,
-				46C5EA9D908319EB405191DA /* UpdateCoordinator.swift */,
-				49A3C421A0D40F721854B3A1 /* UpdateTransaction.swift */,
-				06EBD0E4D4F8D1A213C9AF82 /* UpdateManifest.swift */,
-				1F8CEA94B0D9434B2F36131A /* ReleaseService.swift */,
-				0437E0CB718DBAEC4EDE80F0 /* EFIInstallation.swift */,
-			);
-			path = Services;
-			sourceTree = "<group>";
-		};
-		B2F09A7047CC5F8DD10BF823 /* Preferences */ = {
-			isa = PBXGroup;
-			children = (
-				2755BF3F24FBF69B90F47E85 /* ReYogaPreferences.swift */,
-				A40000000000000000000002 /* ApplicationOptions.swift */,
-				A7C0E5E035827C394960E103 /* Services */,
-			);
-			path = Preferences;
+			path = Diagnostics;
 			sourceTree = "<group>";
 		};
 		BE26B7976C35EE265B0C9291 /* Events */ = {
@@ -971,25 +805,59 @@
 			path = Hardware;
 			sourceTree = "<group>";
 		};
-		C43CCA800020B14A4E78E4F1 /* Views */ = {
+		9D27ED31DF0A8525CE3B1724 /* ACPI */ = {
 			isa = PBXGroup;
 			children = (
-				515E9253ADFE920C5C9FDB98 /* Components */,
-				A2DCC71627EC73EC6C903C82 /* Controls */,
-				A03E7301F44E8F1A055A0B9E /* HUD */,
+				63C61131812B1F1858A2123E /* IASLCompiler.swift */,
+				318779C2ED36329E4F9E1F39 /* ACPIExport.swift */,
+				F1F25E36B7094A4797505AC3 /* HardwareACPIAnalysis.swift */,
+				A20000000000000000000002 /* ThinkPadACPI.swift */,
 			);
-			path = Views;
+			path = ACPI;
 			sourceTree = "<group>";
 		};
-		DCB5EF310B75CC6CBDAE4034 /* Preview */ = {
+		2852597C89DB1DFCD2A8F939 /* Controls */ = {
 			isa = PBXGroup;
 			children = (
-				8F0A0D17E5C5B7A73263B1C9 /* ApplicationReviewHarness.swift */,
-				B84E7390E12DB5B9696963AD /* HardwarePreviewSnapshot.swift */,
-				BF29495811AF7EFA0EBF8003 /* ReYogaReviewView.swift */,
-				F2BB7A244AA18BCE6788CF6E /* SystemMetricsPreview.swift */,
+				6E926D526CA0B408796F360A /* HardwareCapabilities.swift */,
+				56F960C52B97B0789008DD8C /* PowerProfileID.swift */,
+				65E505960C1AB48B148FB3A4 /* HardwareFeatureStatus.swift */,
+				9BAD72AE85F1A118CA785A4F /* HardwareSnapshot.swift */,
+				C584EE1B487B4CC07F265FB4 /* PowerLimitInput.swift */,
+				376FBD090614B171AED6BDE1 /* SavedHardwareSettings.swift */,
 			);
-			path = Preview;
+			path = Controls;
+			sourceTree = "<group>";
+		};
+		56E2EABE83840E98CDA51E41 /* Driver */ = {
+			isa = PBXGroup;
+			children = (
+				FD48FD6284443FE3B5EA4C24 /* DriverControlTransport.swift */,
+				7D7F00418ECF723AC2EC33A2 /* DriverEventContext.swift */,
+				77FF9A594442D60788689706 /* DriverNotifications.swift */,
+				5F2EB6463FF2DE1971D0E757 /* IORegistryAccess.swift */,
+				6FD083002537E87400491976 /* ReYogaSMC-Bridging-Header.h */,
+			);
+			path = Driver;
+			sourceTree = "<group>";
+		};
+		7CD04BC83A1D07CD8D56B5A6 /* Fans */ = {
+			isa = PBXGroup;
+			children = (
+				6FB5BE14255521E1001BFDFF /* ThinkFanHelper.swift */,
+			);
+			path = Fans;
+			sourceTree = "<group>";
+		};
+		6299DEAAB7A12079C8E57E49 /* Input */ = {
+			isa = PBXGroup;
+			children = (
+				8E6DFDAE8F6AE9A08BA79FAA /* HardwareHotkeyManager.swift */,
+				EE081D0531283AFA2AE80813 /* FunctionKeyMappingStore.swift */,
+				0501ADD979F32387CF433399 /* KeyMappingEngine.swift */,
+				C3C9EA426589566F8FC5F896 /* KeyMappingModel.swift */,
+			);
+			path = Input;
 			sourceTree = "<group>";
 		};
 		E614853D6B3A4938D3F0C1CE /* Lighting */ = {
@@ -1001,6 +869,138 @@
 				37B3786A539E1E6E8314F883 /* SavedRGBSettings.swift */,
 			);
 			path = Lighting;
+			sourceTree = "<group>";
+		};
+		8607A7FD869A7FD9A338E7A0 /* Profiles */ = {
+			isa = PBXGroup;
+			children = (
+				856197165DA114B9E76999F0 /* HardwareProfiles.swift */,
+				D44A0FF8746E170A33303BA7 /* LaptopIdentity.swift */,
+			);
+			path = Profiles;
+			sourceTree = "<group>";
+		};
+		7C441326A7526F3CFA086DFC /* Sensors */ = {
+			isa = PBXGroup;
+			children = (
+				0DBD0AE4A5527E6B325AB17C /* BatterySnapshot.swift */,
+				988386187A9E201555983F69 /* SMCTemperatureReader.swift */,
+				D5027D654C89AA50C0B25F8E /* SystemMetrics.swift */,
+				77A29AF4DE3EF3FCA2E1724B /* StorageTemperatureReader.h */,
+				2AB7003E1862EE392BB18C9E /* StorageTemperatureReader.m */,
+				0CCB6CD1463F02A56C2A4A11 /* SystemMetricsReader.swift */,
+			);
+			path = Sensors;
+			sourceTree = "<group>";
+		};
+		B2F09A7047CC5F8DD10BF823 /* Preferences */ = {
+			isa = PBXGroup;
+			children = (
+				2755BF3F24FBF69B90F47E85 /* ReYogaPreferences.swift */,
+                A40000000000000000000002 /* ApplicationOptions.swift */,
+				A7C0E5E035827C394960E103 /* Services */,
+			);
+			path = Preferences;
+			sourceTree = "<group>";
+		};
+		A7C0E5E035827C394960E103 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				DE12B50B1F86010DC6FF3775 /* UpdateArchive.swift */,
+				46C5EA9D908319EB405191DA /* UpdateCoordinator.swift */,
+				49A3C421A0D40F721854B3A1 /* UpdateTransaction.swift */,
+				06EBD0E4D4F8D1A213C9AF82 /* UpdateManifest.swift */,
+				1F8CEA94B0D9434B2F36131A /* ReleaseService.swift */,
+				0437E0CB718DBAEC4EDE80F0 /* EFIInstallation.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		81EE7111FF409745EC66ECAD /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000006 /* LocalizedKey.swift */,
+				393CE87CEC362CF4A6CBC612 /* ReYogaConstants.swift */,
+                A50000000000000000000002 /* OperationCancellation.swift */,
+				6C63B54A14ED3CB8D411C649 /* SupportError.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		8B7F648BB24B3C2CEB2ABA8C /* System */ = {
+			isa = PBXGroup;
+			children = (
+				F22000000000000000000002 /* FanAuthorization.swift */,
+				091AB69B7520B17FFE565CEA /* SystemHotkeyActions.swift */,
+				75090157DC8175BFD37DA23C /* AppleScriptActions.swift */,
+				6F14956E2580BF7200A3BA83 /* AudioHelper.swift */,
+				1446AB44123A393272F172CB /* DesktopActions.swift */,
+				CDBF85C7026015A16F4445FC /* WirelessActions.swift */,
+			);
+			path = System;
+			sourceTree = "<group>";
+		};
+		C43CCA800020B14A4E78E4F1 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				515E9253ADFE920C5C9FDB98 /* Components */,
+				A2DCC71627EC73EC6C903C82 /* Controls */,
+				A03E7301F44E8F1A055A0B9E /* HUD */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		515E9253ADFE920C5C9FDB98 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				E78C5FC93AFCE8F7C60DFF3A /* ACPIExportActions.swift */,
+				A10000000000000000000008 /* AppTheme.swift */,
+				8C10B7B098B2209010D0D50A /* BatterySummary.swift */,
+				949009770C37F1F576664006 /* ColorPanelPlacement.swift */,
+				B29BF4CD7814EBB8B91F0318 /* ColorWell.swift */,
+				7E860D47A52A0EC301598A9F /* ControlComponents.swift */,
+				769D6D8B11C3FAD356B5495D /* ExportStatusView.swift */,
+				E47B7DB4C7655892DAEB9176 /* RGBColorConversion.swift */,
+				EBA9BCEEA4BC42E715AA657D /* ReYogaBrand.swift */,
+				A4D8635FC102425A8470519D /* ReportValueRow.swift */,
+				C6C2E655824CA033A0DD3A82 /* TelemetrySummary.swift */,
+				77B3430F95FA1B4B35696CAD /* MetricHistoryChart.swift */,
+				502D98630C185F00C4BEE77D /* TelemetryLayout.swift */,
+				1BFF232F9E1B87A4903E2146 /* MetricCurve.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		A2DCC71627EC73EC6C903C82 /* Controls */ = {
+			isa = PBXGroup;
+			children = (
+				857C83A2AA1CBBF8AD41946F /* HotkeyPermissionActions.swift */,
+				2FFFF3093625DA2B268B2CDD /* BatteryReportPage.swift */,
+				C76E85CBAAB0F3C6C2FA9FEE /* ControlPresentation.swift */,
+				057EDAD3F351B92D3EEDC294 /* ControlRiskConfirmation.swift */,
+				AC1629365CBCFC17A47F25ED /* CoolingControlsPage.swift */,
+				FDCDBA8DEC417328BF838F76 /* KeyboardSettingsControls.swift */,
+				67ACFCDA4222B3AE83F42777 /* DiagnosticsPage.swift */,
+				DF029A3CB3B75F51BEA91934 /* LiveLogView.swift */,
+				C4BBB5591F0B579AE06BF78E /* HardwareControlsView.swift */,
+				0CC48B00D1AA22EC137C4ADA /* LightingControlsPage.swift */,
+				8C2EDBA9B5976712C8876258 /* OverviewPage.swift */,
+				64D1DDFD3A064C6B1933E2A0 /* UpdateControlsView.swift */,
+				AC4DC1ECAC104FB208EF7810 /* SettingsPage.swift */,
+				56FA1DB7EAEFE2E4920958B9 /* PerformancePage.swift */,
+				4CD67FFDAF987F3090718F87 /* DriverInstallationView.swift */,
+			);
+			path = Controls;
+			sourceTree = "<group>";
+		};
+		A03E7301F44E8F1A055A0B9E /* HUD */ = {
+			isa = PBXGroup;
+			children = (
+				AD23E602CE53C733EEEE98A5 /* HardwareFeedbackPresenter.swift */,
+				C53D3406E4B764585EFB012D /* EventImage.swift */,
+				76F777C03730EAF8222783E8 /* StatusHUD.swift */,
+			);
+			path = HUD;
 			sourceTree = "<group>";
 		};
 		F22000000000000000000007 /* ReYogaSMCFanHelper */ = {
@@ -1152,8 +1152,8 @@
 				en,
 				Base,
 				vi,
-				"zh-Hans",
-				it,
+                "zh-Hans",
+                it,
 			);
 			mainGroup = 6F08ACDA24746B8B00681A63;
 			productRefGroup = 6F08ACE524746B8B00681A63 /* Products */;
@@ -1174,8 +1174,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				6F8B2303253C4241005BEC5D /* Mic.pdf in Resources */,
-				A10000000000000000000003 /* HardwareProfiles in Resources */,
-				A30000000000000000000001 /* InfoPlist.strings in Resources */,
+                A10000000000000000000003 /* HardwareProfiles in Resources */,
+                A30000000000000000000001 /* InfoPlist.strings in Resources */,
 				6F3DA5CF2586C14A00A498C9 /* CapslockOff.pdf in Resources */,
 				6F861215253AF7E4008FB857 /* BacklightLow.pdf in Resources */,
 				6F3DA5D02586C14A00A498C9 /* CapslockOn.pdf in Resources */,
@@ -1190,7 +1190,7 @@
 				6F8B2343253CEF97005BEC5D /* Sleep.pdf in Resources */,
 				6F7E23E726478D2900155D18 /* Dock.pdf in Resources */,
 				6F8B2304253C4241005BEC5D /* MicOff.pdf in Resources */,
-				6F5FA081290679FB00267678 /* Assets/Brand/ReYogaSMC.icns in Resources */,
+				6F5FA081290679FB00267678 /* ReYogaSMC.icns in Resources */,
 				6F861217253AF7E4008FB857 /* BacklightHigh.pdf in Resources */,
 				6F7E23E626478D2900155D18 /* Undock.pdf in Resources */,
 				6F0A987E25343359002F9F65 /* Assets.xcassets in Resources */,
@@ -1231,23 +1231,10 @@
 		F22000000000000000000008 /* Build Fan Authorization Helper */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-				"$(PROJECT_DIR)/ReYogaSMCFanHelper/main.m",
-				"$(PROJECT_DIR)/ReYogaSMC/ReYogaSMCUserClient.h",
-				"$(PROJECT_DIR)/Scripts/build-fan-helper.sh",
-				"$(PROJECT_DIR)/Scripts/build-update-installer.sh",
-				"$(PROJECT_DIR)/ReYogaSMCUpdateInstaller/main.swift",
-				"$(PROJECT_DIR)/ReYogaSMCApp/Preferences/Services/UpdateManifest.swift",
-				"$(PROJECT_DIR)/ReYogaSMCApp/Preferences/Services/UpdateArchive.swift",
-				"$(PROJECT_DIR)/ReYogaSMCApp/Preferences/Services/UpdateTransaction.swift",
-			);
+			files = ();
+			inputPaths = ("$(PROJECT_DIR)/ReYogaSMCFanHelper/main.m", "$(PROJECT_DIR)/ReYogaSMC/ReYogaSMCUserClient.h", "$(PROJECT_DIR)/Scripts/build-fan-helper.sh", "$(PROJECT_DIR)/Scripts/build-update-installer.sh", "$(PROJECT_DIR)/ReYogaSMCUpdateInstaller/main.swift", "$(PROJECT_DIR)/ReYogaSMCApp/Preferences/Services/UpdateManifest.swift", "$(PROJECT_DIR)/ReYogaSMCApp/Preferences/Services/UpdateArchive.swift", "$(PROJECT_DIR)/ReYogaSMCApp/Preferences/Services/UpdateTransaction.swift");
 			name = "Build Fan Authorization Helper";
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/LaunchServices/org.reyoga.ReYogaSMC.FanAuthorization",
-				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/LaunchServices/org.reyoga.ReYogaSMC.UpdateInstaller",
-			);
+			outputPaths = ("$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/LaunchServices/org.reyoga.ReYogaSMC.FanAuthorization", "$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/LaunchServices/org.reyoga.ReYogaSMC.UpdateInstaller");
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
 			shellScript = "bash \"${PROJECT_DIR}/Scripts/build-fan-helper.sh\"";
@@ -1350,11 +1337,11 @@
 				CF1929E57EE35F223E779931 /* BatterySnapshot.swift in Sources */,
 				0E16C99A5995BE1D2CBF4D8F /* SMCTemperatureReader.swift in Sources */,
 				752765649AFBB32619A07BF1 /* ReYogaPreferences.swift in Sources */,
-				A40000000000000000000001 /* ApplicationOptions.swift in Sources */,
+                A40000000000000000000001 /* ApplicationOptions.swift in Sources */,
 				5BE643C0781E4CC481C9FA65 /* ReleaseService.swift in Sources */,
 				A10000000000000000000005 /* LocalizedKey.swift in Sources */,
 				B6886CFA060EB3DC16819A2B /* ReYogaConstants.swift in Sources */,
-				A50000000000000000000001 /* OperationCancellation.swift in Sources */,
+                A50000000000000000000001 /* OperationCancellation.swift in Sources */,
 				17DB11D8F2FC14B02529C6BA /* SupportError.swift in Sources */,
 				E0295BDA0F4BD834A1CABE53 /* AppleScriptActions.swift in Sources */,
 				6F14956F2580BF7200A3BA83 /* AudioHelper.swift in Sources */,
@@ -1433,11 +1420,21 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
+        A30000000000000000000002 /* InfoPlist.strings */ = {
+            isa = PBXVariantGroup;
+            children = (
+                A30000000000000000000003 /* en */,
+                A30000000000000000000004 /* vi */,
+                A40000000000000000000004 /* zh-Hans */,
+                A60000000000000000000002 /* it */,
+            );
+            name = InfoPlist.strings;
+            sourceTree = "<group>";
+        };
 		6F0A987F25343359002F9F65 /* Main.storyboard */ = {
 			isa = PBXVariantGroup;
 			children = (
 				6F0A988025343359002F9F65 /* Base */,
-				4C37A13B30DD943C0063F901 /* it */,
 			);
 			name = Main.storyboard;
 			sourceTree = "<group>";
@@ -1447,21 +1444,10 @@
 			children = (
 				6F53F8392564C51F00CC4140 /* en */,
 				6F53F83B2564C51F00CC4140 /* vi */,
-				A40000000000000000000003 /* zh-Hans */,
-				4C37A13C30DD943C0063F901 /* it */,
+                A40000000000000000000003 /* zh-Hans */,
+                A60000000000000000000001 /* it */,
 			);
 			name = Localizable.strings;
-			sourceTree = "<group>";
-		};
-		A30000000000000000000002 /* InfoPlist.strings */ = {
-			isa = PBXVariantGroup;
-			children = (
-				A30000000000000000000003 /* en */,
-				A30000000000000000000004 /* vi */,
-				A40000000000000000000004 /* zh-Hans */,
-				4C37A13D30DD943C0063F901 /* it */,
-			);
-			name = InfoPlist.strings;
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */
@@ -1681,7 +1667,9 @@
 				PRODUCT_MODULE_NAME = ReYogaSMC;
 				PRODUCT_NAME = ReYogaSMC;
 				SWIFT_OBJC_BRIDGING_HEADER = "ReYogaSMCApp/Hardware/Driver/ReYogaSMC-Bridging-Header.h";
-				SYSTEM_FRAMEWORK_SEARCH_PATHS = "$(inherited)";
+				SYSTEM_FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+				);
 			};
 			name = Debug;
 		};
@@ -1707,7 +1695,9 @@
 				PRODUCT_MODULE_NAME = ReYogaSMC;
 				PRODUCT_NAME = ReYogaSMC;
 				SWIFT_OBJC_BRIDGING_HEADER = "ReYogaSMCApp/Hardware/Driver/ReYogaSMC-Bridging-Header.h";
-				SYSTEM_FRAMEWORK_SEARCH_PATHS = "$(inherited)";
+				SYSTEM_FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+				);
 			};
 			name = Release;
 		};

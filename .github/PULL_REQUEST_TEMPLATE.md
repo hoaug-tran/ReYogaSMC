@@ -30,6 +30,6 @@ bash Scripts/build.sh Release
 - [ ] No control is enabled from a model name, profile match or readable sensor. New writes check capability and range, read back where the firmware allows it, and have a recovery path.
 - [ ] New firmware values have names, units and a reference.
 - [ ] Sleep and wake, disconnect and teardown were considered for any new timer, callback or hardware state.
-- [ ] New or changed UI text is in `en.lproj`, `vi.lproj` and `zh-Hans.lproj`.
+- [ ] New or changed UI text is in `en.lproj`, `vi.lproj`, `zh-Hans.lproj` and `it.lproj`.
 - [ ] New source files are added to `ReYogaSMC.xcodeproj` and, when needed, `Scripts/test-support.sh`.
 - [ ] `Changelog.md` (pending section) and the affected docs are updated.

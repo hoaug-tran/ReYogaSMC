@@ -6,6 +6,7 @@ enum AppLanguage: String, CaseIterable {
     case english = "en"
     case vietnamese = "vi"
     case simplifiedChinese = "zh-Hans"
+    case italian = "it"
 
     var title: String {
         switch self {
@@ -17,6 +18,8 @@ enum AppLanguage: String, CaseIterable {
             return "Tiếng Việt"
         case .simplifiedChinese:
             return "简体中文"
+        case .italian:
+            return "Italiano"
         }
     }
 
@@ -36,6 +39,10 @@ enum AppLanguage: String, CaseIterable {
 
         if language == "zh-Hans" || language.hasPrefix("zh-Hans-") || language == "zh-CN" || language == "zh-SG" {
             return .simplifiedChinese
+        }
+
+        if language == "it" || language.hasPrefix("it-") {
+            return .italian
         }
 
         return .system
