@@ -600,6 +600,8 @@ private:
     // The sub-mode count is fixed by firmware, so it is queried once per Game Zone provider.
     bool gzAIEngineProbed{false};
     bool gzTouchpadCap{false};
+    // 0=unprobed, 1=failed outside custom mode, 2=failed in custom mode (never retry).
+    UInt8 customLimitState[6]{0, 0, 0, 0, 0, 0};
     bool muteLEDSupport{false};
     bool micMuteLEDSupport{false};
     bool muteLEDState{false};

@@ -387,6 +387,13 @@ OSObject *const kOSBooleanTrue = &gBoolTrue;
 static OSBoolean gBoolFalse(false);
 OSObject *const kOSBooleanFalse = &gBoolFalse;
 
+struct OSData : OSObject {
+    const void *bytes{nullptr};
+    unsigned length{0};
+    unsigned getLength() const { return length; }
+    const void *getBytesNoCopy() const { return bytes; }
+};
+
 struct OSNumber : OSObject {
     UInt64 value{0};
     explicit OSNumber(UInt64 v) : value(v) {}
@@ -423,6 +430,7 @@ struct OSDictionary : OSObject {
 
 template <typename T> T *OSDynamicCastImpl(OSObject *obj);
 template <> OSNumber *OSDynamicCastImpl<OSNumber>(OSObject *obj) { return dynamic_cast<OSNumber *>(obj); }
+template <> OSData *OSDynamicCastImpl<OSData>(OSObject *obj) { return dynamic_cast<OSData *>(obj); }
 template <> OSBoolean *OSDynamicCastImpl<OSBoolean>(OSObject *obj) { return dynamic_cast<OSBoolean *>(obj); }
 template <> OSDictionary *OSDynamicCastImpl<OSDictionary>(OSObject *obj) { return dynamic_cast<OSDictionary *>(obj); }
 #define OSDynamicCast(Type, obj) OSDynamicCastImpl<Type>(static_cast<OSObject *>(obj))
@@ -465,6 +473,11 @@ struct IdeaWMIGameZone {
         if (!tableIgnoresWrites) fanTable = table;
         return LegionFan::sameLevelTable(fanTable, table);
     }
+    bool setCustomFanTable(const UInt8 *) { return hasFanMethod && !tableWriteFails; }
+    bool getCPULimit(UInt32, UInt32 *, bool * = nullptr) { return false; }
+    bool setCPULimit(UInt32, UInt32) { return false; }
+    bool getGPULimit(UInt32, UInt32 *, bool * = nullptr) { return false; }
+    bool setGPULimit(UInt32, UInt32) { return false; }
     bool legacyPresent[2]{false, false};
     UInt32 fanCount{2};
     bool fullFan{false};

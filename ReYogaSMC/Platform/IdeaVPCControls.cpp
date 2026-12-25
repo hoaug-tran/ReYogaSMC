@@ -443,11 +443,47 @@ bool IdeaVPC::reapplyFanFullSpeed() {
 }
 
 IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
+    struct CustomLimitDescriptor {
+        const char *key;
+        bool isGPU;
+        UInt32 getMethod;
+        UInt32 setMethod;
+    };
+    static constexpr CustomLimitDescriptor kCustomLimitDescriptors[6] = {
+        {"CPUPeakPower", false, 8, 9},
+        {"APUsPPTPower", false, 12, 13},
+        {"CPUCrossLoadPower", false, 16, 17},
+        {"GPUPPABPower", true, 3, 4},
+        {"GPUcTGPPower", true, 5, 6},
+        {"GPUTempLimit", true, 8, 9},
+    };
     auto flags = OSDynamicCast(OSDictionary, getProperty("FeatureStatus"));
     auto feature = flags ? OSDynamicCast(OSDictionary, flags->getObject(key)) : nullptr;
 
     if (!feature || feature->getObject("Available") != kOSBooleanTrue)
         return kIOReturnUnsupported;
+
+    if (!strcmp(key, "CustomFanTable")) {
+        auto data = OSDynamicCast(OSData, value);
+
+        if (!data || data->getLength() != 10 || data->getBytesNoCopy() == nullptr)
+            return kIOReturnBadArgument;
+
+        if (!wmig || !wmig->hasFanMethod)
+            return kIOReturnUnsupported;
+        UInt32 activeMode = 0;
+
+        if (!wmig->getThermalMode(&activeMode) || activeMode != 0xFFU)
+            return kIOReturnNotReady;
+        const auto bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
+
+        if (!wmig->setCustomFanTable(bytes))
+            return kIOReturnIOError;
+        setProperty("CustomFanTable", data);
+
+        return kIOReturnSuccess;
+    }
+
     auto number = OSDynamicCast(OSNumber, value);
     auto boolean = OSDynamicCast(OSBoolean, value);
 
@@ -457,6 +493,36 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
     if (number != nullptr && number->unsigned64BitValue() > 0xffffffffULL)
         return kIOReturnBadArgument;
     UInt32 target = number != nullptr ? number->unsigned32BitValue() : (boolean->getValue() ? 1 : 0);
+
+    for (unsigned i = 0; i < 6; ++i) {
+        if (!strcmp(key, kCustomLimitDescriptors[i].key)) {
+            if (number == nullptr || !wmig)
+                return kIOReturnBadArgument;
+            const auto &desc = kCustomLimitDescriptors[i];
+            UInt32 activeMode = 0;
+
+            if (!wmig->getThermalMode(&activeMode) || activeMode != 0xFFU)
+                return kIOReturnNotReady;
+            UInt32 range[5] = {};
+            const bool got =
+                desc.isGPU ? wmig->getGPULimit(desc.getMethod, range) : wmig->getCPULimit(desc.getMethod, range);
+
+            if (!got)
+                return kIOReturnIOError;
+
+            if (!range[1] || range[2] >= range[3] || target < range[2] || target > range[3] ||
+                (target - range[2]) % range[1])
+                return kIOReturnBadArgument;
+            const bool ok =
+                desc.isGPU ? wmig->setGPULimit(desc.setMethod, target) : wmig->setCPULimit(desc.setMethod, target);
+
+            if (!ok)
+                return kIOReturnIOError;
+            setProperty(key, target, 32);
+
+            return kIOReturnSuccess;
+        }
+    }
 
     if (!strcmp(key, "CPUPowerReset")) {
         if (number == nullptr || target != 0)
@@ -649,8 +715,13 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
             return limitsRestored && fullFanRestored ? kIOReturnSuccess : kIOReturnIOError;
         }
 
-        if (!restorePowerLimits())
+        if (!powerLimitsSaved || (powerLimitsProfile == 0xFFU && target != 0xFFU)) {
+            powerLimitsSaved = false;
+            powerLimitModified[0] = powerLimitModified[1] = false;
+            removeProperty("CPUPowerRestoreReason");
+        } else if (!restorePowerLimits()) {
             return kIOReturnIOError;
+        }
 
         if (!wmig || !wmig->setGameZoneData(GAME_ZONE_WMI_SET_SMARTFAN_MODE, target))
             return kIOReturnIOError;

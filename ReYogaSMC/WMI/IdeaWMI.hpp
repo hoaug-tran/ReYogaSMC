@@ -162,6 +162,7 @@ static constexpr UInt32 kGameZoneThermalModeBalanced = 2;
 static constexpr UInt32 kGameZoneThermalModePerformance = 3;
 static constexpr UInt32 kGameZoneThermalModeExtreme = 0xE0;
 static constexpr UInt32 kGameZoneThermalModeCustom = 0xFF;
+static constexpr UInt32 SMARTFAN_MODE_CUSTOM = kGameZoneThermalModeCustom;
 
 // CPU power limits, in watts. IdeaVPC indexes them 0 = boost, 1 = sustained. CapData01 names them by
 // feature ID; the legacy CPU method (LENOVO_CPU_METHOD, WMB3) by getter and setter method IDs. GKCN
@@ -386,6 +387,7 @@ public:
     bool hasFanMethod{false};
     UInt32 fanCount{0};
     bool hasLightingMethod{false};
+    bool hasGPUMethod{false};
 
     /* Query one GameZone method at instance 0 using zero UInt32 input.
      * result receives low 32 bits of integer reply on transport/type success.
@@ -437,6 +439,9 @@ public:
     /* Write a valid table through Fan_Set_Table and confirm it with Fan_Get_Table. */
     bool setFanTable(const LegionFan::LevelTable &table);
 
+    /* Write a 10-point Legion custom mode fan table (levels 0-10, floor 0..5, non-decreasing). */
+    bool setCustomFanTable(const UInt8 levels[10]);
+
     /* Query Lenovo fan-method sensor ID (CPU=3, GPU=4); caller validates Celsius range. */
     bool getSensorTemperature(UInt32 sensorId, UInt32 *result);
 
@@ -454,6 +459,12 @@ public:
 
     /* Send a legacy CPU method setter (kCPUMethodSet*) and confirm the paired getter reads back watts. */
     bool setPowerLimit(UInt32 query, UInt32 watts);
+
+    /* Query extended LENOVO_CPU_METHOD / LENOVO_GPU_METHOD limits into [current, step, min, max, default]. */
+    bool getCPULimit(UInt32 methodId, UInt32 out[5], bool *hasDefault = nullptr);
+    bool setCPULimit(UInt32 methodId, UInt32 value);
+    bool getGPULimit(UInt32 methodId, UInt32 out[5], bool *hasDefault = nullptr);
+    bool setGPULimit(UInt32 methodId, UInt32 value);
 
     /* Query a CapData01 CPU feature (kOtherModeFeatureCPU*) into [current, step, min, max] watts and its
      * thermal mode write policy. */

@@ -362,7 +362,7 @@ bool IdeaVPC::isPowerChanged() {
 }
 
 void IdeaVPC::updateFeatureStatus() {
-    auto features = OSDictionary::withCapacity(18);
+    auto features = OSDictionary::withCapacity(28);
 
     if (!features)
         return;
@@ -447,6 +447,7 @@ void IdeaVPC::updateFeatureStatus() {
     else
         removeProperty("SmartFanVersion");
     setProperty("CustomThermalModeSupported", gzCustomThermalCap);
+    setProperty("CustomModeSupported", gzCustomThermalCap);
 
     if (gzSmartFan) {
         add(smartFanPrompt, true, "", "WMI Game Zone");
@@ -547,6 +548,7 @@ void IdeaVPC::updateFeatureStatus() {
     // is a separate interface and is confirmed by its own getter below.
     const bool gameZoneCooling = !(coolingCapabilityRead && coolingCapability == 0);
     const bool gzCooling = wmig && (wmig->hasFanMethod || (gameZoneCooling && wmig->supportsFanFullSpeed()));
+    const bool inCustomMode = gzCustomThermalCap && smartFanActual == SMARTFAN_MODE_CUSTOM;
     const bool omCooling =
         !gzCooling && ((wmig && wmig->supportsOtherModeFanFullSpeed()) || (wmio && wmio->supportsFanFullSpeed()));
     const bool wmiCoolingSupported = gzCooling || omCooling;
@@ -805,6 +807,83 @@ void IdeaVPC::updateFeatureStatus() {
     } else {
         add(fanRampPrompt, false, "Fan ramp needs the EC fan table backend", fanCurveBackendName(fanCurveBackend));
         removeProperty(fanRampPrompt);
+    }
+
+    const bool hasCustomFanTable = wmig && wmig->hasFanMethod;
+    add("CustomFanTable", hasCustomFanTable && inCustomMode,
+        !hasCustomFanTable ? "WMI fan method unavailable"
+        : inCustomMode     ? ""
+                           : "Switch to Custom mode (0xFF) to set a custom fan curve",
+        "WMI Fan",
+        hasCustomFanTable ? ReYogaControl::CapabilityState::temporarilyUnavailable
+                          : ReYogaControl::CapabilityState::unsupported);
+
+    // Extended Lenovo Custom Mode CPU/GPU limits (LENOVO_CPU_METHOD & LENOVO_GPU_METHOD).
+    static constexpr struct {
+        const char *key;
+        bool isGPU;
+        UInt32 getMethod;
+        const char *backend;
+    } kExtendedLimits[6] = {
+        {"CPUPeakPower", false, 8, "WMI CPU"},
+        {"APUsPPTPower", false, 12, "WMI CPU"},
+        {"CPUCrossLoadPower", false, 16, "WMI CPU"},
+        {"GPUPPABPower", true, 3, "WMI GPU"},
+        {"GPUcTGPPower", true, 5, "WMI GPU"},
+        {"GPUTempLimit", true, 8, "WMI GPU"},
+    };
+
+    for (unsigned i = 0; i < 6; ++i) {
+        const auto &lim = kExtendedLimits[i];
+        const UInt8 failMark = inCustomMode ? 2U : 1U;
+
+        if (!wmig || customLimitState[i] >= failMark) {
+            add(lim.key, false,
+                !wmig ? "WMI Game Zone provider unavailable" : "Limit not reported by this firmware",
+                lim.backend);
+            removeProperty(lim.key);
+            continue;
+        }
+
+        UInt32 extRange[5] = {};
+        bool hasDefault = false;
+        const bool got =
+            lim.isGPU ? wmig->getGPULimit(lim.getMethod, extRange, &hasDefault)
+                      : wmig->getCPULimit(lim.getMethod, extRange, &hasDefault);
+
+        if (!got) {
+            customLimitState[i] = failMark;
+            add(lim.key, false, "Limit not reported by this firmware", lim.backend);
+            removeProperty(lim.key);
+            continue;
+        }
+
+        customLimitState[i] = 0;
+
+        if (ranges) {
+            auto item = OSDictionary::withCapacity(hasDefault ? 4 : 3);
+
+            if (item) {
+                ReYogaProperty::setNumber(item, "Step", extRange[1], 32);
+                ReYogaProperty::setNumber(item, "Min", extRange[2], 32);
+                ReYogaProperty::setNumber(item, "Max", extRange[3], 32);
+
+                if (hasDefault)
+                    ReYogaProperty::setNumber(item, "Default", extRange[4], 32);
+                ranges->setObject(lim.key, item);
+                item->release();
+            }
+        }
+
+        if (extRange[0] > 0)
+            setProperty(lim.key, extRange[0], 32);
+        else
+            removeProperty(lim.key);
+        add(lim.key, inCustomMode,
+            inCustomMode ? "" : "Switch to Custom mode (0xFF) to adjust this limit",
+            lim.backend,
+            inCustomMode ? ReYogaControl::CapabilityState::readWrite
+                         : ReYogaControl::CapabilityState::temporarilyUnavailable);
     }
 
     if (ranges) {

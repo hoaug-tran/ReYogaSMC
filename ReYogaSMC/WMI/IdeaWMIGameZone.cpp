@@ -151,6 +151,37 @@ bool IdeaWMIGameZone::setFanTable(const LegionFan::LevelTable &table) {
     return getFanTable(readback) && LegionFan::sameLevelTable(readback, table);
 }
 
+bool IdeaWMIGameZone::setCustomFanTable(const UInt8 levels[10]) {
+    if (!hasFanMethod || !levels)
+        return false;
+    static constexpr UInt8 kMinFloor[10] = {0, 0, 0, 0, 0, 0, 0, 1, 3, 5};
+
+    for (unsigned i = 0; i < 10; ++i) {
+        if (levels[i] < kMinFloor[i] || levels[i] > 10)
+            return false;
+
+        if (i > 0 && levels[i] < levels[i - 1])
+            return false;
+    }
+
+    uint8_t payload[LegionFan::kSetTableBytes] = {};
+    payload[0] = 1; // FSTM
+    payload[1] = 0; // FSID
+    // FSTL (bytes 2..5) stays 0 to match Lenovo Legion Toolkit's FanTable.GetBytes().
+    for (unsigned i = 0; i < 10; ++i)
+        payload[LegionFan::kSetTableHeaderBytes + 2 * i] = levels[i];
+    OSData *input = OSData::withBytes(payload, sizeof(payload));
+
+    if (input == nullptr)
+        return false;
+    OSObject *result = nullptr;
+    const IOReturn ret = YWMI->evaluateMethod(LENOVO_FAN_METHOD, 0, LegionFan::kSetTableMethod, &result, input, true);
+    input->release();
+    OSSafeReleaseNULL(result);
+
+    return ret == kIOReturnSuccess;
+}
+
 bool IdeaWMIGameZone::getSensorTemperature(UInt32 sensorId, UInt32 *result) {
     if (!hasFanMethod)
         return false;
@@ -503,12 +534,16 @@ void IdeaWMIGameZone::processWMI() {
 
     hasFanMethod = YWMI->hasMethod(LENOVO_FAN_METHOD);
     hasLightingMethod = YWMI->hasMethod(LENOVO_LIGHTING_METHOD);
+    hasGPUMethod = YWMI->hasMethod(LENOVO_GPU_METHOD);
 
     if (hasFanMethod)
         setProperty("LenovoFanMethod", true);
 
     if (hasLightingMethod)
         setProperty("LenovoLightingMethod", true);
+
+    if (hasGPUMethod)
+        setProperty("LenovoGPUMethod", true);
 
     UInt32 result;
 
@@ -675,4 +710,84 @@ bool IdeaWMIGameZone::setPowerLimit(UInt32 query, UInt32 watts) {
     UInt32 readback[4] = {};
 
     return getPowerLimit(query - 1, readback) && readback[0] == watts;
+}
+
+namespace {
+bool queryWmiLimitRange(WMI *wmi, const char *guid, UInt32 methodId, UInt32 out[5], bool *hasDefault) {
+    if (!wmi || !guid || !out || !wmi->hasMethod(guid))
+        return false;
+    OSObject *result = nullptr;
+    auto input = OSNumber::withNumber(0ULL, 32);
+
+    if (input == nullptr)
+        return false;
+    const IOReturn ret = wmi->evaluateMethod(guid, 0, methodId, &result, input, true);
+    input->release();
+    auto data = OSDynamicCast(OSData, result);
+    bool valid = ret == kIOReturnSuccess && data && data->getLength() >= 16 && data->getBytesNoCopy() != nullptr;
+
+    if (valid) {
+        const auto bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
+        const unsigned count = data->getLength() >= 20 ? 5U : 4U;
+
+        for (unsigned i = 0; i < 5; ++i)
+            out[i] = 0;
+
+        for (unsigned i = 0; i < count; ++i)
+            out[i] = UInt32(bytes[i * 4]) | UInt32(bytes[i * 4 + 1]) << 8 | UInt32(bytes[i * 4 + 2]) << 16 |
+                       UInt32(bytes[i * 4 + 3]) << 24;
+
+        if (hasDefault)
+            *hasDefault = (count == 5U);
+        // Allow current == 0 when queried outside Custom Mode so UI still gets valid bounds.
+        valid = out[1] > 0 && out[2] < out[3] && (out[0] == 0 || (out[2] <= out[0] && out[0] <= out[3]));
+    }
+
+    OSSafeReleaseNULL(result);
+
+    return valid;
+}
+
+bool setWmiLimitValue(WMI *wmi, const char *guid, UInt32 methodId, UInt32 value) {
+    if (!wmi || !guid || !wmi->hasMethod(guid))
+        return false;
+    OSObject *result = nullptr;
+    auto input = OSNumber::withNumber(value, 32);
+
+    if (input == nullptr)
+        return false;
+    const IOReturn ret = wmi->evaluateMethod(guid, 0, methodId, &result, input, true);
+    input->release();
+    OSSafeReleaseNULL(result);
+
+    return ret == kIOReturnSuccess;
+}
+} // namespace
+
+bool IdeaWMIGameZone::getCPULimit(UInt32 methodId, UInt32 out[5], bool *hasDefault) {
+    if (methodId != 3 && methodId != 5 && methodId != 8 && methodId != 12 && methodId != 16)
+        return false;
+
+    return queryWmiLimitRange(YWMI, LENOVO_CPU_METHOD, methodId, out, hasDefault);
+}
+
+bool IdeaWMIGameZone::setCPULimit(UInt32 methodId, UInt32 value) {
+    if (methodId != 4 && methodId != 6 && methodId != 9 && methodId != 13 && methodId != 17)
+        return false;
+
+    return setWmiLimitValue(YWMI, LENOVO_CPU_METHOD, methodId, value);
+}
+
+bool IdeaWMIGameZone::getGPULimit(UInt32 methodId, UInt32 out[5], bool *hasDefault) {
+    if (!hasGPUMethod || (methodId != 3 && methodId != 5 && methodId != 8))
+        return false;
+
+    return queryWmiLimitRange(YWMI, LENOVO_GPU_METHOD, methodId, out, hasDefault);
+}
+
+bool IdeaWMIGameZone::setGPULimit(UInt32 methodId, UInt32 value) {
+    if (!hasGPUMethod || (methodId != 4 && methodId != 6 && methodId != 9))
+        return false;
+
+    return setWmiLimitValue(YWMI, LENOVO_GPU_METHOD, methodId, value);
 }
