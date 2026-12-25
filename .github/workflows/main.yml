@@ -106,7 +106,7 @@ jobs:
           bash Scripts/sign-app.sh - build/Debug
           bash Scripts/sign-app.sh - build/Release
           for configuration in Debug Release; do
-            for language in en vi zh-Hans; do
+            for language in en vi zh-Hans it; do
               test -f "build/$configuration/ReYogaSMC.app/Contents/Resources/$language.lproj/InfoPlist.strings"
             done
           done

@@ -40,7 +40,7 @@ for language in AppLanguage.allCases {
     else { precondition(defaults.stringArray(forKey: "AppleLanguages") == [language.rawValue]) }
 }
 for (code, language) in [("en-US", AppLanguage.english), ("vi-VN", .vietnamese),
-                          ("zh-Hans-CN", .simplifiedChinese), ("zh-CN", .simplifiedChinese),
+                          ("zh-Hans-CN", .simplifiedChinese), ("zh-CN", .simplifiedChinese), ("it-IT", .italian),
                           ("zh-Hant", .system), ("fr", .system)] {
     defaults.set([code], forKey: "AppleLanguages")
     precondition(AppLanguage.saved(in: defaults) == language)

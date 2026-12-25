@@ -406,7 +406,7 @@ do {
         }
 
         let requestedLanguage = request["language"] ?? "en"
-        let language = ["en", "vi", "zh-Hans"].contains(requestedLanguage) ? requestedLanguage : "en"
+        let language = ["en", "vi", "zh-Hans", "it"].contains(requestedLanguage) ? requestedLanguage : "en"
         let resources = Bundle(
             path: payloadRoot
                 .appendingPathComponent("ReYogaSMC.app/Contents/Resources/" + language + ".lproj").path

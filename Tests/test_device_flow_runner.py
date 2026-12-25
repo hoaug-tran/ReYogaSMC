@@ -23,6 +23,7 @@ class DeviceFlowRunnerTests(unittest.TestCase):
             checks = runner.render_ui(pathlib.Path(directory), {})
             self.assertEqual(checks['ui-en']['state'], 'passed')
             self.assertEqual(checks['ui-zh-Hans']['state'], 'passed')
+            self.assertEqual(checks['ui-it']['state'], 'passed')
             self.assertEqual(checks['ui-vi']['state'], 'failed')
             self.assertEqual(checks['ui-vi']['missing'], ['hud-fan-error-dark.png'])
             self.assertEqual(checks['ui-vi']['unexpected'], ['extra.png'])

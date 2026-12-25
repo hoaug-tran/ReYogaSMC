@@ -64,6 +64,8 @@ class ReleaseTests(unittest.TestCase):
             'vi.lproj/InfoPlist.strings',
             'zh-Hans.lproj/InfoPlist.strings',
             'zh-Hans.lproj/Localizable.strings',
+            'it.lproj/InfoPlist.strings',
+            'it.lproj/Localizable.strings',
         ]:
             self.assertTrue(release.shipped(path), path)
         for path in [

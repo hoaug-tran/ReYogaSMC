@@ -183,7 +183,7 @@ class ProjectStructureTests(unittest.TestCase):
     def test_typed_localizations_exist_in_all_languages(self):
         catalogue = (ROOT / 'ReYogaSMCApp/Shared/LocalizedKey.swift').read_text(encoding='utf-8')
         keys = set(re.findall(r'case \w+ = "([A-Z_]+)"', catalogue))
-        for language in ('en', 'vi', 'zh-Hans'):
+        for language in ('en', 'vi', 'zh-Hans', 'it'):
             strings = (ROOT / f'{language}.lproj/Localizable.strings').read_text(encoding='utf-8')
             translated = set(re.findall(r'^"([^"\n]+)"\s*=', strings, re.MULTILINE))
             self.assertEqual(keys - translated, set(), language)

@@ -259,6 +259,8 @@
         A40000000000000000000002 /* ApplicationOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationOptions.swift; sourceTree = "<group>"; };
         A40000000000000000000003 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
         A40000000000000000000004 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+        A60000000000000000000001 /* it */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = it; path = it.lproj/Localizable.strings; sourceTree = "<group>"; };
+        A60000000000000000000002 /* it */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = it; path = it.lproj/InfoPlist.strings; sourceTree = "<group>"; };
         D03FAD9100BB41B4A07CBC7C /* FirmwareIdentity.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = FirmwareIdentity.hpp; sourceTree = "<group>"; };
         8AEFF9521DE8C2C2B046AB59 /* SensorDescriptors.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = SensorDescriptors.hpp; sourceTree = "<group>"; };
         5D42F520686752B1617C94B6 /* ControlRequest.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = ControlRequest.hpp; sourceTree = "<group>"; };
@@ -1151,6 +1153,7 @@
 				Base,
 				vi,
                 "zh-Hans",
+                it,
 			);
 			mainGroup = 6F08ACDA24746B8B00681A63;
 			productRefGroup = 6F08ACE524746B8B00681A63 /* Products */;
@@ -1423,6 +1426,7 @@
                 A30000000000000000000003 /* en */,
                 A30000000000000000000004 /* vi */,
                 A40000000000000000000004 /* zh-Hans */,
+                A60000000000000000000002 /* it */,
             );
             name = InfoPlist.strings;
             sourceTree = "<group>";
@@ -1441,6 +1445,7 @@
 				6F53F8392564C51F00CC4140 /* en */,
 				6F53F83B2564C51F00CC4140 /* vi */,
                 A40000000000000000000003 /* zh-Hans */,
+                A60000000000000000000001 /* it */,
 			);
 			name = Localizable.strings;
 			sourceTree = "<group>";

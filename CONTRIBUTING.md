@@ -93,7 +93,7 @@ Name files after their primary type or responsibility. Preserve stable identifie
 
 Views receive explicit state and actions. Hardware modules must not discover `AppDelegate` or present dialogs. Maintain one owner for each connection, queue, and mutable state. When adding, moving, or renaming source files, update physical Xcode groups and target membership in `ReYogaSMC.xcodeproj/project.pbxproj`, `Scripts/test-support.sh`, and affected tests.
 
-Add all user-facing strings to `en.lproj`, `vi.lproj`, and `zh-Hans.lproj`. Existing English message keys may be returned by services and localized at display time. Keep format specifiers, IORegistry keys, ACPI method names, and log identifiers unchanged.
+Add all user-facing strings to `en.lproj`, `vi.lproj`, `zh-Hans.lproj`, and `it.lproj`. Existing English message keys may be returned by services and localized at display time. Keep format specifiers, IORegistry keys, ACPI method names, and log identifiers unchanged.
 
 ## Source formatting and comments
 
@@ -145,7 +145,7 @@ python3 -B Scripts/check_device_flows.py --native
 
 `check_device_flows.py` requires macOS or Linux with Swift, a C++ compiler, `iasl`, and `acpiexec`. It runs production device and control replays and writes logs, source hashes, and a coverage matrix under `build/device-flows/`. Missing tools or unexpected skips fail the run.
 
-`--native` additionally requires macOS with Xcode. It executes `Scripts/test-support.sh`, Debug and Release builds, and UI fixture renders in English (`en`), Vietnamese (`vi`), and Simplified Chinese (`zh-Hans`). Fixture replays and screenshots do not install kexts or validate physical hardware behavior; test hardware changes on the target laptop before claiming verification.
+`--native` additionally requires macOS with Xcode. It executes `Scripts/test-support.sh`, Debug and Release builds, and UI fixture renders in English (`en`), Vietnamese (`vi`), Simplified Chinese (`zh-Hans`), and Italian (`it`). Fixture replays and screenshots do not install kexts or validate physical hardware behavior; test hardware changes on the target laptop before claiming verification.
 
 ### Signing and packaging
 
@@ -188,7 +188,7 @@ Use Conventional Commits (`feat(app): ...`, `fix(driver): ...`, `docs: ...`, `te
 GitHub Actions (`.github/workflows/main.yml`) runs on `macos-15-intel` for pull requests, for pushes to `main` and `develop`, for `v*` tags and for manual runs. Feature branches are checked through their pull request, so a push to a branch with an open pull request starts one run, not two. Two jobs run side by side:
 
 - **Test** runs `check_device_flows.py`, then bootstraps the locked SDK and runs `test-support.sh`.
-- **Build and package** builds Debug and Release, verifies signatures, renders the UI fixtures in `en`, `vi` and `zh-Hans` in parallel, and packages the archives.
+- **Build and package** builds Debug and Release, verifies signatures, renders the UI fixtures in `en`, `vi`, `zh-Hans` and `it` in parallel, and packages the archives.
 
 What each run produces:
 
