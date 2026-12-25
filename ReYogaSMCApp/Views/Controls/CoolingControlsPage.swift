@@ -44,7 +44,14 @@ struct CoolingControlsPage: View {
         VStack(alignment: .leading, spacing: 12) {
             if manager.hasFanFullSpeed {
                 ControlSection(loc(.fanFullSpeed)) {
-                    ControlFeatureRow(manager, .fanFullSpeed, "FanFullSpeed", "wind", manager.isFanFullSpeedOn, true) {
+                    ControlFeatureRow(
+                        manager,
+                        .fanFullSpeed,
+                        "FanFullSpeed",
+                        "wind",
+                        manager.isFanFullSpeedOn,
+                        manager.fanFullSpeedReady
+                    ) {
                         manager.toggleFanFullSpeed()
                     }
                 }

@@ -53,7 +53,9 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var hasDualFan: Bool = false
     /// The IdeaVPC curve backend drives every fan from one level (firmware fan table backends).
     @Published public private(set) var fanCurveCoversAllFans: Bool = false
+    /// Full Speed exists on this firmware, including while the current power profile does not allow it.
     @Published public private(set) var hasFanFullSpeed: Bool = false
+    @Published public private(set) var fanFullSpeedReady: Bool = false
     @Published public private(set) var hasPowerProfiles: Bool = false
     @Published public private(set) var supportsCustomThermalMode: Bool = false
     @Published public private(set) var powerProfilesReady: Bool = false
@@ -277,6 +279,7 @@ public final class HardwareManager: ObservableObject {
                 hasAlwaysOnUSB = false
                 alwaysOnUSBBatteryCap = false
                 hasFanFullSpeed = false
+                fanFullSpeedReady = false
                 isFanFullSpeedOn = false
                 preferenceIdentity = ""
                 modelName = detectedIdentity.name
@@ -1288,7 +1291,11 @@ extension HardwareManager {
             \.hasSpeakerMuteLED,
             HardwareSnapshot.speakerMuteLEDSupported(providerClass: providerClass, properties: props)
         )
-        publish(\.hasFanFullSpeed, supported("FanFullSpeed"))
+        publish(
+            \.hasFanFullSpeed,
+            supported("FanFullSpeed") || availability["FanFullSpeed"]?.state == .temporarilyUnavailable
+        )
+        publish(\.fanFullSpeedReady, supported("FanFullSpeed"))
         publish(
             \.hasRGBHardware,
             providerClass != "ThinkVPC" &&
@@ -2057,6 +2064,7 @@ extension HardwareManager {
             hasPortLighting = false
             hasAlwaysOnUSB = false
             hasFanFullSpeed = false
+            fanFullSpeedReady = false
             isFanFullSpeedOn = false
             hasSpeakerMuteLED = false
             fan1RPM = -1
