@@ -824,8 +824,9 @@ void IdeaVPC::updateFeatureStatus() {
         bool isGPU;
         UInt32 getMethod;
         const char *backend;
-    } kExtendedLimits[6] = {
+    } kExtendedLimits[7] = {
         {"CPUPeakPower", false, 8, "WMI CPU"},
+        {"CPUTempLimit", false, 10, "WMI CPU"},
         {"APUsPPTPower", false, 12, "WMI CPU"},
         {"CPUCrossLoadPower", false, 16, "WMI CPU"},
         {"GPUPPABPower", true, 3, "WMI GPU"},
@@ -833,7 +834,7 @@ void IdeaVPC::updateFeatureStatus() {
         {"GPUTempLimit", true, 8, "WMI GPU"},
     };
 
-    for (unsigned i = 0; i < 6; ++i) {
+    for (unsigned i = 0; i < 7; ++i) {
         const auto &lim = kExtendedLimits[i];
         const UInt8 failMark = inCustomMode ? 2U : 1U;
 

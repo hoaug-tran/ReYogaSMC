@@ -449,8 +449,9 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         UInt32 getMethod;
         UInt32 setMethod;
     };
-    static constexpr CustomLimitDescriptor kCustomLimitDescriptors[6] = {
+    static constexpr CustomLimitDescriptor kCustomLimitDescriptors[7] = {
         {"CPUPeakPower", false, 8, 9},
+        {"CPUTempLimit", false, 10, 11},
         {"APUsPPTPower", false, 12, 13},
         {"CPUCrossLoadPower", false, 16, 17},
         {"GPUPPABPower", true, 3, 4},
@@ -494,7 +495,7 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         return kIOReturnBadArgument;
     UInt32 target = number != nullptr ? number->unsigned32BitValue() : (boolean->getValue() ? 1 : 0);
 
-    for (unsigned i = 0; i < 6; ++i) {
+    for (unsigned i = 0; i < 7; ++i) {
         if (!strcmp(key, kCustomLimitDescriptors[i].key)) {
             if (number == nullptr || !wmig)
                 return kIOReturnBadArgument;

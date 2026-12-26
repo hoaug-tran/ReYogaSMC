@@ -724,23 +724,61 @@ bool queryWmiLimitRange(WMI *wmi, const char *guid, UInt32 methodId, UInt32 out[
     const IOReturn ret = wmi->evaluateMethod(guid, 0, methodId, &result, input, true);
     input->release();
     auto data = OSDynamicCast(OSData, result);
-    bool valid = ret == kIOReturnSuccess && data && data->getLength() >= 16 && data->getBytesNoCopy() != nullptr;
+    const unsigned len = data ? data->getLength() : 0;
+    bool valid = ret == kIOReturnSuccess && data && (len == 5U || len >= 16U) && data->getBytesNoCopy() != nullptr;
 
     if (valid) {
         const auto bytes = static_cast<const UInt8 *>(data->getBytesNoCopy());
-        const unsigned count = data->getLength() >= 20 ? 5U : 4U;
 
         for (unsigned i = 0; i < 5; ++i)
             out[i] = 0;
 
-        for (unsigned i = 0; i < count; ++i)
-            out[i] = UInt32(bytes[i * 4]) | UInt32(bytes[i * 4 + 1]) << 8 | UInt32(bytes[i * 4 + 2]) << 16 |
-                       UInt32(bytes[i * 4 + 3]) << 24;
+        auto isValidNormalized = [](const UInt32 v[5], bool checkDefault) -> bool {
+            return v[1] > 0 && v[2] < v[3] &&
+                   (v[0] == 0 || (v[2] <= v[0] && v[0] <= v[3])) &&
+                   (!checkDefault || v[4] == 0 || (v[2] <= v[4] && v[4] <= v[3]));
+        };
 
-        if (hasDefault)
-            *hasDefault = (count == 5U);
-        // Allow current == 0 when queried outside Custom Mode so UI still gets valid bounds.
-        valid = out[1] > 0 && out[2] < out[3] && (out[0] == 0 || (out[2] <= out[0] && out[0] <= out[3]));
+        if (len == 5U) {
+            // Lenovo 5-byte temp limit buffer (CGTB / GGTB): [cur, default, step, min, max]
+            out[0] = bytes[0];
+            out[1] = bytes[2];
+            out[2] = bytes[3];
+            out[3] = bytes[4];
+            out[4] = bytes[1];
+            if (hasDefault)
+                *hasDefault = true;
+            valid = isValidNormalized(out, true);
+        } else if (len >= 20U) {
+            UInt32 d[5] = {};
+            for (unsigned i = 0; i < 5; ++i)
+                d[i] = UInt32(bytes[i * 4]) | UInt32(bytes[i * 4 + 1]) << 8 | UInt32(bytes[i * 4 + 2]) << 16 |
+                       UInt32(bytes[i * 4 + 3]) << 24;
+            // Prefer Lenovo Gen 7 20-byte layout (GCC3 / CGBB): {cur, default, step, min, max}
+            const UInt32 gen7[5] = {d[0], d[2], d[3], d[4], d[1]};
+            const UInt32 legacy[5] = {d[0], d[1], d[2], d[3], d[4]};
+            if (isValidNormalized(gen7, true)) {
+                for (unsigned i = 0; i < 5; ++i)
+                    out[i] = gen7[i];
+                valid = true;
+            } else if (isValidNormalized(legacy, false)) {
+                for (unsigned i = 0; i < 5; ++i)
+                    out[i] = legacy[i];
+                valid = true;
+            } else {
+                valid = false;
+            }
+            if (hasDefault)
+                *hasDefault = true;
+        } else {
+            for (unsigned i = 0; i < 4; ++i)
+                out[i] = UInt32(bytes[i * 4]) | UInt32(bytes[i * 4 + 1]) << 8 | UInt32(bytes[i * 4 + 2]) << 16 |
+                         UInt32(bytes[i * 4 + 3]) << 24;
+            if (hasDefault)
+                *hasDefault = false;
+            // Allow current == 0 when queried outside Custom Mode so UI still gets valid bounds.
+            valid = isValidNormalized(out, false);
+        }
     }
 
     OSSafeReleaseNULL(result);
@@ -765,14 +803,14 @@ bool setWmiLimitValue(WMI *wmi, const char *guid, UInt32 methodId, UInt32 value)
 } // namespace
 
 bool IdeaWMIGameZone::getCPULimit(UInt32 methodId, UInt32 out[5], bool *hasDefault) {
-    if (methodId != 3 && methodId != 5 && methodId != 8 && methodId != 12 && methodId != 16)
+    if (methodId != 3 && methodId != 5 && methodId != 8 && methodId != 10 && methodId != 12 && methodId != 16)
         return false;
 
     return queryWmiLimitRange(YWMI, LENOVO_CPU_METHOD, methodId, out, hasDefault);
 }
 
 bool IdeaWMIGameZone::setCPULimit(UInt32 methodId, UInt32 value) {
-    if (methodId != 4 && methodId != 6 && methodId != 9 && methodId != 13 && methodId != 17)
+    if (methodId != 4 && methodId != 6 && methodId != 9 && methodId != 11 && methodId != 13 && methodId != 17)
         return false;
 
     return setWmiLimitValue(YWMI, LENOVO_CPU_METHOD, methodId, value);
