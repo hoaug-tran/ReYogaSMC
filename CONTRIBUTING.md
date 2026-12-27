@@ -13,7 +13,7 @@ git remote add upstream https://github.com/hoaug-tran/ReYogaSMC.git
 git remote -v
 ```
 
-Before **every work session**, inspect and preserve existing work, fetch both remotes, and pull upstream `develop` into your local `develop` with fast-forward only. A fetch alone does not update the checked-out branch. Commit your own work on its feature branch, or explicitly stash it including untracked files before switching; never stash, reset, clean, or overwrite another person's changes.
+Before you start work, commit or stash your changes, fetch both remotes and fast-forward your local `develop` to upstream `develop`. A fetch alone does not update the checked-out branch.
 
 ```sh
 git status --short --branch
@@ -31,7 +31,7 @@ For a new task, create a focused branch from the updated local `develop`:
 git switch -c feature/short-task-name
 ```
 
-For an existing task, return to its feature branch after updating local `develop`, then integrate `upstream/develop`. Prefer `git merge upstream/develop` on a shared branch. Rebase only your own unshared branch, or coordinate a published history rewrite with everyone using it. Resolve conflicts by checking both intended behaviors and rerun the affected checks. Never run `git pull upstream develop` blindly while on a feature branch or use `git pull --rebase` to rewrite a shared branch without agreement.
+For an existing task, return to its feature branch after updating local `develop`, then integrate `upstream/develop`. Prefer `git merge upstream/develop` on a shared branch. Rebase only your own unshared branch, or coordinate a published history rewrite with everyone using it. Resolve conflicts by checking both intended behaviors and rerun the affected checks.
 
 Fetch and update local `develop` again before requesting final review. If upstream changes after validation, integrate the new base and rerun checks affected by that change. Record the exact base and tested head revisions in the pull request. Validation applies to those revisions, not to future commits.
 
@@ -42,19 +42,19 @@ Fetch and update local `develop` again before requesting final review. If upstre
 - Discuss changes to app/driver ABI, persisted settings, capability state, firmware commands, timing, ownership, queues, locks, sleep/wake behavior, or recovery before implementing them. Update declarations, implementations, callers, tests, fixtures, localizations, Xcode target membership, and build scripts together. Preserve compatibility with supported older app/driver combinations, or version and document the incompatible contract.
 - Read the implementation and affected callers before editing. For every control, trace discovery, availability, input validation, firmware call, status decoding, readback, persistence, restoration, failure, disconnect, sleep/wake, and teardown. Independently advertised attributes must remain independently usable and recoverable. A failed response may follow an applied firmware write; retain recovery state until restoration is confirmed according to the interface's actual guarantees.
 - Fix each confirmed nontrivial defect with a regression test that executes production behavior and fails before the fix. Cover missing/read-only peers, boundary values, partial success, retries, stale asynchronous completions, and lifecycle transitions when relevant. Do not replace the failing path with an unconditional-success mock or weaken assertions to make the suite pass.
-- Separate formatting/moves from behavior changes. Do not include unrelated cleanup, generated agent reports, credentials, private firmware dumps, or local environment files. Generate derived profiles through their generator. Keep published changelog sections immutable; add fixes under the pending version.
-- Request an independent review for kernel, firmware, authorization, lifecycle, recovery, or release changes. Give reviewers the exact diff and validation evidence. Reproduce or disprove findings against current source, document the conclusion, and re-review any resulting behavioral changes. Resolve critical correctness or safety findings before merge.
+- Separate formatting/moves from behavior changes. Do not include unrelated cleanup, credentials, private firmware dumps, or local environment files. Generate derived profiles through their generator. Keep published changelog sections immutable; add fixes under the pending version.
+- Request an independent review for kernel, firmware, authorization, lifecycle, recovery, or release changes. Give reviewers the exact diff and test results. Check each finding against the current source, record the outcome, and have any resulting behavior change reviewed again. Resolve correctness and safety findings before merge.
 - Never change another developer's commits or force-push their branch without coordination. When an authorized rewrite is necessary, preserve a local recovery ref and use `--force-with-lease` with the expected remote commit; a lease rejection requires fetching and reviewing the intervening changes. Do not bypass it with `--force`.
 
 ## Commit and pull-request handoff
 
-Use Conventional Commits: `type(optional-scope): imperative description`. Use one type per commit, for example `feat(app): expose Custom thermal mode`, `fix(driver): restore only modified power limits`, `test: cover partial recovery`, or `docs: define contributor workflow`. Combined prefixes such as `test,docs:` are invalid. Group related test and documentation changes with their behavioral fix when that makes the commit independently reviewable. Use separate commits for independent changes; never invent a passing test result in a commit message.
+Use Conventional Commits: `type(optional-scope): imperative description`. Use one type per commit, for example `feat(app): expose Custom thermal mode`, `fix(driver): restore only modified power limits`, `test: cover partial recovery`, or `docs: define contributor workflow`. Combined prefixes such as `test,docs:` are invalid. Group related test and documentation changes with their behavioral fix when that makes the commit independently reviewable. Use separate commits for independent changes.
 
 Before staging, inspect `git status`, `git diff`, and the untracked-file list. Stage only intended paths. Inspect `git diff --cached` and run `git diff --cached --check` before committing. Fetch immediately before pushing so a changed remote branch is visible; ordinary pushes must fast-forward. Push to your fork and open a draft pull request against `hoaug-tran/ReYogaSMC:develop`, then mark it ready after checks and review are complete.
 
-The pull request must state the problem, final behavior, compatibility impact, and exact verification performed. Include commands, exit codes, passed/failed/skipped counts, relevant compiler diagnostics, tested source revision, and outstanding target tests. Keep raw logs outside the source tree or in CI artifacts. Identify which evidence is source review, host replay, native Debug/Release build, UI rendering, runtime logs, and physical hardware testing. Build success and fixture screenshots do not prove firmware behavior, real sleep/wake recovery, OS permission flows, or every button's behavior.
+The pull request must state the problem, final behavior, compatibility impact, and exact verification performed. Include commands, exit codes, passed/failed/skipped counts, relevant compiler diagnostics, tested source revision, and outstanding target tests. Keep raw logs outside the source tree or in CI artifacts. Say which results come from source review, host replays, Debug and Release builds, UI renders, runtime logs and tests on real hardware. Builds and fixture screenshots do not test firmware behavior, sleep and wake, or macOS permission prompts.
 
-Do not merge with unresolved critical memory-safety, privilege, unsafe hardware, or teardown defects. Missing native or target-hardware evidence must be explicit; never label untested behavior verified or production-ready. A review cannot guarantee zero future defects. Release acceptance requires defined test cases and evidence on the target hardware, plus a documented rollback path. Publishing a tag, release, package, or EFI/kext installation is a separate authorized action from committing and pushing a fix.
+Do not merge a change with a known memory-safety, privilege, hardware-safety or teardown defect. List the checks that did not run on macOS or on the target laptop, and do not call untested behavior verified. A release needs test results from the target hardware and a documented way to roll back. Tagging and publishing a release are separate steps from merging a fix.
 
 ## Report a device problem
 
@@ -147,7 +147,7 @@ python3 -B Scripts/check_device_flows.py --native
 
 `check_device_flows.py` requires macOS or Linux with Swift, a C++ compiler, `iasl`, and `acpiexec`. It runs production device and control replays and writes logs, source hashes, and a coverage matrix under `build/device-flows/`. Missing tools or unexpected skips fail the run.
 
-`--native` additionally requires macOS with Xcode. It executes `Scripts/test-support.sh`, Debug and Release builds, and UI fixture renders in English (`en`), Vietnamese (`vi`), Simplified Chinese (`zh-Hans`), and Italian (`it`). Fixture replays and screenshots do not install kexts or validate physical hardware behavior; test hardware changes on the target laptop before claiming verification.
+`--native` additionally requires macOS with Xcode. It executes `Scripts/test-support.sh`, Debug and Release builds, and UI fixture renders in English (`en`), Vietnamese (`vi`), Simplified Chinese (`zh-Hans`), and Italian (`it`). Fixture replays and screenshots do not install kexts or validate physical hardware behavior; test hardware changes on the target laptop before marking them verified.
 
 ### Signing and packaging
 
