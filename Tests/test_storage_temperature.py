@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Native, read-only NVMe health-page decoding. No device commands are executed."""
 
 import pathlib

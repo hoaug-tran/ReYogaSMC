@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Run production engine delivery across stop, restart and owner release."""
 
 import pathlib

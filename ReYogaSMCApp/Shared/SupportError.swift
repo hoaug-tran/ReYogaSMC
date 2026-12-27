@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 /// User-facing support failures whose messages are localized at the presentation boundary.

@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
 # macOS launcher forwards CLI arguments; live EC access remains opt-in in hardware_support.py.
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Verify EC transaction boundaries without accessing hardware."""
 
 import importlib.util

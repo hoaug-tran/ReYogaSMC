@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Profile trust boundaries and report recovery, without firmware calls."""
 
 import copy

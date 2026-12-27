@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 //  Created by Zhen on 10/14/20.
 //  Copyright © 2020 Zhen. All rights reserved.
 #ifndef ReYogaSMC_Bridging_Header_h

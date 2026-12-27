@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 /// Validates archive paths, entry types and aggregate size before extraction.

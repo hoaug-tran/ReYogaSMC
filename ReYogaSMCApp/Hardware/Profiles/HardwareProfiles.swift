@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 /// Loads reviewed profiles and matches bounded ACPI evidence.

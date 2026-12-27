@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 #include "ControlValidation.hpp"
 #include "ThinkEvents.h"
 #include "ThinkVPC.hpp"

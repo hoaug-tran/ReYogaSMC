@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Execute production EC selection with real/fake and ambiguous ACPI namespaces."""
 
 import pathlib

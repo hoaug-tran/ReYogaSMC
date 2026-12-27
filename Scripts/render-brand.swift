@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 // ReYoga brand assets. Run with Swift on macOS; iconset intermediates stay in build.
 import AppKit
 import Foundation

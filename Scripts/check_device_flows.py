@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Run source-linked device replays and report coverage without claiming hardware validation."""
 
 import argparse

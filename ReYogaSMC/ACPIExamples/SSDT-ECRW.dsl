@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /* Manual EC helper example, not a model-independent permission to write EC.
  * Resolve the EC/battery namespace and conflicting battery patches first.
  * RE1B reads one byte; WE1B writes one byte. RECB/WECB use a bit-count length

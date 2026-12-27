@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 #import "FanAuthorizationClient.h"
 #import <IOKit/IOReturn.h>
 #import <xpc/xpc.h>

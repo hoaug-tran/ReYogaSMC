@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Source wiring regressions; macOS/hardware behavior requires native validation."""
 
 import pathlib

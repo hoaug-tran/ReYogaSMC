@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  *  Released under "The GNU General Public License (GPL-2.0)"
  *

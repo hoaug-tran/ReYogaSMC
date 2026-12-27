@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Run production backlight intent and keypress code with a deterministic timer."""
 
 import pathlib

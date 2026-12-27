@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 // Static namespace evidence only: expressions are never executed or used to guess EC writes.

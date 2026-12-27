@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Windows inventory and registry ACPI collection; no driver installation."""
 
 import hashlib

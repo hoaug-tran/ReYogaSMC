@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Run the production HP package decoder and bounded UTF-16 WMI conversion."""
 
 import pathlib

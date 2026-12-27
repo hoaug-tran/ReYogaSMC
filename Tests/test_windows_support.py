@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Check Windows export evidence without a firmware provider."""
 
 import importlib.util

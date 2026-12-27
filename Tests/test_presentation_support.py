@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Balanced telemetry rows and bounded interpolation of measured samples."""
 
 import pathlib

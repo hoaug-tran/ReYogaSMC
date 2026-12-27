@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Replay production RGB discovery/shutdown ordering without AppKit or hardware."""
 
 import pathlib

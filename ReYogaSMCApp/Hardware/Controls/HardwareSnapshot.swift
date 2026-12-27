@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 /// Decodes registry values and compatibility rules without issuing firmware commands.

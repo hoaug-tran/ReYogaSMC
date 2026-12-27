@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Exercise the production kernel delegation and fan guards without hardware."""
 
 import pathlib

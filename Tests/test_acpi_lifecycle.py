@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Replay production ACPI analysis callbacks across reconnect and shutdown."""
 
 import pathlib

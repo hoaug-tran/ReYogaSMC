@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 // EC thermal offsets are firmware-specific; sensor fields are not added here.
 // Manual bridge template: paths must come from the target namespace; it is not model write authorization.
 DefinitionBlock ("", "SSDT", 2, "hack", "ThinkPad", 0x00000000)

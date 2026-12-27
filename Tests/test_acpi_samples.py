@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Compile every shipped ACPI sample without requiring a machine DSDT."""
 
 import pathlib

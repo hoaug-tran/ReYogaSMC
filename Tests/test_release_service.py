@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Compile the production release policy without networking or app UI."""
 
 import os

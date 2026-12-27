@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Verify the real diagnostic ZIP boundary with synthetic serials and credentials."""
 
 import pathlib

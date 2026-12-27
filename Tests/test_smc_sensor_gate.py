@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Exercise SMC fallback reads on the VPC owner gate, including teardown."""
 
 import pathlib

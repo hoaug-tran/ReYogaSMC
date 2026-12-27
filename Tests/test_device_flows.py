@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Run connected production app flows against sanitized registry snapshots; no hardware access."""
 
 import json

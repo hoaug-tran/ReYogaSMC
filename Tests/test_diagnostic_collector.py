@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Execute production diagnostic process limits on macOS and Linux."""
 
 import pathlib

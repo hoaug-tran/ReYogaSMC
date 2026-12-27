@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Fault-inject production WMI, ownership and notifier paths without kernel I/O."""
 
 import pathlib

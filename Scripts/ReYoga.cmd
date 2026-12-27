@@ -1,4 +1,5 @@
 @echo off
+rem SPDX-License-Identifier: GPL-2.0-only
 rem Windows launcher: reviewed WMI getters and an unbanked EC snapshot. Both need administrator rights, so a
 rem standard account is offered the UAC prompt once; declining it still collects what a standard account can read.
 rem The collectors do not install a driver; errors remain visible through the preserved exit code.

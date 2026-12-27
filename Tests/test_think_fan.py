@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Execute the real Swift helper with deterministic IOKit responses."""
 
 import pathlib

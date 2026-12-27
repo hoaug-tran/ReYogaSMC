@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
 # Package the kext and app cleanly without requiring root.
 set -euo pipefail
 export COPYFILE_DISABLE=1

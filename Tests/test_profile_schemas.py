@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Automated validation of all hardware profile JSON files in HardwareProfiles/"""
 
 import json

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import AppKit
 
 /// Supported AppleLanguages values. The system choice removes the app override.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /*
     bmfdec.c - Decompress binary MOF file (BMF)
     Copyright (C) 2017  Pali Rohár <pali.rohar@gmail.com>

@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
 # Reproducible SDK setup. No downloaded shell script is evaluated.
 set -euo pipefail
 bootstrap_root="$(cd "$(dirname "$0")/.." && pwd)"

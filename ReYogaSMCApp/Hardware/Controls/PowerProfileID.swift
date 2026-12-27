@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 /// Power-profile IDs published by the driver as SmartFanMode. The values match Lenovo Game Zone

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 final class HardwareManager {
     var isShuttingDown = false
     var fanHelper: ThinkFanHelper?

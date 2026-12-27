@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Replay ThinkPad GMMS posture handling and the MMTG discovery policy."""
 
 import pathlib

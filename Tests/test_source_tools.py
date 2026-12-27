@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Source wiring comparisons preserve syntax while ignoring layout."""
 
 import unittest

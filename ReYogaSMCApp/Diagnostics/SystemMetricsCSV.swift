@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 /// Encodes recorded samples as UTF-8 CSV with CRLF rows and spreadsheet-formula escaping.

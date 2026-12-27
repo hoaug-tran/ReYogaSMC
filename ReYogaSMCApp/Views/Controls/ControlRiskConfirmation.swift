@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import AppKit
 
 /// Presents confirmation for manual fan control before handing the action back to its owner.

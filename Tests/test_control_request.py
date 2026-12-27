@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Replay production control envelopes/results with owned-reference and fault stubs."""
 
 import pathlib

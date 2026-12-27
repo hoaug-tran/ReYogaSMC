@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Execute the package's validation, replacement and recovery against temporary directories."""
 
 import pathlib

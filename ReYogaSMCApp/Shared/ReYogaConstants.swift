@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 /// Application identity, preference-domain selection and DEBUG-only fixture entry points.

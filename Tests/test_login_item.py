@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Replay production login-item policy; SMAppService and legacy APIs are OS boundaries."""
 
 import pathlib

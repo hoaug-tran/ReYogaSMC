@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
 # Build the root broker separately; signing happens before the containing app.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"

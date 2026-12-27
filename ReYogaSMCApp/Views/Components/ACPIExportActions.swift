@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import AppKit
 
 /// Presents ACPI file dialogs and hands approved paths to the export service.

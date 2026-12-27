@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Run production DYTC methods against the supplied machines' firmware rules."""
 
 import pathlib

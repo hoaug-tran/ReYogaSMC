@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
 # Compile the native support checks against the same modules shipped by the app.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"

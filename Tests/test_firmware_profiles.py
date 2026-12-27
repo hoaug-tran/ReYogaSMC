@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Native profiles must be reproducible and reject unreviewed or malformed input."""
 
 import copy

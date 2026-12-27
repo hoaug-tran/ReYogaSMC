@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 //  Created by Zhen on 11/5/20.
 //  Copyright © 2020 Zhen. All rights reserved.
 import Foundation

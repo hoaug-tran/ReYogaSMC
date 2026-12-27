@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """IdeaVPC Custom Curve backends, retired raw-access paths and IdeaVPC BacklightTimeout."""
 
 import pathlib

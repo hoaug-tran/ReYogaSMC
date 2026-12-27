@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Exercise the retained driver log buffer and its export contract."""
 
 import pathlib

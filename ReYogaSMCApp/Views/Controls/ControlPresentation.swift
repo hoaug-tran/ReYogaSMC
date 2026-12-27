@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 // Raw values are persisted in ControlsPage and used by existing installations.

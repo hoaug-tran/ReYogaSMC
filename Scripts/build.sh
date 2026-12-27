@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
 # Build one configuration as a standard user without requiring sudo.
 set -euo pipefail
 configuration="${1:-Release}"

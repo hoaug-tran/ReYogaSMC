@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 #import "StorageTemperatureReader.h"
 #import <IOKit/IOKitLib.h>
 #import <IOKit/IOCFPlugIn.h>

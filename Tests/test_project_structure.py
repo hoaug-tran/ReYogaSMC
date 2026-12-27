@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Check integration boundaries that broke during the app directory migration."""
 
 import json

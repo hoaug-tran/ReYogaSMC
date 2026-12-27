@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 /// Validates decimal power-limit drafts against the firmware's inclusive range and step.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

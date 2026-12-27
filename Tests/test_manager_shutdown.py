@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Run production shutdown against a queued sensor job and late main completion."""
 
 import pathlib

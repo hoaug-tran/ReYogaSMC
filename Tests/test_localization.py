@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Keep user-facing message catalogs complete and their format arguments safe."""
 
 import io

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Run the actual Swift analyzer, then compile and execute its generated AML."""
 
 import base64

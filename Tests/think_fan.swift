@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 // Run against the real ThinkFanHelper with only IOKit and app services replaced.
 typealias io_connect_t = UInt32
 let kIOReturnSuccess: Int32 = 0

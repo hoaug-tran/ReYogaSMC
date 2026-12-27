@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Source-level safety regressions; these do not simulate firmware or prove bootability."""
 
 import pathlib

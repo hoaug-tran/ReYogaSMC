@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Portable model/state tests and native engine contract checks for Function Key Mapping."""
 
 import pathlib

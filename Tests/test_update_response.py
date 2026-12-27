@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Execute bounded response and redirect validation without making network requests."""
 
 import pathlib

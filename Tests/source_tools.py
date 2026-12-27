@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Locate production definitions without depending on indentation or line breaks."""
 
 import pathlib

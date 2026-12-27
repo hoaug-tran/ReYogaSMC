@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Production export state, bounded log reads and optional sensor replay."""
 
 import pathlib

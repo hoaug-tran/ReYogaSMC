@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Format tracked source files; preserve generated profiles and vendored dependencies."""
 
 import argparse

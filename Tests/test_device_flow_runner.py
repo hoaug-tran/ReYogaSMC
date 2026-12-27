@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Coverage reporting must fail closed when tools, tests or native gates are missing."""
 
 import json

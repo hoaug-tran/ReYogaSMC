@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /// Hardware-operation feedback delivered to presentation code without importing UI frameworks.
 enum HardwareFeedback {
     case fanMinimumNotReached(label: String, targetRPM: Int, actualRPM: Int)

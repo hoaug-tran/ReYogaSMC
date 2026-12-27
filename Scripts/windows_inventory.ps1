@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 # ProbeManifest lists reviewed getter calls. Without -Live, collect metadata and instances only.
 # schema_version 1 is the report contract consumed by hardware_support.py; no setters are dispatched.
 param([string]$ProbeManifest, [switch]$Live)

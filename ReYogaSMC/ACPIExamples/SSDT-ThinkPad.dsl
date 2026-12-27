@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /* Manual namespace adapter for the paths below. RE1B/WE1B operate on bytes;
  * RECB/WECB length is interpreted as bits and rounded up to whole bytes here.
  * Driver method_recb accepts bytes and passes size * 8 to AML RECB. Preserve

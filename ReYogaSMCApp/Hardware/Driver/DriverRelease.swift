@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 /// Release identity shared by the app and the driver, such as `2.2.2` or `2.2.2-beta.4`.

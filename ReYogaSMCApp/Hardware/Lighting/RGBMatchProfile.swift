@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 /// Validated HID identity and report-size evidence from a reviewed RGB profile.

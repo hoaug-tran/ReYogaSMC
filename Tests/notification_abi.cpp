@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 #include "../ReYogaSMC/ReYogaSMCUserClient.h"
 
 static_assert(kRYSMCUCOpen == 0 && kRYSMCUCClose == 1 && kRYSMCUCReadEC == 2 && kRYSMCUCWriteEC == 3 &&

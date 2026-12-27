@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Regression tests for ACPI two-tier disassembly and collision fallback."""
 
 import pathlib

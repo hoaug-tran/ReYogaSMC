@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 public typealias RGBBytes = (red: UInt8, green: UInt8, blue: UInt8)

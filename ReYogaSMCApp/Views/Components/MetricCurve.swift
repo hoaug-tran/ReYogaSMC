@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 /// Builds monotone chart segments without interpolating across missing samples or continuity changes.

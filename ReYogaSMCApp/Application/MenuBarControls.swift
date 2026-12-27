@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import AppKit
 
 /// Builds a fresh menu from the current hardware snapshot on the main thread.

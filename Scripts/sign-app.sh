@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
 # Sign nested code before the helper and app.
 set -euo pipefail
 if [ "$#" -ne 2 ]; then

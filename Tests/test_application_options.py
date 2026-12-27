@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Exercise persisted language choices and login-only window presentation."""
 
 import pathlib

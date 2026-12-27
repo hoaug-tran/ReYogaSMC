@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Exercise firmware power admission before any userclient dispatch."""
 
 import pathlib

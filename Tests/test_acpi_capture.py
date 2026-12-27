@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Replay the kernel's bounded table export without executing firmware methods."""
 
 import pathlib

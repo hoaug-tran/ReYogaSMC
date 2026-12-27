@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 // Root broker delegates only bounded fan access to an authenticated app session.
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>

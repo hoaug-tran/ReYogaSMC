@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
 # Build the privileged update executable for the supported Intel/macOS 11 deployment target.
 # Signing is owned by build-fan-helper.sh/sign-app.sh; this script only compiles the requested output.
 set -euo pipefail

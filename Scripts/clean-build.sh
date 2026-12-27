@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
 # Remove ReYogaSMC build products and Xcode intermediates without requiring root.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"

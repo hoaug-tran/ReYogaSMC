@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Execute control reply interpretation without a driver or firmware writes."""
 
 import pathlib

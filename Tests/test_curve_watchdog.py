@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Replay production lease entry and expiry methods with a controllable clock/EC."""
 
 import pathlib

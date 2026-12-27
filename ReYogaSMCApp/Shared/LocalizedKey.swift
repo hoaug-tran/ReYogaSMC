@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 /// Catalog identifiers shared by the supported languages. Raw values are lookup keys, not display text.

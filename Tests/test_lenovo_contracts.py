@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Execute production IdeaVPC KBLC/AlwaysOnUSB and IdeaWMI OtherMode/SuperHotkey contracts."""
 
 import pathlib

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 //  Created by Zhen on 4/28/21.
 //  Copyright © 2021 Zhen. All rights reserved.
 #ifndef DYSMC_hpp

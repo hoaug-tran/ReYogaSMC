@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 //  Created by Zhen on 7/28/20.
 //  Copyright © 2020 Zhen. All rights reserved.
 #include "KeyImplementations.hpp"

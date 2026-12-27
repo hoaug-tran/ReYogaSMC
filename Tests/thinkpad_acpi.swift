@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 // Exercise the production namespace analyzer without AppKit or a live ACPI interpreter.
 enum SupportError: LocalizedError {
     case message(String)

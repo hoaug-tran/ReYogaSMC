@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 //  Created by Zhen on 8/26/20.
 //  Copyright © 2020 Zhen. All rights reserved.
 #ifndef DYTC_h

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 import hashlib
 import json
 import importlib.util

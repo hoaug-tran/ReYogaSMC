@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Replay the production ThinkPad PrivacyGuard reader against scripted GSSS replies."""
 
 import pathlib

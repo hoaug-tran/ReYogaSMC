@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 func testFanCurvePolicy() {
     // The production policy, helper and IOKit stub are compiled before this file.
     var policy = ThinkFanCurvePolicy()

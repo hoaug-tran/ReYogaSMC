@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Behavioral tests verifying build and clean safety against destructive clean, global tmp collisions, and symlink traversal."""
 
 import os

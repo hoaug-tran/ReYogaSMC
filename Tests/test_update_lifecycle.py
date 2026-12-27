@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Exercise cancellation and privileged handoff without executing system commands."""
 
 import pathlib

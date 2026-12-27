@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 #if DEBUG
     import Foundation
     import IOKit

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
 /// Pure sensor-tile grouping shared by the dashboard and layout checks.

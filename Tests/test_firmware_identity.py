@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Execute portable kernel policy; enable memory/UB checks on macOS and Linux."""
 
 import pathlib

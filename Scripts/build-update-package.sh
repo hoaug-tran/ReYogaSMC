@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
 # Export an authenticated update payload. No installation is performed here.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
