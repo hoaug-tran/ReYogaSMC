@@ -191,6 +191,57 @@ struct ThermalReading: Equatable, Identifiable {
     var sampledAt: TimeInterval? = nil
 }
 
+/// Temperatures as pages show them. Hot-spot sensors such as AMD Tctl move by fractions of a degree
+/// several times a second, which reads as an unstable number. A fall or a small rise moves the shown
+/// value by `sampleWeight` of the way to each sample, so at the 500 ms refresh it settles within about
+/// 2 s; a rise of `immediateRiseCelsius` or more is shown at once. Display only: fan control, curves,
+/// history and diagnostics use the raw readings.
+struct TemperatureSmoothing {
+    static let sampleWeight = 0.5
+    static let immediateRiseCelsius = 2.0
+    static let unit = "°C"
+    private(set) var shownCelsius: [String: Double] = [:]
+
+    /// Takes the next sample of every temperature; a sensor missing from it is forgotten, so it
+    /// starts from its raw value when it returns.
+    mutating func update(_ readings: [ThermalReading]) {
+        var next: [String: Double] = [:]
+
+        for reading in readings where reading.unit == Self.unit && reading.value.isFinite {
+            next[reading.id] = Self.smoothed(previous: shownCelsius[reading.id], sample: reading.value)
+        }
+
+        shownCelsius = next
+    }
+
+    static func smoothed(previous: Double?, sample: Double) -> Double {
+        guard let previous = previous, sample - previous < immediateRiseCelsius else {
+            return sample
+        }
+
+        return previous + (sample - previous) * sampleWeight
+    }
+
+    /// The readings with each temperature replaced by its shown value; others pass through.
+    func applied(to readings: [ThermalReading]) -> [ThermalReading] {
+        readings.map { reading in
+            guard let shown = shownCelsius[reading.id], reading.unit == Self.unit else {
+                return reading
+            }
+
+            return ThermalReading(
+                id: reading.id,
+                name: reading.name,
+                source: reading.source,
+                value: shown,
+                unit: reading.unit,
+                generation: reading.generation,
+                sampledAt: reading.sampledAt
+            )
+        }
+    }
+}
+
 struct SystemSample: Identifiable {
     let id: TimeInterval
     let cpuPercent: Double?

@@ -4,13 +4,14 @@ import AppKit
 struct TelemetrySummary: View {
     @ObservedObject var manager: HardwareManager
     @AppStorage("PinnedSensorKeys") private var pinned = "*"
+    @State private var smoothing = TemperatureSmoothing()
 
     private var readings: [ThermalReading] {
         let values = manager.sensorReadings
         let defaults = TelemetryLayout.defaultOptionalSensors(values.map { $0.id })
         let selected = Set(pinned.split(separator: ",").map(String.init))
 
-        return values.filter {
+        return smoothing.applied(to: values).filter {
             if $0.id == "cpu" || $0.id == "gpu" || $0.unit == "RPM" {
                 return true
             }
@@ -51,6 +52,8 @@ struct TelemetrySummary: View {
                 .onChange(of: geometry.size.width) { width = $0 }
         })
         .transaction { $0.animation = nil }
+        .onAppear { smoothing.update(manager.sensorReadings) }
+        .onChange(of: manager.sensorReadings) { smoothing.update($0) }
     }
 
     @State private var width: CGFloat = 0
