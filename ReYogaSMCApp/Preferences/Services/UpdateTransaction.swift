@@ -61,6 +61,25 @@ enum UpdateTransaction {
         return try JSONDecoder().decode(State.self, from: data)
     }
 
+    /// Puts staged in destination's place. Where the volume swaps names in one rename (APFS),
+    /// a power loss leaves the old or the new item, never neither; staged then holds the old item
+    /// for the caller to remove. Elsewhere (FAT on the EFI partition) a failed swap changes
+    /// nothing, the destination is removed first and the journal restores it on the next run.
+    static func replace(_ destination: URL, with staged: URL, manager: FileManager) throws {
+        guard manager.fileExists(atPath: destination.path) else {
+            try manager.moveItem(at: staged, to: destination)
+
+            return
+        }
+
+        if renamex_np(staged.path, destination.path, UInt32(RENAME_SWAP)) == 0 {
+            return
+        }
+
+        try manager.removeItem(at: destination)
+        try manager.moveItem(at: staged, to: destination)
+    }
+
     static func digest(_ folder: URL) throws -> String {
         guard try folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
             throw SupportError.message("The update contains an unsafe file.")
@@ -245,11 +264,7 @@ enum UpdateTransaction {
                     throw SupportError.message("The update backup failed verification.")
                 }
 
-                if manager.fileExists(atPath: destination.path) {
-                    try manager.removeItem(at: destination)
-                }
-
-                try manager.moveItem(at: temporary, to: destination)
+                try replace(destination, with: temporary, manager: manager)
             }
 
             state.phase = "restored"
@@ -394,8 +409,7 @@ enum UpdateTransaction {
                 state.phase = "replacing-" + name
                 try save(state)
                 try checkpoint(state.phase)
-                try manager.removeItem(at: destination)
-                try manager.moveItem(at: temporary, to: destination)
+                try replace(destination, with: temporary, manager: manager)
 
                 guard try digest(destination) == expected
                 else {

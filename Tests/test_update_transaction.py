@@ -74,6 +74,21 @@ if geteuid() != 0 {
     defer { try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: unreadable.path) }
     do { _ = try UpdateTransaction.digest(restricted); fatalError("Incomplete directory enumeration accepted") } catch {}
 }
+// A swap leaves the old item at the staged path, so the destination is never missing.
+let swapWork = root.appendingPathComponent(UUID().uuidString)
+let swapLive = swapWork.appendingPathComponent("Live.app"), swapStaged = swapWork.appendingPathComponent(".stage")
+for (path, value) in [(swapLive, "old"), (swapStaged, "new")] {
+    try manager.createDirectory(at: path, withIntermediateDirectories: true)
+    try Data(value.utf8).write(to: path.appendingPathComponent("data"))
+}
+try UpdateTransaction.replace(swapLive, with: swapStaged, manager: manager)
+check(try Data(contentsOf: swapLive.appendingPathComponent("data")) == Data("new".utf8))
+if manager.fileExists(atPath: swapStaged.path) {
+    check(try Data(contentsOf: swapStaged.appendingPathComponent("data")) == Data("old".utf8))
+}
+let swapMissing = swapWork.appendingPathComponent("Missing.app")
+try UpdateTransaction.replace(swapMissing, with: swapLive, manager: manager)
+check(manager.fileExists(atPath: swapMissing.path) && !manager.fileExists(atPath: swapLive.path))
 for failure in ["", "staging-driver", "replacing-driver", "verified-driver", "staging-app", "replacing-app", "verified-app"] {
     let work = root.appendingPathComponent(UUID().uuidString)
     let app = work.appendingPathComponent("Incoming.app"), driver = work.appendingPathComponent("Incoming.kext")
