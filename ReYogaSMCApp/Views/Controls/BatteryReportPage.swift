@@ -268,7 +268,10 @@ struct BatteryChargingControls: View {
                     Spacer()
                     Picker(
                         "",
-                        selection: Binding(get: { manager.alwaysOnUSBState }, set: { manager.setAlwaysOnUSBState($0) })
+                        selection: Binding(
+                            get: { manager.displayedTarget("AlwaysOnUSBState", manager.alwaysOnUSBState) },
+                            set: { manager.setAlwaysOnUSBState($0) }
+                        )
                     ) {
                         Text(loc(.commonOff)).tag(0)
                         Text(loc(.deviceUsbAcOnly)).tag(1)
@@ -279,7 +282,6 @@ struct BatteryChargingControls: View {
                     }
                     .labelsHidden()
                     .frame(width: 130)
-                    .disabled(manager.applyingControl == "AlwaysOnUSBState")
                 }
                 .padding(.vertical, 3)
             }
@@ -296,11 +298,14 @@ private struct ThinkPadBatteryControls: View {
             if manager.batteryIndividualAddressing && manager.featureStatus["BatteryIndex"]?.available == true {
                 Picker(
                     loc(.sidebarTabBattery),
-                    selection: Binding(get: { manager.batteryIndex }, set: { manager.selectBattery($0) })
+                    selection: Binding(
+                        get: { manager.displayedTarget("BatteryIndex", manager.batteryIndex) },
+                        set: { manager.selectBattery($0) }
+                    )
                 ) {
                     Text(loc(.batteryPrimary)).tag(1)
                     Text(loc(.batterySecondary)).tag(2)
-                }.disabled(manager.isApplying)
+                }
             }
 
             VStack(spacing: 10) {
@@ -325,12 +330,11 @@ private struct ThinkPadBatteryControls: View {
                         Toggle(
                             "",
                             isOn: Binding(
-                                get: { manager.isInhibitChargeOn },
+                                get: { manager.displayedState("InhibitCharge", manager.isInhibitChargeOn) },
                                 set: { _ in manager.toggleInhibitCharge() }
                             )
                         )
                         .labelsHidden().toggleStyle(SwitchToggleStyle())
-                        .disabled(manager.isApplying || manager.applyingControl == "InhibitCharge")
                         .accessibilityLabel(localizedMessage("Inhibit Charge"))
                     }
                 }
@@ -343,17 +347,21 @@ private struct ThinkPadBatteryControls: View {
                         Toggle(
                             "",
                             isOn: Binding(
-                                get: { manager.isForceDischargeOn },
+                                get: { manager.displayedState("ForceDischarge", manager.isForceDischargeOn) },
                                 set: { _ in manager.toggleForceDischarge() }
                             )
                         )
                         .labelsHidden().toggleStyle(SwitchToggleStyle())
-                        .disabled(manager.isApplying || manager.applyingControl == "ForceDischarge")
                         .accessibilityLabel(localizedMessage("Force Discharge"))
                     }
                 }
             }.padding(.vertical, 4)
         }
+    }
+
+    /// The thresholds shown belong to the selected battery, so they are not edited while it changes.
+    private var switchingBattery: Bool {
+        manager.pendingControlTargets["BatteryIndex"] != nil
     }
 
     private func threshold(_ title: String, key: String, text: Binding<String>, actual: Int) -> some View {
@@ -376,7 +384,7 @@ private struct ThinkPadBatteryControls: View {
                         ))
                         .frame(width: 54)
                         .accessibilityLabel(title)
-                        .disabled(manager.isApplying || manager.featureStatus[key]?.available != true)
+                        .disabled(switchingBattery || manager.featureStatus[key]?.available != true)
                     Text("%").foregroundColor(.secondary)
                 }
 
@@ -388,7 +396,7 @@ private struct ThinkPadBatteryControls: View {
                         )
                     }
                 }
-                .disabled(manager.isApplying || manager.featureStatus[key]?.available != true || !valid(
+                .disabled(switchingBattery || manager.featureStatus[key]?.available != true || !valid(
                     key,
                     text.wrappedValue
                 ))

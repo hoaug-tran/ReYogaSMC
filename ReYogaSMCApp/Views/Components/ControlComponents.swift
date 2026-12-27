@@ -294,11 +294,10 @@ struct ControlFeatureRow: View {
         FeatureRow(
             title: loc(titleKey),
             icon: icon,
-            isOn: state,
+            isOn: manager.displayedState(key, state),
             available: available,
             reason: manager.featureStatus[key]?.reason ?? "No verified interface on this device",
             action: action
         )
-        .disabled(manager.applyingControl == key)
     }
 }

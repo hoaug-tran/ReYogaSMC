@@ -34,19 +34,19 @@ struct KeyboardSettingsControls: View {
                         Picker(
                             loc(.lightingBrightness),
                             selection: Binding(
-                                get: { manager.keyboardBacklight },
+                                get: { manager.displayedTarget("BacklightLevel", manager.keyboardBacklight) },
                                 set: { manager.setKeyboardBacklight($0) }
                             )
                         ) {
                             Text(loc(.commonOff)).tag(0)
                             Text(loc(.backlightLow)).tag(1)
                             Text(loc(.backlightHigh)).tag(2)
-                        }.pickerStyle(SegmentedPickerStyle()).disabled(manager.isApplying)
+                        }.pickerStyle(SegmentedPickerStyle())
 
                         if manager.keyboardBacklightTimeout >= 0 {
                             Divider().padding(.vertical, 4)
                             Picker(localizedMessage("Keyboard idle timeout"), selection: Binding(
-                                get: { manager.keyboardBacklightTimeout },
+                                get: { manager.displayedTarget("BacklightTimeout", manager.keyboardBacklightTimeout) },
                                 set: { manager.setKeyboardBacklightTimeout($0) }
                             )) {
                                 Text(loc(.commonOff)).tag(0)
@@ -60,10 +60,7 @@ struct KeyboardSettingsControls: View {
                                         .tag(manager.keyboardBacklightTimeout)
                                 }
                             }
-                            .disabled(
-                                manager.isApplying || manager.featureStatus["BacklightTimeout"]?
-                                    .available != true
-                            )
+                            .disabled(manager.featureStatus["BacklightTimeout"]?.available != true)
 
                             if manager.featureStatus["BacklightTimeout"]?.available != true {
                                 Text(

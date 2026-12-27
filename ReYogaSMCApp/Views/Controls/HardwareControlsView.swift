@@ -24,6 +24,10 @@ public struct HardwareControlsView: View {
     @AppStorage("ColorStyle") private var colorStyle = AppTheme.ColorStyle.subtle
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var reviewPage = 0
+    /// Set once a change has applied for longer than `applyingStatusDelay`, so changes the driver
+    /// answers at once do not flash the status.
+    @State private var showsApplyingStatus = false
+    private static let applyingStatusDelay: TimeInterval = 0.4
     private var page: ControlsPage {
         get { (ControlsPage(rawValue: ReYogaConstants.isRendering ? reviewPage : savedPage) ?? .overview).destination }
         nonmutating set {
@@ -197,7 +201,7 @@ public struct HardwareControlsView: View {
                         }.buttonStyle(FeedbackButtonStyle())
                     }
 
-                    if manager.isApplying {
+                    if showsApplyingStatus {
                         SymbolLabel("Applying change…", systemImage: "hourglass")
                             .font(.caption).foregroundColor(.secondary)
                             .transition(.opacity)
@@ -217,7 +221,20 @@ public struct HardwareControlsView: View {
                             }.font(.system(size: 12))
                         }.buttonStyle(FeedbackButtonStyle())
                     }
-                }.modifier(StateAnimation(value: manager.isApplying))
+                }.modifier(StateAnimation(value: showsApplyingStatus))
+                    // A change already applying when the window opens has been running for a while.
+                    .onAppear { showsApplyingStatus = manager.isApplying }
+                    .onChange(of: manager.isApplying) { applying in
+                        guard applying else {
+                            showsApplyingStatus = false
+
+                            return
+                        }
+
+                        DispatchQueue.main.asyncAfter(deadline: .now() + Self.applyingStatusDelay) {
+                            showsApplyingStatus = manager.isApplying
+                        }
+                    }
                     .padding(.horizontal, Self.headerPadding).padding(.vertical, 12)
                 Divider()
                 ScrollView {

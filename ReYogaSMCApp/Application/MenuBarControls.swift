@@ -58,8 +58,8 @@ final class MenuBarControls: NSObject {
                 )
                 item.target = self
                 item.tag = mode
-                item.state = manager.powerProfilesReady && manager.powerProfile == mode ? .on : .off
-                item.isEnabled = manager.powerProfilesReady && !manager.isApplying
+                item.state = manager.powerProfilesReady && manager.selectedPowerProfile == mode ? .on : .off
+                item.isEnabled = manager.powerProfilesReady && manager.isProfileAvailable(mode)
                 item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
                 menu.addItem(item)
             }
@@ -100,7 +100,7 @@ final class MenuBarControls: NSObject {
     }
 
     @objc private func selectProfile(_ item: NSMenuItem) {
-        guard manager.powerProfilesReady, !manager.isApplying else {
+        guard manager.powerProfilesReady else {
             return
         }
 
