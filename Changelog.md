@@ -16,12 +16,17 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 
 - Add a Monitoring page with live CPU (overall and per logical core), memory, storage, network, GPU and sensor history, CSV recording of up to 300 samples and an off switch.
 - Add AppleSMC temperatures and read-only NVMe SMART drive temperatures, sensor pinning on Overview, and sensor readings and power profiles in the menu bar.
-- Add signed app and EFI driver updates (Ed25519) with EFI partition selection, read-only OpenCore inspection, verified backups, an atomic swap where the volume supports it and recovery of interrupted installs. OpenCore Vault setups still need a manual update.
+- Add signed app and EFI driver updates (Ed25519) with EFI partition selection, read-only OpenCore inspection, verified backups, an atomic swap where the volume supports it and recovery of interrupted installs. Stable releases built with the signing key publish `update.json`, `update.sig` and the update package for Prepare update. OpenCore Vault setups still need a manual update.
+  - The download shows its size, speed and time left, keeps running on other pages and with the window closed, and holds off idle sleep. Lost connections and GitHub server errors are retried after 2, 5 and 15 seconds, and Resume download continues from the bytes received.
+  - Failures name their cause: no connection, a blocked host, a TLS failure, GitHub rate limiting with its reset time, or a missing release file.
+  - The app, the installer and a restore check free space on every volume they write to before changing files.
+  - The EFI partition OpenCore started from is found through its `boot-path` variable and selected, and the app opens again after the installer finishes.
 - Add pre-release labels, such as `2.2.2-beta.4`, and an update channel in Settings. Releases offers stable releases; Pre-releases also offers newer betas. Prepare update installs stable releases only.
 - Add a kext and app release check: Overview and Diagnostics warn when the releases differ.
+- Add `-reyoff` to keep the kext from loading for one boot without editing `config.plist`, and `-reybeta` to run it on a macOS release newer than macOS 26. Lilu's `-liluoff` and `-lilubetaall` work too.
 - Add opt-in function key mapping for F1-F20, recorded keys and shortcuts to run media actions, open apps or send shortcut sequences. Mapping works without the Lenovo driver, survives sleep and stops under Secure Keyboard Entry.
 - Add a keyboard backlight idle timeout on models whose keyboard wake notification works.
-- Add **Hide window when logging in** to keep login launches in the menu bar (#18).
+- Add Hide window when logging in to keep login launches in the menu bar (#18).
 - Add in-app language selection, an Auto, Light or Dark appearance setting, and Simplified Chinese and Italian translations.
 - Add a collapsible sidebar. The sidebar (Control-Command-S) and About buttons sit in the title bar in line with the page title, and Quit is at the end of the menu bar menu.
 - Add Subtle and Colorful sensor styles, battery charge and Low Power Mode indicators, an interactive fan curve graph from 30 to 95 °C with drafts per power profile, level gridlines, larger points and the current temperature marked, and a live log in Diagnostics.
@@ -83,6 +88,9 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 - Name a DYTC profile the driver filled in as the configured profile, not a firmware readback, when firmware cannot report the MMC mode.
 - Stop `IdeaSMC` and `DYSMC` sensor polling before releasing WMI, deliver `DYVPC` and `ReYogaWMI` ACPI events on the command gate, and format single-digit WMI notify IDs correctly.
 - Fix notification port ownership, allocation failure cleanup, ACPI response validation and partial initialization and teardown.
+- Fix empty EC snapshots on Windows. The Windows ACPI driver read the EC's reply before the tool's 1 ms poll did; the tool now polls without sleeping and repeats a timed-out read up to three times.
+- Ask for administrator rights in `ReYoga.cmd`, which Windows requires for Lenovo WMI getters and EC reads. The hardware report tool now records administrator and PawnIO state, counts denied reads as errors, exits with status 1 when any were recorded, and ends with a summary of what it collected.
+- Disassemble each ACPI table against the others when a combined disassembly fails on duplicate SSDT names, so cross-table references still resolve.
 - Require administrator rights for legacy registry keys for raw EC, fan, numeric DYTC, PSC, thermal protection, BIOS, battery and LED access.
 
 ### Changed
@@ -104,6 +112,8 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 - Use separate symbols for failed changes and warnings in notifications, and a red thermometer for temperatures at 80 °C and above.
 - Give windows and sheets one lightly tinted, blurred background that runs under the window buttons. Turn it off with Translucent window in Settings; Reduce Transparency also turns it off. The Colorful style puts sidebar symbols on equal colored tiles.
 - Set provider priority to `ThinkVPC`, `IdeaVPC`, `ReYogaVPC`, then `DYVPC`.
+- Rename `-ideabr` to `-reyideabr`, so every ReYogaSMC boot argument starts with `-rey`. Remove `-reynosensors`, which did the same as `-reynosmc`, and stop reading VirtualSMC's `-vsmcdbg`.
+- Debug builds turn on driver debug output, the firmware call trace and detailed app logging without boot arguments or settings, and show **(Debug build)** in Diagnostics. Release builds keep them off; `-reytrace` and **Detailed logging** still enable them on demand.
 - Allow a 10% delivery leeway on kernel sensor and telemetry timers so macOS can batch wakeups, and republish IdeaPad and Legion sensor status only when it changes. The fan watchdog keeps exact timing.
 - Opt out of App Nap while a fan curve runs, so a hidden window cannot delay temperature updates past the curve's 5 second limit. The limit stays below the driver's 6 second watchdog. After a stall, for example while a file dialog opens, the fans return to BIOS Auto and the curve resumes once temperatures are fresh again.
 - Build every kext against the pinned Lilu and VirtualSMC releases, name firmware values that were inline literals, and share one set of update limits between the app, installer and release signer.
@@ -112,6 +122,7 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 
 ### Removed
 
+- Remove `Scripts/diagnose.swift`. The hardware report tool now records every ReYogaSMC registry property on macOS, and the app's diagnostic export covers the rest.
 - Remove firmware-content hashes, per-profile write-verification flags, the unused raw MMIO fan writer, raw-offset AML write methods and the `SSDT-ReYoga.template.dsl` writer template. Named sensor reads, ThinkPad fan controls and supported WMI controls remain.
 - Remove the Diagnostics connection history panel.
 

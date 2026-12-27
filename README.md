@@ -25,7 +25,7 @@
 <br>
 
 <a href="Assets/Screenshots/overview-dark.png">
-  <img src="Assets/Screenshots/overview-dark.png" alt="ReYogaSMC Overview on a Legion 7 with CPU, GPU, storage and RAM temperatures, fan speeds, battery state and power profiles" width="680">
+  <img src="Assets/Screenshots/overview-dark.png" alt="ReYogaSMC Overview on a Legion 7 with CPU, GPU, storage and RAM temperatures, fan speeds and battery state" width="680">
 </a>
 
 <p><sub>Overview rendered from a Lenovo Legion 7 16ACHg6 preview fixture. Available controls depend on your laptop and firmware.</sub></p>
@@ -68,75 +68,116 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 
 - Diagnostic ZIP export with serial numbers, credentials, MAC addresses and Wi-Fi names redacted.
 - ThinkPad SSDT generation and verification for missing EC helpers.
-- Signed app and kext updates with verified backups and rollback.
+- Signed app and kext updates with download progress, automatic retry and resume, free-space checks, verified backups and rollback.
 
 > [!NOTE]
 > Recognizing a laptop model or reading a sensor never enables firmware writes. Each control needs a supported firmware interface and valid values, and checks readback where the firmware allows it. When a control is unavailable, Cooling or Diagnostics shows the reason.
 
 ## Supported laptops
 
-| Family                     | Driver       | Notes                                                                                                             |
-| -------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------- |
-| ThinkPad                   | `ThinkVPC`   | HKEY and EC methods; no hardware profile needed. Fan control needs EC read/write helpers.                         |
-| IdeaPad, Yoga, Legion, LOQ | `IdeaVPC`    | ACPI VPC and Lenovo WMI. Native sensor reads on models listed in [hardware profiles](HardwareProfiles/README.md). |
-| Lenovo `VPC0000` devices   | `ReYogaVPC`  | DYTC power profiles and keyboard backlight.                                                                       |
-| HP                         | `DYVPC`      | WMI hotkey events, temperature and fan sensors.                                                                   |
-| Intel HID                  | `ReYogaHIDD` | Hotkey events from `INT33D5` through `INTC10F2`.                                                                  |
+ReYogaSMC talks to the firmware interface a laptop exposes, not to a list of model names. Each control appears only when the firmware reports it, and Cooling or Diagnostics shows the reason when it does not. [Compatibility](Docs/compatibility.md) lists the firmware requirements, power profile encodings and every boot argument.
 
-[Compatibility](Docs/compatibility.md) lists firmware requirements, power profile encodings and every boot argument.
+| Family | Driver | Firmware interface |
+| --- | --- | --- |
+| ThinkPad | `ThinkVPC` | HKEY (`LEN0268`, `LEN0068`, `IBM0068`) and EC methods. No hardware profile needed. |
+| IdeaPad, Yoga, Legion, LOQ | `IdeaVPC` | ACPI VPC (`VPC2004`) and Lenovo WMI. Native sensors on models in [hardware profiles](HardwareProfiles/README.md). |
+| Lenovo `VPC0000` devices | `ReYogaVPC` | DYTC power profiles and keyboard backlight. |
+| HP | `DYVPC` | HP WMI hotkey events, temperature and fan sensors. |
+| Intel HID | `ReYogaHIDD` | Hotkey events from `INT33D5` through `INTC10F2`. |
 
-### Fan and CPU power control
+### ThinkPad
 
-Manual fan levels, Custom Curve, Full Speed and CPU power limits are verified on the Lenovo Legion 7 16ACHg6 (82N6, BIOS `GKCN65WW`) and need no boot arguments there.
+| Area | What works | Firmware needs |
+| --- | --- | --- |
+| Power profiles | Quiet, Balanced, Performance | DYTC revision 4 or later |
+| Fans | RPM, manual levels, Full Speed, Custom Curve per power profile with a kernel watchdog | EC read/write helpers ([Generate ThinkPad SSDT...](#after-installing) adds them) |
+| Battery | Start and stop charge thresholds, dual-battery selection, inhibit charge, force discharge | `BCTG`/`BCCS` and `BCSG`/`BCSS`; capability bits for the last two |
+| Keyboard | Hotkeys, Fn Lock, keyboard backlight, speaker and microphone mute LEDs | `SSMS` and `MMTS` for the LEDs |
+| Diagnostics | PrivacyGuard state, STP and lap mode state | `GSSS` bit 16 for PrivacyGuard |
+
+Skin temperature protection (STP) and lap mode stay on by default. `-reynostp` and `-reynolap` ask supported firmware to clear them on desk setups that throttle after boot or wake.
+
+### IdeaPad and Yoga
+
+| Area | What works | Firmware needs |
+| --- | --- | --- |
+| Power profiles | Quiet, Balanced, Performance | DYTC revision 4 or later |
+| Battery | Conservation mode, rapid charge, Always-On USB | Standard IdeaPad ACPI methods |
+| Keyboard | Hotkeys, Fn Lock, touchpad lock, keyboard backlight with idle timeout, mute LEDs | `HALS`/`SALS` or `KBLC`; Super Hotkey WMI for the LEDs |
+| Sensors | CPU and GPU temperature, fan RPM | A [hardware profile](HardwareProfiles/README.md) or Lenovo WMI |
+| Diagnostics | Camera shutter state | Firmware event support |
+
+IdeaPads without an ACPI brightness-key event can poll the VPC event register with `-reyideabr`.
+
+### Legion and LOQ
+
+| Area | What works | Firmware needs |
+| --- | --- | --- |
+| Power profiles | Quiet, Balanced, Performance, Custom; Extreme as read-only readback | Game Zone WMI; Custom on Smart Fan version 4 or later |
+| AI Engine | Turned back on each time Balanced runs | `GetLearningProfileCount` reports two or more sub-modes |
+| Adapter | Profile switch when the adapter is connected or removed; Performance and Custom locked on battery where firmware runs them as Balanced | `IsACFitForOC` and `GetPowerChargeMode` |
+| Fans | RPM, manual levels 1 to 7, Custom Curve per power profile, fan ramp, Full Speed | WMI Other Mode fan targets, the WMI fan table or, on Legion Gen 6, the EC fan table |
+| CPU power | Boost (`SPPT`) and sustained (`SPL`) limits per power profile | `CapData01` or `LENOVO_CPU_METHOD` with valid ranges |
+| Battery | Conservation mode, rapid charge, Always-On USB | Standard IdeaPad ACPI methods |
+| Lighting | Y-logo and rear port lights, ITE `048d:c968` USB RGB keyboards | Game Zone lighting capability; the USB HID profile |
+| Keyboard and display | Hotkeys, Fn Lock, touchpad lock, keyboard backlight, Display Overdrive | Game Zone capability bits |
+
+Fan writes, CPU power limits and AI Engine are verified on the Lenovo Legion 7 16ACHg6 (82N6, BIOS `GKCN65WW`) and need no boot arguments there:
 
 - Fan levels follow the table the firmware runs in the current power profile: level 7 is 4500 RPM in Performance and in Balanced with AI Engine, 3800 RPM in Balanced and 3500 RPM in Quiet.
 - A manual level or curve keeps running after a power profile change; the driver pins the new profile's table about two seconds after the EC loads it.
 - Firmware runs Full Speed (about 6000 RPM) only in the Custom power profile, so the switch is hidden in the others.
 
-[Legion fan control](Docs/legion-fan-control.md) explains the EC table, the pinned table that keeps the EC stable and the hardware results.
-
-Other models get only the controls their firmware reports, and writes that are not verified stay off. To add a model, [open an issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose) with a diagnostic export; support is added after its fan table and power limits are checked. To test the Legion Gen 6 EC fan table on another Gen 6 model before then, boot with `-reyecfan`.
+[Legion fan control](Docs/legion-fan-control.md) explains the EC table, the pinned table that keeps the EC stable and the hardware results. Other Legion and LOQ models get the controls their firmware reports, and writes that are not verified stay off. To test the Legion Gen 6 EC fan table on another Gen 6 model, boot with `-reyecfan`. To add a model, [open an issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose) with a diagnostic export and a [hardware report](Docs/hardware-tool.md); support is added after its fan table and power limits are checked.
 
 > [!CAUTION]
 > Fan, CPU power and AI Engine changes on models that are not verified are made at your own risk. Firmware can cut power without a kernel panic when CPU or GPU power rises past what the laptop allows. If the laptop shuts down immediately, stop using the control, remove `-reyecfan` if it is set, restore the firmware defaults and open an issue with a diagnostic export.
+
+### HP and Intel HID
+
+HP laptops get hotkey events and the temperature and fan sensors their WMI interface names. Intel HID devices deliver hotkey events on laptops whose keys do not go through a Lenovo or HP interface. Neither has firmware controls.
+
+### Every laptop
+
+Without a supported VPC driver, the app still shows battery capacity, wear, current, power and temperature, AppleSMC temperatures, NVMe drive temperatures, system monitoring and the function key mapping.
 
 ## Screenshots
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/performance-dark.png"><img src="Assets/Screenshots/performance-dark.png" alt="System monitoring with CPU history and CSV recording"></a>
-      <br><sub>Monitoring and CSV recording</sub>
+      <a href="Assets/Screenshots/cooling-legion-dark.png"><img src="Assets/Screenshots/cooling-legion-dark.png" alt="Legion Cooling with one Custom Fan Curve for both fans, fan ramp, and CPU Boost and Sustained power limits"></a>
+      <br><sub>Legion fan curve and CPU power limits</sub>
     </td>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/cooling-thinkpad-dark.png"><img src="Assets/Screenshots/cooling-thinkpad-dark.png" alt="ThinkPad Cooling with interactive Custom Curve editor"></a>
-      <br><sub>ThinkPad Cooling with Custom Curve</sub>
+      <a href="Assets/Screenshots/cooling-thinkpad-dark.png"><img src="Assets/Screenshots/cooling-thinkpad-dark.png" alt="ThinkPad Cooling with the Custom Curve editor for the main fan"></a>
+      <br><sub>ThinkPad fan curve</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/keyboard-legion-dark.png"><img src="Assets/Screenshots/keyboard-legion-dark.png" alt="Legion Keyboard and Lighting with Fn lock, backlight brightness and RGB zones"></a>
-      <br><sub>Legion keyboard and RGB lighting</sub>
+      <a href="Assets/Screenshots/performance-dark.png"><img src="Assets/Screenshots/performance-dark.png" alt="System monitoring with CPU usage history, processor details and CSV recording"></a>
+      <br><sub>Monitoring and CSV recording</sub>
     </td>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/battery-thinkpad-dark.png"><img src="Assets/Screenshots/battery-thinkpad-dark.png" alt="ThinkPad Battery with charge thresholds, capacity and wear"></a>
-      <br><sub>ThinkPad charge thresholds and battery health</sub>
+      <a href="Assets/Screenshots/keyboard-legion-dark.png"><img src="Assets/Screenshots/keyboard-legion-dark.png" alt="Legion Keyboard and Lighting with Fn lock, touchpad lock, rear port icons and RGB zones"></a>
+      <br><sub>Legion keyboard and RGB lighting</sub>
     </td>
   </tr>
 </table>
 
 <details>
-<summary>More screenshots: Legion Cooling, Legion Battery, Function key mapping, Diagnostics, Settings</summary>
+<summary>More screenshots: battery, function key mapping, updates, Diagnostics, Settings</summary>
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/cooling-legion-dark.png"><img src="Assets/Screenshots/cooling-legion-dark.png" alt="Legion Cooling with the power profile and fan controls that stay locked until verified"></a>
-      <br><sub>Legion Cooling</sub>
+      <a href="Assets/Screenshots/battery-dark.png"><img src="Assets/Screenshots/battery-dark.png" alt="Legion Battery with Conservation, Rapid charge, Always-On USB, capacity and wear"></a>
+      <br><sub>Legion charging and battery health</sub>
     </td>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/battery-dark.png"><img src="Assets/Screenshots/battery-dark.png" alt="Legion Battery with Conservation, Rapid charge, capacity and wear"></a>
-      <br><sub>Legion charging and battery health</sub>
+      <a href="Assets/Screenshots/battery-thinkpad-dark.png"><img src="Assets/Screenshots/battery-thinkpad-dark.png" alt="ThinkPad Battery with charge thresholds, capacity and wear"></a>
+      <br><sub>ThinkPad charge thresholds and battery health</sub>
     </td>
   </tr>
   <tr>
@@ -145,8 +186,18 @@ Other models get only the controls their firmware reports, and writes that are n
       <br><sub>Function key mapping</sub>
     </td>
     <td align="center" width="50%">
-      <a href="Assets/Screenshots/diagnostics-dark.png"><img src="Assets/Screenshots/diagnostics-dark.png" alt="Diagnostics identity, driver build, and telemetry sources"></a>
+      <a href="Assets/Screenshots/diagnostics-dark.png"><img src="Assets/Screenshots/diagnostics-dark.png" alt="Diagnostics with identity source, app and driver builds, hardware profile and telemetry sources"></a>
       <br><sub>Diagnostics</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <a href="Assets/Screenshots/update-download-dark.png"><img src="Assets/Screenshots/update-download-dark.png" alt="Signed update download with size received, speed and time left"></a>
+      <br><sub>Update download</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="Assets/Screenshots/update-target-dark.png"><img src="Assets/Screenshots/update-target-dark.png" alt="Verified update package with the EFI partition OpenCore started from preselected"></a>
+      <br><sub>EFI target for installation</sub>
     </td>
   </tr>
 </table>
@@ -165,7 +216,7 @@ ReYogaSMC needs macOS 11 or later on `x86_64` with OpenCore, [Lilu](https://gith
 > [!IMPORTANT]
 > Keep a bootable copy of your working EFI on a USB drive before changing kexts or ACPI tables.
 
-1. Download `ReYogaSMC-<version>-RELEASE.zip` and `ReYogaSMC-App-<version>-RELEASE.zip` from the same [release](https://github.com/hoaug-tran/ReYogaSMC/releases/latest). Use the `DEBUG` builds when you need kernel logs.
+1. Download `ReYogaSMC-<version>-RELEASE.zip` and `ReYogaSMC-App-<version>-RELEASE.zip` from the same [release](https://github.com/hoaug-tran/ReYogaSMC/releases/latest). Use the `DEBUG` builds only to report a problem: they turn on driver debug output and detailed logging without boot arguments ([Debug and Release builds](Docs/monitoring-and-diagnostics.md#debug-and-release-builds)).
 2. Quit any older YogaSMC or ReYogaSMC app and remove old kext entries. Never load `YogaSMC.kext` or `ReYogaSMCAlter.kext` together with `ReYogaSMC.kext`.
 3. Copy `ReYogaSMC.kext` to `EFI/OC/Kexts` and add it under `Kernel > Add` in `config.plist`, after Lilu and VirtualSMC:
 

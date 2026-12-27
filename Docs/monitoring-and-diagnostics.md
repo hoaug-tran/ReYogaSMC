@@ -67,6 +67,20 @@ Enable **Show live log** in Diagnostics to inspect up to the last 100 app events
 
 The **Capabilities** section displays each feature's state reported by the driver (`read_write`, `read_only`, `firmware_blocked`, `temporarily_unavailable`, `unsupported`, or `unknown`) along with its backend and reason. Legacy drivers that omit `State` default to `read_write` when available and `unsupported` otherwise. Stale snapshots downgrade writable controls to `temporarily_unavailable` until refreshed.
 
+## Debug and Release builds
+
+Debug builds are made for reporting problems. They turn on extra logging by default, with no boot arguments or settings:
+
+| | Release | Debug |
+| --- | --- | --- |
+| Driver debug messages (`RYSMC - Debug`, Lilu `(DBG)`) | Not compiled | Always on |
+| Firmware call trace (`FirmwareTraceEnabled`) | With `-reytrace` | Always on |
+| App **Detailed logging** | Off until enabled in Settings | On until disabled in Settings |
+| Build shown in Diagnostics | Version and build | Version, build and **(Debug build)** |
+| `BuildConfiguration` in the I/O Registry, `appConfiguration` in `report.plist` | `Release` | `Debug` |
+
+Debug output fills the kernel log faster and costs some performance. Install the Release kext and app for daily use.
+
 ## Permissions
 
 Keyboard interception uses macOS Accessibility. Optional HID/macro and USB RGB access uses Input Monitoring. Manage these under **Settings > Permissions**; these permissions do not enable or disable system monitoring.

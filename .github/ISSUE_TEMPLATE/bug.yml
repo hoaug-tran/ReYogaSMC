@@ -45,7 +45,7 @@ body:
     id: bootargs
     attributes:
       label: ReYogaSMC boot arguments
-      description: Any `-rey*` or `-ideabr` arguments in `boot-args`. Write "none" if there are none.
+      description: Any `-rey*` arguments in `boot-args`. Write "none" if there are none.
       placeholder: none
     validations:
       required: true

@@ -48,7 +48,7 @@ Generic battery conservation, rapid charge, keyboard backlight (legacy `HALS`/`S
 
 Lenovo Super Hotkey WMI (`CE6C0974` / `8FC0DE0C`) enables speaker and microphone mute LED sync when firmware reports supported versions (`MuteLEDSupport` / `MicMuteLEDSupport`), tracks camera shutter hotkey notifications (`0x0c`/`0x0d`), and triggers thermal-state refreshes on Fn+Q events. Lenovo WMI Other Mode (`DC2A8805`) paired with `CapData00` (`362A3AFE`) provides Fan 1/2 RPM fallback across attribute IDs `0x04030001` through `0x04030004`, CPU/GPU temperature fallback (`0x05040000` / `0x05050000`), `FanFullSpeed` (`0x04020000`) fallback when firmware advertises `VALID|GET|SET`, and native manual fan target RPM (`0x0403000x`) when both `CapData00` `VALID|GET|SET` and `FanTestData` (`B642801B`) RPM bounds are present. Manual WMI fan targets require multiples of 100 RPM within firmware min/max bounds (or `0` for BIOS Auto) and automatically reset to BIOS Auto on sleep, exit, or driver unload.
 
-Native `CapData01` (`7A8F5407`) paired with `OtherMode` discovers CPU boost (`SPPT` / `0x0101`) and sustained (`SPL` / `0x0102`) power-limit ranges and writability directly from firmware capability flags without `-reycpupower`. Controls stay writable only when firmware advertises `VALID|GET|SET` and the active thermal mode permits edits (for example, Custom `0xFF` mode when required). Game Zone `WMAA` queries `0x2D` before falling back to `0x37`, exposes Custom (`0xFF`) selection on Smart Fan version 4 or newer, and displays Extreme (`0xE0`) as read-only readback when reported. Without `CapData01`, the legacy `LENOVO_CPU_METHOD` (`14AFD777`) provides the same controls: its replies must report a nonzero step, a minimum below the maximum and a current value inside the range, and every write is read back.
+Native `CapData01` (`7A8F5407`) paired with `OtherMode` discovers CPU boost (`SPPT` / `0x0101`) and sustained (`SPL` / `0x0102`) power-limit ranges and writability directly from firmware capability flags. Controls stay writable only when firmware advertises `VALID|GET|SET` and the active thermal mode permits edits (for example, Custom `0xFF` mode when required). Game Zone `WMAA` queries `0x2D` before falling back to `0x37`, exposes Custom (`0xFF`) selection on Smart Fan version 4 or newer, and displays Extreme (`0xE0`) as read-only readback when reported. Without `CapData01`, the legacy `LENOVO_CPU_METHOD` (`14AFD777`) provides the same controls: its replies must report a nonzero step, a minimum below the maximum and a current value inside the range, and every write is read back.
 
 Native ACPI sensors use [HardwareProfiles](../HardwareProfiles/README.md). Matching requires a Lenovo DSDT, matching OEM table ID, and a unique machine type or PCI/ACPI `_SUB` subsystem ID. Reported BIOS families must agree, and conflicting identities disable model-specific access. Each sensor is checked independently, falling back to WMI where supported.
 
@@ -100,19 +100,20 @@ Check device paths, offsets, and existing methods against your DSDT before loadi
 
 Add only what your setup needs under `NVRAM > Add > 7C436110-AB2A-4BBB-A880-FE41995C9F82 > boot-args`:
 
-| Argument        | Scope           | Effect                                                                               |
-| --------------- | --------------- | ------------------------------------------------------------------------------------ |
-| `-reysafe`      | All VPC drivers | Skip ACPI/WMI hardware probes and block firmware writes                              |
-| `-reynolap`     | ThinkPad DYTC   | Request clearing lap mode (CQL) on boot, wake, and polls                             |
-| `-reynostp`     | ThinkPad DYTC   | Request clearing skin temperature protection (STP) on boot, wake, and polls          |
-| `-reynobridge`  | IdeaVPC         | Disable native profile matching and `RYID` bridge discovery; keep generic ACPI       |
-| `-reynowmi`     | IdeaVPC, DYVPC  | Disable vendor WMI probing                                                           |
-| `-reyecfan`     | IdeaVPC         | Test the unverified Legion Gen 6 EC fan table for Custom Curve                       |
-| `-reyfanstop`   | ThinkPad        | Allow fan level 0 when the app's fan-stop option is also enabled                     |
-| `-reynosmc`     | IdeaSMC         | Skip IdeaPad/Legion fan and temperature keys; generic `Sensors` EC keys stay         |
-| `-reynosensors` | IdeaSMC         | Same as `-reynosmc`; disables IdeaSMC sensor key publication                         |
-| `-ideabr`       | IdeaVPC         | Enable the IdeaPad/Legion display brightness polling timer                           |
-| `-reytrace`     | IdeaVPC, WMI    | Log firmware call entry/exit (128 calls per WMI instance, initial IdeaVPC refreshes) |
+| Argument       | Applies to            | Effect                                                                                    |
+| -------------- | --------------------- | ----------------------------------------------------------------------------------------- |
+| `-reyoff`      | Whole kext            | Load nothing for this boot, without editing `config.plist` (`-liluoff` also works)        |
+| `-reybeta`     | Whole kext            | Run on a macOS release newer than macOS 26 (`-lilubetaall` also works)                    |
+| `-reysafe`     | Every VPC driver, WMI | Skip ACPI and WMI hardware probes and block every firmware write                          |
+| `-reynowmi`    | Every VPC driver, WMI | Skip vendor WMI; ACPI controls keep working                                               |
+| `-reynobridge` | IdeaVPC               | Skip hardware profile matching and the `RYID` bridge; generic IdeaPad ACPI stays          |
+| `-reynosmc`    | IdeaSMC               | Publish no IdeaPad or Legion fan and temperature SMC keys; generic EC keys stay           |
+| `-reynolap`    | ThinkPad DYTC         | Ask firmware to clear lap mode (CQL) at boot, on wake and on each poll                    |
+| `-reynostp`    | ThinkPad DYTC         | Ask firmware to clear skin temperature protection (STP) at boot, on wake and on each poll |
+| `-reyfanstop`  | ThinkPad              | Allow fan level 0 when the app's fan-stop option is also on                               |
+| `-reyecfan`    | IdeaVPC               | Allow the Legion Gen 6 EC fan table on models not yet verified                            |
+| `-reyideabr`   | IdeaVPC               | Poll the EC every 2 s for brightness key changes on IdeaPads whose keys send no event     |
+| `-reytrace`    | IdeaVPC, WMI          | Log firmware call entry and exit (128 calls per WMI instance, early IdeaVPC refreshes)    |
 
 Remove `-reytrace` after collecting logs. A user-space timeout cannot abort an ACPI method stuck inside firmware.
 

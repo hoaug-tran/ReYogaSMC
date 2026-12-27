@@ -21,25 +21,87 @@ The driver reports its release, and the app compares it with its own. A differen
 
 ## Signed app and EFI driver updates
 
-Builds compiled with `ReYogaUpdatePublicKey` can verify and stage paired app and kext updates from stable releases shipping `update.json`, `update.sig`, and `ReYogaSMC-Update-<version>.zip`. Pre-releases are installed manually. Builds without a public key keep **Prepare update** disabled.
+**Prepare update** downloads, verifies and installs the app and the kext from the latest stable release as one pair. It needs a release that ships `update.json`, `update.sig` and `ReYogaSMC-Update-<version>.zip`. Pre-releases are installed manually. Builds without a public key keep **Prepare update** disabled.
 
 Requirements:
 
-- App installed at `/Applications/ReYogaSMC.app`, plus a separate bootable EFI backup.
+- App installed at `/Applications/ReYogaSMC.app`. A copy elsewhere shows **Move ReYogaSMC to Applications before updating the app and driver.**
+- A separate bootable EFI backup.
 - OpenCore `Misc > Security > Vault` set to `Optional`, with no `vault.plist` or `vault.sig` files in `EFI/OC/`.
 - Exactly one enabled `org.reyoga.ReYogaSMC` entry under `Kernel > Add` using a top-level `.kext` bundle path and `Arch` set to `Any` or `x86_64`.
 
 > [!IMPORTANT]
 > OpenCore Vault configurations and non-standard kext entries are rejected without modifying `config.plist`.
 
-Before offering installation, the app verifies the Ed25519 signature (`update.sig`) over `update.json` and checks the archive SHA-256 and byte length. After administrator approval, ReYogaSMC copies its bundled `org.reyoga.ReYogaSMC.UpdateInstaller` binary into a root-owned temp directory (`/private/var/tmp/ReYogaInstall.*`), checks its SHA-256, and re-verifies the signature, archive hash, and ZIP entry bounds before extracting. No downloaded script executes, no launch daemon is installed, and any existing Apple signing Team ID on `/Applications/ReYogaSMC.app` must be preserved.
+### Steps
 
 1. Open **Settings > Updates** and click **Prepare update**.
-2. Expand **EFI and OpenCore** and click **Find EFI partitions**, then select your OpenCore EFI as **EFI target** (`diskXsY`; the GPT `DiskUUID` shows on hover).
-3. Click **Mount...** if it is not already mounted (mounting changes no files).
-4. Optionally click **Inspect OpenCore configuration...** to check `config.plist` read-only.
-5. Click **Install app and driver...**, confirm the warning, and approve the administrator dialog. ReYogaSMC quits before files change so cooling returns to Auto.
-6. Confirm the partition UUID in the installer prompt, reboot after completion, and check both versions in Diagnostics.
+2. Wait for the download and verification. The bar shows the size received, the speed and the time left.
+
+   <img src="../Assets/Screenshots/update-download-dark.png" alt="Update download with size received, speed and time left" width="680">
+
+3. **EFI and OpenCore** opens and lists the EFI partitions. The partition OpenCore started from is selected and marked **(OpenCore started from it)**. Choose another one only if you boot OpenCore from a different disk.
+
+   <img src="../Assets/Screenshots/update-target-dark.png" alt="Verified package with the EFI partition OpenCore started from preselected" width="680">
+
+4. Optionally click **Mount...** to mount the partition for browsing in Finder, or **Inspect OpenCore configuration...** to check `config.plist` read-only. Neither changes files, and installation does not need either.
+5. Click **Install app and driver...**, confirm the warning and approve the administrator dialog. ReYogaSMC quits before files change, so cooling returns to Auto.
+6. Confirm the partition UUID in the installer prompt. When the installer reports the result, ReYogaSMC opens again.
+7. Restart, then check both versions in Diagnostics.
+
+The update keeps running while you open other pages or close the window; reopen Settings to see its progress. **Cancel** stops it at any point before the administrator dialog and deletes the partial download.
+
+### What the app checks
+
+| Stage | Status shown | Checks and limits |
+| --- | --- | --- |
+| Release | Checking the latest release... | Latest stable release by repository ID over HTTPS. Metadata capped at 1 MiB, 25 seconds per request. Assets must come from `github.com`. |
+| Manifest | Checking the latest release... | Ed25519 signature of `update.json` against the key built into the app. The version must be newer than the installed app. |
+| Space | | The temporary folder needs three times the package size: the download, its staged copy and the extracted payload. |
+| Download | Downloading 2.2.3 (3 MB)... | Size, speed and time left. A transfer that receives nothing for 60 seconds counts as interrupted. Idle sleep is held off during the download. |
+| Package | Verifying the update package... | Byte length and SHA-256 from the signed manifest, read in chunks. |
+| Target | Looking for EFI partitions... | Partitions of type EFI on physical disks. OpenCore's `boot-path` variable names the partition it started from. |
+| Install | Checking installation target... | Partition UUID and type, OpenCore Vault mode and exactly one enabled ReYogaSMC entry. The `config.plist` hash binds the installer to the reviewed file. |
+
+### Network failures
+
+Lost connections, timeouts, DNS failures and GitHub server errors (HTTP 5xx) are retried automatically after 2, 5 and 15 seconds. A retried download continues from the bytes already received when GitHub allows it. The status shows **Connection interrupted. Retrying in 5 s (attempt 2 of 3)...**.
+
+When the retries run out, the status names the likely cause and **Resume download** continues from the received bytes:
+
+| Status | Cause |
+| --- | --- |
+| No internet connection. Connect to a network, then try again. | The Mac is offline. |
+| The connection to GitHub was lost. Try again or resume the download. | The transfer stopped or timed out. |
+| GitHub could not be reached. Check the network, proxy or firewall. | DNS failure or a blocked host. |
+| A secure connection to GitHub failed. Check the date and time, proxy or network filter. | TLS failure, often a wrong clock or an intercepting proxy. |
+| GitHub is limiting requests from this network. Try again after 14:05. | HTTP 429, or 403 with no requests left. Not retried. |
+| The update file is missing from the release. Try again later. | HTTP 404, usually while a release is still uploading. |
+| The update package failed verification. | Size or SHA-256 mismatch. The file is deleted and nothing is installed. |
+
+### Free space
+
+The app checks free space before the download. The installer checks again before it copies the archive and before it extracts it. Before any file changes, it checks:
+
+- the backup folder, for copies of the installed app and kext;
+- the volume of `/Applications`, for the new app;
+- the EFI partition, for the new kext.
+
+A short volume stops the update with **Not enough free space on <volume>: <needed> needed, <available> available. No files were changed.** Restoring a backup runs the same check.
+
+### Installation and rollback
+
+The installer runs as root. After administrator approval, ReYogaSMC copies its bundled `org.reyoga.ReYogaSMC.UpdateInstaller` binary into a root-owned temporary folder (`/private/var/tmp/ReYogaInstall.*`) and checks its SHA-256. The installer then:
+
+1. waits for ReYogaSMC to quit and holds a lock, so only one install or restore runs at a time;
+2. checks the signature, the archive hash and the ZIP entry bounds again before extracting;
+3. asks you to confirm the EFI partition UUID;
+4. unmounts the partition if it is mounted, mounts it at a private path and checks that its UUID and OpenCore configuration still match what the app reviewed;
+5. backs up the installed app and kext and records each phase in a journal;
+6. replaces the kext, then the app. Where the volume supports it, each bundle is swapped atomically, so the old copy stays in place until the new one is complete;
+7. compares the installed bundles with the signed payload hashes.
+
+If any step after the backup fails, the installer restores the previous app and kext. If that also fails, the journal stays in `recovery-required` and **Restore previous version...** appears. No downloaded script runs, and no launch daemon is installed. An existing Apple Team ID on `/Applications/ReYogaSMC.app` must be preserved.
 
 ## Read-only OpenCore inspection
 
@@ -68,7 +130,7 @@ sudo "/Library/Application Support/ReYogaSMC/Update/RecoveryInstaller" restore d
 
 `RecoveryInstaller` verifies backup digests, partition UUID, OpenCore configuration, and driver filename before restoring.
 
-The installer rechecks the partition UUID and mount path after mounting. If this verification fails, it requests unmount of its private mount path and reports the original verification error. Pre-existing mounts remain mounted. Cleanup uses normal unmount; a busy filesystem can prevent it from succeeding.
+The installer rechecks the partition UUID and mount path after mounting. If this verification fails, it requests unmount of its private mount path and reports the original verification error. The partition stays unmounted after an install or restore, including a mount you opened with **Mount...**. Cleanup uses normal unmount; a busy filesystem can prevent it from succeeding.
 
 > [!WARNING]
 > Rollback cannot protect against power loss while files are being copied to the EFI partition. Always keep a separate bootable EFI backup.
