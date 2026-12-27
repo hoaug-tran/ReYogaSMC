@@ -10,7 +10,7 @@
 <p>
   <a href="https://github.com/hoaug-tran/ReYogaSMC/actions/workflows/main.yml"><img src="https://github.com/hoaug-tran/ReYogaSMC/actions/workflows/main.yml/badge.svg?branch=main" alt="Build"></a>
   <a href="https://github.com/hoaug-tran/ReYogaSMC/releases/latest"><img src="https://img.shields.io/github/v/release/hoaug-tran/ReYogaSMC?style=flat-square" alt="Release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0-blue?style=flat-square" alt="License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0--only-blue?style=flat-square" alt="License"></a>
 </p>
 
 <p>
@@ -334,4 +334,4 @@ Builds go to `build/`. [Scripts/dependencies.json](Scripts/dependencies.json) pi
 - Optional sensor kexts: [SMCAMDProcessor](https://github.com/trulyspinach/SMCAMDProcessor) and [SMCRadeonSensors](https://github.com/ChefKissInc/SMCRadeonSensors).
 - ACPI tools: [ACPICA](https://github.com/open-acpica/acpica).
 
-Licensed under [GPL v2.0](LICENSE).
+ReYogaSMC is licensed under the [GNU General Public License version 2 only](LICENSE) (`GPL-2.0-only`). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the code compiled into release builds from Lilu, VirtualSMC and MacKernelSDK, the files that come from other projects, and their license texts. Release builds carry both files in `Contents/Resources` of the kext and the app.

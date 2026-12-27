@@ -119,6 +119,7 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 - Build every kext against the pinned Lilu and VirtualSMC releases, name firmware values that were inline literals, and share one set of update limits between the app, installer and release signer.
 - Run CI support checks next to the main tests, render the UI in every language in parallel, and build on push only for `main`, `develop` and tags.
 - Ask for the kext build, boot arguments, power state and a diagnostic export in bug reports, and for firmware evidence in device requests.
+- State the license as `GPL-2.0-only` in every source file and in the bundle copyright. The kext and app carry `LICENSE` and the new `THIRD_PARTY_NOTICES.md`, which keeps the BSD notices of Lilu and VirtualSMC, the APSL of `libkmod` and the origin of code from other projects.
 
 ### Removed
 

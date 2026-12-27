@@ -107,6 +107,8 @@ python3 -B Scripts/check_format.py
 
 The formatter uses tracked and unignored untracked source files, `.swiftformat` and `.clang-format`. Generated firmware tables and dependency trees are excluded. `--spacing-only` checks block separation without external tools. The normal command checks files; only `--write` changes them.
 
+Start every source file with an `SPDX-License-Identifier` line: `GPL-2.0-only` for new code, or the license of the project the file comes from. `Scripts/check_format.py` rejects source files without one. Keep existing copyright, attribution and license notices. Code from another project must be compatible with `GPL-2.0-only`; add it to [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) with its origin and license. LenovoLegionToolkit is GPL version 3: use it as a description of firmware behavior only, never copy its code.
+
 Separate independent conditions, loops and the final return from the preceding processing step. Keep early returns with their guard and keep `else`, `catch` and chained calls attached. Separate function declarations in headers, but keep related fields together.
 
 Put firmware commands and limits in the module that owns their contract. Name units explicitly. Equal numeric values do not establish a shared contract. Preserve member layout, virtual declaration order, protocol values and initialization order during cleanup.
