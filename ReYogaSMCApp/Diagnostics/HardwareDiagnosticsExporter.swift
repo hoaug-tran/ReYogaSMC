@@ -27,6 +27,7 @@ enum HardwareDiagnosticsExporter {
             "appVersion": ReleaseService.installedVersion() ?? "unknown",
             "driverRelease": String(describing: manager.driverRelease),
             "appBuild": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown",
+            "appConfiguration": ReYogaConstants.isDebugBuild ? "Debug" : "Release",
             "appRevision": Bundle.main.object(forInfoDictionaryKey: "ReYogaGitRevision") as? String ?? "unknown",
             "bundleID": Bundle.main.bundleIdentifier ?? "unknown",
             "installationPath": Bundle.main.bundlePath,

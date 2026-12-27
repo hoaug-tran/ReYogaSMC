@@ -77,9 +77,11 @@ def published_variables(source):
                     depth += 1
                 elif token.group() in (')', ']', '}'):
                     depth -= 1
-            if depth == 0:
-                break
             following = source.find('\n', end + 1)
+            # A balanced line still continues when the next one starts a member access or an operator.
+            continued = source[end + 1 : following if following >= 0 else len(source)].lstrip()
+            if depth == 0 and not continued.startswith(('.', '??', '&&', '||', '+', ':')):
+                break
             if following < 0:
                 raise ValueError('Unclosed published declaration: ' + match[1])
             end = following

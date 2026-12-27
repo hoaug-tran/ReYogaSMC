@@ -31,7 +31,14 @@ public final class HardwareManager: ObservableObject {
     }
 
     public var appBuild: String {
-        ReleaseService.installedVersion() ?? localizedMessage("Unknown")
+        let version = ReleaseService.installedVersion() ?? localizedMessage("Unknown")
+
+        // Review renders document the app as released, so they omit the Debug label.
+        guard ReYogaConstants.isDebugBuild, !ReYogaConstants.isRendering else {
+            return version
+        }
+
+        return String(format: localizedMessage("%@ (Debug build)"), version)
     }
 
     public var appRevision: String {
@@ -390,7 +397,8 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var hasAccessibilityPermission = false
     @Published public private(set) var hasInputMonitoringPermission = false
     @Published public private(set) var hotkeyProfileID = ""
-    @Published public private(set) var detailedLogging = UserDefaults.standard.bool(forKey: "DetailedLogging")
+    @Published public private(set) var detailedLogging = UserDefaults.standard
+        .object(forKey: "DetailedLogging") as? Bool ?? ReYogaConstants.isDebugBuild
 
     // MARK: - Initialization
 
@@ -2156,6 +2164,13 @@ extension HardwareManager {
             }
             snapshot["SensorSampleTimeMS"] = reviewState["Stale"] as? Bool == true ? 0 : ProcessInfo.processInfo
                 .systemUptime * 1000
+
+            // ThinkPad fan telemetry carries its own sample time; captured registries hold the source boot's uptime.
+            if var telemetry = snapshot["ThinkFanTelemetry"] as? [String: Any] {
+                telemetry["SensorSampleTimeMS"] = snapshot["SensorSampleTimeMS"]
+                snapshot["ThinkFanTelemetry"] = telemetry
+            }
+
             applyPreview(HardwarePreviewSnapshot.fixture(snapshot))
             let events = providerClass == "ThinkVPC" ? thinkEvents : providerClass == "IdeaVPC" ? ideaEvents : [:]
             specialKeys.synchronize(provider: providerClass, events: events)

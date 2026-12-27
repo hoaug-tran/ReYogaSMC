@@ -43,6 +43,8 @@ enum ReYogaConstants {
     static let hardwareDefaults = Fixture.defaults
     static let userDefaults = Fixture.defaults
     static let isRendering = false
+    // Release defaults: detailed logging starts off until the user enables it.
+    static let isDebugBuild = false
 }
 
 final class ReYogaDiagnostics {

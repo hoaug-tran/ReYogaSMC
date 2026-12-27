@@ -18,6 +18,13 @@ public enum ReYogaConstants {
     }
 
     #if DEBUG
+        /// Debug builds turn on detailed logging by default and label their version as a debug build.
+        public static let isDebugBuild = true
+    #else
+        public static let isDebugBuild = false
+    #endif
+
+    #if DEBUG
         /// DEBUG-only fixture flags. Release builds hard-code them off so command-line arguments cannot select fake
         /// hardware state.
         static let isRendering = CommandLine.arguments.contains("--render-ui")
