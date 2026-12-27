@@ -124,7 +124,7 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 ### Removed
 
 - Remove `Scripts/diagnose.swift`. The hardware report tool now records every ReYogaSMC registry property on macOS, and the app's diagnostic export covers the rest.
-- Remove firmware-content hashes, per-profile write-verification flags, the unused raw MMIO fan writer, raw-offset AML write methods and the `SSDT-ReYoga.template.dsl` writer template. Named sensor reads, ThinkPad fan controls and supported WMI controls remain.
+- Remove firmware-content hashes, the unused raw MMIO fan writer with the `ec_base` and top-level `verified_writes` profile fields it used, raw-offset AML write methods and the `SSDT-ReYoga.template.dsl` writer template. The Legion Gen 6 EC fan table has its own `verified_writes` under `ec_fan_curve`. Named sensor reads, ThinkPad fan controls and supported WMI controls remain.
 - Remove the Diagnostics connection history panel.
 
 ### Thanks
