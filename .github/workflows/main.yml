@@ -109,6 +109,10 @@ jobs:
             for language in en vi zh-Hans it; do
               test -f "build/$configuration/ReYogaSMC.app/Contents/Resources/$language.lproj/InfoPlist.strings"
             done
+            for bundle in ReYogaSMC.kext ReYogaSMC.app; do
+              cmp LICENSE "build/$configuration/$bundle/Contents/Resources/LICENSE"
+              cmp THIRD_PARTY_NOTICES.md "build/$configuration/$bundle/Contents/Resources/THIRD_PARTY_NOTICES.md"
+            done
           done
       - name: Verify rendered UI in all supported languages
         run: python3 -B Scripts/check_device_flows.py --ui-only --output "$RUNNER_TEMP/ui"

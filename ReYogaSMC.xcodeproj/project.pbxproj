@@ -23,6 +23,9 @@
 		6F0A987E25343359002F9F65 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6F0A987D25343359002F9F65 /* Assets.xcassets */; };
 		6F0A988125343359002F9F65 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 6F0A987F25343359002F9F65 /* Main.storyboard */; };
 		6F2D45CC24C9494B00A75751 /* LICENSE in CopyFiles */ = {isa = PBXBuildFile; fileRef = 6F2D45CB24C9494B00A75751 /* LICENSE */; };
+		B70000000000000000000001 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 6F2D45CB24C9494B00A75751 /* LICENSE */; };
+		B70000000000000000000002 /* THIRD_PARTY_NOTICES.md in CopyFiles */ = {isa = PBXBuildFile; fileRef = B70000000000000000000004 /* THIRD_PARTY_NOTICES.md */; };
+		B70000000000000000000003 /* THIRD_PARTY_NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = B70000000000000000000004 /* THIRD_PARTY_NOTICES.md */; };
 		6F3DA56F2584968A00A498C9 /* FunctionKeyOff.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 6F3DA56D2584968A00A498C9 /* FunctionKeyOff.pdf */; };
 		6F3DA5702584968A00A498C9 /* FunctionKeyOn.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 6F3DA56E2584968A00A498C9 /* FunctionKeyOn.pdf */; };
 		6F3DA5CF2586C14A00A498C9 /* CapslockOff.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 6F3DA5CD2586C14A00A498C9 /* CapslockOff.pdf */; };
@@ -238,9 +241,10 @@
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
-			dstSubfolderSpec = 16;
+			dstSubfolderSpec = 7;
 			files = (
 				6F2D45CC24C9494B00A75751 /* LICENSE in CopyFiles */,
+				B70000000000000000000002 /* THIRD_PARTY_NOTICES.md in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -285,6 +289,7 @@
 		6F1C70A1251473DF007D1DFC /* CoreFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreFoundation.framework; path = System/Library/Frameworks/CoreFoundation.framework; sourceTree = SDKROOT; };
 		6F1C70A3251473E7007D1DFC /* AppKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppKit.framework; path = System/Library/Frameworks/AppKit.framework; sourceTree = SDKROOT; };
 		6F2D45CB24C9494B00A75751 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
+		B70000000000000000000004 /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
 		6F3DA56D2584968A00A498C9 /* FunctionKeyOff.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = FunctionKeyOff.pdf; sourceTree = "<group>"; };
 		6F3DA56E2584968A00A498C9 /* FunctionKeyOn.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = FunctionKeyOn.pdf; sourceTree = "<group>"; };
 		6F3DA5CD2586C14A00A498C9 /* CapslockOff.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = CapslockOff.pdf; sourceTree = "<group>"; };
@@ -654,6 +659,7 @@
 				6F93458F255140B900625343 /* Changelog.md */,
 				6F2D45CB24C9494B00A75751 /* LICENSE */,
 				6F9B2AB124D2ADD800005C16 /* README.md */,
+				B70000000000000000000004 /* THIRD_PARTY_NOTICES.md */,
 			);
 			name = Docs;
 			sourceTree = "<group>";
@@ -1183,6 +1189,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B70000000000000000000001 /* LICENSE in Resources */,
+				B70000000000000000000003 /* THIRD_PARTY_NOTICES.md in Resources */,
 				6F8B2303253C4241005BEC5D /* Mic.pdf in Resources */,
                 A10000000000000000000003 /* HardwareProfiles in Resources */,
                 A30000000000000000000001 /* InfoPlist.strings in Resources */,
