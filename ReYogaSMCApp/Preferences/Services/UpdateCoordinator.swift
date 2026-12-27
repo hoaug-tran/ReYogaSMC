@@ -4,28 +4,83 @@ import AppKit
 import CryptoKit
 
 /// Coordinates update discovery, bounded downloads, verification and installer handoff.
-/// Published progress belongs to the main thread; cancellation invalidates pending work.
+/// Published state belongs to the main thread, and `status` always holds localized text.
+/// A new operation or cancel() invalidates pending work through `generation`.
 final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDelegate {
     struct Partition: Identifiable {
         let device: String
         let uuid: String
+        /// OpenCore reported this partition as the one it booted from.
+        let booted: Bool
         var id: String {
             uuid
         }
+    }
+
+    /// Package download progress. Speed stays nil until it has been measured.
+    struct Transfer: Equatable {
+        let receivedBytes: Int64
+        let totalBytes: Int64
+        let bytesPerSecond: Double?
+
+        var fraction: Double {
+            Double(receivedBytes) / Double(max(1, totalBytes))
+        }
+
+        var secondsRemaining: Double? {
+            guard let speed = bytesPerSecond, speed > 0 else {
+                return nil
+            }
+
+            return Double(max(0, totalBytes - receivedBytes)) / speed
+        }
+    }
+
+    /// Network, storage and timing policy for one update.
+    private enum Policy {
+        /// A transfer that receives nothing for this long counts as stalled and is retried.
+        static let stallSeconds: TimeInterval = 60
+        /// Upper bound for one package download attempt on a slow connection.
+        static let downloadSeconds: TimeInterval = 3600
+        /// Delays before each automatic retry of a transient failure. Downloads resume from the bytes received.
+        static let retryDelays: [TimeInterval] = [2, 5, 15]
+        /// The download, its staged copy and the installer's extracted payload.
+        static let packageCopies: Int64 = 3
+        /// Speed is measured at most this often and smoothed so a burst does not swing the estimate.
+        static let speedSampleSeconds: TimeInterval = 0.5
+        static let speedSmoothing = 0.3
+        static let stagePrefix = "ReYogaUpdate-"
+        static let installedApp = "/Applications/ReYogaSMC.app"
+        /// GPT partition GUID in OpenCore's boot-path variable, for example HD(1,GPT,<GUID>,0x28,0x64000).
+        static let bootPathVariable = "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102:boot-path"
+    }
+
+    /// An HTTP answer other than success, kept apart from transport errors so retries can tell them apart.
+    private struct HTTPStatusError: Error {
+        let code: Int
+        let rateLimitReset: Date?
+        let rateLimited: Bool
     }
 
     @Published private(set) var busy = false
     @Published private(set) var status = ""
     @Published private(set) var partitions: [Partition] = []
     @Published private(set) var preparedVersion = ""
-    @Published private(set) var progress: Double = 0
+    @Published private(set) var transfer: Transfer?
     @Published private(set) var canCancel = true
+    /// A failed download can continue from its received bytes, or start again from the verified manifest.
+    @Published private(set) var canResume = false
     private var manifest: UpdateManifest?
     private var package: URL?
+    private var packageSource: URL?
     private var stage: URL?
     private var session: URLSession?
     private var task: URLSessionTask?
-    private var expectedBytes: Int64 = 0
+    private var resumeData: Data?
+    private var retryAttempt = 0
+    private var retryWork: DispatchWorkItem?
+    private var activity: NSObjectProtocol?
+    private var speedSample: (time: TimeInterval, bytes: Int64)?
     private var generation: UInt64 = 0
     private var handedToInstaller = false
     private var cancellation: OperationCancellation?
@@ -40,12 +95,29 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
         return true
     }
 
+    #if DEBUG
+        /// Review fixtures render from the build folder but show the controls of an installed copy.
+        private var previewInstalled = false
+    #endif
+
+    /// The signed installer replaces /Applications/ReYogaSMC.app, so a copy elsewhere cannot update itself.
+    var installedInApplications: Bool {
+        #if DEBUG
+            if previewInstalled {
+                return true
+            }
+        #endif
+
+        return Bundle.main.bundleURL.standardizedFileURL.path == Policy.installedApp
+    }
+
     func discoverPartitions() {
         guard !busy else {
             return
         }
 
         busy = true
+        status = localizedMessage("Looking for EFI partitions...")
         let cancellation = beginOperation()
         generation &+= 1
         let generation = generation
@@ -59,6 +131,7 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                 let data = try self.command("/usr/sbin/diskutil", ["list", "-plist", "physical"])
                 let list = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
                 let disks = list?["AllDisksAndPartitions"] as? [[String: Any]] ?? []
+                let booted = self.bootedPartitionUUID()
                 var result: [Partition] = []
                 var seen = Set<String>()
                 let deadline = ProcessInfo.processInfo.systemUptime + 30
@@ -83,7 +156,8 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                            seen.insert(uuid).inserted {
                             result.append(Partition(
                                 device: device,
-                                uuid: uuid
+                                uuid: uuid,
+                                booted: uuid.caseInsensitiveCompare(booted ?? "") == .orderedSame
                             ))
                         }
                     }
@@ -100,11 +174,18 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                 self.busy = false
 
                 switch result {
-                case .success(let partitions):
-                    self.partitions = partitions
-                    self.status = partitions.isEmpty ? "No EFI partitions found." : "Select the EFI partition used by OpenCore."
+                case .success(let found):
+                    self.partitions = found
+
+                    if found.isEmpty {
+                        self.status = localizedMessage("No EFI partitions found.")
+                    } else if found.contains(where: \.booted) {
+                        self.status = localizedMessage("The EFI partition OpenCore started from is selected.")
+                    } else {
+                        self.status = localizedMessage("Select the EFI partition used by OpenCore.")
+                    }
                 case .failure(let error):
-                    self.status = error.localizedDescription
+                    self.status = Self.describe(error)
                 }
             }
         }
@@ -121,10 +202,21 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
             return
         }
 
+        guard installedInApplications else {
+            status = localizedMessage("Move ReYogaSMC to Applications before updating the app and driver.")
+
+            return
+        }
+
         busy = true
-        status = "Preparing update..."
+        status = localizedMessage("Checking the latest release...")
         preparedVersion = ""
         package = nil
+        packageSource = nil
+        manifest = nil
+        resumeData = nil
+        canResume = false
+        removeStage()
         let cancellation = beginOperation()
         generation &+= 1
         let generation = generation
@@ -134,8 +226,9 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
             }
 
             do {
+                self.removeAbandonedStages()
                 try cancellation.check()
-                let metadata = try self.fetch(request.url!, limit: 1048576, cancellation: cancellation)
+                let metadata = try self.fetchRetrying(request.url!, limit: 1048576, cancellation: cancellation)
 
                 guard let release = try JSONSerialization.jsonObject(with: metadata) as? [String: Any],
                       release["draft"] as? Bool == false, release["prerelease"] as? Bool == false,
@@ -155,12 +248,12 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                     return url
                 }
 
-                let data = try self.fetch(
+                let data = try self.fetchRetrying(
                     asset("update.json"),
                     limit: UpdateManifest.maximumManifestBytes,
                     cancellation: cancellation
                 )
-                let signature = try self.fetch(asset("update.sig"), limit: 64, cancellation: cancellation)
+                let signature = try self.fetchRetrying(asset("update.sig"), limit: 64, cancellation: cancellation)
                 let manifest = try UpdateManifest.verified(data, signature: signature, publicKey: key)
                 let current = ReleaseService.installedVersion() ?? "0"
 
@@ -169,8 +262,10 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                     throw SupportError.message("No newer signed installer is available.")
                 }
 
-                let folder = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("ReYogaUpdate-" + UUID().uuidString)
+                let source = try asset(manifest.package)
+                let temporary = FileManager.default.temporaryDirectory
+                try UpdateTransaction.requireFreeSpace([(temporary, Int64(manifest.bytes) * Policy.packageCopies)])
+                let folder = temporary.appendingPathComponent(Policy.stagePrefix + UUID().uuidString)
                 try FileManager.default.createDirectory(
                     at: folder,
                     withIntermediateDirectories: false,
@@ -185,22 +280,11 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                         return
                     }
 
-                    self.removeStage()
                     self.stage = folder
                     self.manifest = manifest
-                    self.expectedBytes = Int64(manifest.bytes)
-                    let config = URLSessionConfiguration.ephemeral
-                    config.timeoutIntervalForRequest = 30
-                    config.timeoutIntervalForResource = 180
-                    let session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
-                    self.session = session
-
-                    do {
-                        self.task = session.downloadTask(with: try asset(manifest.package))
-                        self.task?.resume()
-                    } catch {
-                        self.finish(error)
-                    }
+                    self.packageSource = source
+                    self.retryAttempt = 0
+                    self.startDownload()
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -212,19 +296,33 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
         }
     }
 
+    /// Continue a failed download from its received bytes, or start it again when the server gave no resume data.
+    func resumeDownload() {
+        guard !busy, canResume, manifest != nil, packageSource != nil, stage != nil else {
+            return
+        }
+
+        busy = true
+        canResume = false
+        _ = beginOperation()
+        generation &+= 1
+        retryAttempt = 0
+        startDownload()
+    }
+
     func launchInstaller(partition: Partition) {
         guard !busy, package != nil, let manifest = manifest, let stage = stage else {
             return
         }
 
-        guard Bundle.main.bundleURL.standardizedFileURL.path == "/Applications/ReYogaSMC.app" else {
-            status = "Move ReYogaSMC to Applications before updating the app and driver."
+        guard installedInApplications else {
+            status = localizedMessage("Move ReYogaSMC to Applications before updating the app and driver.")
 
             return
         }
 
         busy = true
-        status = "Checking installation target..."
+        status = localizedMessage("Checking installation target...")
         let cancellation = beginOperation()
         let deadline = Date().addingTimeInterval(300).timeIntervalSince1970
         generation &+= 1
@@ -305,22 +403,14 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                     "test \"$(/usr/bin/shasum -a 256 \"$work/installer\" | /usr/bin/cut -d ' ' -f 1)\" = " +
                     shell(helperHash) + "; " +
                     "\"$work/installer\" install-verified " + shell(stage.path) + " " + shell(publicKey)
-                func apple(_ value: String) -> String {
-                    "\"" + value.replacingOccurrences(of: "\\", with: "\\\\")
-                        .replacingOccurrences(
-                            of: "\"",
-                            with: "\\\""
-                        ) + "\""
-                }
-
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
                 process.arguments = [
                     "-e",
-                    "try\ndo shell script " + apple(operation) + " with administrator privileges\ndisplay dialog " +
-                        apple(localizedMessage(
-                            "Update staged. Restart to load the new driver."
-                        )) + " buttons {\"OK\"} default button 1\non error message number code\ndisplay dialog message buttons {\"OK\"} default button 1 with icon caution\nend try"
+                    Self.handoffScript(
+                        operation,
+                        success: localizedMessage("Update installed. Restart to load the new driver.")
+                    )
                 ]
                 process.standardOutput = FileHandle.nullDevice
                 process.standardError = FileHandle.nullDevice
@@ -356,14 +446,13 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
         cancellation?.cancel()
         cancellation = nil
         generation &+= 1
-        task?.cancel()
-        session?.invalidateAndCancel()
-        task = nil
-        session = nil
+        releaseTransfer()
+        resumeData = nil
+        canResume = false
         preparedVersion = ""
         package = nil
         busy = false
-        status = "Update cancelled"
+        status = localizedMessage("Update cancelled")
         removeStage()
     }
 
@@ -407,22 +496,14 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                     throw SupportError.message("No trusted update recovery tool is installed.")
                 }
 
-                let script = "do shell script \"'" + tool + "' restore " + partition.device + " " + partition.uuid + "\" with administrator privileges"
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-                func quoted(_ text: String) -> String {
-                    "\"" + text.replacingOccurrences(of: "\\", with: "\\\\")
-                        .replacingOccurrences(
-                            of: "\"",
-                            with: "\\\""
-                        ) + "\""
-                }
-
-                let success =
-                    quoted(localizedMessage("Previous version restored. Restart before using driver controls."))
                 process.arguments = [
                     "-e",
-                    "try\n" + script + "\ndisplay dialog " + success + " buttons {\"OK\"} default button 1\non error message number code\ndisplay dialog message buttons {\"OK\"} default button 1 with icon caution\nend try"
+                    Self.handoffScript(
+                        "'" + tool + "' restore " + partition.device + " " + partition.uuid,
+                        success: localizedMessage("Previous version restored. Restart before using driver controls.")
+                    )
                 ]
                 process.standardOutput = FileHandle.nullDevice
                 process.standardError = FileHandle.nullDevice
@@ -450,6 +531,68 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
         }
     }
 
+    /// AppleScript that runs the privileged operation after ReYogaSMC quits, reports the outcome and opens the app
+    /// again, whether the operation succeeded, failed or the administrator prompt was cancelled.
+    static func handoffScript(_ operation: String, success: String) -> String {
+        func quoted(_ value: String) -> String {
+            "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") +
+                "\""
+        }
+
+        let button = quoted(localizedMessage("OK"))
+
+        return "try\ndo shell script " + quoted(operation) + " with administrator privileges\n" +
+            "display dialog " + quoted(success) + " with title \"ReYogaSMC\" buttons {" + button +
+            "} default button 1\n" +
+            "on error message number code\n" +
+            "if code is not -128 then display dialog message with title \"ReYogaSMC\" buttons {" + button +
+            "} default button 1 with icon caution\n" +
+            "end try\n" +
+            "do shell script \"/usr/bin/open " + Policy.installedApp + "\""
+    }
+
+    #if DEBUG
+        /// Review fixture for one update state. It starts no network, disk or installer work.
+        static func preview(_ state: String) -> UpdateCoordinator {
+            let updater = UpdateCoordinator()
+            let bytes: Int64 = 3_144_080
+            updater.previewInstalled = true
+
+            switch state {
+            case "download":
+                updater.busy = true
+                updater.transfer = Transfer(receivedBytes: 1_887_436, totalBytes: bytes, bytesPerSecond: 412_000)
+                updater.status = localizedMessage(
+                    "Downloading %@ (%@)...",
+                    "2.2.3",
+                    ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+                )
+            case "retry":
+                updater.busy = true
+                updater.status = localizedMessage(
+                    "Connection interrupted. Retrying in %@ s (attempt %@ of %@)...",
+                    "5",
+                    "2",
+                    "3"
+                )
+            case "resume":
+                updater.canResume = true
+                updater.status = localizedMessage(
+                    "The connection to GitHub was lost. Try again or resume the download."
+                )
+            default:
+                updater.preparedVersion = "2.2.3"
+                updater.partitions = [
+                    Partition(device: "disk0s1", uuid: "0F2C6A91-5B7E-4D1A-9C3B-2E8F7A6D4C10", booted: true),
+                    Partition(device: "disk2s1", uuid: "7B1E4D52-3A9C-4F6E-8D2B-91C0E5A7F384", booted: false)
+                ]
+                updater.status = localizedMessage("The EFI partition OpenCore started from is selected.")
+            }
+
+            return updater
+        }
+    #endif
+
     static var pendingVersion: String? {
         guard let state = updateState, state.phase == "installed" else {
             return nil
@@ -475,7 +618,7 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
         }
 
         busy = true
-        status = "Mounting selected EFI..."
+        status = localizedMessage("Mounting selected EFI...")
         let cancellation = beginOperation()
         canCancel = false
         generation &+= 1
@@ -510,7 +653,7 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                     if generation == self.generation {
                         self.busy = false
                         self.canCancel = true
-                        self.status = "Selected EFI mounted. Review the target before installation."
+                        self.status = localizedMessage("Selected EFI mounted. Review the target before installation.")
                     }
                 }
             } catch {
@@ -526,13 +669,124 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
     private func finish(_ error: Error?) {
         busy = false
         canCancel = true
-        task = nil
-        session?.finishTasksAndInvalidate()
-        session = nil
+        releaseTransfer()
 
         if let error = error {
-            status = error.localizedDescription
+            status = Self.describe(error)
         }
+    }
+
+    /// Stop the transfer, a pending retry and the sleep assertion. Resume data stays for resumeDownload().
+    private func releaseTransfer() {
+        retryWork?.cancel()
+        retryWork = nil
+        task?.cancel()
+        task = nil
+        session?.invalidateAndCancel()
+        session = nil
+        transfer = nil
+        speedSample = nil
+
+        if let activity = activity {
+            ProcessInfo.processInfo.endActivity(activity)
+            self.activity = nil
+        }
+    }
+
+    /// Start or resume the package download on the main queue. Caller has set manifest, packageSource and stage.
+    private func startDownload() {
+        guard let manifest = manifest, let source = packageSource else {
+            finish(SupportError.message("The update download failed."))
+
+            return
+        }
+
+        releaseTransfer()
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = Policy.stallSeconds
+        config.timeoutIntervalForResource = Policy.downloadSeconds
+        let session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
+        self.session = session
+        let task = resumeData.map { session.downloadTask(withResumeData: $0) } ?? session.downloadTask(with: source)
+        resumeData = nil
+        self.task = task
+        transfer = Transfer(receivedBytes: 0, totalBytes: Int64(manifest.bytes), bytesPerSecond: nil)
+        status = localizedMessage(
+            "Downloading %@ (%@)...",
+            manifest.version,
+            ByteCountFormatter.string(fromByteCount: Int64(manifest.bytes), countStyle: .file)
+        )
+        // A download that outlives the display timeout keeps the Mac awake; the user can still sleep it.
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .idleSystemSleepDisabled],
+            reason: "Downloading a ReYogaSMC update"
+        )
+        task.resume()
+    }
+
+    /// Retry a transient failure after the next policy delay, or stop and offer resumeDownload().
+    private func downloadFailed(_ error: Error) {
+        if let data = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
+            resumeData = data
+        }
+
+        releaseTransfer()
+
+        guard Self.isTransient(error), retryAttempt < Policy.retryDelays.count else {
+            canResume = manifest != nil && packageSource != nil && stage != nil
+            finish(error)
+
+            return
+        }
+
+        let delay = Policy.retryDelays[retryAttempt]
+        retryAttempt += 1
+        status = localizedMessage(
+            "Connection interrupted. Retrying in %@ s (attempt %@ of %@)...",
+            String(Int(delay)),
+            String(retryAttempt),
+            String(Policy.retryDelays.count)
+        )
+        let generation = generation
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self, self.generation == generation, self.busy else {
+                return
+            }
+
+            self.startDownload()
+        }
+        retryWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// Remove stages that an earlier run left behind when it quit or crashed during a download.
+    private func removeAbandonedStages() {
+        let temporary = FileManager.default.temporaryDirectory
+        let entries = (try? FileManager.default.contentsOfDirectory(at: temporary, includingPropertiesForKeys: nil))
+            ?? []
+
+        for entry in entries.prefix(1024) where entry.lastPathComponent.hasPrefix(Policy.stagePrefix) &&
+            UUID(uuidString: String(entry.lastPathComponent.dropFirst(Policy.stagePrefix.count))) != nil {
+            try? FileManager.default.removeItem(at: entry)
+        }
+    }
+
+    /// GPT partition GUID OpenCore booted from, or nil when the variable is absent or unreadable.
+    private func bootedPartitionUUID() -> String? {
+        guard let data = try? command("/usr/sbin/nvram", [Policy.bootPathVariable]) else {
+            return nil
+        }
+
+        let text = String(decoding: data, as: UTF8.self)
+
+        guard let range = text.range(
+            of: "HD\\([0-9]+,GPT,[0-9A-Fa-f-]{36}",
+            options: .regularExpression
+        ) else {
+            return nil
+        }
+
+        return String(text[range].suffix(36))
     }
 
     private func allowed(_ url: URL) -> Bool {
@@ -544,11 +798,109 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
     private func beginOperation() -> OperationCancellation {
         cancellation?.cancel()
         // Only the package download reports bytes; every operation starts without a measured fraction.
-        progress = 0
+        transfer = nil
         let cancellation = OperationCancellation()
         self.cancellation = cancellation
 
         return cancellation
+    }
+
+    /// The message for a rate-limited request, naming the reset time when GitHub gave one.
+    static func rateLimitMessage(_ reset: Date?) -> String {
+        guard let reset = reset else {
+            return localizedMessage("GitHub is limiting requests from this network. Try again later.")
+        }
+
+        return localizedMessage(
+            "GitHub is limiting requests from this network. Try again after %@.",
+            DateFormatter.localizedString(from: reset, dateStyle: .none, timeStyle: .short)
+        )
+    }
+
+    /// Network failures that a later attempt can succeed after: lost or slow connections and GitHub server errors.
+    private static func isTransient(_ error: Error) -> Bool {
+        if let status = error as? HTTPStatusError {
+            return !status.rateLimited && (500 ... 599).contains(status.code)
+        }
+
+        guard let error = error as? URLError else {
+            return false
+        }
+
+        return [
+            .timedOut,
+            .networkConnectionLost,
+            .notConnectedToInternet,
+            .cannotConnectToHost,
+            .cannotFindHost,
+            .dnsLookupFailed,
+            .resourceUnavailable
+        ].contains(error.code)
+    }
+
+    /// Localized text for a failure, naming the likely cause of common network errors.
+    private static func describe(_ error: Error) -> String {
+        if let status = error as? HTTPStatusError {
+            if status.rateLimited {
+                return rateLimitMessage(status.rateLimitReset)
+            }
+
+            return status.code == 404 ?
+                localizedMessage("The update file is missing from the release. Try again later.") :
+                localizedMessage("GitHub update service returned HTTP %@.", String(status.code))
+        }
+
+        if let error = error as? URLError {
+            switch error.code {
+            case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff:
+                return localizedMessage("No internet connection. Connect to a network, then try again.")
+            case .timedOut, .networkConnectionLost:
+                return localizedMessage("The connection to GitHub was lost. Try again or resume the download.")
+            case .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost:
+                return localizedMessage("GitHub could not be reached. Check the network, proxy or firewall.")
+            case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+                 .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .clientCertificateRejected,
+                 .clientCertificateRequired:
+                return localizedMessage(
+                    "A secure connection to GitHub failed. Check the date and time, proxy or network filter."
+                )
+            case .cannotCreateFile, .cannotWriteToFile, .cannotMoveFile:
+                return localizedMessage("The download could not be saved. Check free space, then try again.")
+            case .cancelled:
+                return localizedMessage("Update cancelled")
+            default:
+                break
+            }
+        }
+
+        if (error as? CocoaError)?.code == .userCancelled {
+            return localizedMessage("Update cancelled")
+        }
+
+        return error.localizedDescription
+    }
+
+    /// Fetch small update metadata, retrying transient failures with the policy delays.
+    private func fetchRetrying(_ url: URL, limit: Int, cancellation: OperationCancellation) throws -> Data {
+        var attempt = 0
+
+        while true {
+            do {
+                return try fetch(url, limit: limit, cancellation: cancellation)
+            } catch {
+                guard Self.isTransient(error), attempt < Policy.retryDelays.count else {
+                    throw error
+                }
+
+                let resume = ProcessInfo.processInfo.systemUptime + Policy.retryDelays[attempt]
+                attempt += 1
+
+                while ProcessInfo.processInfo.systemUptime < resume {
+                    try cancellation.check()
+                    Thread.sleep(forTimeInterval: 0.1)
+                }
+            }
+        }
     }
 
     private func fetch(_ url: URL, limit: Int, cancellation: OperationCancellation) throws -> Data {
@@ -567,11 +919,19 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
             try cancellation.check()
 
             guard ProcessInfo.processInfo.systemUptime < deadline else {
-                throw SupportError.message("The update download timed out.")
+                throw URLError(.timedOut)
             }
         }
 
         try cancellation.check()
+
+        if let status = response.httpStatus, status.statusCode != 200 {
+            throw HTTPStatusError(
+                code: status.statusCode,
+                rateLimitReset: ReleaseService.rateLimitReset(status),
+                rateLimited: ReleaseService.isRateLimited(status)
+            )
+        }
 
         if let error = response.error {
             throw error
@@ -624,18 +984,50 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64
     ) {
-        guard downloadTask === task else {
+        guard downloadTask === task, let manifest = manifest else {
             return
         }
 
-        guard totalBytesWritten <= expectedBytes,
-              totalBytesExpectedToWrite <= expectedBytes else {
+        let expected = Int64(manifest.bytes)
+
+        guard totalBytesWritten <= expected, totalBytesExpectedToWrite <= expected else {
             downloadTask.cancel()
+            task = nil
+            finish(SupportError.message("The update package failed verification."))
 
             return
         }
 
-        progress = Double(totalBytesWritten) / Double(max(1, expectedBytes))
+        let now = ProcessInfo.processInfo.systemUptime
+        var speed = transfer?.bytesPerSecond
+
+        if let sample = speedSample {
+            let elapsed = now - sample.time
+
+            if elapsed >= Policy.speedSampleSeconds {
+                let current = Double(totalBytesWritten - sample.bytes) / elapsed
+                speed = speed.map { $0 + Policy.speedSmoothing * (current - $0) } ?? current
+                speedSample = (now, totalBytesWritten)
+            }
+        } else {
+            speedSample = (now, totalBytesWritten)
+        }
+
+        transfer = Transfer(receivedBytes: totalBytesWritten, totalBytes: expected, bytesPerSecond: speed)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didResumeAtOffset fileOffset: Int64,
+        expectedTotalBytes: Int64
+    ) {
+        guard downloadTask === task, let manifest = manifest else {
+            return
+        }
+
+        speedSample = nil
+        transfer = Transfer(receivedBytes: fileOffset, totalBytes: Int64(manifest.bytes), bytesPerSecond: nil)
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
@@ -643,25 +1035,31 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
             return
         }
 
+        // A resumed download ends with 206 Partial Content; anything else carries an error page, not the package.
+        if let response = downloadTask.response as? HTTPURLResponse, ![200, 206].contains(response.statusCode) {
+            downloadFailed(HTTPStatusError(
+                code: response.statusCode,
+                rateLimitReset: ReleaseService.rateLimitReset(response),
+                rateLimited: ReleaseService.isRateLimited(response)
+            ))
+
+            return
+        }
+
         do {
-            guard let manifest = manifest, let folder = stage,
-                  (downloadTask.response as? HTTPURLResponse)?.statusCode == 200
-            else {
+            guard let manifest = manifest, let folder = stage else {
                 throw SupportError.message("The update download failed.")
             }
 
             let file = folder.appendingPathComponent(manifest.package)
+            try? FileManager.default.removeItem(at: file)
             try FileManager.default.moveItem(at: location, to: file)
+            releaseTransfer()
+            status = localizedMessage("Verifying the update package...")
             let generation = generation
             queue.async {
                 do {
-                    let data = try Data(contentsOf: file, options: .mappedIfSafe)
-
-                    guard data.count == manifest.bytes,
-                          SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == manifest.sha256 else {
-                        throw SupportError.message("The update package failed verification.")
-                    }
-
+                    try Self.verifyPackage(file, manifest: manifest)
                     DispatchQueue.main.async {
                         guard generation == self.generation else {
                             return
@@ -669,10 +1067,15 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
 
                         self.package = file
                         self.preparedVersion = manifest.version
-                        self.status = "Update verified. Select the EFI target before installing."
+                        self.status = localizedMessage("Update verified. Select the EFI target before installing.")
                         self.finish(nil)
+
+                        if self.partitions.isEmpty {
+                            self.discoverPartitions()
+                        }
                     }
                 } catch {
+                    try? FileManager.default.removeItem(at: file)
                     DispatchQueue.main.async {
                         if generation == self.generation {
                             self.finish(error)
@@ -686,8 +1089,34 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if task === self.task, let error = error {
-            finish(error)
+        guard task === self.task, let error = error else {
+            return
+        }
+
+        self.task = nil
+        downloadFailed(error)
+    }
+
+    /// Check the package length and SHA-256 against the signed manifest, reading 1 MiB at a time.
+    private static func verifyPackage(_ file: URL, manifest: UpdateManifest) throws {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        var hash = SHA256()
+        var bytes = 0
+
+        while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+            bytes += chunk.count
+
+            guard bytes <= manifest.bytes else {
+                throw SupportError.message("The update package failed verification.")
+            }
+
+            hash.update(data: chunk)
+        }
+
+        guard bytes == manifest.bytes,
+              hash.finalize().map({ String(format: "%02x", $0) }).joined() == manifest.sha256 else {
+            throw SupportError.message("The update package failed verification.")
         }
     }
 
@@ -699,8 +1128,14 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
         stage = nil
     }
 
-    deinit { cancellation?.cancel()
+    deinit {
+        cancellation?.cancel()
+        retryWork?.cancel()
         session?.invalidateAndCancel()
+
+        if let activity = activity {
+            ProcessInfo.processInfo.endActivity(activity)
+        }
     }
 }
 
@@ -708,6 +1143,8 @@ private final class UpdateResponse: NSObject, URLSessionDataDelegate {
     let completed = DispatchSemaphore(value: 0)
     private(set) var data = Data()
     private(set) var error: Error?
+    /// The final HTTP response; the caller turns a status other than 200 into an error it can retry or explain.
+    private(set) var httpStatus: HTTPURLResponse?
     private let limit: Int
     init(limit: Int) {
         self.limit = limit
@@ -739,7 +1176,9 @@ private final class UpdateResponse: NSObject, URLSessionDataDelegate {
         didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
-        guard (response as? HTTPURLResponse)?.statusCode == 200, response.expectedContentLength <= limit else {
+        httpStatus = response as? HTTPURLResponse
+
+        guard httpStatus?.statusCode == 200, response.expectedContentLength <= limit else {
             error = SupportError.message("Invalid update download response.")
             completionHandler(.cancel)
 

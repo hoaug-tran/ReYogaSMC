@@ -62,6 +62,7 @@ final class ReYogaDiagnostics {static let shared=ReYogaDiagnostics();func record
 var hud=0
 func localizedMessage(_ key:String,_ args:CVarArg...)->String{String(format:key,arguments:args)}
 func showOSDRaw(_ message:String,duration:UInt32){hud += 1}
+enum UpdateCoordinator {static func rateLimitMessage(_ reset:Date?)->String{"rate limited"}}
 enum ReleaseService {
     static var completions:[(ReleaseCheckResult)->Void]=[]
     static func installedVersion()->String?{"0"}

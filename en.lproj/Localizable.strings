@@ -606,6 +606,7 @@
 "Unknown RGB zone: %@" = "Unknown RGB zone: %@";
 "Unknown class" = "Unknown class";
 "Unknown revision" = "Unknown revision";
+"%@ (Debug build)" = "%@ (Debug build)";
 "Update available: %@." = "Update available: %@.";
 "Update check failed: %@" = "Update check failed: %@";
 "Vents" = "Vents";
@@ -1005,7 +1006,6 @@
 "Install app and driver?" = "Install app and driver?";
 "No EFI partitions found." = "No EFI partitions found.";
 "Select the EFI partition used by OpenCore." = "Select the EFI partition used by OpenCore.";
-"Preparing update..." = "Preparing update...";
 "This release has no signed installer." = "This release has no signed installer.";
 "No newer signed installer is available." = "No newer signed installer is available.";
 "Checking installation target..." = "Checking installation target...";
@@ -1021,7 +1021,6 @@
 "The update package failed verification." = "The update package failed verification.";
 "The update download failed." = "The update download failed.";
 "Update verified. Select the EFI target before installing." = "Update verified. Select the EFI target before installing.";
-"The update download timed out." = "The update download timed out.";
 "The update command failed or timed out." = "The update command failed or timed out.";
 "Invalid update download response." = "Invalid update download response.";
 "The update response exceeds its limit." = "The update response exceeds its limit.";
@@ -1070,7 +1069,6 @@
 "Verifies the release signature, backs up the app and EFI driver, then replaces both after administrator approval. OpenCore Vault targets require manual maintenance. A restart loads the new driver." = "Verifies the release signature, backs up the app and EFI driver, then replaces both after administrator approval. OpenCore Vault targets require manual maintenance. A restart loads the new driver.";
 "Target: %@. macOS will request administrator approval. ReYogaSMC will quit so cooling returns to automatic control. Keep a bootable recovery copy before continuing." = "Target: %@. macOS will request administrator approval. ReYogaSMC will quit so cooling returns to automatic control. Keep a bootable recovery copy before continuing.";
 "The update recovery tool is unavailable." = "The update recovery tool is unavailable.";
-"Update staged. Restart to load the new driver." = "Update staged. Restart to load the new driver.";
 "The update archive is unsafe or exceeds its limit." = "The update archive is unsafe or exceeds its limit.";
 "The update archive contains an invalid path." = "The update archive contains an invalid path.";
 "The update archive is incomplete." = "The update archive is incomplete.";
@@ -1355,3 +1353,24 @@
 "More gradual" = "More gradual";
 "Most gradual" = "Most gradual";
 "How quickly the fans change speed while a fan level or curve set here runs. Firmware keeps its own ramp, the fastest." = "How quickly the fans change speed while a fan level or curve set here runs. Firmware keeps its own ramp, the fastest.";
+"Looking for EFI partitions..." = "Looking for EFI partitions...";
+"The EFI partition OpenCore started from is selected." = "The EFI partition OpenCore started from is selected.";
+"Checking the latest release..." = "Checking the latest release...";
+"Update installed. Restart to load the new driver." = "Update installed. Restart to load the new driver.";
+"Downloading %@ (%@)..." = "Downloading %@ (%@)...";
+"Connection interrupted. Retrying in %@ s (attempt %@ of %@)..." = "Connection interrupted. Retrying in %@ s (attempt %@ of %@)...";
+"The update file is missing from the release. Try again later." = "The update file is missing from the release. Try again later.";
+"No internet connection. Connect to a network, then try again." = "No internet connection. Connect to a network, then try again.";
+"The connection to GitHub was lost. Try again or resume the download." = "The connection to GitHub was lost. Try again or resume the download.";
+"GitHub could not be reached. Check the network, proxy or firewall." = "GitHub could not be reached. Check the network, proxy or firewall.";
+"A secure connection to GitHub failed. Check the date and time, proxy or network filter." = "A secure connection to GitHub failed. Check the date and time, proxy or network filter.";
+"The download could not be saved. Check free space, then try again." = "The download could not be saved. Check free space, then try again.";
+"Verifying the update package..." = "Verifying the update package...";
+"Resume download" = "Resume download";
+"%@ (OpenCore started from it)" = "%@ (OpenCore started from it)";
+"%@ of %@" = "%@ of %@";
+"%@ of %@ at %@/s, about %@ left" = "%@ of %@ at %@/s, about %@ left";
+"GitHub is limiting requests from this network. Try again later." = "GitHub is limiting requests from this network. Try again later.";
+"GitHub is limiting requests from this network. Try again after %@." = "GitHub is limiting requests from this network. Try again after %@.";
+"Not enough free space on %@: %@ needed, %@ available. No files were changed." = "Not enough free space on %@: %@ needed, %@ available. No files were changed.";
+"The free space of a volume could not be read." = "The free space of a volume could not be read.";

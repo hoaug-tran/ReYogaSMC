@@ -229,6 +229,8 @@ final class ReYogaPreferences: ObservableObject {
                         "GitHub update service returned HTTP %@.",
                         String(code)
                     )
+                case .rateLimited(let reset):
+                    message = UpdateCoordinator.rateLimitMessage(reset)
                 case .available(let tag, let url):
                     message = localizedMessage("Update available: %@.", tag)
                     release = url

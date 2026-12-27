@@ -1,9 +1,11 @@
 import SwiftUI
 import AppKit
 
+/// Signed update controls. The coordinator belongs to the window, so a download keeps running while another
+/// page is open.
 struct UpdateControlsView: View {
     let loadedDriver: String
-    @StateObject private var updater = UpdateCoordinator()
+    @ObservedObject var updater: UpdateCoordinator
     @State private var selected = ""
     @State private var showTarget = ReYogaConstants.reviewExpanded
 
@@ -22,9 +24,18 @@ struct UpdateControlsView: View {
                 .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }
 
+            if updater.configured && !updater.installedInApplications {
+                Text(localizedMessage("Move ReYogaSMC to Applications before updating the app and driver."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+
             HStack(spacing: 10) {
                 Button(localizedMessage("Prepare update")) { updater.prepare() }
-                    .disabled(!updater.configured || updater.busy)
+                    .disabled(!updater.configured || !updater.installedInApplications || updater.busy)
+
+                if updater.canResume && !updater.busy {
+                    Button(localizedMessage("Resume download")) { updater.resumeDownload() }
+                }
 
                 if updater.busy && updater.canCancel {
                     Button(localizedMessage("Cancel")) { updater.cancel() }
@@ -32,15 +43,17 @@ struct UpdateControlsView: View {
             }
 
             // GitHub requests, signature checks, disk scans and mounts have no measurable fraction, so they show
-            // an indeterminate bar. The package download reports bytes and shows a filling bar.
+            // an indeterminate bar. The package download reports bytes, speed and time left.
             if updater.busy {
-                Group {
-                    if updater.progress > 0 {
-                        ProgressView(value: updater.progress)
-                    } else {
-                        ProgressView().progressViewStyle(LinearProgressViewStyle())
-                    }
-                }.accessibilityLabel(localizedMessage("Update progress"))
+                if let transfer = updater.transfer {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ProgressView(value: transfer.fraction).accessibilityLabel(localizedMessage("Update progress"))
+                        Text(Self.describe(transfer)).font(.caption.monospacedDigit()).foregroundColor(.secondary)
+                    }.accessibilityElement(children: .combine)
+                } else {
+                    ProgressView().progressViewStyle(LinearProgressViewStyle())
+                        .accessibilityLabel(localizedMessage("Update progress"))
+                }
             }
 
             if !updater.preparedVersion.isEmpty {
@@ -65,7 +78,9 @@ struct UpdateControlsView: View {
                             Picker(localizedMessage("EFI target"), selection: $selected) {
                                 Text(localizedMessage("Select a partition")).tag("")
                                 ForEach(updater.partitions) { partition in
-                                    Text(verbatim: partition.device).tag(partition.id)
+                                    Text(partition.booted ?
+                                        localizedMessage("%@ (OpenCore started from it)", partition.device) :
+                                        partition.device).tag(partition.id)
                                 }
                             }
                             .labelsHidden().fixedSize()
@@ -100,7 +115,7 @@ struct UpdateControlsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             if !updater.status.isEmpty {
-                Text(localizedMessage(updater.status)).font(.caption).foregroundColor(.secondary).fixedSize(
+                Text(updater.status).font(.caption).foregroundColor(.secondary).fixedSize(
                     horizontal: false,
                     vertical: true
                 )
@@ -121,7 +136,48 @@ struct UpdateControlsView: View {
             if !version.isEmpty {
                 showTarget = true
             }
-        }.onDisappear { updater.cancel() }
+        }.onChange(of: updater.partitions.map(\.id)) { _ in
+            selectBootedPartition()
+        }.onAppear {
+            // A package verified while another page was open still needs its target.
+            if !updater.preparedVersion.isEmpty {
+                showTarget = true
+            }
+
+            selectBootedPartition()
+        }
+    }
+
+    /// Received and total size, then speed and time left once measured.
+    private static func describe(_ transfer: UpdateCoordinator.Transfer) -> String {
+        let received = ByteCountFormatter.string(fromByteCount: transfer.receivedBytes, countStyle: .file)
+        let total = ByteCountFormatter.string(fromByteCount: transfer.totalBytes, countStyle: .file)
+
+        guard let speed = transfer.bytesPerSecond, let remaining = transfer.secondsRemaining else {
+            return localizedMessage("%@ of %@", received, total)
+        }
+
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .short
+        formatter.allowedUnits = remaining >= 3600 ? [.hour, .minute] : [.minute, .second]
+        formatter.maximumUnitCount = 2
+
+        return localizedMessage(
+            "%@ of %@ at %@/s, about %@ left",
+            received,
+            total,
+            ByteCountFormatter.string(fromByteCount: Int64(speed), countStyle: .file),
+            formatter.string(from: max(1, remaining.rounded())) ?? ""
+        )
+    }
+
+    /// Preselect the partition OpenCore started from, unless the user already chose one that still exists.
+    private func selectBootedPartition() {
+        guard !updater.partitions.contains(where: { $0.id == selected }) else {
+            return
+        }
+
+        selected = updater.partitions.first(where: \.booted)?.id ?? ""
     }
 
     private func mount() {

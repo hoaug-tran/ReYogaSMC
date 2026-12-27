@@ -157,6 +157,24 @@ for failure in ["", "staging-driver", "replacing-driver", "verified-driver", "st
     try manager.createSymbolicLink(at: app.appendingPathComponent("escape"), withDestinationURL: root)
     do { _ = try UpdateTransaction.digest(app); fatalError("Symlink accepted") } catch {}
 }
+// Free space: needs on one volume add up, the margin applies, and a short volume fails before any change.
+let spaceFolder = root.appendingPathComponent(UUID().uuidString)
+try manager.createDirectory(at: spaceFolder, withIntermediateDirectories: true)
+try Data(repeating: 1, count: 5000).write(to: spaceFolder.appendingPathComponent("data"))
+check(try UpdateTransaction.allocatedBytes(spaceFolder) >= 5000)
+check(try UpdateTransaction.availableBytes(root) > 0)
+let margin = UpdateTransaction.freeSpaceMarginBytes
+try UpdateTransaction.requireFreeSpace([(root, 10), (spaceFolder, 20)]) { _ in margin + 30 }
+for available in [margin + 29, 0] {
+    do {
+        try UpdateTransaction.requireFreeSpace([(root, 10), (spaceFolder, 20)]) { _ in available }
+        fatalError("Short volume accepted")
+    } catch {
+        check(error.localizedDescription.contains("No files were changed"))
+    }
+}
+let listingBytes = try UpdateArchive.validate(listing)
+check(listingBytes == 3)
 let sample = SystemSample(id: 1, cpuPercent: nil, logicalCPUPercent: [], memory: nil, networks: [], disks: [], volumes: [],
     thermal: [ThermalReading(id: "=SUM(A1)", name: "x", source: "quoted,\"source", value: 42, unit: "°C")], profile: 2, errors: [], physicalCores: nil, continuity: 1)
 let csv = String(decoding: try SystemMetricsCSV.data([sample]), as: UTF8.self)

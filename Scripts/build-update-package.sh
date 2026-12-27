@@ -19,7 +19,7 @@ mkdir -p "$payload" "$work/metadata"
 /usr/bin/ditto "$products/ReYogaSMC.kext" "$payload/ReYogaSMC.kext"
 cp "$root/Scripts/update-package.swift" "$work/metadata/main.swift"
 xcrun swiftc -O "$root/ReYogaSMCApp/Preferences/Services/UpdateTransaction.swift" \
-    "$root/ReYogaSMCApp/Shared/LocalizedKey.swift" "$root/ReYogaSMCApp/Shared/SupportError.swift" \
+    "$root/ReYogaSMCApp/Preferences/Services/UpdateManifest.swift" "$root/ReYogaSMCApp/Shared/LocalizedKey.swift" "$root/ReYogaSMCApp/Shared/SupportError.swift" \
     "$work/metadata/main.swift" -o "$work/metadata/create"
 "$work/metadata/create" "$payload" "$version"
 /usr/bin/ditto -c -k --norsrc --keepParent "$payload" "$destination/ReYogaSMC-Update-$version.zip"

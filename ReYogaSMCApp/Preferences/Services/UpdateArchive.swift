@@ -2,8 +2,10 @@ import Foundation
 
 /// Validates archive paths, entry types and aggregate size before extraction.
 enum UpdateArchive {
-    // Parse zipinfo's Unix listing before extraction. Only two app-owned bundles and metadata are accepted.
-    static func validate(_ listing: String) throws {
+    /// Parse zipinfo's Unix listing before extraction. Only two app-owned bundles and metadata are accepted.
+    /// - Returns: Uncompressed bytes of all entries, which extraction will write.
+    @discardableResult
+    static func validate(_ listing: String) throws -> Int {
         var entries = 0, bytes = 0
         var paths = Set<String>()
 
@@ -48,5 +50,7 @@ enum UpdateArchive {
               summary.hasPrefix("\(entries) files,") || summary.hasPrefix("\(entries) file,") else {
             throw SupportError.message("The update archive entry count is invalid.")
         }
+
+        return bytes
     }
 }

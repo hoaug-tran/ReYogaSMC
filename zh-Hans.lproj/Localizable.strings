@@ -588,6 +588,7 @@
 "Unknown RGB zone: %@" = "未知 RGB 区域：%@";
 "Unknown class" = "未知类别";
 "Unknown revision" = "未知修订版本";
+"%@ (Debug build)" = "%@（调试版本）";
 "Update available: %@." = "有可用更新：%@。";
 "Update check failed: %@" = "检查更新失败：%@";
 "Vents" = "出风口";
@@ -944,7 +945,6 @@
 "Install app and driver?" = "安装应用与驱动？";
 "No EFI partitions found." = "未找到 EFI 分区。";
 "Select the EFI partition used by OpenCore." = "请选择 OpenCore 使用的 EFI 分区。";
-"Preparing update..." = "正在准备更新...";
 "This release has no signed installer." = "此版本没有签名安装程序。";
 "No newer signed installer is available." = "没有更新的签名安装程序。";
 "Checking installation target..." = "正在检查安装目标...";
@@ -960,7 +960,6 @@
 "The update package failed verification." = "更新包验证失败。";
 "The update download failed." = "更新下载失败。";
 "Update verified. Select the EFI target before installing." = "更新已验证。安装前请选择 EFI 目标。";
-"The update download timed out." = "更新下载超时。";
 "The update command failed or timed out." = "更新命令失败或超时。";
 "Invalid update download response." = "更新下载响应无效。";
 "The update response exceeds its limit." = "更新响应超过上限。";
@@ -1009,7 +1008,6 @@
 "Verifies the release signature, backs up the app and EFI driver, then replaces both after administrator approval. OpenCore Vault targets require manual maintenance. A restart loads the new driver." = "验证版本签名，备份应用与 EFI 驱动，然后在管理员授权后替换两者。OpenCore Vault 目标需要手动维护。重启后加载新驱动。";
 "Target: %@. macOS will request administrator approval. ReYogaSMC will quit so cooling returns to automatic control. Keep a bootable recovery copy before continuing." = "目标：%@。macOS 将请求管理员授权。ReYogaSMC 会退出，使散热恢复自动控制。继续前请准备可启动的恢复副本。";
 "The update recovery tool is unavailable." = "更新恢复工具不可用。";
-"Update staged. Restart to load the new driver." = "更新已暂存。请重启以加载新驱动。";
 "The update archive is unsafe or exceeds its limit." = "更新压缩包不安全或超过上限。";
 "The update archive contains an invalid path." = "更新压缩包包含无效路径。";
 "The update archive is incomplete." = "更新压缩包不完整。";
@@ -1294,3 +1292,24 @@
 "More gradual" = "更平缓";
 "Most gradual" = "最平缓";
 "How quickly the fans change speed while a fan level or curve set here runs. Firmware keeps its own ramp, the fastest." = "在此设置的风扇档位或曲线运行时，风扇变速的快慢。固件保留自身的加速度，速度最快。";
+"Looking for EFI partitions..." = "正在查找 EFI 分区...";
+"The EFI partition OpenCore started from is selected." = "已选中 OpenCore 启动所用的 EFI 分区。";
+"Checking the latest release..." = "正在检查最新版本...";
+"Update installed. Restart to load the new driver." = "更新已安装。请重启以加载新驱动。";
+"Downloading %@ (%@)..." = "正在下载 %@（%@）...";
+"Connection interrupted. Retrying in %@ s (attempt %@ of %@)..." = "连接中断。%@ 秒后重试（第 %@ 次，共 %@ 次）...";
+"The update file is missing from the release. Try again later." = "该版本缺少更新文件。请稍后重试。";
+"No internet connection. Connect to a network, then try again." = "没有互联网连接。请连接网络后重试。";
+"The connection to GitHub was lost. Try again or resume the download." = "与 GitHub 的连接已断开。请重试或继续下载。";
+"GitHub could not be reached. Check the network, proxy or firewall." = "无法连接 GitHub。请检查网络、代理或防火墙。";
+"A secure connection to GitHub failed. Check the date and time, proxy or network filter." = "与 GitHub 的安全连接失败。请检查日期和时间、代理或网络过滤。";
+"The download could not be saved. Check free space, then try again." = "无法保存下载内容。请检查可用空间后重试。";
+"Verifying the update package..." = "正在验证更新包...";
+"Resume download" = "继续下载";
+"%@ (OpenCore started from it)" = "%@（OpenCore 从此启动）";
+"%@ of %@" = "%@ / %@";
+"%@ of %@ at %@/s, about %@ left" = "%@ / %@，%@/秒，约剩 %@";
+"GitHub is limiting requests from this network. Try again later." = "GitHub 正在限制来自此网络的请求。请稍后重试。";
+"GitHub is limiting requests from this network. Try again after %@." = "GitHub 正在限制来自此网络的请求。请在 %@ 之后重试。";
+"Not enough free space on %@: %@ needed, %@ available. No files were changed." = "%@ 上的可用空间不足：需要 %@，可用 %@。未更改任何文件。";
+"The free space of a volume could not be read." = "无法读取卷的可用空间。";

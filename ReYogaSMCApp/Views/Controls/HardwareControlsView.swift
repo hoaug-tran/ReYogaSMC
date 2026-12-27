@@ -17,6 +17,8 @@ public struct HardwareControlsActions {
 public struct HardwareControlsView: View {
     @ObservedObject var manager: HardwareManager
     @StateObject private var systemMonitor = SystemMonitor()
+    /// Owned by the window so an update download continues while another page is shown.
+    @StateObject private var updater = UpdateCoordinator()
     @ObservedObject private var export: ExportActivity
     @AppStorage("ControlsPage") private var savedPage = 0
     @AppStorage("PerformanceSection") private var performanceSection = "cpu"
@@ -263,7 +265,7 @@ public struct HardwareControlsView: View {
 
                         switch page {
                         case .settings:
-                            SettingsPage(manager: manager, actions: actions)
+                            SettingsPage(manager: manager, actions: actions, updater: updater)
                         case .overview:
                             OverviewPage(
                                 manager: manager,

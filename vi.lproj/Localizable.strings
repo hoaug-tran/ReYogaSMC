@@ -608,6 +608,7 @@
 "Unknown RGB zone: %@" = "Vùng RGB không xác định: %@";
 "Unknown class" = "Lớp không xác định";
 "Unknown revision" = "Không rõ revision";
+"%@ (Debug build)" = "%@ (bản Debug)";
 "Update available: %@." = "Có bản cập nhật: %@.";
 "Update check failed: %@" = "Kiểm tra cập nhật thất bại: %@";
 "Vents" = "Khe tản nhiệt";
@@ -1007,7 +1008,6 @@
 "Install app and driver?" = "Cài app và driver?";
 "No EFI partitions found." = "Không tìm thấy phân vùng EFI.";
 "Select the EFI partition used by OpenCore." = "Chọn phân vùng EFI đang dùng cho OpenCore.";
-"Preparing update..." = "Đang chuẩn bị cập nhật...";
 "This release has no signed installer." = "Bản phát hành này chưa có trình cài đặt có chữ ký.";
 "No newer signed installer is available." = "Chưa có trình cài đặt có chữ ký mới hơn.";
 "Checking installation target..." = "Đang kiểm tra đích cài đặt...";
@@ -1023,7 +1023,6 @@
 "The update package failed verification." = "Gói cập nhật không vượt qua xác minh.";
 "The update download failed." = "Tải bản cập nhật thất bại.";
 "Update verified. Select the EFI target before installing." = "Đã xác minh cập nhật. Chọn EFI đích trước khi cài.";
-"The update download timed out." = "Tải bản cập nhật quá thời gian.";
 "The update command failed or timed out." = "Lệnh cập nhật thất bại hoặc quá thời gian.";
 "Invalid update download response." = "Phản hồi tải cập nhật không hợp lệ.";
 "The update response exceeds its limit." = "Phản hồi cập nhật vượt quá giới hạn.";
@@ -1072,7 +1071,6 @@
 "Verifies the release signature, backs up the app and EFI driver, then replaces both after administrator approval. OpenCore Vault targets require manual maintenance. A restart loads the new driver." = "Kiểm tra chữ ký bản phát hành, sao lưu rồi thay app và driver EFI sau khi được cấp quyền quản trị. OpenCore Vault cần bảo trì thủ công. Driver mới được nạp sau khi khởi động lại.";
 "Target: %@. macOS will request administrator approval. ReYogaSMC will quit so cooling returns to automatic control. Keep a bootable recovery copy before continuing." = "Đích: %@. macOS sẽ yêu cầu cấp quyền quản trị. ReYogaSMC sẽ thoát để đưa quạt về tự động. Cần có bản phục hồi khởi động được trước khi tiếp tục.";
 "The update recovery tool is unavailable." = "Không có công cụ phục hồi cập nhật.";
-"Update staged. Restart to load the new driver." = "Đã chuẩn bị cập nhật. Khởi động lại để nạp driver mới.";
 "The update archive is unsafe or exceeds its limit." = "Gói cập nhật không an toàn hoặc vượt quá giới hạn.";
 "The update archive contains an invalid path." = "Gói cập nhật chứa đường dẫn không hợp lệ.";
 "The update archive is incomplete." = "Gói cập nhật chưa đầy đủ.";
@@ -1357,3 +1355,24 @@
 "More gradual" = "Êm hơn";
 "Most gradual" = "Êm nhất";
 "How quickly the fans change speed while a fan level or curve set here runs. Firmware keeps its own ramp, the fastest." = "Quạt đổi tốc độ nhanh hay chậm khi mức quạt hoặc đường cong đặt ở đây đang chạy. Firmware giữ độ tăng tốc gốc, nhanh nhất.";
+"Looking for EFI partitions..." = "Đang tìm phân vùng EFI...";
+"The EFI partition OpenCore started from is selected." = "Đã chọn phân vùng EFI mà OpenCore khởi động từ đó.";
+"Checking the latest release..." = "Đang kiểm tra bản phát hành mới nhất...";
+"Update installed. Restart to load the new driver." = "Đã cài bản cập nhật. Khởi động lại để nạp driver mới.";
+"Downloading %@ (%@)..." = "Đang tải %@ (%@)...";
+"Connection interrupted. Retrying in %@ s (attempt %@ of %@)..." = "Kết nối bị gián đoạn. Thử lại sau %@ giây (lần %@ trên %@)...";
+"The update file is missing from the release. Try again later." = "Bản phát hành thiếu tệp cập nhật. Hãy thử lại sau.";
+"No internet connection. Connect to a network, then try again." = "Không có kết nối Internet. Hãy kết nối mạng rồi thử lại.";
+"The connection to GitHub was lost. Try again or resume the download." = "Mất kết nối tới GitHub. Hãy thử lại hoặc tiếp tục tải.";
+"GitHub could not be reached. Check the network, proxy or firewall." = "Không kết nối được GitHub. Hãy kiểm tra mạng, proxy hoặc tường lửa.";
+"A secure connection to GitHub failed. Check the date and time, proxy or network filter." = "Kết nối bảo mật tới GitHub thất bại. Hãy kiểm tra ngày giờ, proxy hoặc bộ lọc mạng.";
+"The download could not be saved. Check free space, then try again." = "Không lưu được tệp tải về. Hãy kiểm tra dung lượng trống rồi thử lại.";
+"Verifying the update package..." = "Đang xác minh gói cập nhật...";
+"Resume download" = "Tiếp tục tải";
+"%@ (OpenCore started from it)" = "%@ (OpenCore khởi động từ đây)";
+"%@ of %@" = "%@ / %@";
+"%@ of %@ at %@/s, about %@ left" = "%@ / %@, %@/giây, còn khoảng %@";
+"GitHub is limiting requests from this network. Try again later." = "GitHub đang giới hạn yêu cầu từ mạng này. Hãy thử lại sau.";
+"GitHub is limiting requests from this network. Try again after %@." = "GitHub đang giới hạn yêu cầu từ mạng này. Hãy thử lại sau %@.";
+"Not enough free space on %@: %@ needed, %@ available. No files were changed." = "Không đủ dung lượng trống trên %@: cần %@, còn %@. Chưa có tệp nào bị thay đổi.";
+"The free space of a volume could not be read." = "Không đọc được dung lượng trống của ổ đĩa.";

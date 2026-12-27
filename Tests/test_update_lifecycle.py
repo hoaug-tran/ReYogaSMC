@@ -24,6 +24,7 @@ class UpdateLifecycleTests(unittest.TestCase):
                 'private func finish(',
                 'func restore(',
                 'func mount(',
+                'static func handoffScript(',
             )
         )
         methods = methods.replace('FileManager.default.attributesOfItem(atPath:', 'Fixture.attributes(atPath:')
@@ -44,12 +45,16 @@ enum Fixture {
 }
 enum NSApp { static var terminations = 0; static func terminate(_ value: Any?) { terminations += 1 } }
 enum SupportError: Error { case message(String) }
-func localizedMessage(_ source: String) -> String { source }
+func localizedMessage(_ source: String, _ arguments: String...) -> String { source }
 func returnFocusAfterAdministratorPrompt() {}
 final class Coordinator {
     struct Partition { let device: String, uuid: String }
-    var busy = false, handedToInstaller = false, canCancel = true
-    var progress = 0.0
+    enum Policy { static let installedApp = "/Applications/ReYogaSMC.app" }
+    var busy = false, handedToInstaller = false, canCancel = true, canResume = false
+    var transfer: Int?, resumeData: Data?
+    var releases = 0
+    func releaseTransfer() { releases += 1; task = nil; session = nil; transfer = nil }
+    static func describe(_ error: Error) -> String { String(describing: error) }
     var generation: UInt64 = 0
     var cancellation: OperationCancellation?
     var task: URLSessionTask?, session: URLSession?
@@ -76,6 +81,10 @@ queued.restore(partition)
 queued.cancel()
 queued.queue.resume(); queued.queue.sync {}; drain()
 precondition(!queued.busy && queued.status == "Update cancelled" && FixtureProcess.launches == 0)
+precondition(queued.releases == 1 && queued.resumeData == nil && !queued.canResume, "Cancel kept the transfer")
+let script = Coordinator.handoffScript("echo 'a\"b'", success: "Done")
+precondition(script.contains("with administrator privileges") && script.contains("is not -128"))
+precondition(script.hasSuffix("do shell script \"/usr/bin/open /Applications/ReYogaSMC.app\""), "App not reopened")
 let prepared = Coordinator()
 prepared.restore(partition)
 prepared.queue.sync {}

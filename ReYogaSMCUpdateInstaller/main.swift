@@ -359,6 +359,7 @@ do {
         let stage = URL(fileURLWithPath: arguments[2])
         let verified = try verifiedArchive(stage, key: publicKey)
         let manifest = verified.manifest, archive = verified.archive
+        try UpdateTransaction.requireFreeSpace([(stateRoot, Int64(archive.count))])
         let work = stateRoot.appendingPathComponent(UUID().uuidString)
         try manager.createDirectory(
             at: work,
@@ -369,7 +370,8 @@ do {
         let file = work.appendingPathComponent("update.zip")
         try archive.write(to: file, options: .withoutOverwriting)
         let listing = String(decoding: try run("/usr/bin/zipinfo", ["-l", file.path]), as: UTF8.self)
-        try UpdateArchive.validate(listing)
+        let expandedBytes = try UpdateArchive.validate(listing)
+        try UpdateTransaction.requireFreeSpace([(stateRoot, Int64(expandedBytes))])
         let expanded = work.appendingPathComponent("expanded")
         try manager.createDirectory(at: expanded, withIntermediateDirectories: false)
         _ = try run("/usr/bin/ditto", ["-x", "-k", file.path, expanded.path])

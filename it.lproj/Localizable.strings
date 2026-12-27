@@ -606,6 +606,7 @@
 "Unknown RGB zone: %@" = "Zona RGB sconosciuta: %@";
 "Unknown class" = "Classe sconosciuta";
 "Unknown revision" = "Revisione sconosciuta";
+"%@ (Debug build)" = "%@ (build di debug)";
 "Update available: %@." = "Aggiornamento disponibile: %@.";
 "Update check failed: %@" = "Controllo aggiornamenti non riuscito: %@";
 "Vents" = "Prese d'aria";
@@ -1000,7 +1001,6 @@
 "Install app and driver?" = "Installare app e driver?";
 "No EFI partitions found." = "Nessuna partizione EFI trovata.";
 "Select the EFI partition used by OpenCore." = "Seleziona la partizione EFI utilizzata da OpenCore.";
-"Preparing update..." = "Preparazione aggiornamento...";
 "This release has no signed installer." = "Questa release non dispone di un programma di installazione firmato.";
 "No newer signed installer is available." = "Nessun programma di installazione firmato più recente disponibile.";
 "Checking installation target..." = "Verifica destinazione di installazione...";
@@ -1016,7 +1016,6 @@
 "The update package failed verification." = "Verifica del pacchetto di aggiornamento non riuscita.";
 "The update download failed." = "Download dell'aggiornamento non riuscito.";
 "Update verified. Select the EFI target before installing." = "Aggiornamento verificato. Seleziona la destinazione EFI prima di installare.";
-"The update download timed out." = "Timeout durante il download dell'aggiornamento.";
 "The update command failed or timed out." = "Comando di aggiornamento non riuscito o scaduto.";
 "Invalid update download response." = "Risposta download aggiornamento non valida.";
 "The update response exceeds its limit." = "La risposta dell'aggiornamento supera il limite consentito.";
@@ -1065,7 +1064,6 @@
 "Verifies the release signature, backs up the app and EFI driver, then replaces both after administrator approval. OpenCore Vault targets require manual maintenance. A restart loads the new driver." = "Verifica la firma della release, esegue il backup dell'app e del driver EFI, quindi sostituisce entrambi previa autorizzazione dell'amministratore. Le destinazioni con OpenCore Vault richiedono manutenzione manuale. Un riavvio carica il nuovo driver.";
 "Target: %@. macOS will request administrator approval. ReYogaSMC will quit so cooling returns to automatic control. Keep a bootable recovery copy before continuing." = "Destinazione: %@. macOS richiederà l'autorizzazione dell'amministratore. ReYogaSMC verrà chiusa affinché il raffreddamento torni al controllo automatico. Conserva una copia avviabile di ripristino prima di continuare.";
 "The update recovery tool is unavailable." = "Lo strumento di ripristino aggiornamenti non è disponibile.";
-"Update staged. Restart to load the new driver." = "Aggiornamento preparato. Riavvia per caricare il nuovo driver.";
 "The update archive is unsafe or exceeds its limit." = "L'archivio dell'aggiornamento non è sicuro o supera il limite.";
 "The update archive contains an invalid path." = "L'archivio dell'aggiornamento contiene un percorso non valido.";
 "The update archive is incomplete." = "L'archivio dell'aggiornamento è incompleto.";
@@ -1344,3 +1342,24 @@
 "More gradual" = "Più graduale";
 "Most gradual" = "Massima gradualità";
 "How quickly the fans change speed while a fan level or curve set here runs. Firmware keeps its own ramp, the fastest." = "Quanto rapidamente le ventole cambiano velocità mentre è attivo un livello o una curva impostati qui. Firmware mantiene la propria rampa, la più rapida.";
+"Looking for EFI partitions..." = "Ricerca delle partizioni EFI...";
+"The EFI partition OpenCore started from is selected." = "È selezionata la partizione EFI da cui è stato avviato OpenCore.";
+"Checking the latest release..." = "Controllo dell'ultima versione...";
+"Update installed. Restart to load the new driver." = "Aggiornamento installato. Riavvia per caricare il nuovo driver.";
+"Downloading %@ (%@)..." = "Download di %@ (%@)...";
+"Connection interrupted. Retrying in %@ s (attempt %@ of %@)..." = "Connessione interrotta. Nuovo tentativo tra %@ s (tentativo %@ di %@)...";
+"The update file is missing from the release. Try again later." = "Il file di aggiornamento manca dalla release. Riprova più tardi.";
+"No internet connection. Connect to a network, then try again." = "Nessuna connessione a Internet. Connettiti a una rete, poi riprova.";
+"The connection to GitHub was lost. Try again or resume the download." = "La connessione a GitHub si è interrotta. Riprova o riprendi il download.";
+"GitHub could not be reached. Check the network, proxy or firewall." = "Impossibile raggiungere GitHub. Controlla rete, proxy o firewall.";
+"A secure connection to GitHub failed. Check the date and time, proxy or network filter." = "La connessione sicura a GitHub non è riuscita. Controlla data e ora, proxy o filtro di rete.";
+"The download could not be saved. Check free space, then try again." = "Impossibile salvare il download. Controlla lo spazio libero, poi riprova.";
+"Verifying the update package..." = "Verifica del pacchetto di aggiornamento...";
+"Resume download" = "Riprendi download";
+"%@ (OpenCore started from it)" = "%@ (avvio di OpenCore)";
+"%@ of %@" = "%@ di %@";
+"%@ of %@ at %@/s, about %@ left" = "%@ di %@ a %@/s, circa %@ rimanenti";
+"GitHub is limiting requests from this network. Try again later." = "GitHub sta limitando le richieste da questa rete. Riprova più tardi.";
+"GitHub is limiting requests from this network. Try again after %@." = "GitHub sta limitando le richieste da questa rete. Riprova dopo le %@.";
+"Not enough free space on %@: %@ needed, %@ available. No files were changed." = "Spazio libero insufficiente su %@: servono %@, disponibili %@. Nessun file è stato modificato.";
+"The free space of a volume could not be read." = "Impossibile leggere lo spazio libero di un volume.";

@@ -80,6 +80,95 @@ enum UpdateTransaction {
         try manager.moveItem(at: staged, to: destination)
     }
 
+    /// Free space each volume keeps beyond the files an operation writes, for metadata and journals.
+    static let freeSpaceMarginBytes: Int64 = 16 * 1024 * 1024
+
+    /// Allocated bytes of a file or bundle, counted the same way the copy will need them.
+    static func allocatedBytes(_ item: URL) throws -> Int64 {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileSizeKey]
+        let values = try item.resourceValues(forKeys: keys)
+
+        if values.isRegularFile == true {
+            return Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
+        }
+
+        var total: Int64 = 0
+        var enumerationError: Error?
+        let iterator = FileManager.default.enumerator(
+            at: item,
+            includingPropertiesForKeys: Array(keys),
+            errorHandler: { _, error in
+                enumerationError = error
+
+                return false
+            }
+        )
+
+        while let file = iterator?.nextObject() as? URL {
+            let values = try file.resourceValues(forKeys: keys)
+
+            if values.isRegularFile == true {
+                total += Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
+            }
+        }
+
+        if let error = enumerationError {
+            throw error
+        }
+
+        return total
+    }
+
+    /// Bytes a volume can still take. APFS reports purgeable space through the important-usage value; FAT and
+    /// HFS+ volumes, such as the EFI partition, report only the plain value.
+    static func availableBytes(_ folder: URL) throws -> Int64 {
+        let values = try folder.resourceValues(forKeys: [
+            .volumeAvailableCapacityForImportantUsageKey,
+            .volumeAvailableCapacityKey
+        ])
+
+        if let important = values.volumeAvailableCapacityForImportantUsage, important > 0 {
+            return important
+        }
+
+        guard let plain = values.volumeAvailableCapacity else {
+            throw SupportError.message("The free space of a volume could not be read.")
+        }
+
+        return Int64(plain)
+    }
+
+    /// Fail before any file changes when a volume lacks room. Needs on one volume are added together, and each
+    /// volume keeps `freeSpaceMarginBytes` spare.
+    static func requireFreeSpace(
+        _ needs: [(folder: URL, bytes: Int64)],
+        available: (URL) throws -> Int64 = availableBytes
+    ) throws {
+        var volumes: [String: (folder: URL, bytes: Int64)] = [:]
+
+        for need in needs {
+            let volume = try need.folder.resourceValues(forKeys: [.volumeURLKey]).volume?.path ?? need.folder.path
+            let current = volumes[volume]?.bytes ?? 0
+            volumes[volume] = (need.folder, current + need.bytes)
+        }
+
+        for (volume, need) in volumes.sorted(by: { $0.key < $1.key }) {
+            let required = need.bytes + freeSpaceMarginBytes
+            let free = try available(need.folder)
+
+            guard free >= required else {
+                let formatter = ByteCountFormatter()
+                formatter.countStyle = .file
+
+                throw SupportError.message(renderLocalizedMessage(
+                    "Not enough free space on %@: %@ needed, %@ available. No files were changed.",
+                    arguments: [volume, formatter.string(fromByteCount: required), formatter.string(fromByteCount: free)],
+                    bundle: .main
+                ))
+            }
+        }
+    }
+
     static func digest(_ folder: URL) throws -> String {
         guard try folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
             throw SupportError.message("The update contains an unsafe file.")
@@ -233,6 +322,11 @@ enum UpdateTransaction {
                 throw SupportError.message("The update backup failed verification.")
             }
 
+            // Each backup is copied beside the item it replaces before the swap.
+            try requireFreeSpace([
+                (installedDriver.deletingLastPathComponent(), try allocatedBytes(driverBackup)),
+                (installedApp.deletingLastPathComponent(), try allocatedBytes(appBackup))
+            ])
             state.phase = "restoring"
             try save(state)
 
@@ -331,6 +425,13 @@ enum UpdateTransaction {
         }
 
         let appHash = try digest(installedApp), driverHash = try digest(installedDriver)
+        // Backups of the installed pair go to the state folder; each new item is staged beside the one it
+        // replaces. stateFolder may not exist yet, so its parent names the volume.
+        try requireFreeSpace([
+            (stateFolder.deletingLastPathComponent(), try allocatedBytes(installedApp) + allocatedBytes(installedDriver)),
+            (installedApp.deletingLastPathComponent(), try allocatedBytes(app)),
+            (installedDriver.deletingLastPathComponent(), try allocatedBytes(driver))
+        ])
         try manager.createDirectory(
             at: stateFolder,
             withIntermediateDirectories: true,

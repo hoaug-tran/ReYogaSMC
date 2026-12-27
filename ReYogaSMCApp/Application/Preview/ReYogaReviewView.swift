@@ -31,7 +31,7 @@ import AppKit
             let page = mode.replacingOccurrences(of: "-full", with: "")
 
             return !editorModes.contains(page) && !page.hasPrefix("permissions-") && page != "efi-inspection" &&
-                page != "rgb"
+                !page.hasPrefix("update-") && page != "rgb"
         }
 
         var body: some View {
@@ -54,6 +54,13 @@ import AppKit
                 DriverInstallationView.preview().padding(16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .background(WindowBackground())
+            } else if pageMode.hasPrefix("update-") {
+                UpdateControlsView(
+                    loadedDriver: "2.2.2",
+                    updater: UpdateCoordinator.preview(String(pageMode.dropFirst("update-".count)))
+                )
+                .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(WindowBackground())
             } else if pageMode == "rgb" {
                 RGBControls(manager: manager).padding(16).frame(
                     width: 420,

@@ -8,12 +8,14 @@ struct SettingsPage: View {
     @ObservedObject var manager: HardwareManager
     @ObservedObject private var preferences = ReYogaPreferences.shared
     let actions: HardwareControlsActions
+    @ObservedObject var updater: UpdateCoordinator
     // Fixture override; the live page reads permission state from the hotkey manager.
     private var previewGranted: Bool?
 
-    init(manager: HardwareManager, actions: HardwareControlsActions) {
+    init(manager: HardwareManager, actions: HardwareControlsActions, updater: UpdateCoordinator) {
         self.manager = manager
         self.actions = actions
+        self.updater = updater
     }
 
     var body: some View {
@@ -176,7 +178,7 @@ struct SettingsPage: View {
                     }
 
                     Divider().padding(.vertical, 2)
-                    UpdateControlsView(loadedDriver: manager.driverVersion)
+                    UpdateControlsView(loadedDriver: manager.driverVersion, updater: updater)
                 }.padding(.vertical, 4)
             }
 
@@ -282,7 +284,7 @@ struct SettingsPage: View {
 
     #if DEBUG
         static func preview(manager: HardwareManager, actions: HardwareControlsActions, granted: Bool) -> SettingsPage {
-            var page = SettingsPage(manager: manager, actions: actions)
+            var page = SettingsPage(manager: manager, actions: actions, updater: UpdateCoordinator())
             page.previewGranted = granted
 
             return page

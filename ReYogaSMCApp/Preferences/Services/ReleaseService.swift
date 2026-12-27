@@ -8,6 +8,8 @@ enum ReleaseCheckResult {
     case transportFailure(String)
     case noPublicRelease
     case httpFailure(Int)
+    /// GitHub refused the request under its rate limit; the date is when the limit resets, when it said so.
+    case rateLimited(Date?)
     case available(tag: String, url: URL)
     case upToDate
     case unversioned(tag: String, url: URL)
@@ -15,7 +17,7 @@ enum ReleaseCheckResult {
 
     var succeeded: Bool {
         switch self {
-        case .transportFailure, .httpFailure, .invalidResponse:
+        case .transportFailure, .httpFailure, .rateLimited, .invalidResponse:
             return false
         default:
             return true
@@ -101,6 +103,26 @@ enum ReleaseService {
                 channel: channel
             ))
         }
+    }
+
+    /// GitHub answers 429, or 403 with no requests left, when an address exceeds its anonymous API limit.
+    static func isRateLimited(_ response: HTTPURLResponse) -> Bool {
+        response.statusCode == 429 ||
+            (response.statusCode == 403 && response.value(forHTTPHeaderField: "x-ratelimit-remaining") == "0")
+    }
+
+    /// When the rate limit lifts, from `x-ratelimit-reset` (Unix seconds) or `retry-after` (seconds from now).
+    static func rateLimitReset(_ response: HTTPURLResponse, now: Date = Date()) -> Date? {
+        if let reset = response.value(forHTTPHeaderField: "x-ratelimit-reset").flatMap(TimeInterval.init),
+           reset > 0 {
+            return Date(timeIntervalSince1970: reset)
+        }
+
+        if let delay = response.value(forHTTPHeaderField: "retry-after").flatMap(TimeInterval.init), delay >= 0 {
+            return now.addingTimeInterval(delay)
+        }
+
+        return nil
     }
 
     static func formatVersion(_ shortVersion: String?, prerelease: String?) -> String? {
@@ -197,6 +219,10 @@ enum ReleaseService {
 
         if code == 404 {
             return .noPublicRelease
+        }
+
+        if isRateLimited(response) {
+            return .rateLimited(rateLimitReset(response))
         }
 
         guard code == 200 else {
