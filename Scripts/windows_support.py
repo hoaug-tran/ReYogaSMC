@@ -70,6 +70,23 @@ def registry_tables(directory):
     return files
 
 
+# Windows lets only an elevated account call Lenovo WMI getters and open the PawnIO device.
+def privileges():
+    import ctypes
+    import winreg
+
+    try:
+        administrator = bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except (AttributeError, OSError):
+        administrator = False
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\CurrentControlSet\Services\PawnIO'):
+            pawnio = True
+    except OSError:
+        pawnio = False
+    return {'administrator': administrator, 'pawnio_installed': pawnio}
+
+
 # Run the maintained PowerShell inventory for at most 300 seconds.
 # live enables only manifest-listed getter probes; return structured launch/JSON errors.
 def inventory(live=False):

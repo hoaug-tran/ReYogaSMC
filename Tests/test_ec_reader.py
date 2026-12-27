@@ -30,6 +30,31 @@ class ECReaderTests(unittest.TestCase):
             ec.read_byte(lambda _: 1, lambda *args: writes.append(args), 0, timeout=0.002)
         self.assertEqual(writes, [])
 
+    def test_missed_response_is_read_again(self):
+        class Backend:
+            def __init__(self, _):
+                pass
+
+            def read_port(self, _):
+                return 0
+
+            def write_port(self, *_):
+                pass
+
+            def close(self):
+                pass
+
+        results = [TimeoutError('missed')] + list(range(256))
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            ec.platform, 'system', return_value='Windows'
+        ), patch.object(ec, 'module_binary', return_value=b'module'), patch.object(ec, 'PawnEC', Backend), patch.object(
+            ec, 'read_byte', side_effect=results
+        ):
+            result = ec.collect(pathlib.Path(directory), 'PNP0C09 0x62 0x66', True)
+            self.assertEqual(result['status'], 'collected')
+            self.assertEqual(result['controllers'][0]['bytes'], list(range(256)))
+            self.assertTrue((pathlib.Path(directory) / 'ec-0.bin').exists())
+
     def test_invalid_offset_cannot_reach_ports(self):
         with self.assertRaises(ValueError):
             ec.read_byte(lambda _: self.fail(), lambda *_: self.fail(), 256)
@@ -51,10 +76,10 @@ class ECReaderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.object(
             ec.platform, 'system', return_value='Windows'
         ), patch.object(ec, 'module_binary', return_value=b'module'), patch.object(ec, 'PawnEC', Backend), patch.object(
-            ec, 'read_byte', side_effect=[0, TimeoutError('busy')]
+            ec, 'read_byte', side_effect=[0] + [TimeoutError('busy')] * ec.READ_ATTEMPTS
         ) as read:
             result = ec.collect(pathlib.Path(directory), 'PNP0C09 0x62 0x66', True)
             self.assertEqual(result['status'], 'partial')
             self.assertEqual(result['controllers'][0]['bytes'][:3], [0, None, None])
-            self.assertEqual(read.call_count, 2)
+            self.assertEqual(read.call_count, 1 + ec.READ_ATTEMPTS)
             self.assertFalse(list(pathlib.Path(directory).glob('*.bin')))

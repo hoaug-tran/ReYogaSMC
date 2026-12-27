@@ -12,8 +12,14 @@ import time
 import urllib.request
 
 
+# Attempts per byte. RD_EC has no side effects, so a timed-out read can be repeated.
+READ_ATTEMPTS = 3
+
+
 # Read one unbanked ACPI EC byte through supplied port callbacks.
-# Offsets are 0..255; each status wait has timeout seconds, with 1 ms polling.
+# Offsets are 0..255; each status wait polls without sleeping for at most timeout seconds.
+# On Windows the ACPI driver services the EC interrupt and reads any byte the EC returns, often within
+# 60 microseconds, so a sleeping poll misses the response.
 # Raise on timeout without consuming a response owned by another transaction.
 def read_byte(read_port, write_port, offset, timeout=0.05):
     if not 0 <= offset < 256:
@@ -26,7 +32,6 @@ def read_byte(read_port, write_port, offset, timeout=0.05):
             status = read_port(0x66)
             if status & mask == expected:
                 return
-            time.sleep(0.001)
         raise TimeoutError('EC status timeout')
 
     # A pending response belongs to another transaction; never consume it.
@@ -68,7 +73,13 @@ class PawnEC:
             self.handle = self.api.CreateFileW(r'\\?\GLOBALROOT\Device\PawnIO', 3, 3, None, 3, 0x80, None)
             if self.handle == ctypes.c_void_p(-1).value:
                 self.handle = None
-                raise ctypes.WinError(ctypes.get_last_error())
+                code = ctypes.get_last_error()
+                # 2 and 3: no PawnIO device; 5: the account is not elevated.
+                if code in (2, 3):
+                    raise OSError(code, 'PawnIO is not installed. Install it from https://pawnio.eu, then run again')
+                if code == 5:
+                    raise OSError(code, 'Access denied. Run Scripts\\ReYoga.cmd, which asks for administrator rights')
+                raise ctypes.WinError(code)
             self.mutex = self.api.CreateMutexW(None, False, r'Global\Access_EC')
             if not self.mutex:
                 raise ctypes.WinError(ctypes.get_last_error())
@@ -198,7 +209,13 @@ def collect(output, source, enabled=False, offline=False):
             failures = []
             for offset in range(256):
                 try:
-                    value = read_byte(backend.read_port, backend.write_port, offset)
+                    for attempt in range(READ_ATTEMPTS):
+                        try:
+                            value = read_byte(backend.read_port, backend.write_port, offset)
+                            break
+                        except TimeoutError:
+                            if attempt + 1 == READ_ATTEMPTS:
+                                raise
                     if not 0 <= value <= 255:
                         raise ValueError('EC response is not a byte')
                     values.append(value)

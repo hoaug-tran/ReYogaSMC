@@ -328,6 +328,64 @@ class HardwareSupportTests(unittest.TestCase):
             self.assertTrue(output.with_suffix('.zip').is_file())
             self.assertFalse(list(output.glob('SSDT-*.dsl')))
 
+    def test_windows_summary_counts_answers_and_denials(self):
+        report = {
+            'inventory': {
+                'platform': 'Windows',
+                'privileges': {'administrator': False, 'pawnio_installed': True},
+                'windows': {
+                    'computer': {'Manufacturer': 'LENOVO', 'Model': '82N6'},
+                    'bios': {
+                        'SMBIOSBIOSVersion': 'GKCN65WW',
+                        'EmbeddedControllerMajorVersion': 1,
+                        'EmbeddedControllerMinorVersion': 65,
+                    },
+                    'classes': ['A', 'B'],
+                    'instances': [{'status': 'collected'}, {'status': 'failed', 'reason': 'Access denied '}],
+                    'probes': [
+                        {'status': 'collected'},
+                        {'status': 'failed', 'reason': 'Access denied '},
+                        {'status': 'failed', 'reason': 'Invalid object '},
+                    ],
+                },
+            },
+            'coverage': {'table_count': 3},
+            'disassembly': {},
+            'ec': {'status': 'unavailable', 'reason': 'Access denied'},
+            'generation': {'status': 'unmatched'},
+        }
+        result = support.windows_results(report)
+        self.assertEqual(result['getters'], {'collected': 1, 'failed': 2, 'denied': 1, 'total': 3})
+        self.assertEqual(result['instances']['denied'], 1)
+        lines = support.summary_lines(report)
+        self.assertIn('Model: LENOVO 82N6, BIOS GKCN65WW, EC firmware 1.65', lines)
+        self.assertIn('Administrator: no, PawnIO installed: yes', lines)
+        self.assertIn('WMI: 2 classes, 1/2 instances read, 1/3 getter calls answered', lines)
+        self.assertIn('EC snapshot: unavailable: Access denied', lines)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS registry inventory')
+    def test_macos_inventory_reads_driver_state_without_exported_copies(self):
+        report = support.inventory()
+        self.assertIn('loaded_kexts', report['probes'])
+        for service in report['services']:
+            self.assertFalse(support.EXPORTED_PROPERTIES & service['properties'].keys())
+
+    def test_macos_inventory_survives_missing_tools(self):
+        def fake(command, **_):
+            if command[0] in ('kmutil', 'nvram'):
+                raise FileNotFoundError(command[0])
+            if command[0] == 'ioreg':
+                return subprocess.CompletedProcess(command, 0, b'', b'')
+            return subprocess.CompletedProcess(command, 0, b'out', b'')
+
+        with patch.object(support.platform, 'system', return_value='Darwin'), patch.object(
+            support.subprocess, 'run', side_effect=fake
+        ):
+            report = support.inventory()
+        self.assertIsNone(report['probes']['loaded_kexts']['status'])
+        self.assertIn('kmutil', report['probes']['loaded_kexts']['reason'])
+        self.assertEqual(report['services'], [])
+
     def test_fingerprint_preserves_quoted_data(self):
         self.assertNotEqual(support.normalized_hash('Name (X, "a b")'), support.normalized_hash('Name (X, "ab")'))
         self.assertEqual(

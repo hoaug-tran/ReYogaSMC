@@ -19,6 +19,12 @@ import urllib.request
 import uuid
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+# HID devices report only identity and transport; their serial numbers stay out of the report.
+HID_KEYS = {'VendorID', 'ProductID', 'Product', 'Transport', 'MaxFeatureReportSize', 'PrimaryUsagePage', 'PrimaryUsage'}
+# Binary properties above this size (WMI BMF blobs) are left out; the ACPI tables are exported as files.
+MAX_PROPERTY_BYTES = 4096
+# Table copies and the driver log the app exports on request; the report keeps the driver state only.
+EXPORTED_PROPERTIES = {'ExportedACPITables', 'ExportedDSDT', 'ExportedDriverLog'}
 # Dependency cache is per-user and separate from exported tables and repository sources.
 CACHE = pathlib.Path.home() / '.cache' / 'reyoga' / 'acpica'
 
@@ -251,46 +257,46 @@ def inventory(windows_live=False):
     if platform.system() == 'Windows':
         import windows_support
 
+        report['privileges'] = windows_support.privileges()
         report['windows'] = windows_support.inventory(live=windows_live)
     elif platform.system() == 'Darwin':
         report['probes']['os'] = run(['sw_vers'])
-        for name in ['IdeaVPC', 'ThinkVPC', 'ReYogaHIDD', 'DYVPC', 'IOHIDDevice']:
-            raw = subprocess.run(['ioreg', '-a', '-r', '-c', name], capture_output=True, timeout=30)
+
+        # Context probes are optional: a missing tool or unset variable is recorded, not fatal.
+        def context(command):
+            try:
+                return run(command)
+            except (OSError, subprocess.SubprocessError) as error:
+                return {'command': command, 'status': None, 'reason': str(error)}
+
+        report['probes']['hardware'] = context(['sysctl', 'hw.model', 'machdep.cpu.brand_string'])
+        # boot-args and the OpenCore version; Lilu, VirtualSMC and ReYogaSMC load state and versions.
+        report['probes']['boot_args'] = context(['nvram', 'boot-args'])
+        report['probes']['opencore_version'] = context(
+            ['nvram', '4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102:opencore-version']
+        )
+        loaded = context(['kmutil', 'showloaded', '--list-only'])
+        loaded['stdout'] = '\n'.join(
+            line for line in loaded.get('stdout', '').splitlines() if re.search(r'Lilu|VirtualSMC|ReYoga', line)
+        )
+        report['probes']['loaded_kexts'] = loaded
+        # Every ReYogaSMC service derives from ReYogaBaseService; depth 1 leaves out user clients.
+        services = [('ReYogaBaseService', None), ('IOHIDDevice', HID_KEYS)]
+        for name, keys in services:
+            raw = subprocess.run(['ioreg', '-a', '-r', '-d', '1', '-c', name], capture_output=True, timeout=30)
             if raw.returncode or not raw.stdout.strip():
                 report['probes'][name] = {'status': raw.returncode, 'reason': raw.stderr.decode(errors='replace')}
                 continue
-            entries = plistlib.loads(raw.stdout)
-            keys = [
-                'VersionInfo',
-                'ControlProtocolVersion',
-                'FeatureStatus',
-                'SensorStatus',
-                'SensorSampleSequence',
-                'LastControlResult',
-                'ACPIBridgeVersion',
-                'ACPIProfileID',
-                'HardwareProfile',
-                'HardwareProfileName',
-                'PowerLimitRanges',
-                'YLogoRawState',
-                'YLogoRawBrightness',
-                'PortLightingRawState',
-                'PortLightingRawBrightness',
-                'FanFullSpeedRaw',
-                'BatteryModeRaw',
-                'ConservationMode',
-                'RapidChargeMode',
-                'Fan1RPM',
-                'Fan2RPM',
-                'CPUTemp',
-                'GPUTemp',
-                'VendorID',
-                'ProductID',
-                'Product',
-                'Transport',
-                'MaxFeatureReportSize',
-            ]
-            report['services'].extend({'class': name, 'properties': {k: e[k] for k in keys if k in e}} for e in entries)
+            for entry in plistlib.loads(raw.stdout):
+                properties = {
+                    key: value
+                    for key, value in entry.items()
+                    if (key in keys if keys else key not in EXPORTED_PROPERTIES)
+                    and not (isinstance(value, bytes) and len(value) > MAX_PROPERTY_BYTES)
+                }
+                report['services'].append(
+                    {'query': name, 'class': entry.get('IOObjectClass', name), 'properties': properties}
+                )
     return report
 
 
@@ -500,8 +506,9 @@ def collect_tables(args, tables, report):
     return inputs
 
 
-# Resolve iasl when needed, try cross-table disassembly, then retain per-table fallbacks.
-# Fallback output does not prove cross-table namespace resolution; errors stay in report.
+# Resolve iasl when needed and try one cross-table disassembly. Firmware often ships SSDTs that define the same
+# names for different configurations, which stops -da; each table is then disassembled with the others loaded as
+# external references (-e), and alone only when that fails too. Errors stay in the report.
 def disassemble_tables(args, binaries, tables, report):
     iasl = None
     if binaries or args.compile:
@@ -512,11 +519,20 @@ def disassemble_tables(args, binaries, tables, report):
                 result = run([iasl, '-da', *binaries], cwd=tables)
                 report['disassembly'] = result
                 if result['status']:
-                    fallback = [run([iasl, '-d', path], cwd=tables) for path in binaries]
+                    fallback = []
+                    for path in binaries:
+                        others = [other.name for other in binaries if other != path]
+                        item = run([iasl, '-e', *others, '-d', path.name], cwd=tables) if others else {'status': 1}
+                        item['external_references'] = item['status'] == 0
+                        if item['status']:
+                            item = run([iasl, '-d', path.name], cwd=tables)
+                            item['external_references'] = False
+                        fallback.append(item)
                     report['disassembly']['individual_tables'] = fallback
-                    report['disassembly'][
-                        'cross_table_resolution'
-                    ] = 'failed; individual disassembly does not resolve every external reference'
+                    resolved = sum(item['external_references'] for item in fallback)
+                    report['disassembly']['cross_table_resolution'] = (
+                        f'combined disassembly failed; {resolved} of {len(fallback)} tables resolved against the others'
+                    )
                     if any(item['status'] for item in fallback):
                         report['errors'].append(
                             {
@@ -602,6 +618,91 @@ def export_bridge(args, profile, output, iasl, report):
     return iasl
 
 
+# Count collected and failed Windows WMI work; access denials are errors, unsupported methods are not.
+def windows_results(report):
+    windows = report.get('inventory', {}).get('windows') or {}
+    probes = windows.get('probes') or []
+    instances = windows.get('instances') or []
+
+    def tally(items):
+        collected = sum(item.get('status') == 'collected' for item in items)
+        denied = sum('denied' in str(item.get('reason', '')).lower() for item in items)
+        return {'collected': collected, 'failed': len(items) - collected, 'denied': denied, 'total': len(items)}
+
+    return {
+        'classes': len(windows.get('classes') or []),
+        'instances': tally(instances),
+        'getters': tally(probes),
+        'computer': windows.get('computer') or {},
+        'bios': windows.get('bios') or {},
+    }
+
+
+# One line per collected area, for the console and device-support.md.
+def summary_lines(report):
+    lines = []
+    inventory = report.get('inventory', {})
+    if inventory.get('platform') == 'Windows':
+        result = windows_results(report)
+        computer, bios = result['computer'], result['bios']
+        lines.append(
+            'Model: {} {}, BIOS {}, EC firmware {}.{}'.format(
+                computer.get('Manufacturer', '?'),
+                computer.get('Model', '?'),
+                bios.get('SMBIOSBIOSVersion', '?'),
+                bios.get('EmbeddedControllerMajorVersion', '?'),
+                bios.get('EmbeddedControllerMinorVersion', '?'),
+            )
+        )
+        privileges = inventory.get('privileges', {})
+        lines.append(
+            'Administrator: {}, PawnIO installed: {}'.format(
+                'yes' if privileges.get('administrator') else 'no', 'yes' if privileges.get('pawnio_installed') else 'no'
+            )
+        )
+        lines.append(
+            'WMI: {} classes, {}/{} instances read, {}/{} getter calls answered'.format(
+                result['classes'],
+                result['instances']['collected'],
+                result['instances']['total'],
+                result['getters']['collected'],
+                result['getters']['total'],
+            )
+        )
+    elif inventory.get('platform') == 'Darwin':
+        probes = inventory.get('probes', {})
+        version = re.search(r'ProductVersion:\s*(\S+)', probes.get('os', {}).get('stdout', ''))
+        model = re.search(r'hw\.model:\s*(\S+)', probes.get('hardware', {}).get('stdout', ''))
+        lines.append(
+            'macOS {}, model {}'.format(version.group(1) if version else '?', model.group(1) if model else '?')
+        )
+        kexts = re.findall(r'([A-Za-z][\w.-]+)\s+\(([^)\s]+)\)', probes.get('loaded_kexts', {}).get('stdout', ''))
+        lines.append('Loaded: ' + (', '.join(f'{name} {version}' for name, version in kexts) or 'no Lilu, VirtualSMC or ReYogaSMC'))
+        services = sorted(
+            {
+                service['class']
+                for service in inventory.get('services', [])
+                if service.get('query') == 'ReYogaBaseService'
+            }
+        )
+        lines.append('ReYogaSMC services: ' + (', '.join(services) or 'none'))
+    else:
+        lines.append('Platform: {} {}'.format(inventory.get('platform', '?'), inventory.get('release', '')))
+    disassembly = report.get('disassembly', {})
+    lines.append(
+        'ACPI tables: {} ({})'.format(
+            report.get('coverage', {}).get('table_count', 0),
+            disassembly.get('cross_table_resolution', 'combined disassembly succeeded')
+            if disassembly
+            else 'not disassembled',
+        )
+    )
+    ec = report.get('ec', {})
+    lines.append('EC snapshot: ' + ec.get('status', 'not_requested') + (': ' + ec['reason'] if ec.get('reason') else ''))
+    lines.append('Bridge SSDT: ' + report['generation']['status'])
+    return lines
+
+
 # Write JSON/Markdown evidence and ZIP the completed export directory.
 # Return nonzero when report contains errors; generated AML still needs user review.
 def write_report(output, report):
@@ -612,6 +713,9 @@ def write_report(output, report):
         + report['generation']['status']
         + '\n\n'
         + 'Attach report.json and the ACPI tables after checking them for private data.\n\n'
+        + '## Collected\n\n'
+        + '\n'.join('* ' + line for line in summary_lines(report))
+        + '\n\n'
         + '## Observed behavior\n\nModel / BIOS:\nmacOS / bootloader:\nFeature / expected / actual:\nSteps to reproduce:\nSleep and AC/battery behavior:\n\n'
         + '## Review needed\n\n'
         + '\n'.join('* ' + x for x in report['coverage']['requires_review'])
@@ -619,6 +723,8 @@ def write_report(output, report):
     )
     (output / 'device-support.md').write_text(summary, encoding='utf-8')
     shutil.make_archive(str(output), 'zip', root_dir=output)
+    for line in summary_lines(report):
+        print(line)
     print('Report: ' + str(output / 'report.json'))
     print('Export: ' + str(output) + '.zip')
     if report['generation']['status'] == 'generated':
@@ -657,6 +763,24 @@ def main(argv=None):
         report['inventory'] = inventory(args.windows_live)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         report['errors'].append({'stage': 'inventory', 'reason': str(error)})
+    privileges = report.get('inventory', {}).get('privileges', {})
+    if (args.windows_live or args.ec_read) and privileges and not privileges.get('administrator'):
+        report['errors'].append(
+            {
+                'stage': 'privileges',
+                'reason': 'Not running as administrator, so Windows denies WMI getter calls and EC reads. Run Scripts\\ReYoga.cmd, which asks for administrator rights',
+            }
+        )
+    if args.ec_read and privileges and not privileges.get('pawnio_installed'):
+        report['errors'].append(
+            {'stage': 'pawnio', 'reason': 'PawnIO is not installed, so the EC snapshot is skipped. Install it from https://pawnio.eu'}
+        )
+    if args.windows_live and 'windows' in report.get('inventory', {}):
+        denied = windows_results(report)['getters']['denied']
+        if denied:
+            report['errors'].append(
+                {'stage': 'windows_probes', 'reason': f'Windows denied {denied} WMI getter calls; see inventory.windows.probes'}
+            )
     if args.windows_report:
         try:
             imported = json.loads(args.windows_report.read_text(encoding='utf-8-sig'))
