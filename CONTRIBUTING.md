@@ -179,6 +179,14 @@ swift Scripts/sign-update.swift /protected/reyoga-update.key build/update/ReYoga
 
 Replace `VERSION` and paths with the release values, then publish `ReYogaSMC-Update-<VERSION>.zip`, `update.json`, and raw `update.sig` through the reviewed release process. The public key is not secret. Builds compiled without `REYOGA_UPDATE_PUBLIC_KEY` retain release checks and keep automatic update staging disabled.
 
+CI signs stable releases when the repository secret `REYOGA_UPDATE_SIGNING_KEY` holds the base64 form of the 32-byte private key file:
+
+```sh
+base64 < /protected/reyoga-update.key | gh secret set REYOGA_UPDATE_SIGNING_KEY
+```
+
+The **Sign the update package** step runs on stable builds outside pull requests. It decodes the key into the runner's temporary folder with mode 0600 and deletes it when the step ends. The step fails when the key does not match the public key built into the app. Without the secret, the step prints a warning and the release ships without `update.json`, so **Prepare update** reports that the release has no signed installer.
+
 ## Pull requests and CI
 
 Use the pull request template. Describe the problem, resulting behavior, verification performed, and remaining target-hardware checks. Keep logs, firmware dumps, build outputs, credentials, and scratch notes out of commits.

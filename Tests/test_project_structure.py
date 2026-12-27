@@ -123,8 +123,13 @@ class ProjectStructureTests(unittest.TestCase):
         settings = build.split('    steps:', 1)[0]
         self.assertNotIn("github.event_name != 'pull_request'", settings)
         self.assertIn('- name: Package\n', build)
-        package = build.split('- name: Package\n', 1)[1].split('- name: Upload', 1)[0]
+        package = build.split('- name: Package\n', 1)[1].split('- name: ', 1)[0]
         self.assertNotIn('if:', package)
+        signing = build.split('- name: Sign the update package\n', 1)[1].split('- name: ', 1)[0]
+        self.assertIn("github.event_name != 'pull_request' && steps.version.outputs.prerelease == ''", signing)
+        self.assertIn('secrets.REYOGA_UPDATE_SIGNING_KEY', signing)
+        self.assertIn("trap 'rm -f \"$key\"' EXIT", signing)
+        self.assertIn('ReYogaUpdatePublicKey', signing)
         pr_artifact = build.split('- name: Upload PR Debug packages\n', 1)[1].split(
             '- name: Upload release packages', 1
         )[0]

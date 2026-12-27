@@ -120,6 +120,25 @@ jobs:
           bash Scripts/package.sh Debug
           bash Scripts/package.sh Release
           python3 Scripts/release.py verify-assets --version "$BUILD_VERSION" --prerelease "$BUILD_PRERELEASE"
+      - name: Sign the update package
+        # Prepare update installs stable releases only, so pre-releases and pull requests get no installer.
+        if: github.event_name != 'pull_request' && steps.version.outputs.prerelease == ''
+        env:
+          BUILD_VERSION: ${{ steps.version.outputs.version }}
+          UPDATE_SIGNING_KEY: ${{ secrets.REYOGA_UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo '::warning::REYOGA_UPDATE_SIGNING_KEY is not set, so this release ships without a signed installer and Prepare update cannot install it.'
+            exit 0
+          fi
+          key="$RUNNER_TEMP/reyoga-update.key"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s' "$UPDATE_SIGNING_KEY" | base64 --decode > "$key")
+          bash Scripts/build-update-package.sh build/Release build/update
+          signed=$(swift Scripts/sign-update.swift "$key" "build/update/ReYogaSMC-Update-$BUILD_VERSION.zip" build/update)
+          embedded=$(/usr/libexec/PlistBuddy -c 'Print ReYogaUpdatePublicKey' build/Release/ReYogaSMC.app/Contents/Info.plist)
+          test "${signed##*Public key: }" = "$embedded" || { echo 'The signing key does not match the public key built into the app.'; exit 1; }
       - name: Upload failure logs
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: failure() && github.event_name != 'pull_request'
@@ -142,6 +161,7 @@ jobs:
           name: ReYogaSMC-development
           path: |
             build/packages/
+            build/update/
             build/release-plan.json
           if-no-files-found: error
   release:
@@ -193,6 +213,9 @@ jobs:
             fi
           else
             tag="v$RELEASE_VERSION"
+            if [ -f build/update/update.sig ]; then
+              assets+=("build/update/ReYogaSMC-Update-$RELEASE_VERSION.zip" build/update/update.json build/update/update.sig)
+            fi
             python3 Scripts/release.py prepare
             git fetch origin main --tags
             if git rev-parse --verify "refs/tags/$tag" >/dev/null 2>&1; then
