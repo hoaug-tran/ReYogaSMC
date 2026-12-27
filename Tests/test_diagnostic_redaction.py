@@ -59,7 +59,8 @@ class DiagnosticRedactionTests(unittest.TestCase):
             "DYTC": ["Revision": 6, "FCAP": 30739], "ACPIECPath": "\\_SB.PCI0.LPCB.EC"]
         try PropertyListSerialization.data(fromPropertyList: registry, format: .xml, options: 0)
             .write(to: folder.appendingPathComponent("registry-ThinkVPC.txt"))
-        if corrupt { try Data([0xff, 0xfe]).write(to: folder.appendingPathComponent("invalid.txt")) }
+        // Redaction refuses links, so the export must fail and keep the previous archive.
+        if corrupt { try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("invalid.txt"), withDestinationURL: folder.appendingPathComponent("registry-ThinkVPC.txt")) }
     }
 }
 let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -216,4 +217,12 @@ for _ in 0 ..< 64 { nested = [nested] }
 var bounded = DiagnosticRedaction()
 bounded.collectSensitiveValues(["password": nested])
 do { try bounded.sanitizeArchiveContents(in: folder); fatalError("Excessive nesting accepted") } catch {}
+// A report that is not UTF-8 is replaced by a notice instead of failing the whole export.
+let binary = folder.appendingPathComponent("crash-report.ips")
+try Data([0x7b, 0xff, 0xfe, 0x7d]).write(to: binary)
+try FileManager.default.removeItem(at: file)
+var notices = DiagnosticRedaction()
+try notices.sanitizeArchiveContents(in: folder)
+let notice = try String(contentsOf: binary, encoding: .utf8)
+precondition(notice.hasPrefix("Omitted: crash-report.ips is not UTF-8 text"), notice)
 ''')

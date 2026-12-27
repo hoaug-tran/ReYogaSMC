@@ -278,6 +278,11 @@ final class ReYogaDiagnostics {
                 defer { try? handle.close() }
                 try handle.seekToEnd()
                 try handle.write(contentsOf: data)
+                // A firmware power-off drops whatever is still cached, and those last seconds are the
+                // ones that explain it. F_FULLFSYNC also flushes the drive's own cache.
+                if fcntl(handle.fileDescriptor, F_FULLFSYNC) == -1 {
+                    try handle.synchronize()
+                }
             } catch {
                 os_log("Diagnostic write failed: %{public}@", log: self.log, type: .error, error.localizedDescription)
             }

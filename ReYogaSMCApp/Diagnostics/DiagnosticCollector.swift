@@ -269,6 +269,123 @@ enum DiagnosticCollector {
         return result
     }
 
+    /// System folders where macOS saves kernel panic reports, and the user folder where it saves this app's crashes.
+    static let crashReportDirectories = [
+        URL(fileURLWithPath: "/Library/Logs/DiagnosticReports", isDirectory: true),
+        URL(fileURLWithPath: "/Library/Logs/DiagnosticReports/Retired", isDirectory: true),
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/DiagnosticReports", isDirectory: true)
+    ]
+    static let crashReportMaximumAge: TimeInterval = 7 * 24 * 60 * 60
+    static let crashReportMaximumCount = 4
+    static let crashReportMaximumBytes = 2 * 1024 * 1024
+
+    /// At most maximumBytes of data, cut before a UTF-8 continuation byte so a report stays text.
+    static func utf8Prefix(_ data: Data, maximumBytes: Int) -> Data {
+        guard data.count > maximumBytes else {
+            return data
+        }
+
+        var end = data.startIndex + maximumBytes
+
+        // Continuation bytes are 10xxxxxx; a character is at most 4 bytes.
+        while end > data.startIndex, data.startIndex + maximumBytes - end < 3, data[end] & 0xC0 == 0x80 {
+            end -= 1
+        }
+
+        return data[data.startIndex ..< end]
+    }
+
+    /// Whether a report file is a kernel panic ("panic-full-…", "Kernel-…", "….panic") or a ReYogaSMC crash.
+    static func isCrashReportName(_ name: String) -> Bool {
+        let lowercased = name.lowercased()
+
+        return lowercased.hasSuffix(".panic") || lowercased.hasPrefix("panic") || lowercased.hasPrefix("kernel-") ||
+            lowercased.hasPrefix("reyogasmc")
+    }
+
+    /// Copies the newest crash reports as flat `crash-<name>` files, each cut to crashReportMaximumBytes.
+    /// macOS writes a panic report on the boot after a kernel panic; a power loss or EC reset leaves none,
+    /// so an empty result is recorded rather than treated as a failure. Unreadable reports are listed by name.
+    static func collectCrashReports(
+        to folder: URL,
+        directories: [URL] = crashReportDirectories,
+        now: Date = Date()
+    ) throws -> [String: Any] {
+        struct Candidate {
+            let url: URL
+            let modified: Date
+        }
+
+        var candidates: [Candidate] = []
+        var seenNames = Set<String>()
+        var unreadableFolders: [String] = []
+
+        for directory in directories {
+            let entries: [URL]
+
+            do {
+                entries = try FileManager.default.contentsOfDirectory(
+                    at: directory,
+                    includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey],
+                    options: [.skipsHiddenFiles]
+                )
+            } catch CocoaError.fileReadNoSuchFile {
+                continue
+            } catch {
+                unreadableFolders.append(directory.path)
+                continue
+            }
+
+            for entry in entries where isCrashReportName(entry.lastPathComponent) {
+                let values = try? entry.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey])
+
+                guard values?.isRegularFile == true, let modified = values?.contentModificationDate,
+                      now.timeIntervalSince(modified) <= crashReportMaximumAge,
+                      seenNames.insert(entry.lastPathComponent).inserted else {
+                    continue
+                }
+
+                candidates.append(Candidate(url: entry, modified: modified))
+            }
+        }
+
+        var copied: [String] = []
+        var unreadable: [String] = []
+        var truncated: [String] = []
+        let formatter = ISO8601DateFormatter()
+
+        for candidate in candidates.sorted(by: { $0.modified > $1.modified }).prefix(crashReportMaximumCount) {
+            let name = candidate.url.lastPathComponent
+
+            guard let handle = try? FileHandle(forReadingFrom: candidate.url) else {
+                unreadable.append(name)
+                continue
+            }
+
+            defer { try? handle.close() }
+            let data = try handle.read(upToCount: crashReportMaximumBytes + 1) ?? Data()
+
+            if data.count > crashReportMaximumBytes {
+                truncated.append(name)
+            }
+
+            let copy = "crash-" + name
+            try utf8Prefix(data, maximumBytes: crashReportMaximumBytes).write(to: folder.appendingPathComponent(copy))
+            copied.append(copy + " (" + formatter.string(from: candidate.modified) + ")")
+        }
+
+        return [
+            "name": "crash-reports",
+            "state": unreadable.isEmpty && unreadableFolders.isEmpty ? "completed" : "partial",
+            "files": copied,
+            "unreadable": unreadable,
+            "unreadableFolders": unreadableFolders,
+            "truncated": truncated,
+            "limitations": "Kernel panic and ReYogaSMC crash reports from the last 7 days, newest \(crashReportMaximumCount), each up to \(crashReportMaximumBytes) bytes. A power loss or EC reset writes no report."
+        ]
+    }
+
     static func collect(to folder: URL, progress: @escaping (String) -> Void = { _ in }) throws {
         let commands: [(String, String, [String])] = [
             (
@@ -302,6 +419,9 @@ enum DiagnosticCollector {
 
             manifest.append(try run(executable, arguments, name: name, folder: folder))
         }
+
+        progress("Collecting crash reports…")
+        manifest.append(try collectCrashReports(to: folder))
 
         for provider in ["ThinkVPC", "IdeaVPC", "ReYogaVPC", "ReYogaWMI", "DYVPC", "ReYogaHIDD", "ReYogaSMC"] {
             progress("Collecting driver registry snapshots…")

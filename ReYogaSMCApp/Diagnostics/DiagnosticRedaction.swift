@@ -232,10 +232,16 @@ struct DiagnosticRedaction {
         return redactValue(value)
     }
 
+    /// Replaces a file the redactor cannot read as text; the rest of the archive still exports.
+    static func omissionNotice(for file: URL, bytes: Int) -> Data {
+        Data("Omitted: \(file.lastPathComponent) is not UTF-8 text, so it could not be redacted (\(bytes) bytes).\n".utf8)
+    }
+
     /// Discover identifiers across staging files, then sanitize each file before packaging.
     /// - Parameter folder: Export-owned staging directory, never the user's original diagnostic files.
-    /// - Throws: Bounds, file-type, symlink, encoding or I/O failures. Some staging files may
-    ///   already be sanitized; the caller must discard staging and leave the destination ZIP unchanged.
+    /// - Throws: Bounds, file-type, symlink or I/O failures. Some staging files may already be
+    ///   sanitized; the caller must discard staging and leave the destination ZIP unchanged.
+    ///   A text file that is not UTF-8 cannot be redacted, so a notice replaces its content.
     mutating func sanitizeArchiveContents(in folder: URL) throws {
         let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
 
@@ -291,7 +297,8 @@ struct DiagnosticRedaction {
                 sanitized = try JSONSerialization.data(withJSONObject: redactValue(json), options: [.sortedKeys])
             } else if file.pathExtension == "jsonl" {
                 guard let text = String(data: data, encoding: .utf8) else {
-                    throw CocoaError(.fileReadInapplicableStringEncoding)
+                    try Self.omissionNotice(for: file, bytes: data.count).write(to: file, options: .atomic)
+                    continue
                 }
 
                 var lines: [String] = []
@@ -309,7 +316,8 @@ struct DiagnosticRedaction {
                 sanitized = Data((lines.joined(separator: "\n") + "\n").utf8)
             } else {
                 guard let text = String(data: data, encoding: .utf8) else {
-                    throw CocoaError(.fileReadInapplicableStringEncoding)
+                    try Self.omissionNotice(for: file, bytes: data.count).write(to: file, options: .atomic)
+                    continue
                 }
 
                 sanitized = Data(redactText(maskNetworkNames(text)).utf8)

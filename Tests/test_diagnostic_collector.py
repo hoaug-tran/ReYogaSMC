@@ -31,6 +31,10 @@ enum FixtureCollector {
     static func collectPrivileged(to folder: URL, progress: @escaping (String) -> Void) throws -> [String: Any] {
         ["state": state, "stdout": "administrator-collection.txt"]
     }
+    static func collectCrashReports(to folder: URL) throws -> [String: Any] {
+        calls.append("crash-reports")
+        return ["name": "crash-reports", "state": "completed"]
+    }
     static func run(_ executable: String, _ arguments: [String], name: String, folder: URL) throws -> [String: Any] {
         calls.append(name)
         return ["state": "completed", "stdout": name + ".txt"]
@@ -47,6 +51,7 @@ for state in ["completed", "command_failed", "timeout", "launch_failed"] {
         precondition(FixtureCollector.calls.contains(command) == (state != "completed"), "Privileged collection fallback contract changed")
     }
     precondition(FixtureCollector.calls.contains("system") && FixtureCollector.calls.contains("registry-IdeaVPC"))
+    precondition(FixtureCollector.calls.contains("crash-reports"), "Crash reports must be collected with or without administrator access")
     let manifest = try PropertyListSerialization.propertyList(from: Data(contentsOf: folder.appendingPathComponent("collection-manifest.plist")), format: nil) as! [String: Any]
     let first = (manifest["commands"] as! [[String: Any]]).first!
     precondition(first["stdout"] as? String == "administrator-collection.txt")
