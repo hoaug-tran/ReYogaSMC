@@ -1,6 +1,7 @@
 """Source-level safety regressions; these do not simulate firmware or prove bootability."""
 
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,32 @@ def source(path):
 
 
 class BootSafetyTests(unittest.TestCase):
+    def test_driver_boot_arguments_share_the_rey_prefix(self):
+        # liludelay and -liludbgall are Lilu's own switches, honored by every Lilu plugin.
+        shared = {'liludelay', '-liludbgall'}
+        names = set()
+        for path in (ROOT / 'ReYogaSMC').rglob('*.[ch]*'):
+            text = path.read_text(encoding='utf-8', errors='ignore')
+            names.update(re.findall(r'(?:PE_parse_boot_argn|checkKernelArgument|hasBootArgument)\(\s*"([^"]+)"', text))
+            for group in re.findall(r'Arguments\[\]\s*=\s*\{([^}]*)\}', text):
+                names.update(re.findall(r'"([^"]+)"', group))
+        self.assertTrue(names)
+        self.assertEqual({name for name in names if not name.startswith('-rey')}, shared)
+        documented = set(re.findall(r'^\| `(-[a-z]+)` ', (ROOT / 'Docs/compatibility.md').read_text(encoding='utf-8'), re.M))
+        self.assertEqual(documented, names - shared)
+
+    def test_lilu_gates_every_service_before_it_starts(self):
+        start = function(source('ReYogaSMC/ReYogaSMC.cpp'), 'kern_return_t ADDPR(kern_start)(')
+        self.assertIn('lilu.shouldLoad(', start)
+        self.assertIn('{"-reyoff"}', start)
+        self.assertIn('{"-reybeta"}', start)
+        self.assertIn('ADDPR(startSuccess) = error == LiluAPI::Error::NoError', start)
+        base = source('ReYogaSMC/ReYogaBaseService.cpp')
+        self.assertIn('if (!ADDPR(startSuccess))', function(base, 'IOService *ReYogaBaseService::probe('))
+        self.assertIn('!ADDPR(startSuccess) ||', function(base, 'bool ReYogaBaseService::start('))
+        smc = function(source('ReYogaSMC/ReYogaSMC.cpp'), 'IOService *ReYogaSMC::probe(')
+        self.assertIn('if (!ADDPR(startSuccess))', smc)
+
     def test_periodic_pollers_allow_leeway_and_fan_watchdog_stays_exact(self):
         helper = function(source('ReYogaSMC/common.h'), 'inline IOReturn armPollingTimer(')
         self.assertIn('periodMS / 10', helper)

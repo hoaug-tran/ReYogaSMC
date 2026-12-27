@@ -36,15 +36,18 @@ bool ReYogaBaseService::init(OSDictionary *dictionary) {
 }
 
 IOService *ReYogaBaseService::probe(IOService *provider, SInt32 *score) {
+    if (!ADDPR(startSuccess))
+        return nullptr;
     iname = provider->getName();
 
     return this;
 }
 
 bool ReYogaBaseService::start(IOService *provider) {
-    if (!super::start(provider))
+    if (!ADDPR(startSuccess) || !super::start(provider))
         return false;
     setProperty("VersionInfo", kextVersion);
+    setProperty("BuildConfiguration", kDebugBuild ? "Debug" : "Release");
     // The app refuses firmware writes unless this matches its own release, so both must come from one build.
     const char *prerelease = xStringify(REYOGA_PRERELEASE_TAG);
     char release[48];

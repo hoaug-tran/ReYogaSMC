@@ -134,7 +134,7 @@ bool WMI::initialize() {
 
     iname = mDevice->getName();
     int bootArgument = 0;
-    firmwareTrace = PE_parse_boot_argn("-reytrace", &bootArgument, sizeof(bootArgument));
+    firmwareTrace = kDebugBuild || PE_parse_boot_argn("-reytrace", &bootArgument, sizeof(bootArgument));
     mData = OSDictionary::withCapacity(1);
     mEvent = OSDictionary::withCapacity(1);
 

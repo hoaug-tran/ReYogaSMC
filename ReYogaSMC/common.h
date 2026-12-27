@@ -29,6 +29,13 @@
         DriverLog::write("RYSMC - Info: %s::%s " str "\n", iname ? iname : "(null)", getName(), ##__VA_ARGS__);        \
     } while (0)
 
+// Debug builds turn on Lilu debug output and the bounded firmware call trace without boot arguments.
+#ifdef DEBUG
+constexpr bool kDebugBuild = true;
+#else
+constexpr bool kDebugBuild = false;
+#endif
+
 // Unsigned 32-bit mask helper; callers must supply a bit index below 32.
 #define BIT(nr) (1U << (nr))
 

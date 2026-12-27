@@ -642,7 +642,7 @@ private:
     inline bool probeVPC(IOService *provider) APPLE_KEXT_OVERRIDE {
         int bootArgument = 0;
         safeMode = PE_parse_boot_argn("-reysafe", &bootArgument, sizeof(bootArgument));
-        firmwareTrace = PE_parse_boot_argn("-reytrace", &bootArgument, sizeof(bootArgument));
+        firmwareTrace = kDebugBuild || PE_parse_boot_argn("-reytrace", &bootArgument, sizeof(bootArgument));
         bridgeDisabled = PE_parse_boot_argn("-reynobridge", &bootArgument, sizeof(bootArgument));
         vendorWMISupport = !safeMode && !PE_parse_boot_argn("-reynowmi", &bootArgument, sizeof(bootArgument));
 

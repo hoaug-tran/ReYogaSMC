@@ -1,12 +1,14 @@
 //  Created by Zhen on 7/29/20.
 //  Copyright © 2020 Zhen. All rights reserved.
 #include "ReYogaSMC.hpp"
+#include <Headers/kern_api.hpp>
 #include <IOKit/IOUserClient.h>
 
 OSDefineMetaClassAndStructors(ReYogaSMC, ReYogaBaseService);
 
 bool ADDPR(debugEnabled) = false;
 uint32_t ADDPR(debugPrintDelay) = 0;
+bool ADDPR(startSuccess) = false;
 
 // Configured ACPI thermal methods in deci-Kelvin use a distinct SMC converter;
 // ordinary preset methods below supply Celsius. Key labels are configuration keys,
@@ -166,6 +168,8 @@ bool ReYogaSMC::vsmcNotificationHandler(void *sensors, void *refCon, IOService *
 }
 
 IOService *ReYogaSMC::probe(IOService *provider, SInt32 *score) {
+    if (!ADDPR(startSuccess))
+        return nullptr;
     // The sensor personality must not reactivate EC reads in VPC safe mode.
     if (provider->getProperty("SafeMode") == kOSBooleanTrue)
         return nullptr;
@@ -334,12 +338,31 @@ EXPORT extern "C" kern_return_t ADDPR(kern_start)(kmod_info_t *, void *) {
     // IOKit starts service instances after the kext entry point returns.
     DriverLog::initialize();
     PE_parse_boot_argn("liludelay", &ADDPR(debugPrintDelay), sizeof(ADDPR(debugPrintDelay)));
-    ADDPR(debugEnabled) = checkKernelArgument("-vsmcdbg");
+    // Lilu applies the same rules as for its plugins: -reyoff or -liluoff disables the driver, and a
+    // macOS release newer than the last tested one needs -reybeta or -lilubetaall.
+    static const char *disableArguments[] = {"-reyoff"};
+    static const char *betaArguments[] = {"-reybeta"};
+    auto error = lilu.requestAccess();
+
+    if (error == LiluAPI::Error::NoError) {
+        error = lilu.shouldLoad(xStringify(PRODUCT_NAME), parseModuleVersion(xStringify(MODULE_VERSION)),
+                                LiluAPI::AllowNormal | LiluAPI::AllowInstallerRecovery | LiluAPI::AllowSafeMode,
+                                disableArguments, arrsize(disableArguments), nullptr, 0, betaArguments,
+                                arrsize(betaArguments), KernelVersion::BigSur, KernelVersion::Tahoe,
+                                ADDPR(debugEnabled));
+        lilu.releaseAccess();
+    }
+
+    ADDPR(startSuccess) = error == LiluAPI::Error::NoError;
+    ADDPR(debugEnabled) = kDebugBuild || checkKernelArgument("-liludbgall");
+
+    if (!ADDPR(startSuccess))
+        IOLog("RYSMC - Info: driver disabled for this boot (Lilu result %d)\n", static_cast<int>(error));
 
     return KERN_SUCCESS;
 }
 
 EXPORT extern "C" kern_return_t ADDPR(kern_stop)(kmod_info_t *, void *) {
-    // VirtualSMC retains submitted plugin storage for the kernel lifetime.
-    return KERN_FAILURE;
+    // VirtualSMC retains submitted plugin storage for the kernel lifetime; a disabled driver submitted none.
+    return ADDPR(startSuccess) ? KERN_FAILURE : KERN_SUCCESS;
 }

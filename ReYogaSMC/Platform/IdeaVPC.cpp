@@ -222,9 +222,11 @@ bool IdeaVPC::initVPC() {
     isPowerChanged();
     AlwaysLog("Boot stage: adapter state read");
 
-    int val[16] = {};
+    // Some IdeaPad brightness keys change the EC brightness without an ACPI event; this polls the
+    // VPC event register and turns brightness changes into key presses.
+    int bootArgument = 0;
 
-    if (PE_parse_boot_argn("-ideabr", val, sizeof(val))) {
+    if (PE_parse_boot_argn("-reyideabr", &bootArgument, sizeof(bootArgument))) {
         brightnessPoller = IOTimerEventSource::timerEventSource(
             this, OSMemberFunctionCast(IOTimerEventSource::Action, this, &IdeaVPC::brightnessAction));
 

@@ -25,14 +25,13 @@ void IdeaSMC::addVSMCKey() {
 
     const bool hasGameZone = sensorProvider && sensorProvider->getProperty("Game Zone");
     const bool hasFanMethod = sensorProvider && sensorProvider->getProperty("LenovoFanMethod") == kOSBooleanTrue;
-    char bootArgument[16];
+    int bootArgument = 0;
     const bool hasProviderSensors =
         sensorProvider &&
         (sensorProvider->getProperty("HardwareProfile") || sensorProvider->getProperty("Fan number") ||
          sensorProvider->getProperty("CPUTemp") || sensorProvider->getProperty("GPUTemp"));
 
-    if ((!hasGameZone && !hasProviderSensors) || PE_parse_boot_argn("-reynosmc", bootArgument, sizeof(bootArgument)) ||
-        PE_parse_boot_argn("-reynosensors", bootArgument, sizeof(bootArgument))) {
+    if ((!hasGameZone && !hasProviderSensors) || PE_parse_boot_argn("-reynosmc", &bootArgument, sizeof(bootArgument))) {
         super::addVSMCKey();
 
         return;

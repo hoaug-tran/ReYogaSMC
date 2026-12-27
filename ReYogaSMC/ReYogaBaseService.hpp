@@ -12,6 +12,11 @@
 #include "message.h"
 #include "WMI.h"
 
+/* Set once by kern_start when Lilu allows this boot (see -reyoff and -reybeta); every service refuses
+ * to probe or start otherwise. Lilu's plugin_start.hpp is not used because it declares its own service.
+ */
+extern bool ADDPR(startSuccess);
+
 /* Owns the VPC workloop, command gate and notification registrations.
  * Mutable hardware state is serialized on commandGate after start().
  * stop() rejects new work; user clients may retain the provider until free().
