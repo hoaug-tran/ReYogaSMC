@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 import importlib.util
 import pathlib
 import unittest
@@ -19,6 +20,17 @@ class FormatTests(unittest.TestCase):
         self.assertIn('use LF line endings', formatter.violations(b'x\r\n'))
         self.assertIn('missing final newline', formatter.violations(b'x'))
         self.assertIn('2: trailing whitespace', formatter.violations(b'x\ny \t\n'))
+
+    def test_sources_name_a_project_license_near_the_top(self):
+        self.assertIsNone(formatter.license_violation('#!/bin/bash\n# SPDX-License-Identifier: GPL-2.0-only\n'))
+        self.assertIsNone(formatter.license_violation('// SPDX-License-Identifier: GPL-2.0-or-later\n'))
+        self.assertEqual(
+            formatter.license_violation('// SPDX-License-Identifier: GPL-3.0-only\n'),
+            'unexpected license GPL-3.0-only',
+        )
+        late = '\n' * formatter.SPDX_LINES + '// SPDX-License-Identifier: GPL-2.0-only\n'
+        self.assertIn('missing SPDX-License-Identifier', formatter.license_violation(late))
+        self.assertIn('missing SPDX-License-Identifier', formatter.license_violation('import Foundation\n'))
 
 
 class BlockSpacingTests(unittest.TestCase):
