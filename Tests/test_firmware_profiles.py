@@ -106,12 +106,13 @@ class FirmwareProfilesTests(unittest.TestCase):
         self.assertIn("17aa:3a58", rendered)
         for token in ("verifiedWrites", "ecBase", "ecSize", "curvePointsMax"):
             self.assertNotIn(token, rendered)
-        self.assertIn('"17aa:3a58", 1, 0xFE00D400, true, 0x10},', rendered)
+        self.assertIn('"17aa:3a58", 1, 0xFE00D400, true, 0x10, 10, {{0, 17, 19, 22, 23, 26, 29, 35, 38, 45}, {0, 19, 20, 21, 24, 27, 30, 35, 38, 45}}, '
+                      '{{48, 54, 58, 62, 71, 76, 81, 90, 95, 127}, {0, 45, 51, 55, 59, 68, 72, 78, 87, 91}}, 0x0700},', rendered)
 
     def test_ec_fan_curve_is_optional_and_verified_only_with_hardware_evidence(self):
         plain = copy.deepcopy(self.profile)
         plain.pop("ec_fan_curve")
-        self.assertIn('"17aa:3a58", 0, 0x00000000, false, 0x10},', generator.render([plain]))
+        self.assertIn('"17aa:3a58", 0, 0x00000000, false, 0x10, 0, {{0}, {0}}, {{0}, {0}}, 0x0000},', generator.render([plain]))
         curve = self.profile["ec_fan_curve"]
         self.assertTrue(curve["verified_writes"])
         self.assertIn("Docs/legion-fan-control.md#hardware-results", curve["sources"])
@@ -129,6 +130,25 @@ class FirmwareProfilesTests(unittest.TestCase):
             {"verified_writes": True, "sources": ["https://github.com/johnfanv2/LenovoLegionLinux"]},
             {"verified_writes": True, "sources": ["Docs/missing.md#hardware-results"]},
             {"offsets": {"fan1": 0x140}},
+            {"firmware_speeds": {"fan1": [0, 17, 45]}},
+            {"firmware_speeds": {"fan1": [0, 17, 45], "fan2": [0, 45]}},
+            {"firmware_speeds": {"fan1": [0, 17, 45], "fan2": [0, 45, 19]}},
+            {"firmware_speeds": {"fan1": [0, 17, 61], "fan2": [0, 19, 45]}},
+            {"firmware_speeds": {"fan1": [0, 0, 0], "fan2": [0, 19, 45]}},
+            {"firmware_speeds": {"fan1": [1] * 11, "fan2": [1] * 11}},
+            {"firmware_speeds": {"fan1": [0, 17, 45.0], "fan2": [0, 19, 45]}},
+            {"firmware_cpu_celsius": {"upper": list(range(48, 58))}},
+            {"firmware_cpu_celsius": {"upper": list(range(48, 57)), "lower": list(range(40, 49))}},
+            {"firmware_cpu_celsius": {"upper": list(range(57, 47, -1)), "lower": [0] * 10}},
+            {"firmware_cpu_celsius": {"upper": list(range(48, 58)), "lower": list(range(49, 59))}},
+            {"firmware_cpu_celsius": {"upper": list(range(48, 57)) + [128], "lower": [0] * 10}},
+            {"firmware_point_counts": [8, 9]},
+            {"firmware_point_counts": [9, 8, 10]},
+            {"firmware_point_counts": [8, 8, 10]},
+            {"firmware_point_counts": [0, 10]},
+            {"firmware_point_counts": [10, 11]},
+            {"firmware_point_counts": "8,9,10"},
+            {"verified_writes": False},
         ]
         for change in cases:
             with self.subTest(change=change):
@@ -136,10 +156,11 @@ class FirmwareProfilesTests(unittest.TestCase):
                 bad["ec_fan_curve"].update(change)
                 with self.assertRaisesRegex(ValueError, "ec_fan_curve"):
                     generator.render([bad])
-        missing = copy.deepcopy(self.profile)
-        missing["ec_fan_curve"].pop("verified_writes")
-        with self.assertRaisesRegex(ValueError, "ec_fan_curve"):
-            generator.render([missing])
+        for key in ("verified_writes", "firmware_cpu_celsius", "firmware_point_counts"):
+            missing = copy.deepcopy(self.profile)
+            missing["ec_fan_curve"].pop(key)
+            with self.assertRaisesRegex(ValueError, "ec_fan_curve"):
+                generator.render([missing])
         not_object = copy.deepcopy(self.profile)
         not_object["ec_fan_curve"] = "legion-gen6"
         with self.assertRaisesRegex(ValueError, "ec_fan_curve"):
@@ -149,10 +170,12 @@ class FirmwareProfilesTests(unittest.TestCase):
         self.assertEqual(self.profile["fan_full_speed"]["thermal_modes"], ["custom"])
         both = copy.deepcopy(self.profile)
         both["fan_full_speed"]["thermal_modes"] = ["performance", "custom"]
-        self.assertIn('true, 0x14},', generator.render([both]))
+        self.assertIn('true, 0x14, 10, {{0, 17,', generator.render([both]))
+        # The firmware table's CPU thresholds follow its speeds, upper row first.
+        self.assertIn('45}}, {{48, 54, 58, 62, 71, 76, 81, 90, 95, 127}, {0, 45, 51,', generator.render([both]))
         plain = copy.deepcopy(self.profile)
         plain.pop("fan_full_speed")
-        self.assertIn('true, 0x00},', generator.render([plain]))
+        self.assertIn('true, 0x00, 10, {{0, 17,', generator.render([plain]))
         self.assertIn("kFullSpeedModeCustom = 0x10,", generator.render([plain]))
         cases = [
             {"thermal_modes": []},

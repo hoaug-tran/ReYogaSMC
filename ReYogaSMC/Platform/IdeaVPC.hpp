@@ -293,6 +293,10 @@ private:
      * pending in the EC, and FanFullSpeed is published as off.
      */
     bool reapplyFanFullSpeed();
+    /* Publishes FanFullSpeedThermalModes, the SmartFanMode values the profile lists for Full
+     * Speed, so the app offers it only there. Absent when the profile sets no limit.
+     */
+    void publishFullSpeedModes();
 
     /* True when Game Zone can drive full speed; gameZoneCooling reports whether WMAA
      * SetFanCooling may be used in addition to LENOVO_FAN_METHOD.
@@ -321,6 +325,13 @@ private:
 
     static constexpr const char *kUnsupportedManualFanReason =
         "Manual fan speed and custom fan curve control is unsupported on this firmware; use firmware thermal profiles or WMI full-speed mode where supported";
+    // An earlier session left a pinned EC table the profile has no firmware table of its size for.
+    // Firmware loads its own table on a power mode change; the backend is selected again when the
+    // driver starts. The first reason follows a top-speed write, the second a write that failed.
+    static constexpr const char *kPinnedLeftoverTopSpeedReason =
+        "EC fan table was left by an earlier session; fans run at top speed until you switch the power mode, then restart macOS";
+    static constexpr const char *kPinnedLeftoverReason =
+        "EC fan table was left by an earlier session; switch the power mode once, then restart macOS";
 
     /* Select the Custom Curve backend and publish the fan protocol it supports. */
     void syncLegionFanCapability();
@@ -341,8 +352,12 @@ private:
     bool fanCurveDualFan{false};
     // Static reason published while no backend is available.
     const char *fanCurveReason{nullptr};
-    // Owned workloop timer; restores firmware control when the app stops renewing a curve.
+    /* Owned workloop timer. It runs while the driver holds fan control firmware must get back: it
+     * restores firmware control when the app stops renewing a curve, steps a pinned EC table and
+     * retries a restore that failed. Armed is set while a timeout is pending.
+     */
     IOTimerEventSource *fanCurveWatchdog{nullptr};
+    bool fanCurveWatchdogArmed{false};
     ReYogaControl::ThinkFanLease fanCurveLease{};
     // Applied level per fan: 0 is firmware control, otherwise 1-7 or full speed (0x47).
     // Table backends use only fanCurveLevel[0].
@@ -359,9 +374,88 @@ private:
     IOMemoryMap *ecFanMap{nullptr};
     volatile UInt8 *ecFanWindow{nullptr};
     // EC table the firmware loaded for its current power mode, and the table last written.
+    /* Writes the profile's firmware table of current's size back when an earlier session left
+     * current raised above it or pinned. Called with a freshly read table before any curve write in
+     * this session. A pinned table of a size with no recorded firmware table gets the firmware
+     * table's top speeds instead; then false, with reason set, and the backend stays unavailable.
+     */
+    bool restoreLeftoverECTable(const LegionFan::ECCurve &current, const char **reason);
+    /* Publishes FanCurveECTable, the table the EC holds now, when it changes. Telemetry calls it
+     * so diagnostics show what firmware loads on a power mode change, with or without a curve.
+     */
+    void publishLiveECTable();
+    char ecLiveTableText[256]{};
+    /* Publishes FanCurveECState, the EC's raw SPMO byte, current point, internal levels, target and
+     * running speeds, measured RPM, temperature inputs, update counters and the DSDT's adapter, power
+     * protection, throttle and thermal level bytes, when it changes. Read only; detailed logging
+     * records it so the seconds before an EC power-off are on disk.
+     */
+    void publishLiveECState();
+    char ecLiveStateText[192]{};
     LegionFan::ECCurve ecFactoryCurve{};
+    // SmartFan mode read when ecFactoryCurve was captured; 0 while the table may belong to the
+    // previous mode, which firmware replaces about a second after a mode change.
+    UInt32 ecFactoryProfile{0};
+    /* Takes a table the firmware loaded as the base and publishes it with its SmartFan mode. */
+    void captureFirmwareTable(const LegionFan::ECCurve &table);
     LegionFan::ECCurve ecWrittenCurve{};
     bool ecCurveModified{false};
+    // Per-point levels of the active row-table curve; used while ecRowTable is set.
+    bool ecRowTable{false};
+    uint8_t ecRowLevels[LegionFan::kECPoints]{};
+    /* The CPU, GPU and sensor points the EC would run with the firmware's thresholds, tracked in
+     * software while the written table pins the EC's own CPU point to the last point
+     * (LegionFan::kPinnedCPUCelsius). Started from the EC's own points when the first table is written.
+     */
+    uint8_t ecSensorPoints[LegionFan::ECv0::kFanLevelCount]{};
+    // Point pinnedECTable last pinned the table at: the highest of ecSensorPoints.
+    uint8_t ecPinnedPoint{0};
+    // Level FanCurveRunningLevel publishes: the row-table level at the pinned point, 0 when absent.
+    UInt8 ecRunningLevel{0};
+    /* Fan ramp selected through FanCurveRamp: LegionFan::kRampFastest to kRampSlowest, or 0 for the
+     * firmware's own. It is written only while the driver's table runs; firmware control puts the
+     * firmware's rows back.
+     */
+    UInt8 ecRampTarget{0};
+    // Both ramp rows as the firmware left them, read before the first ramp write of a curve.
+    UInt8 ecFirmwareRamp[2][LegionFan::kECPoints]{};
+    bool ecRampWritten{false};
+    /* Writes both ramp rows and reads them back; false when the EC is locked or kept other values. */
+    bool writeECRamp(const UInt8 (&rows)[2][LegionFan::kECPoints]);
+    /* Holds the selected ramp on the active points of the driver's table; 0 restores the firmware's. */
+    void keepECRamp(unsigned points);
+    /* Puts the firmware's ramp rows back once the driver has written its own. */
+    void restoreECRamp();
+    /* Publishes FanCurveRunningLevel when it changes; 0 removes it. */
+    void publishRunningLevel(UInt8 level);
+    /* The pinned table for level on fan 1, or the row-table levels: the firmware table raised to
+     * the level, flattened to the speed of the highest sensor point after each moves with its
+     * temperature. False when the level has no speed.
+     */
+    bool pinnedECTable(UInt8 level, LegionFan::ECCurve &out);
+    /* The watchdog calls it every period: while the EC holds the driver's pinned table, moves the
+     * software sensor points with their temperatures and writes the new point's speed when it changes.
+     * A table or power mode the driver did not write that reads the same for two periods, as after
+     * a power profile change, gets the held level committed again, so a manual level keeps running
+     * in the new profile the way a curve does, instead of leaving the fans to firmware while the
+     * driver reports it.
+     */
+    void stepPinnedECTable();
+    // Last table stepPinnedECTable read that differed from ecWrittenCurve in rows or power mode;
+    // valid while ecForeignSeen.
+    LegionFan::ECCurve ecForeignCurve{};
+    bool ecForeignSeen{false};
+    /* Diagnostics only, called by stepPinnedECTable: logs once when a running fan's tachometer and
+     * the EC temperature inputs repeat for kECUnchangedLogTicks periods, which suggests the EC
+     * stopped updating them. Changes nothing.
+     */
+    void watchECReadings();
+    // Fan 1 and fan 2 RPM bytes, then the CPU and GPU temperature inputs.
+    static constexpr unsigned kECReadingBytes = 6;
+    // One minute of watchdog periods.
+    static constexpr unsigned kECUnchangedLogTicks = 60;
+    UInt8 ecReadings[kECReadingBytes]{};
+    unsigned ecUnchangedTicks{0};
     // Firmware full speed engaged by the curve; the curve owns turning it off.
     bool curveFullSpeed{false};
     // Thermal mode in which firmware ignored curve full speed; it is not sent again in that mode.
@@ -382,14 +476,17 @@ private:
      */
     bool readECCurve(LegionFan::ECCurve &curve, const char **cause);
 
-    /* Write changed speed bytes without breaking monotonic order, then read them back.
-     * Nothing is written unless the EC still holds a table for curve's power mode and
-     * point count. cause receives a static explanation on failure.
+    /* Write changed speed bytes without breaking monotonic order, then the CPU thresholds, and
+     * read them back. Nothing is written unless the EC still holds a table for curve's power mode
+     * and point count. cause receives a static explanation on failure.
      */
-    bool writeECSpeeds(const LegionFan::ECCurve &curve, const char **cause);
+    bool writeECTable(const LegionFan::ECCurve &curve, const char **cause);
 
     /* Publish the captured firmware fan table for diagnostics, or remove it. */
     void publishFanCurveTable();
+    /* Diagnostics: the last table firmware loaded in each EC power mode, so one export after
+     * cycling the modes records every mode's own table. */
+    void recordFirmwareTable(const LegionFan::ECCurve &table);
 
     /* Gate-only: drive both fans to levels (0 restores firmware control) on the
      * selected backend. On failure firmware recovery is attempted and kept pending.
@@ -405,13 +502,27 @@ private:
      */
     bool syncCurveFullSpeed(UInt8 level);
 
-    /* Gate-only: restore firmware control for every fan the curve changed. */
+    /* Gate-only: restore firmware control for every fan the curve changed. A restore that fails stays
+     * pending and the watchdog retries it.
+     */
     bool restoreFanCurve();
+
+    /* Gate-only: arm the watchdog while the driver holds fan control. When it cannot be armed nothing
+     * would step a pinned table or retry a restore, so firmware control is restored at once; false then.
+     */
+    bool superviseFanCurve();
+
+    /* Whether no curve level, table write, curve full speed or pending restore is left for firmware
+     * to take back.
+     */
+    bool fanCurveReturned() const;
 
     /* Gate-only fan request: RPM query, Auto, or a curve level. */
     IOReturn accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3]);
 
-    /* Watchdog action: restore firmware control for fans whose lease expired. */
+    /* Watchdog action: restore firmware control for fans whose lease expired, retry a pending
+     * restore and step a pinned EC table; skipped while firmware is asleep.
+     */
     void expireFanCurve(OSObject *owner, IOTimerEventSource *timer);
 
     /* Merge a discovered WMI provider's bounded physical fan count; table instances
@@ -450,6 +561,8 @@ private:
 
     /* Restore only fans marked modified, using the provider that applied control. */
     void restorePlatformFans() APPLE_KEXT_OVERRIDE;
+    /* Returns fans, Full Speed and CPU power limits to firmware before shutdown or restart. */
+    void prepareForShutdownGated() APPLE_KEXT_OVERRIDE;
 
     /* Initialize backend control state after discovery, without speculative writes. */
     void initPlatformControls() APPLE_KEXT_OVERRIDE;

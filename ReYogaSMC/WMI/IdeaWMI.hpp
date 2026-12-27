@@ -150,7 +150,9 @@ enum {
     GAME_ZONE_WMI_SET_INTELLIGENT_SUB_MODE = 0x39,
     GAME_ZONE_WMI_GET_INTELLIGENT_SUB_MODE = 0x3A,
     // Number of AI Engine sub-modes; firmware without the AI Engine does not implement it.
-    GAME_ZONE_WMI_GET_LEARNING_PROFILE_COUNT = 0x3D
+    GAME_ZONE_WMI_GET_LEARNING_PROFILE_COUNT = 0x3D,
+    // IsACFitForOC: 1 when a full-power adapter is connected (GKCN returns ACTY() == 1).
+    GAME_ZONE_WMI_GET_AC_FIT_FOR_OC = 0x3E
 };
 
 // Game Zone Smart Fan thermal modes (GetSmartFanMode). Other Mode attribute IDs use the same values
@@ -164,7 +166,6 @@ static constexpr UInt32 kGameZoneThermalModeCustom = 0xFF;
 // CPU power limits, in watts. IdeaVPC indexes them 0 = boost, 1 = sustained. CapData01 names them by
 // feature ID; the legacy CPU method (LENOVO_CPU_METHOD, WMB3) by getter and setter method IDs. GKCN
 // WMB3 passes the setter value to ALIB function 0x0C as parameter 7 (boost) or 5 (sustained), in mW.
-static constexpr unsigned kCPUPowerLimitCount = 2;
 static constexpr UInt8 kOtherModeFeatureCPUBoost = 0x01;
 static constexpr UInt8 kOtherModeFeatureCPUSustained = 0x02;
 static constexpr UInt32 kCPUMethodGetBoost = 3;
@@ -372,6 +373,8 @@ class IdeaWMIGameZone : public ReYogaWMI {
     UInt32 smartFanEvent{0xe3};
     UInt32 thermalEvent{0xe4};
     UInt32 chargeEvent{0xe5};
+    // Fan discovery read Game Zone 8/9 because method 7 and Other Mode failed.
+    bool gameZoneFanSpeed{false};
 
 public:
     bool hasFanMethod{false};

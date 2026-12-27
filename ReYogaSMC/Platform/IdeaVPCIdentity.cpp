@@ -300,8 +300,41 @@ void IdeaVPC::initNativeProfile() {
 
     if (profileFanCount > 0)
         setProperty("Fan number", profileFanCount, 32);
+    publishFullSpeedModes();
     AlwaysLog("Profile identified: id=%s machine=%s bios=%s fans=%u", candidate->id, identity.machine, identity.bios,
               profileFanCount);
+}
+
+void IdeaVPC::publishFullSpeedModes() {
+    if (!nativeProfile || !nativeProfile->fullSpeedModeMask) {
+        removeProperty("FanFullSpeedThermalModes");
+
+        return;
+    }
+    static constexpr UInt32 modes[] = {kGameZoneThermalModeQuiet, kGameZoneThermalModeBalanced,
+                                       kGameZoneThermalModePerformance, kGameZoneThermalModeExtreme,
+                                       kGameZoneThermalModeCustom};
+    OSArray *list = OSArray::withCapacity(sizeof(modes) / sizeof(modes[0]));
+
+    if (!list) {
+        removeProperty("FanFullSpeedThermalModes");
+
+        return;
+    }
+
+    for (const UInt32 mode : modes) {
+        if (!fullSpeedAllowedInMode(mode))
+            continue;
+        OSNumber *number = OSNumber::withNumber(mode, 32);
+
+        if (number != nullptr) {
+            list->setObject(number);
+            number->release();
+        }
+    }
+
+    setProperty("FanFullSpeedThermalModes", list);
+    list->release();
 }
 
 void IdeaVPC::syncLegionFanCapability() {
@@ -424,6 +457,8 @@ bool IdeaVPC::examineWMI(IOService *provider) {
             mergeWMIFanCount(provider);
             copyFanBounds(provider);
             updateAll();
+            // The backend was chosen before WMI attached; Game Zone fan targets and tables come first.
+            syncLegionFanCapability();
         }
     } else if (feature && feature->isEqualTo("Other Mode")) {
         wmio = OSDynamicCast(IdeaWMIOtherMode, provider);
@@ -431,6 +466,8 @@ bool IdeaVPC::examineWMI(IOService *provider) {
         if (wmio) {
             mergeWMIFanCount(provider);
             copyFanBounds(provider);
+            // The backend was chosen before WMI attached; Other Mode fan targets come first.
+            syncLegionFanCapability();
             updateTelemetry();
             updateFeatureStatus();
         }

@@ -703,6 +703,27 @@ IOReturn IdeaVPC::setPowerState(unsigned long state, IOService *device) {
         &state, device);
 }
 
+void IdeaVPC::prepareForShutdownGated() {
+    telemetryAwake = false;
+
+    if (telemetryPoller)
+        telemetryPoller->cancelTimeout();
+
+    if (brightnessPoller)
+        brightnessPoller->cancelTimeout();
+    restorePlatformFans();
+
+    // Full Speed the user turned on is kept across sleep, but the EC would keep it after a restart.
+    if (getProperty(fullFanPrompt) == kOSBooleanTrue) {
+        if (applyFanFullSpeed(false))
+            setProperty(fullFanPrompt, false);
+        else
+            AlwaysLog("Full speed off before shutdown failed");
+    }
+
+    restorePowerLimits();
+}
+
 IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
     if (stopping)
         return kIOPMAckImplied;

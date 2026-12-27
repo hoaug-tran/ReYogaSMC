@@ -17,6 +17,7 @@
 // The wire protocol and the EC transaction layer must agree on the shared request values.
 static_assert(kRYSMCFanQueryRPM == ReYogaControl::kThinkFanQueryRPM, "Fan query sentinel mismatch");
 static_assert(kRYSMCFanCurveFullSpeed == ReYogaControl::kThinkFanLevelFullSpeed, "Full-speed level mismatch");
+static_assert(kRYSMCFanCurveRowTable == ReYogaControl::kThinkFanCurveRowTableFlag, "Row-table flag mismatch");
 
 OSDefineMetaClassAndStructors(ReYogaSMCUserClient, IOUserClient)
 
@@ -291,7 +292,10 @@ IOReturn ReYogaSMCUserClient::thinkFanGated(UInt64 fan, UInt64 request, UInt8 *o
     }
 
     if (mode == FanRequestMode::Watchdog) {
-        if (!ReYogaControl::validThinkFanCurveLevel(static_cast<UInt32>(request))) {
+        const auto curveRequest = static_cast<UInt32>(request);
+
+        if (!ReYogaControl::validThinkFanCurveLevel(curveRequest) &&
+            !ReYogaControl::validThinkFanCurveRowTable(curveRequest)) {
             return kIOReturnBadArgument;
         }
     } else if (request != kRYSMCFanQueryRPM && !ReYogaControl::validThinkFanLevel(static_cast<UInt32>(request))) {

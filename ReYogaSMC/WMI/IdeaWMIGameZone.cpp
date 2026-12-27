@@ -81,6 +81,9 @@ bool IdeaWMIGameZone::runGameZoneCommand(UInt32 query, UInt32 value) {
 }
 
 bool IdeaWMIGameZone::getFanSpeed(UInt32 fanId, UInt32 *result) {
+    if (!result)
+        return false;
+
     if (!hasFanMethod)
         return getOtherModeFanSpeed(fanId, result);
     IOReturn ret;
@@ -91,7 +94,13 @@ bool IdeaWMIGameZone::getFanSpeed(UInt32 fanId, UInt32 *result) {
     ret = YWMI->evaluateInteger(LENOVO_FAN_METHOD, 0, 7, result, in, true);
     OSSafeReleaseNULL(in);
 
-    if (ret == kIOReturnSuccess && result && *result < ReYogaControl::kMaxValidFanRPM)
+    if (ret == kIOReturnSuccess && *result < ReYogaControl::kMaxValidFanRPM)
+        return true;
+
+    // Discovery fell back to Game Zone 8/9 when method 7 failed; keep reading the source it verified.
+    if (gameZoneFanSpeed &&
+        getGameZoneData(fanId == 0 ? GAME_ZONE_WMI_GET_FAN_ONE : GAME_ZONE_WMI_GET_FAN_TWO, result) &&
+        *result < ReYogaControl::kMaxValidFanRPM)
         return true;
 
     return getOtherModeFanSpeed(fanId, result);
@@ -512,6 +521,7 @@ void IdeaWMIGameZone::processWMI() {
     // 10 to 15 instances for operating points), not physical fan count. We verify actual
     // fan readability before claiming fan telemetry.
     fanCount = 0;
+    gameZoneFanSpeed = false;
 
     if (hasFanMethod && getFanSpeed(0, &result)) {
         setProperty("Fan1Speed", result, 32);
@@ -524,6 +534,7 @@ void IdeaWMIGameZone::processWMI() {
         }
     } else if (getGameZoneData(GAME_ZONE_WMI_GET_FAN_NUM, &result) && result > 0 && result <= 2) {
         fanCount = result;
+        gameZoneFanSpeed = true;
 
         if (getGameZoneData(GAME_ZONE_WMI_GET_FAN_ONE, &result))
             setProperty("Fan1Speed", result, 32);
@@ -531,6 +542,7 @@ void IdeaWMIGameZone::processWMI() {
         if (fanCount > 1 && getGameZoneData(GAME_ZONE_WMI_GET_FAN_TWO, &result))
             setProperty("Fan2Speed", result, 32);
     } else if (getGameZoneData(GAME_ZONE_WMI_GET_FAN_ONE, &result)) {
+        gameZoneFanSpeed = true;
         setProperty("Fan1Speed", result, 32);
 
         if (getGameZoneData(GAME_ZONE_WMI_GET_FAN_TWO, &result)) {

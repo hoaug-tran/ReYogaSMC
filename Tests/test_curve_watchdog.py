@@ -51,7 +51,7 @@ struct ThinkVPC : OSObject {
     IOTimerEventSource timer; IOTimerEventSource *thinkFanWatchdog=&timer;
     Gate gate{this}; Gate *commandGate=&gate;
     ReYogaControl::ThinkFanLease thinkFanLease;
-    bool safe=false, dual=true, inactive=false, fail=false, think=true, stopping=false, curveSupported=true;
+    bool safe=false, dual=true, inactive=false, fail=false, think=true, stopping=false, curveSupported=true, awake=true;
     unsigned failMask=0;
     unsigned levels[2]{0x84,0x84}, writes=0, warnings=0;
     void *metaCast(const char *) { return think ? this : nullptr; }
@@ -59,6 +59,7 @@ struct ThinkVPC : OSObject {
         return (!strcmp(key,"SafeMode") ? safe : !strcmp(key,"ThinkFanCurveVersion") ? curveSupported : dual) ? kOSBooleanTrue : nullptr;
     }
     bool isInactive() { return inactive; }
+    bool isFirmwareAwake() const { return awake; }
     void setProperty(const char *, const char *) { ++warnings; }
     void removeProperty(const char *key) { if (!strcmp(key,"ThinkFanCurveVersion")) curveSupported=false; }
     IOReturn accessThinkFanGated(unsigned fan, unsigned target, UInt8 *) {
@@ -139,6 +140,16 @@ int main() {
     assert(!pending.curveSupported && pending.thinkFanLease.deadline[0]==0);
     assert(pending.thinkFanLease.deadline[1]!=0 && pending.timer.arms==2);
     assert(pending.accessPlatformFanCurve(0,4,output)==kIOReturnUnsupported);
+
+    // Asleep: an expired lease keeps the watchdog armed without touching the EC.
+    ThinkVPC asleep; nowMS=40000;
+    assert(asleep.accessPlatformFanCurve(0,4,output)==0 && asleep.writes==1);
+    asleep.awake=false; nowMS=47000;
+    asleep.expireThinkFanCurve(nullptr,nullptr);
+    assert(asleep.writes==1 && asleep.thinkFanLease.active() && asleep.timer.arms==2);
+    asleep.timer.status=kIOReturnNoResources;
+    asleep.expireThinkFanCurve(nullptr,nullptr);
+    assert(asleep.writes==1 && asleep.thinkFanLease.active() && !asleep.curveSupported);
 }
 '''.replace('// PRODUCTION', '\n'.join(bodies))
         with tempfile.TemporaryDirectory() as directory:

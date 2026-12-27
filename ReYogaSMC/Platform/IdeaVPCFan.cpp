@@ -4,6 +4,9 @@
 #include "SensorDescriptors.hpp"
 #include "../WMI/IdeaWMI.hpp"
 
+static_assert(LegionFan::kECPoints == ReYogaControl::kThinkFanCurveRows,
+              "A row-table curve request carries one level per EC fan-table point");
+
 void IdeaVPC::initPlatformControls() {
     fanCurveWatchdog = IOTimerEventSource::timerEventSource(
         this, OSMemberFunctionCast(IOTimerEventSource::Action, this, &IdeaVPC::expireFanCurve));
@@ -94,11 +97,82 @@ IdeaVPC::FanCurveBackend IdeaVPC::selectFanCurveBackend(const char **reason) {
         return FanCurveBackend::none;
     }
 
-    ecFactoryCurve = curve;
+    // A pinned table is never the firmware's own, so it is not taken as the base.
+    if (!LegionFan::pinnedCurve(curve))
+        captureFirmwareTable(curve);
+
+    if (!restoreLeftoverECTable(curve, reason)) {
+        unmapECFanWindow();
+
+        return FanCurveBackend::none;
+    }
+
     // Both fans follow one table indexed by a single temperature point, so one level drives both.
     fanCurveDualFan = false;
 
     return FanCurveBackend::ecTable;
+}
+
+bool IdeaVPC::restoreLeftoverECTable(const LegionFan::ECCurve &current, const char **reason) {
+    const bool pinned = LegionFan::pinnedCurve(current);
+    LegionFan::ECCurve firmware{};
+    const bool known =
+        nativeProfile && LegionFan::firmwareTableAt(nativeProfile->ecFirmwareSpeeds, nativeProfile->ecFirmwareCPUCelsius,
+                                                    nativeProfile->ecFirmwareSpeedCount,
+                                                    nativeProfile->ecFirmwarePointCounts, current.points, firmware);
+
+    if (!pinned && (!known || !(LegionFan::raisedAbove(current, firmware.speed, firmware.points) ||
+                                LegionFan::driverLeftover(current, firmware))))
+        return true;
+    const char *cause = nullptr;
+
+    if (!known) {
+        // No firmware table of this size was recorded, so its thresholds cannot be written back. The
+        // pinned thresholds hold the EC on its last point; the firmware table's top speeds there keep
+        // the fans cooling until a power mode change loads a firmware table. As in pinCurve, the pass
+        // points keep the firmware's lower speeds and the last point the firmware's upper threshold.
+        const unsigned count = nativeProfile ? nativeProfile->ecFirmwareSpeedCount : 0;
+        LegionFan::ECCurve top = current;
+
+        for (unsigned i = 0; count && i < current.points; ++i) {
+            for (unsigned fan = 0; fan < 2; ++fan) {
+                const uint8_t highest = nativeProfile->ecFirmwareSpeeds[fan][count - 1];
+                const uint8_t own = nativeProfile->ecFirmwareSpeeds[fan][i];
+                top.speed[fan][i] = i < LegionFan::kPinnedPassPoints && own < highest ? own : highest;
+            }
+        }
+
+        if (count && current.points > 0)
+            top.upper[current.points - 1] = nativeProfile->ecFirmwareCPUCelsius[0][count - 1];
+
+        const bool written = count && writeECTable(top, &cause);
+        AlwaysLog("EC fan table was left pinned at %u points with no firmware table of that size; top speed %s",
+                  current.points, written ? "written" : (cause ? cause : "unknown"));
+        *reason = written ? kPinnedLeftoverTopSpeedReason : kPinnedLeftoverReason;
+
+        return false;
+    }
+
+    // EC RAM keeps a written table across restarts, so a raised, pinned or partly pinned table found
+    // here was left by an earlier session. The profile's firmware table becomes the base and is written back.
+    firmware.powerMode = current.powerMode;
+    ecFactoryCurve = firmware;
+    ecFactoryProfile = 0;
+    ecWrittenCurve = current;
+    ecCurveModified = true;
+
+    if (writeECTable(firmware, &cause)) {
+        ecCurveModified = false;
+        AlwaysLog("EC fan table was left %s; firmware table restored", pinned ? "pinned" : "modified");
+    } else {
+        fanCurveRestorePending = true;
+        AlwaysLog("EC fan table was left %s; restore failed: %s", pinned ? "pinned" : "modified", cause);
+        superviseFanCurve();
+    }
+
+    publishFanCurveTable();
+
+    return true;
 }
 
 bool IdeaVPC::mapECFanWindow(const char **reason) {
@@ -140,6 +214,7 @@ bool IdeaVPC::mapECFanWindow(const char **reason) {
 }
 
 void IdeaVPC::unmapECFanWindow() {
+    restoreECRamp();
     ecFanWindow = nullptr;
     OSSafeReleaseNULL(ecFanMap);
     publishFanCurveTable();
@@ -196,42 +271,63 @@ bool IdeaVPC::readECCurve(LegionFan::ECCurve &curve, const char **cause) {
     return true;
 }
 
-bool IdeaVPC::writeECSpeeds(const LegionFan::ECCurve &curve, const char **cause) {
+bool IdeaVPC::writeECTable(const LegionFan::ECCurve &curve, const char **cause) {
     LegionFan::ECCurve current{};
 
     if (!readECCurve(current, cause))
         return false;
 
-    // A different mode or point count means the firmware loaded another table; speeds
-    // derived from the previous one must not be written into it.
+    // A mode or point count that changed after the caller read the table may come with a
+    // firmware load; nothing is written until the caller has read the new table.
     if (current.powerMode != curve.powerMode || current.points != curve.points) {
         *cause = "EC loaded a different fan table";
 
         return false;
     }
 
-    const UInt32 bases[2] = {LegionFan::ECv0::kFan1Speed, LegionFan::ECv0::kFan2Speed};
+    // Curve commits repeat while a curve runs; an unchanged table is not touched.
+    if (LegionFan::sameTable(current, curve))
+        return true;
 
-    // Raise from the last point down, then lower from the first point up, so the table
-    // the EC reads stays non-decreasing after every single-byte write.
-    for (unsigned fan = 0; fan < 2; ++fan) {
+    namespace EC = LegionFan::ECv0;
+    struct Row {
+        UInt32 base;
+        const uint8_t *values;
+    };
+
+    // LegionFanControl writes only the table rows; the EC's point, sensor points and update
+    // counters stay the EC's own. Each row is raised from the last point down, then lowered from
+    // the first point up, so every row the EC reads stays non-decreasing after each single-byte
+    // write, and an interrupted write leaves a table the next read accepts. Speeds go first, so any
+    // point the thresholds move the EC to already has its speed. A point's upper threshold rises
+    // before its lower one and falls after it, so the lower one never passes it.
+    auto moveRows = [&](const Row (&rows)[2]) {
         for (unsigned i = curve.points; i-- > 0;) {
-            if (ecFanWindow[bases[fan] + i] < curve.speed[fan][i])
-                ecFanWindow[bases[fan] + i] = curve.speed[fan][i];
+            for (const Row &row : rows) {
+                if (ecFanWindow[row.base + i] < row.values[i])
+                    ecFanWindow[row.base + i] = row.values[i];
+            }
         }
 
         for (unsigned i = 0; i < curve.points; ++i) {
-            if (ecFanWindow[bases[fan] + i] > curve.speed[fan][i])
-                ecFanWindow[bases[fan] + i] = curve.speed[fan][i];
+            for (unsigned r = 2; r-- > 0;) {
+                if (ecFanWindow[rows[r].base + i] > rows[r].values[i])
+                    ecFanWindow[rows[r].base + i] = rows[r].values[i];
+            }
         }
-    }
+    };
+
+    const Row speeds[2] = {{EC::kFan1Speed, curve.speed[0]}, {EC::kFan2Speed, curve.speed[1]}};
+    const Row thresholds[2] = {{EC::kCPUUpper, curve.upper}, {EC::kCPULower, curve.lower}};
+    moveRows(speeds);
+    moveRows(thresholds);
 
     LegionFan::ECCurve readback{};
 
     if (!readECCurve(readback, cause))
         return false;
 
-    if (readback.powerMode != curve.powerMode || !LegionFan::sameSpeeds(readback, curve)) {
+    if (readback.powerMode != curve.powerMode || !LegionFan::sameTable(readback, curve)) {
         *cause = "EC fan table readback differs from the write";
 
         return false;
@@ -240,19 +336,14 @@ bool IdeaVPC::writeECSpeeds(const LegionFan::ECCurve &curve, const char **cause)
     return true;
 }
 
-void IdeaVPC::publishFanCurveTable() {
-    if (fanCurveBackend != FanCurveBackend::ecTable || !ecFanWindow) {
-        removeProperty("FanCurveFirmwareTable");
-
-        return;
-    }
-
-    // Diagnostics: the firmware table the curve levels are derived from, as the EC loaded it.
-    const LegionFan::ECCurve &table = ecFactoryCurve;
+// Diagnostics text for an EC fan table: power mode, point count, per-fan speeds in 100 RPM and
+// the CPU thresholds in degrees Celsius.
+static void formatECCurve(const LegionFan::ECCurve &table, char (&text)[256]) {
     static const char *const labels[4] = {" fan1=%u", " fan2=%u", " cpuUpper=%u", " cpuLower=%u"};
     const uint8_t *const rows[4] = {table.speed[0], table.speed[1], table.upper, table.lower};
-    char text[256];
+    const unsigned points = table.points < LegionFan::kECPoints ? table.points : LegionFan::kECPoints;
     size_t length = 0;
+    text[0] = '\0';
 
     auto append = [&](const char *format, unsigned value) {
         if (length >= sizeof(text))
@@ -265,14 +356,164 @@ void IdeaVPC::publishFanCurveTable() {
     append(" points=%u", table.points);
 
     for (unsigned row = 0; row < 4; ++row) {
-        for (unsigned i = 0; i < table.points; ++i)
+        for (unsigned i = 0; i < points; ++i)
             append(i ? ",%u" : labels[row], rows[row][i]);
     }
+}
 
+void IdeaVPC::recordFirmwareTable(const LegionFan::ECCurve &table) {
+    static constexpr unsigned kRecordedModes = 4;
+
+    if (table.powerMode >= kRecordedModes)
+        return;
+    char key[32];
+    char text[256];
+    snprintf(key, sizeof(key), "FanCurveFirmwareTableMode%u", table.powerMode);
+    formatECCurve(table, text);
+    setProperty(key, text);
+}
+
+void IdeaVPC::publishFanCurveTable() {
+    if (fanCurveBackend != FanCurveBackend::ecTable || !ecFanWindow) {
+        removeProperty("FanCurveFirmwareTable");
+        removeProperty("FanCurveRowTable");
+        removeProperty("FanCurveFirmwarePoints");
+        removeProperty("FanCurveFirmwareProfile");
+
+        return;
+    }
+
+    // Diagnostics: the firmware table the curve levels are derived from, as the EC loaded it.
+    char text[256];
+    formatECCurve(ecFactoryCurve, text);
     setProperty("FanCurveFirmwareTable", text);
+    setProperty("FanCurveRowTable", true);
+
+    // The firmware curve as entry temperature and level pairs, for the app to offer it as a curve
+    // and to place row-table levels on the EC's own temperature points.
+    LegionFan::FirmwarePoint points[LegionFan::kECPoints];
+    const unsigned count = LegionFan::firmwarePoints(ecFactoryCurve, points);
+    auto pairs = count && ecFactoryProfile ? OSArray::withCapacity(count * 2) : nullptr;
+
+    if (!pairs) {
+        removeProperty("FanCurveFirmwarePoints");
+        removeProperty("FanCurveFirmwareProfile");
+
+        return;
+    }
+
+    for (unsigned i = 0; i < count; ++i) {
+        const UInt32 values[2] = {points[i].entryCelsius, points[i].level};
+
+        for (const UInt32 value : values) {
+            auto number = OSNumber::withNumber(value, 32);
+
+            if (number != nullptr) {
+                pairs->setObject(number);
+                number->release();
+            }
+        }
+    }
+
+    if (pairs->getCount() == count * 2) {
+        setProperty("FanCurveFirmwarePoints", pairs);
+        setProperty("FanCurveFirmwareProfile", ecFactoryProfile, 32);
+    } else {
+        removeProperty("FanCurveFirmwarePoints");
+        removeProperty("FanCurveFirmwareProfile");
+    }
+
+    pairs->release();
+}
+
+void IdeaVPC::captureFirmwareTable(const LegionFan::ECCurve &table) {
+    UInt32 mode = 0;
+    ecFactoryCurve = table;
+    ecFactoryProfile = wmig && wmig->getThermalMode(&mode) ? mode : 0;
+    publishFanCurveTable();
+}
+
+void IdeaVPC::publishLiveECTable() {
+    char text[256];
+    LegionFan::ECCurve live{};
+    bool readable = false;
+
+    if (fanCurveBackend != FanCurveBackend::ecTable || !ecFanWindow) {
+        text[0] = '\0';
+    } else {
+        const char *cause = nullptr;
+        readable = readECCurve(live, &cause);
+
+        if (readable)
+            formatECCurve(live, text);
+        else
+            snprintf(text, sizeof(text), "unreadable: %s", cause);
+    }
+
+    const bool unchanged = !strncmp(text, ecLiveTableText, sizeof(text));
+
+    // Without a driver write the EC holds the firmware's own table. Firmware loads it about a
+    // second after a mode change, so a table is taken as the base only once two samples agree.
+    // A base whose Smart Fan mode could not be read is taken again once the mode reads back. A
+    // pinned table is never the firmware's own.
+    if (unchanged && readable && !ecCurveModified && !fanCurveRestorePending && !LegionFan::pinnedCurve(live)) {
+        UInt32 mode = 0;
+        const bool tableChanged =
+            live.powerMode != ecFactoryCurve.powerMode || !LegionFan::sameSpeeds(live, ecFactoryCurve);
+
+        if (tableChanged)
+            recordFirmwareTable(live);
+
+        if (tableChanged || (!ecFactoryProfile && wmig && wmig->getThermalMode(&mode)))
+            captureFirmwareTable(live);
+    }
+
+    if (unchanged)
+        return;
+    strlcpy(ecLiveTableText, text, sizeof(ecLiveTableText));
+
+    if (text[0])
+        setProperty("FanCurveECTable", text);
+    else
+        removeProperty("FanCurveECTable");
+}
+
+void IdeaVPC::publishLiveECState() {
+    if (fanCurveBackend != FanCurveBackend::ecTable || !ecFanWindow) {
+        if (ecLiveStateText[0]) {
+            ecLiveStateText[0] = '\0';
+            removeProperty("FanCurveECState");
+        }
+
+        return;
+    }
+
+    namespace EC = LegionFan::ECv0;
+    const volatile UInt8 *const ec = ecFanWindow;
+    char text[sizeof(ecLiveStateText)];
+    // The ramp bytes of the point the EC runs show whether a selected fan ramp is held.
+    const unsigned point = ec[EC::kCurrentPoint] < LegionFan::kECPoints ? ec[EC::kCurrentPoint] : 0;
+    snprintf(text, sizeof(text),
+             "spmo=0x%02x lock=%u point=%u levels=%u/%u/%u target=%u/%u speed=%u/%u rpm=%u/%u "
+             "temps=%u/%u/%u counters=%u/%u adapter=0x%02x power=0x%02x thrt=%u tlvl=0x%02x ramp=%u/%u",
+             ec[EC::kPowerMode], ec[EC::kLockFan], ec[EC::kCurrentPoint], ec[EC::kFanLevels], ec[EC::kFanLevels + 1],
+             ec[EC::kFanLevels + 2], ec[EC::kFan1TargetSpeed], ec[EC::kFan2TargetSpeed], ec[EC::kFan1SpeedNow],
+             ec[EC::kFan2SpeedNow], static_cast<unsigned>(ec[EC::kFan1RPM] | ec[EC::kFan1RPM + 1] << 8),
+             static_cast<unsigned>(ec[EC::kFan2RPM] | ec[EC::kFan2RPM + 1] << 8), ec[EC::kCPUTempInput],
+             ec[EC::kGPUTempInput], ec[EC::kICTempInput], ec[EC::kUpdateCounters], ec[EC::kUpdateCounters + 1],
+             ec[EC::kAdapterFlags], ec[EC::kPowerFlags], ec[EC::kThrottle], ec[EC::kThermalLevel],
+             ec[EC::kFanAccel + point], ec[EC::kFanDecel + point]);
+
+    if (!strncmp(text, ecLiveStateText, sizeof(text)))
+        return;
+    strlcpy(ecLiveStateText, text, sizeof(ecLiveStateText));
+    setProperty("FanCurveECState", text);
 }
 
 bool IdeaVPC::commitFanCurve(const UInt8 levels[2]) {
+    // Every return to firmware control commits level 0; the firmware's ramp goes back with its table.
+    if (!levels[0])
+        restoreECRamp();
     const bool committed = commitFanCurveTable(levels);
     const bool tableBackend =
         fanCurveBackend == FanCurveBackend::firmwareTable || fanCurveBackend == FanCurveBackend::ecTable;
@@ -311,9 +552,11 @@ bool IdeaVPC::syncCurveFullSpeed(UInt8 level) {
     if (wanted && getProperty(fullFanPrompt) == kOSBooleanTrue)
         return true;
 
-    // While turning it off fails, curveFullSpeed stays set and every commit retries it.
+    // While turning it off fails, curveFullSpeed stays set and every commit retries it. A turn-on
+    // without a reply may still have reached firmware, so it is owned like an accepted one.
     if (!applyFanFullSpeed(wanted)) {
         AlwaysLog("Curve firmware full speed %s was not accepted", wanted ? "on" : "off");
+        curveFullSpeed = curveFullSpeed || wanted;
 
         return false;
     }
@@ -375,10 +618,15 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
             const bool written =
                 gameZone ? gameZone->setFanTarget(fan, target) : (otherMode && otherMode->setFanTarget(fan, target));
 
-            if (written) {
+            // A target without a reply may still have reached firmware, so it is recorded as set and
+            // the restore that follows sends 0 again.
+            if (written || levels[fan])
                 fanCurveLevel[fan] = levels[fan];
-            } else {
-                AlwaysLog("Fan %u WMI target %u RPM was not accepted", fan + 1, target);
+
+            if (!written) {
+                // A pending restore is retried every watchdog period; its first failure was logged.
+                if (!fanCurveRestorePending)
+                    AlwaysLog("Fan %u WMI target %u RPM was not accepted", fan + 1, target);
                 ok = false;
             }
         }
@@ -443,29 +691,55 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
         const char *cause = nullptr;
 
         if (!readECCurve(current, &cause)) {
-            AlwaysLog("EC fan table unavailable for level %u: %s", levels[0], cause);
+            // A pending restore is retried every watchdog period; its first failure was logged.
+            if (!fanCurveRestorePending)
+                AlwaysLog("EC fan table unavailable for level %u: %s", levels[0], cause);
+            fanCurveRestorePending = restoring && (fanCurveRestorePending || ecCurveModified);
 
             return false;
         }
 
-        // The firmware loads a new table when its power mode changes. That table is the
-        // firmware's own state: it replaces the captured base and ends any pending restore.
-        // Within one mode, a table that differs from the last write was reloaded as well,
-        // unless a failed write left it partly changed (restore pending).
+        // A power mode change can leave the table as it is: on the Legion 7 16ACHg6 the EC changes
+        // SPMO and keeps the table the driver wrote. Only firmware thresholds, or speeds that differ
+        // from the last write, show the firmware loaded a table of its own; that table replaces the
+        // captured base. While the driver controls the fans only its own writes pin the thresholds,
+        // so a pinned table that differs from the last write is a write that did not finish. A
+        // pending restore on a table of the base's size may hold a partial write too, so it is
+        // written back rather than taken as a base; a table of another size can only come from
+        // firmware.
+        const bool pinned = LegionFan::pinnedCurve(current);
         const bool modeChanged = current.powerMode != ecFactoryCurve.powerMode;
+        const bool driverTable = ecCurveModified && (pinned || LegionFan::sameTable(current, ecWrittenCurve));
+        const bool partialWrite = fanCurveRestorePending && current.points == ecFactoryCurve.points;
 
-        if (modeChanged ||
-            (!fanCurveRestorePending && (!ecCurveModified || !LegionFan::sameSpeeds(current, ecWrittenCurve)))) {
+        if (driverTable || partialWrite) {
+            if (modeChanged) {
+                AlwaysLog("EC power mode %u to %u kept the driver's table; firmware table kept as base",
+                          ecFactoryCurve.powerMode, current.powerMode);
+                ecFactoryCurve.powerMode = current.powerMode;
+                ecWrittenCurve.powerMode = current.powerMode;
+                ecFactoryProfile = 0;
+                publishFanCurveTable();
+            }
+
+            if (LegionFan::sameTable(current, ecFactoryCurve)) {
+                ecCurveModified = false;
+                fanCurveRestorePending = false;
+            }
+        } else if (pinned) {
+            // Pinned thresholds the driver has no write for were left by an earlier session; no
+            // firmware table of this size is known to write back.
+            AlwaysLog("EC fan table holds pinned thresholds this session did not write");
+
+            return false;
+        } else if (fanCurveRestorePending || modeChanged || !LegionFan::sameTable(current, ecFactoryCurve)) {
             if (ecCurveModified || fanCurveRestorePending)
                 AlwaysLog("EC fan table reloaded by firmware: mode %u to %u", ecFactoryCurve.powerMode,
                           current.powerMode);
-            const bool changed = modeChanged || !LegionFan::sameSpeeds(current, ecFactoryCurve);
-            ecFactoryCurve = current;
             ecCurveModified = false;
             fanCurveRestorePending = false;
-
-            if (changed)
-                publishFanCurveTable();
+            recordFirmwareTable(current);
+            captureFirmwareTable(current);
         }
 
         if (restoring && !ecCurveModified) {
@@ -474,20 +748,27 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
             return true;
         }
 
-        const uint8_t floors[2] = {LegionFan::levelSpeed(ecFactoryCurve, 0, levels[0]),
-                                   LegionFan::levelSpeed(ecFactoryCurve, 1, levels[0])};
-        LegionFan::ECCurve next{};
+        LegionFan::ECCurve next = ecFactoryCurve;
 
-        if (!LegionFan::raiseCurve(ecFactoryCurve, floors, next)) {
-            AlwaysLog("EC fan table has no speeds for level %u", levels[0]);
+        if (!restoring) {
+            // The EC still runs the firmware table, so its own sensor points start the ones the
+            // driver tracks from now on.
+            if (!ecCurveModified) {
+                for (unsigned sensor = 0; sensor < LegionFan::ECv0::kFanLevelCount; ++sensor)
+                    ecSensorPoints[sensor] = ecFanWindow[LegionFan::ECv0::kFanLevels + sensor];
+            }
 
-            return false;
+            if (!pinnedECTable(levels[0], next)) {
+                AlwaysLog("EC fan table has no speeds for level %u", levels[0]);
+
+                return false;
+            }
         }
 
         ecWrittenCurve = next;
         ecCurveModified = true;
 
-        if (writeECSpeeds(next, &cause)) {
+        if (writeECTable(next, &cause)) {
             ecCurveModified = !restoring;
             fanCurveLevel[0] = levels[0];
             fanCurveRestorePending = false;
@@ -495,21 +776,15 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
             return true;
         }
 
-        AlwaysLog("EC fan table write for level %u failed: %s", levels[0], cause);
+        const bool retry = fanCurveRestorePending;
+
+        if (!retry)
+            AlwaysLog("EC fan table write for level %u failed: %s", levels[0], cause);
         fanCurveLevel[0] = 0;
-
-        // A reload during the write already returned the firmware's own table.
-        if (readECCurve(current, &cause) && current.powerMode != ecFactoryCurve.powerMode) {
-            ecCurveModified = false;
-            fanCurveRestorePending = false;
-
-            return false;
-        }
-
-        fanCurveRestorePending = !writeECSpeeds(ecFactoryCurve, &cause);
+        fanCurveRestorePending = !writeECTable(ecFactoryCurve, &cause);
         ecCurveModified = fanCurveRestorePending;
 
-        if (fanCurveRestorePending)
+        if (fanCurveRestorePending && !retry)
             AlwaysLog("EC fan table restore failed: %s", cause);
 
         return false;
@@ -521,26 +796,270 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
     return false;
 }
 
+bool IdeaVPC::pinnedECTable(UInt8 level, LegionFan::ECCurve &out) {
+    namespace EC = LegionFan::ECv0;
+    const uint8_t floors[2] = {LegionFan::levelSpeed(ecFactoryCurve, 0, level),
+                               LegionFan::levelSpeed(ecFactoryCurve, 1, level)};
+    LegionFan::ECCurve raised{};
+    const bool valid = ecRowTable ? LegionFan::raiseCurveRows(ecFactoryCurve, ecRowLevels, raised)
+                                  : LegionFan::raiseCurve(ecFactoryCurve, floors, raised);
+
+    if (!valid)
+        return false;
+    // The EC's own CPU rows hold the pinned values, so the CPU point follows the firmware rows
+    // captured with the base. The driver never writes the GPU and sensor rows; they are read live.
+    uint8_t rows[EC::kFanLevelCount][2][LegionFan::kECPoints]{};
+    const UInt32 bases[EC::kFanLevelCount][2] = {
+        {0, 0}, {EC::kGPUUpper, EC::kGPULower}, {EC::kSensorUpper, EC::kSensorLower}};
+    const UInt32 inputs[EC::kFanLevelCount] = {EC::kCPUTempInput, EC::kGPUTempInput, EC::kICTempInput};
+    memcpy(rows[0][0], ecFactoryCurve.upper, sizeof(rows[0][0]));
+    memcpy(rows[0][1], ecFactoryCurve.lower, sizeof(rows[0][1]));
+    unsigned point = 0;
+
+    for (unsigned sensor = 0; sensor < EC::kFanLevelCount; ++sensor) {
+        for (unsigned i = 0; sensor && i < LegionFan::kECPoints; ++i) {
+            rows[sensor][0][i] = ecFanWindow[bases[sensor][0] + i];
+            rows[sensor][1][i] = ecFanWindow[bases[sensor][1] + i];
+        }
+
+        ecSensorPoints[sensor] = static_cast<uint8_t>(LegionFan::stepPoint(
+            rows[sensor][0], rows[sensor][1], raised.points, ecSensorPoints[sensor], ecFanWindow[inputs[sensor]]));
+
+        if (ecSensorPoints[sensor] > point)
+            point = ecSensorPoints[sensor];
+    }
+
+    ecPinnedPoint = static_cast<uint8_t>(point);
+
+    return LegionFan::pinCurve(ecFactoryCurve, raised, point, out);
+}
+
+void IdeaVPC::stepPinnedECTable() {
+    if (fanCurveBackend != FanCurveBackend::ecTable || !ecFanWindow || !ecCurveModified || fanCurveRestorePending ||
+        !fanCurveLevel[0]) {
+        ecUnchangedTicks = 0;
+        ecForeignSeen = false;
+        publishRunningLevel(0);
+
+        return;
+    }
+    watchECReadings();
+    LegionFan::ECCurve current{};
+    LegionFan::ECCurve next{};
+    const char *cause = nullptr;
+
+    if (!readECCurve(current, &cause))
+        return;
+
+    // Any other table is a firmware load, as after a power profile change, or a write that did not
+    // finish; a power mode change that kept the driver's table needs the new mode on later writes,
+    // which writeECTable otherwise refuses. A table firmware is still writing reads differently from
+    // one period to the next, so only a table that reads the same in two periods is acted on: the held
+    // level is committed again, which tells these apart, takes a firmware table as the new base and
+    // pins it. A curve's next request would do the same, but a manual level has none, so without this
+    // the fans would stay on firmware's table, or return to it at the next point change, while the
+    // driver reports the level.
+    if (current.powerMode != ecWrittenCurve.powerMode || !LegionFan::sameTable(current, ecWrittenCurve)) {
+        const bool settled = ecForeignSeen && current.powerMode == ecForeignCurve.powerMode &&
+                             LegionFan::sameTable(current, ecForeignCurve);
+        ecForeignCurve = current;
+        ecForeignSeen = !settled;
+
+        if (!settled)
+            return;
+        const UInt8 levels[2] = {fanCurveLevel[0], fanCurveLevel[1]};
+
+        if (commitFanCurve(levels)) {
+            AlwaysLog("EC fan table mode %u replaced the driver's; level %u pinned again", current.powerMode,
+                      levels[0]);
+        } else {
+            AlwaysLog("EC fan table mode %u replaced the driver's; level %u could not be pinned again",
+                      current.powerMode, levels[0]);
+            restoreFanCurve();
+        }
+
+        return;
+    }
+    ecForeignSeen = false;
+
+    if (!pinnedECTable(fanCurveLevel[0], next))
+        return;
+    // A row table runs the level of the point it is pinned at, not the level it tops out at.
+    publishRunningLevel(ecRowTable ? ecRowLevels[ecPinnedPoint] : 0);
+    keepECRamp(current.points);
+
+    if (LegionFan::sameTable(next, ecWrittenCurve))
+        return;
+    ecWrittenCurve = next;
+
+    if (writeECTable(next, &cause))
+        return;
+
+    // A table the driver cannot keep in step goes back to firmware control.
+    AlwaysLog("EC fan table point change failed: %s", cause);
+    restoreFanCurve();
+}
+
+bool IdeaVPC::writeECRamp(const UInt8 (&rows)[2][LegionFan::kECPoints]) {
+    namespace EC = LegionFan::ECv0;
+    const UInt32 bases[2] = {EC::kFanAccel, EC::kFanDecel};
+
+    if (!ecFanWindow || ecFanWindow[EC::kLockFan] != 0)
+        return false;
+
+    for (unsigned row = 0; row < 2; ++row) {
+        for (unsigned i = 0; i < LegionFan::kECPoints; ++i) {
+            if (ecFanWindow[bases[row] + i] != rows[row][i])
+                ecFanWindow[bases[row] + i] = rows[row][i];
+        }
+    }
+
+    for (unsigned row = 0; row < 2; ++row) {
+        for (unsigned i = 0; i < LegionFan::kECPoints; ++i) {
+            if (ecFanWindow[bases[row] + i] != rows[row][i])
+                return false;
+        }
+    }
+
+    return true;
+}
+
+void IdeaVPC::keepECRamp(unsigned points) {
+    namespace EC = LegionFan::ECv0;
+
+    if (!ecRampTarget) {
+        restoreECRamp();
+
+        return;
+    }
+    const UInt32 bases[2] = {EC::kFanAccel, EC::kFanDecel};
+    UInt8 rows[2][LegionFan::kECPoints];
+    bool held = true;
+
+    for (unsigned row = 0; row < 2; ++row) {
+        for (unsigned i = 0; i < LegionFan::kECPoints; ++i)
+            rows[row][i] = ecFanWindow[bases[row] + i];
+    }
+
+    if (!ecRampWritten)
+        memcpy(ecFirmwareRamp, rows, sizeof(rows));
+    ecRampWritten = true;
+
+    for (unsigned row = 0; row < 2; ++row) {
+        for (unsigned i = 0; i < points && i < LegionFan::kECPoints; ++i) {
+            held = held && rows[row][i] == ecRampTarget;
+            rows[row][i] = ecRampTarget;
+        }
+    }
+
+    if (held || writeECRamp(rows))
+        return;
+    AlwaysLog("EC fan ramp %u was not kept; firmware ramp restored", ecRampTarget);
+    ecRampTarget = 0;
+    setProperty(fanRampPrompt, ecRampTarget, 8);
+    restoreECRamp();
+}
+
+void IdeaVPC::restoreECRamp() {
+    if (!ecRampWritten)
+        return;
+
+    // A failed restore keeps the captured rows, so the next return to firmware control retries them
+    // and a later curve does not capture the driver's ramp as the firmware's.
+    if (writeECRamp(ecFirmwareRamp))
+        ecRampWritten = false;
+    else
+        AlwaysLog("EC fan ramp restore failed");
+}
+
+void IdeaVPC::publishRunningLevel(UInt8 level) {
+    if (level == ecRunningLevel)
+        return;
+    ecRunningLevel = level;
+
+    if (level)
+        setProperty("FanCurveRunningLevel", level, 8);
+    else
+        removeProperty("FanCurveRunningLevel");
+}
+
+void IdeaVPC::watchECReadings() {
+    namespace EC = LegionFan::ECv0;
+    const UInt8 readings[kECReadingBytes] = {ecFanWindow[EC::kFan1RPM],      ecFanWindow[EC::kFan1RPM + 1],
+                                             ecFanWindow[EC::kFan2RPM],      ecFanWindow[EC::kFan2RPM + 1],
+                                             ecFanWindow[EC::kCPUTempInput], ecFanWindow[EC::kGPUTempInput]};
+    // A stopped fan reads 0 RPM at idle for good reason; only a running tachometer is expected to move.
+    const bool running = readings[0] || readings[1] || readings[2] || readings[3];
+
+    if (!running || memcmp(readings, ecReadings, sizeof(readings)) != 0) {
+        memcpy(ecReadings, readings, sizeof(readings));
+        ecUnchangedTicks = 0;
+
+        return;
+    }
+
+    if (ecUnchangedTicks >= kECUnchangedLogTicks || ++ecUnchangedTicks < kECUnchangedLogTicks)
+        return;
+    AlwaysLog("EC fan readings unchanged for %u s while the pinned table is active: fans %u/%u RPM, CPU %u C, GPU %u C",
+              kECUnchangedLogTicks * ReYogaControl::kThinkFanWatchdogPeriodMS / 1000,
+              static_cast<unsigned>(readings[0] | readings[1] << 8),
+              static_cast<unsigned>(readings[2] | readings[3] << 8), readings[4], readings[5]);
+}
+
+bool IdeaVPC::fanCurveReturned() const {
+    return !fanCurveLevel[0] && !fanCurveLevel[1] && !fanCurveRestorePending && !fanTableModified && !ecCurveModified &&
+           !curveFullSpeed;
+}
+
 bool IdeaVPC::restoreFanCurve() {
     fanCurveLease.cancel(0);
     fanCurveLease.cancel(1);
+    ecRowTable = false;
+    publishRunningLevel(0);
 
-    if (fanCurveWatchdog)
-        fanCurveWatchdog->cancelTimeout();
-
-    if (!fanCurveLevel[0] && !fanCurveLevel[1] && !fanCurveRestorePending && !fanTableModified && !ecCurveModified &&
-        !curveFullSpeed)
+    if (fanCurveReturned())
         return true;
     const UInt8 automatic[2] = {0, 0};
 
-    if (commitFanCurve(automatic)) {
+    if (commitFanCurve(automatic) && fanCurveReturned()) {
         removeProperty("ThinkFanStatus");
 
         return true;
     }
 
+    // Firmware control is not confirmed, so the restore stays pending and the watchdog retries it.
+    fanCurveRestorePending = true;
     setProperty("ThinkFanStatus", "Fan curve recovery failed; select Auto and export diagnostics");
-    AlwaysLog("Fan curve recovery failed on backend %u", static_cast<unsigned>(fanCurveBackend));
+    AlwaysLog("Fan curve recovery failed on backend %u; retrying", static_cast<unsigned>(fanCurveBackend));
+    superviseFanCurve();
+
+    return false;
+}
+
+bool IdeaVPC::superviseFanCurve() {
+    const bool needed = fanCurveLease.active() || fanCurveRestorePending ||
+                        (fanCurveBackend == FanCurveBackend::ecTable && ecCurveModified);
+
+    if (!needed || fanCurveWatchdogArmed || stopping)
+        return true;
+
+    if (fanCurveWatchdog &&
+        fanCurveWatchdog->setTimeoutMS(ReYogaControl::kThinkFanWatchdogPeriodMS) == kIOReturnSuccess) {
+        fanCurveWatchdogArmed = true;
+
+        return true;
+    }
+
+    AlwaysLog("Fan curve watchdog could not be armed; restoring firmware fan control");
+    fanCurveLease.cancel(0);
+    fanCurveLease.cancel(1);
+    ecRowTable = false;
+    const UInt8 automatic[2] = {0, 0};
+
+    if (!commitFanCurve(automatic) || !fanCurveReturned()) {
+        fanCurveRestorePending = true;
+        setProperty("ThinkFanStatus", "Fan curve recovery failed; select Auto and export diagnostics");
+    }
 
     return false;
 }
@@ -556,10 +1075,27 @@ IOReturn IdeaVPC::accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3
         if (!automatic && wmiFanRestoreMask)
             return kIOReturnBusy;
 
-        if (!automatic && !LegionFan::validLevel(request))
+        const bool rowTable = ReYogaControl::validThinkFanCurveRowTable(request);
+
+        // Row tables follow the EC's own temperature points, which only the EC table backend has.
+        if (rowTable && fanCurveBackend != FanCurveBackend::ecTable)
+            return kIOReturnUnsupported;
+
+        if (!automatic && !rowTable && !LegionFan::validLevel(request))
             return kIOReturnNotPermitted;
         UInt8 levels[2] = {fanCurveLevel[0], fanCurveLevel[1]};
         levels[fan] = automatic ? 0 : static_cast<UInt8>(request);
+        ecRowTable = rowTable;
+
+        if (!rowTable)
+            publishRunningLevel(0);
+
+        if (rowTable) {
+            for (unsigned row = 0; row < LegionFan::kECPoints; ++row)
+                ecRowLevels[row] = static_cast<uint8_t>(ReYogaControl::thinkFanCurveRowLevel(request, row));
+            // The reply reports the level of the highest point, the one the curve tops out at.
+            levels[fan] = ecRowLevels[LegionFan::kECPoints - 1];
+        }
 
         if (!commitFanCurve(levels)) {
             setProperty("ThinkFanStatus", fanCurveRestorePending
@@ -611,13 +1147,18 @@ IOReturn IdeaVPC::accessPlatformFan(UInt32 fan, UInt32 request, UInt8 output[3])
             if (status == kIOReturnSuccess && request->target != ReYogaControl::kThinkFanQueryRPM)
                 self->fanCurveLease.cancel(request->fan);
 
+            // A manual level has no lease, but a pinned EC table still needs its points stepped.
+            if (!self->superviseFanCurve())
+                return kIOReturnNoResources;
+
             return status;
         },
         &context);
 }
 
 IOReturn IdeaVPC::accessPlatformFanCurve(UInt32 fan, UInt32 request, UInt8 output[3]) {
-    if (!output || fan > 1 || !ReYogaControl::validThinkFanCurveLevel(request))
+    if (!output || fan > 1 ||
+        (!ReYogaControl::validThinkFanCurveLevel(request) && !ReYogaControl::validThinkFanCurveRowTable(request)))
         return kIOReturnBadArgument;
 
     if (safeMode)
@@ -641,54 +1182,62 @@ IOReturn IdeaVPC::accessPlatformFanCurve(UInt32 fan, UInt32 request, UInt8 outpu
             if (self->fanCurveBackend == FanCurveBackend::none || !self->fanCurveWatchdog)
                 return kIOReturnUnsupported;
             // Arm before the write: a failed transport may still have changed fan control.
-            const bool running = self->fanCurveLease.active();
             self->fanCurveLease.renew(request->fan, ReYogaVPC::uptimeMilliseconds());
 
-            if (!running) {
-                const IOReturn armed = self->fanCurveWatchdog->setTimeoutMS(ReYogaControl::kThinkFanWatchdogPeriodMS);
+            if (!self->superviseFanCurve())
+                return kIOReturnNoResources;
 
-                if (armed != kIOReturnSuccess) {
-                    self->fanCurveLease.cancel(request->fan);
+            const IOReturn status = self->accessFanCurveGated(request->fan, request->target, request->output);
+            self->superviseFanCurve();
 
-                    return armed;
-                }
-            }
-
-            return self->accessFanCurveGated(request->fan, request->target, request->output);
+            return status;
         },
         &context);
 }
 
 void IdeaVPC::expireFanCurve(OSObject *, IOTimerEventSource *) {
+    fanCurveWatchdogArmed = false;
+
     if (stopping || !fanCurveWatchdog)
         return;
-    const UInt64 now = ReYogaVPC::uptimeMilliseconds();
-    UInt8 levels[2] = {fanCurveLevel[0], fanCurveLevel[1]};
-    bool expired = false;
 
-    for (unsigned fan = 0; fan < 2; ++fan) {
-        if (!fanCurveLease.expired(fan, now))
-            continue;
-        levels[fan] = 0;
-        expired = true;
-    }
+    // Firmware is not touched while it sleeps; the timer runs again after wake.
+    if (isFirmwareAwake()) {
+        const UInt64 now = ReYogaVPC::uptimeMilliseconds();
+        UInt8 levels[2] = {fanCurveLevel[0], fanCurveLevel[1]};
+        bool expired = false;
 
-    if (expired) {
-        if (commitFanCurve(levels)) {
-            for (unsigned fan = 0; fan < 2; ++fan) {
-                if (fanCurveLease.expired(fan, now))
-                    fanCurveLease.cancel(fan);
-            }
-
-            setProperty("ThinkFanCurveStatus", "Watchdog confirmed BIOS Auto");
-        } else {
-            setProperty("ThinkFanStatus", "Curve watchdog: automatic fan restoration pending");
+        for (unsigned fan = 0; fan < 2; ++fan) {
+            if (!fanCurveLease.expired(fan, now))
+                continue;
+            levels[fan] = 0;
+            expired = true;
         }
+
+        if (expired) {
+            if (commitFanCurve(levels)) {
+                for (unsigned fan = 0; fan < 2; ++fan) {
+                    if (fanCurveLease.expired(fan, now))
+                        fanCurveLease.cancel(fan);
+                }
+
+                setProperty("ThinkFanCurveStatus", "Watchdog confirmed BIOS Auto");
+            } else {
+                setProperty("ThinkFanStatus", "Curve watchdog: automatic fan restoration pending");
+            }
+        } else if (fanCurveRestorePending) {
+            const UInt8 automatic[2] = {0, 0};
+
+            if (commitFanCurve(automatic) && fanCurveReturned()) {
+                removeProperty("ThinkFanStatus");
+                AlwaysLog("Fan curve recovery confirmed on retry");
+            }
+        }
+
+        stepPinnedECTable();
     }
 
-    if (fanCurveLease.active() &&
-        fanCurveWatchdog->setTimeoutMS(ReYogaControl::kThinkFanWatchdogPeriodMS) != kIOReturnSuccess)
-        restoreFanCurve();
+    superviseFanCurve();
 }
 
 IOReturn IdeaVPC::readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control) {

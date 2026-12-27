@@ -34,6 +34,9 @@ enum {
     kRYSMCFanQueryRPM = 0x100,
     // Disengaged/full-speed EC command; watchdog API still owns recovery.
     kRYSMCFanCurveFullSpeed = 0x47,
+    // Watchdog curve request with one 3-bit level per EC table point in bits 0-29, for drivers
+    // that publish FanCurveRowTable; validated by validThinkFanCurveRowTable.
+    kRYSMCFanCurveRowTable = 0x40000000,
     // Sole supported notification registration type; other types are rejected.
     kRYSMCNotificationType = 0,
     // Root broker authorization protocol revision; independent of app version.

@@ -498,6 +498,17 @@ void IdeaVPC::updateFeatureStatus() {
     }
 
     wmi(overDrivePrompt, GAME_ZONE_WMI_CAP_OVER_DRIVE, GAME_ZONE_WMI_GET_OVER_DRIVE);
+
+    // IsACFitForOC and GetPowerChargeMode both report 1 only on a full-power adapter; Lenovo Legion
+    // Toolkit reads the pair the same way. Without one, GKCN SetSmartFanMode runs Performance and
+    // Custom as Balanced, while GetSmartFanMode still reports the requested mode.
+    UInt32 adapterFit = 0, chargeMode = 0;
+
+    if (wmig && wmig->getGameZoneData(GAME_ZONE_WMI_GET_AC_FIT_FOR_OC, &adapterFit) &&
+        wmig->getGameZoneData(GAME_ZONE_WMI_GET_CHARGE_MODE, &chargeMode))
+        setProperty(adapterFullPowerPrompt, adapterFit == 1 && chargeMode == 1 ? 1U : 0U, 32);
+    else
+        removeProperty(adapterFullPowerPrompt);
     UInt32 tpCap = 0, tpActual = 0;
     const bool gzTouchpad = wmig && wmig->getGameZoneData(GAME_ZONE_WMI_CAP_TOUCHPAD, &tpCap) && tpCap &&
                             wmig->getGameZoneData(GAME_ZONE_WMI_GET_TOUCHPAD, &tpActual);
@@ -788,6 +799,14 @@ void IdeaVPC::updateFeatureStatus() {
     else
         add("CustomFanCurve", true, "", fanCurveBackendName(fanCurveBackend));
 
+    if (fanCurveBackend == FanCurveBackend::ecTable) {
+        add(fanRampPrompt, true, "", fanCurveBackendName(fanCurveBackend));
+        setProperty(fanRampPrompt, ecRampTarget, 8);
+    } else {
+        add(fanRampPrompt, false, "Fan ramp needs the EC fan table backend", fanCurveBackendName(fanCurveBackend));
+        removeProperty(fanRampPrompt);
+    }
+
     if (ranges) {
         setProperty("PowerLimitRanges", ranges);
         ranges->release();
@@ -1035,6 +1054,8 @@ void IdeaVPC::updateTelemetry() {
         if (!gzSmartFanCap && supportsThermalProfiles())
             updateDYTC();
         updateFeatureStatus();
+        publishLiveECTable();
+        publishLiveECState();
     }
 
     const UInt64 ms = uptimeMilliseconds();

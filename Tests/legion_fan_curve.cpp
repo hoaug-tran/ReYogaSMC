@@ -91,6 +91,18 @@ static void testTableEncoding() {
     assert(decodeGetTable(words, sizeof(words), decoded) &&
            sameLevelTable(decoded, table(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)));
     assert(decodeGetTable(dwords, sizeof(dwords), decoded));
+    // 88-byte reply (DSDT LFGT): ten UInt32 speeds, then the sensor size and ten sensor values.
+    uint8_t withSensors[kGetTableWithSensorsBytes] = {10, 0, 0, 0};
+    memcpy(withSensors, dwords, sizeof(dwords));
+    withSensors[sizeof(dwords)] = 10;
+
+    for (unsigned i = 0; i < kTablePoints; ++i)
+        withSensors[sizeof(dwords) + 4 + 4 * i] = static_cast<uint8_t>(40 + 5 * i);
+    assert(decodeGetTable(withSensors, sizeof(withSensors), decoded) &&
+           sameLevelTable(decoded, table(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)));
+    withSensors[4] = 11;
+    assert(!decodeGetTable(withSensors, sizeof(withSensors), decoded));
+    assert(!decodeGetTable(withSensors, sizeof(withSensors) - 1, decoded));
     // Malformed, truncated, empty or out-of-range replies leave the backend unavailable.
     assert(!decodeGetTable(nullptr, 0, decoded));
     assert(!decodeGetTable(bytes, sizeof(bytes) - 1, decoded));
@@ -178,10 +190,11 @@ static void testECCurve() {
     shortCurve.speed[0][5] = 99;
     assert(validFactoryCurve(shortCurve));
 
-    // Level 1 is the lowest running speed, level 7 the top; levels between snap up to a
-    // speed the firmware table already uses for that fan.
-    const uint8_t fan1Levels[kHighestLevel] = {17, 22, 26, 29, 35, 35, 38};
-    const uint8_t fan2Levels[kHighestLevel] = {19, 24, 27, 30, 35, 35, 38};
+    // Level 1 is the lowest running speed, level 7 the top; each level between takes the running
+    // speed of the firmware table nearest its share of the range, one of its own while the table
+    // has a speed for every level.
+    const uint8_t fan1Levels[kHighestLevel] = {17, 22, 23, 26, 29, 35, 38};
+    const uint8_t fan2Levels[kHighestLevel] = {19, 21, 24, 27, 30, 35, 38};
 
     for (unsigned level = 1; level <= kHighestLevel; ++level) {
         assert(levelSpeed(factory, 0, level) == fan1Levels[level - 1]);
@@ -190,15 +203,39 @@ static void testECCurve() {
 
     assert(levelSpeed(factory, 0, kFullSpeedLevel) == 38 && levelSpeed(factory, 1, kFullSpeedLevel) == 38);
 
-    // Every level of every fan is non-decreasing and a speed from the firmware table.
+    // Every level of every fan is a speed from the firmware table, above the level below it while
+    // the table has a running speed for every level.
     for (unsigned fan = 0; fan < 2; ++fan) {
         for (unsigned level = 1; level <= kHighestLevel; ++level) {
             assert(usesFactorySpeed(factory, fan, levelSpeed(factory, fan, level)));
 
             if (level > 1)
-                assert(levelSpeed(factory, fan, level) >= levelSpeed(factory, fan, level - 1));
+                assert(levelSpeed(factory, fan, level) > levelSpeed(factory, fan, level - 1));
         }
     }
+
+    // The Legion 7 16ACHg6 Performance table: levels 6 and 7 used to share its top speed.
+    ECCurve performance = factory;
+    performance.points = 10;
+    performance.speed[0][9] = 45;
+    performance.speed[1][9] = 45;
+    performance.upper[9] = 127;
+    performance.upper[8] = 95;
+    performance.lower[9] = 91;
+    const uint8_t performanceFan1[kHighestLevel] = {17, 22, 26, 29, 35, 38, 45};
+    const uint8_t performanceFan2[kHighestLevel] = {19, 24, 27, 30, 35, 38, 45};
+
+    for (unsigned level = 1; level <= kHighestLevel; ++level) {
+        assert(levelSpeed(performance, 0, level) == performanceFan1[level - 1]);
+        assert(levelSpeed(performance, 1, level) == performanceFan2[level - 1]);
+    }
+
+    // With fewer running speeds than levels, neighbouring levels share one and none goes down.
+    ECCurve few = factory;
+    few.points = 4;
+    for (unsigned level = 2; level <= kHighestLevel; ++level)
+        assert(levelSpeed(few, 0, level) >= levelSpeed(few, 0, level - 1));
+    assert(levelSpeed(few, 0, 1) == 17 && levelSpeed(few, 0, kHighestLevel) == 22);
 
     // A table whose lowest running point is the top point maps every level to it.
     ECCurve flat = factory;

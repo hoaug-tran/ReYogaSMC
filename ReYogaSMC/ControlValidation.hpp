@@ -246,6 +246,32 @@ constexpr bool validThinkFanCurveLevel(unsigned value) {
     return (value >= 1 && value <= kThinkFanMaximumLevel) || value == kThinkFanLevelFullSpeed;
 }
 
+/* Curve request carrying one level per EC fan-table point, for table backends where the EC follows
+ * its own temperature thresholds (kRYSMCFanCurveRowTable). Bits 0-29 hold ten 3-bit levels 1-7,
+ * point 0 in the lowest bits, non-decreasing; no other bit than the flag may be set.
+ */
+constexpr unsigned kThinkFanCurveRowTableFlag = 1U << 30;
+constexpr unsigned kThinkFanCurveRowBits = 3;
+constexpr unsigned kThinkFanCurveRows = 10;
+
+constexpr unsigned thinkFanCurveRowLevel(unsigned value, unsigned row) {
+    return (value >> (row * kThinkFanCurveRowBits)) & 7U;
+}
+
+constexpr bool validThinkFanCurveRowTable(unsigned value) {
+    if ((value & ~((1U << (kThinkFanCurveRows * kThinkFanCurveRowBits)) - 1U)) != kThinkFanCurveRowTableFlag)
+        return false;
+
+    for (unsigned row = 0; row < kThinkFanCurveRows; ++row) {
+        const unsigned level = thinkFanCurveRowLevel(value, row);
+
+        if (level < 1 || level > kThinkFanMaximumLevel || (row > 0 && level < thinkFanCurveRowLevel(value, row - 1)))
+            return false;
+    }
+
+    return true;
+}
+
 // Transaction outcomes distinguish invalid inputs, I/O, selector recovery,
 // and a completed transport whose control byte fails confirmation.
 enum class ThinkFanResult {

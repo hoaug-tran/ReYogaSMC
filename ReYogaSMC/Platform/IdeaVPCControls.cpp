@@ -562,7 +562,8 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         wmiFanManualModified = true;
         restorePlatformFans();
 
-        return !wmiFanManualModified ? kIOReturnSuccess : kIOReturnIOError;
+        // Auto is reported only once both the manual targets and any curve are back with firmware.
+        return !wmiFanManualModified && fanCurveReturned() ? kIOReturnSuccess : kIOReturnIOError;
     }
 
     if (!strcmp(key, "Fan1TargetRPM") || !strcmp(key, "Fan2TargetRPM")) {
@@ -670,6 +671,21 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
             return kIOReturnBadArgument;
 
         return setBacklightTimeout(target) ? kIOReturnSuccess : kIOReturnIOError;
+    }
+
+    if (!strcmp(key, fanRampPrompt)) {
+        if (number == nullptr ||
+            (target != 0 && (target > LegionFan::kRampSlowest || !LegionFan::validRamp(static_cast<uint8_t>(target)))))
+            return kIOReturnBadArgument;
+
+        if (fanCurveBackend != FanCurveBackend::ecTable)
+            return kIOReturnUnsupported;
+        // The fan watchdog writes it on the driver's table within one period; firmware control keeps
+        // the firmware's ramp, and a ramp the EC does not keep falls back to it.
+        ecRampTarget = static_cast<UInt8>(target);
+        setProperty(fanRampPrompt, ecRampTarget, 8);
+
+        return kIOReturnSuccess;
     }
 
     if (target > 1)
@@ -876,6 +892,15 @@ void IdeaVPC::controlRequest(OSDictionary *request) {
                                                                                                        : "firmware");
     const bool fanTarget =
         !strcmp(key->getCStringNoCopy(), "Fan1TargetRPM") || !strcmp(key->getCStringNoCopy(), "Fan2TargetRPM");
+
+    if (!strcmp(key->getCStringNoCopy(), fanRampPrompt) && ret == kIOReturnSuccess) {
+        // The value is stored here; the fan watchdog writes it while the driver's table runs.
+        ReYogaProperty::setString(result, "Code", "command_accepted");
+        ReYogaProperty::setString(result, "Stage", "validation");
+        ReYogaProperty::setString(result, "Reason",
+                                  "Fan ramp saved; the fan watchdog writes it while the custom curve runs");
+        ReYogaProperty::setBoolean(result, "FirmwareReadbackConfirmed", false);
+    }
 
     if (fanTarget && ret == kIOReturnSuccess) {
         ReYogaProperty::setString(result, "Code", "command_accepted");

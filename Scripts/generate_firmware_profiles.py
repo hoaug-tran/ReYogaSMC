@@ -26,6 +26,11 @@ _PCI_RE = re.compile(r"^17aa:[0-9a-f]{4}$")
 _EC_FAN_CURVE_LAYOUTS = {"legion-gen6": 1}
 # Game Zone thermal modes a fan_full_speed declaration may name, and their fullSpeedModeMask bits.
 _THERMAL_MODE_BITS = {"quiet": 1 << 0, "balanced": 1 << 1, "performance": 1 << 2, "extreme": 1 << 3, "custom": 1 << 4}
+# EC fan table size and highest speed, in 100 RPM units, that LegionFan::validFactoryCurve accepts.
+_EC_FAN_CURVE_POINTS = 10
+_EC_FAN_SPEED_MAX = 60
+# Highest temperature byte LegionFan::validFactoryCurve accepts; 127 marks an open-ended point.
+_EC_HIGHEST_CELSIUS = 127
 # Physical SystemMemory base written as eight uppercase hexadecimal digits.
 _EC_RAM_BASE_RE = re.compile(r"^0x[0-9A-F]{8}$")
 # Top-level keys of the retired raw-access schema; EC fan curves use the ec_fan_curve object.
@@ -100,12 +105,17 @@ def _is_hardware_result(source):
     )
 
 
+# Optional ec_fan_curve keys: the firmware table and the point counts the EC loads it at.
+_EC_FAN_CURVE_OPTIONAL = {"firmware_speeds", "firmware_cpu_celsius", "firmware_point_counts"}
+
+
 # Validate the optional EC fan-curve declaration: a known layout, the ERAX SystemMemory base
 # and an explicit verified_writes flag. Unverified layouts stay behind the -reyecfan boot argument.
 def _validate_ec_fan_curve(profile_id, curve):
     if curve is None:
         return
-    if not isinstance(curve, dict) or set(curve) != {"layout", "ram_base", "verified_writes", "sources"}:
+    required = {"layout", "ram_base", "verified_writes", "sources"}
+    if not isinstance(curve, dict) or not required <= set(curve) or set(curve) - required - _EC_FAN_CURVE_OPTIONAL:
         raise ValueError(f"{profile_id}: ec_fan_curve needs layout, ram_base, verified_writes and sources")
     if curve["layout"] not in _EC_FAN_CURVE_LAYOUTS:
         raise ValueError(f"{profile_id}: unknown ec_fan_curve layout {curve['layout']!r}")
@@ -118,6 +128,78 @@ def _validate_ec_fan_curve(profile_id, curve):
         raise ValueError(f"{profile_id}: ec_fan_curve sources must list the evidence")
     if curve["verified_writes"] and not any(_is_hardware_result(item) for item in sources):
         raise ValueError(f"{profile_id}: ec_fan_curve verified_writes needs a {_HARDWARE_RESULTS_ANCHOR} source")
+    _validate_firmware_speeds(profile_id, curve)
+
+
+# The firmware fan table read on the target hardware before any write, in 100 RPM units, one
+# list per fan. The driver restores it when it finds the EC table raised above it, which happens
+# when EC RAM keeps a table written before a restart.
+def _validate_firmware_speeds(profile_id, curve):
+    speeds = curve.get("firmware_speeds")
+    if speeds is None:
+        return
+    if not curve["verified_writes"]:
+        raise ValueError(f"{profile_id}: ec_fan_curve firmware_speeds needs verified_writes")
+    if not isinstance(speeds, dict) or set(speeds) != {"fan1", "fan2"}:
+        raise ValueError(f"{profile_id}: ec_fan_curve firmware_speeds needs fan1 and fan2")
+    lengths = {len(values) if isinstance(values, list) else -1 for values in speeds.values()}
+    if len(lengths) != 1 or not 1 <= lengths.pop() <= _EC_FAN_CURVE_POINTS:
+        raise ValueError(f"{profile_id}: ec_fan_curve firmware_speeds lists must have 1 to 10 equal entries")
+    for values in speeds.values():
+        if (
+            not all(type(value) is int and 0 <= value <= _EC_FAN_SPEED_MAX for value in values)
+            or values != sorted(values)
+            or values[-1] == 0
+        ):
+            raise ValueError(f"{profile_id}: ec_fan_curve firmware_speeds must rise to a nonzero top speed")
+    _validate_firmware_cpu_celsius(profile_id, curve, len(speeds["fan1"]))
+    _validate_firmware_point_counts(profile_id, curve, len(speeds["fan1"]))
+
+
+# The CPU thresholds of the same firmware table, in Celsius. The driver writes them back with the
+# speeds, because while it controls the fans the EC holds thresholds no firmware table has.
+def _validate_firmware_cpu_celsius(profile_id, curve, points):
+    celsius = curve.get("firmware_cpu_celsius")
+    if not isinstance(celsius, dict) or set(celsius) != {"upper", "lower"}:
+        raise ValueError(f"{profile_id}: ec_fan_curve firmware_speeds needs firmware_cpu_celsius upper and lower")
+    upper, lower = celsius["upper"], celsius["lower"]
+    if not all(isinstance(row, list) and len(row) == points for row in (upper, lower)):
+        raise ValueError(f"{profile_id}: ec_fan_curve firmware_cpu_celsius lists must match firmware_speeds")
+    for row in (upper, lower):
+        if not all(type(value) is int and 0 <= value <= _EC_HIGHEST_CELSIUS for value in row) or row != sorted(row):
+            raise ValueError(f"{profile_id}: ec_fan_curve firmware_cpu_celsius must rise within 0 to 127")
+    if any(low > high for low, high in zip(lower, upper)):
+        raise ValueError(f"{profile_id}: ec_fan_curve firmware_cpu_celsius lower must not exceed upper")
+
+
+# Point counts the EC was seen loading this table at, in power modes that use fewer points. A
+# shorter table is the first points of the full one, its last upper threshold the full table's
+# last. The full count is listed too; the driver writes back only tables of a listed count.
+def _validate_firmware_point_counts(profile_id, curve, points):
+    counts = curve.get("firmware_point_counts")
+    if (
+        not isinstance(counts, list)
+        or not all(type(count) is int and 1 <= count <= points for count in counts)
+        or counts != sorted(set(counts))
+        or points not in counts
+    ):
+        raise ValueError(f"{profile_id}: ec_fan_curve firmware_point_counts must rise to the firmware_speeds length")
+
+
+def _firmware_table(profile):
+    curve = profile.get("ec_fan_curve") or {}
+    speeds = curve.get("firmware_speeds")
+    if not speeds:
+        return "0, {{0}, {0}}, {{0}, {0}}, 0x0000"
+    celsius = curve["firmware_cpu_celsius"]
+    counts = sum(1 << count for count in curve["firmware_point_counts"])
+
+    def table(rows):
+        return "{" + ", ".join("{" + ", ".join(str(value) for value in row) + "}" for row in rows) + "}"
+
+    rows = table(speeds[fan] for fan in ("fan1", "fan2"))
+    thresholds = table(celsius[row] for row in ("upper", "lower"))
+    return f"{len(speeds['fan1'])}, {rows}, {thresholds}, 0x{counts:04X}"
 
 
 # Validate the optional firmware Full Speed declaration: the thermal modes in which the EC runs
@@ -232,7 +314,7 @@ def render(profiles):
                     f'    {{"{profile_id}", {json.dumps(profile["name"])}, '
                     f'{json.dumps(oem_id)}, {json.dumps(machine)}, {json.dumps(bios)}, '
                     f'{{{fields}}}, {{{scales}}}, {json.dumps("|".join(profile.get("pci_subsystem_ids", [])))}, '
-                    f'{layout}, {ram_base}, {verified}, {full_speed_modes}}},'
+                    f'{layout}, {ram_base}, {verified}, {full_speed_modes}, {_firmware_table(profile)}}},'
                 )
     if not rows:
         raise ValueError("No native telemetry profiles found")
@@ -261,6 +343,10 @@ struct ReYogaNativeProfile {
     uint32_t ecRAMBase;         // Physical base of the DSDT ERAX SystemMemory region.
     bool ecFanCurveVerified;    // EC fan-curve writes confirmed on the target hardware.
     uint8_t fullSpeedModeMask;  // Thermal modes in which firmware runs Full Speed; 0 when not measured.
+    uint8_t ecFirmwareSpeedCount;      // Points in ecFirmwareSpeeds; 0 when no firmware table was recorded.
+    uint8_t ecFirmwareSpeeds[2][10];   // Firmware EC fan table per fan, 100 RPM units, read before any write.
+    uint8_t ecFirmwareCPUCelsius[2][10]; // CPU upper then lower thresholds of that table, Celsius.
+    uint16_t ecFirmwarePointCounts;    // Bit N set: the EC loads that table at N points (LegionFan::firmwareTableAt).
 };
 
 // fullSpeedModeMask bits, one per Game Zone thermal mode.
