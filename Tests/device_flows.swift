@@ -683,6 +683,9 @@ Fixture.reset(baseline)
 Fixture.snapshot.removeValue(forKey: "ReleaseVersion")
 let legacyDriver = HardwareManager()
 legacyDriver.receive(Fixture.snapshot)
+// receive sends DetailedTelemetry on hardwareQueue and releases its service retain there.
+legacyDriver.drain()
+check(Fixture.references == 0, "Blocked driver leaked service")
 check(legacyDriver.driverRelease.blocksControls, "Driver without a release was accepted")
 check(legacyDriver.featureStatus.values.allSatisfy { !$0.available && $0.state == .firmwareBlocked },
       "Driver without a release kept controls")
