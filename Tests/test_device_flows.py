@@ -36,6 +36,8 @@ class DeviceFlowTests(unittest.TestCase):
             'private func acceptThinkFanSnapshot(',
             'private func loadHardwareSettings(',
             'private func saveHardwareSetting(',
+            'private func storeHardwareSettings(',
+            'public func isProfileAvailable(',
             'private func restoreNextControl(',
             'private func restoreSavedControlsIfNeeded(',
             'private func dequeueControl(',
@@ -43,6 +45,12 @@ class DeviceFlowTests(unittest.TestCase):
             'public func setKeyboardBacklight(',
             'public func setKeyboardBacklightTimeout(',
             'public func setPowerProfile(',
+            'public func setFanCurveRamp(',
+            'public func displayedTarget(',
+            'public func displayedState(',
+            'private func toggledTarget(',
+            'public func toggleAIEngine(',
+            'private func restoreAIEngineForBalanced(',
             'public func setChargeThreshold(',
             'public func setAlwaysOnUSBState(',
             'public func selectBattery(',
@@ -79,8 +87,14 @@ class DeviceFlowTests(unittest.TestCase):
             'Hardware/Fans/ThinkFanHelper.swift',
             'Hardware/Driver/DriverControlTransport.swift',
         ]
+        presentation = (ROOT / 'ReYogaSMCApp/Views/Controls/ControlPresentation.swift').read_text(encoding='utf-8')
         reader = (ROOT / 'ReYogaSMCApp/Hardware/Sensors/SMCTemperatureReader.swift').read_text(encoding='utf-8')
-        sources = [identity, 'enum SMCTemperatureReader {\n' + function(reader, 'struct AdditionalReading') + '\n}']
+        sources = [
+            identity,
+            'enum SMCTemperatureReader {\n' + function(reader, 'struct AdditionalReading') + '\n}',
+            # The ramp choices the setter accepts are the ones the Cooling page offers.
+            function(presentation, 'enum FanCurveRamp'),
+        ]
         for path in modules:
             source = (ROOT / 'ReYogaSMCApp' / path).read_text(encoding='utf-8')
             source = source.replace('import IOKit', '').replace(' as CFString', '')

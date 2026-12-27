@@ -25,4 +25,38 @@ enum PowerProfileID {
     static func hasOwnFanCurve(_ mode: Int) -> Bool {
         standard.contains(mode) || mode == custom
     }
+
+    /// Profiles Lenovo Game Zone firmware runs as Balanced without a full-power adapter: GKCN
+    /// SetSmartFanMode loads the battery Balanced table for them, while GetSmartFanMode keeps
+    /// reporting the requested mode. Lenovo Legion Toolkit refuses both on battery.
+    static func needsAdapter(_ mode: Int) -> Bool {
+        mode == performance || mode == custom
+    }
+
+    /// Whether firmware runs `mode` as selected. Only firmware that reports adapter power
+    /// (`adapterReported`) holds profiles on battery; `onBattery` is nil while the source is unknown.
+    static func isAvailable(_ mode: Int, onBattery: Bool?, adapterReported: Bool) -> Bool {
+        !(adapterReported && onBattery == true && needsAdapter(mode))
+    }
+
+    /// The profile firmware runs for the selected `mode`: Balanced while it keeps `mode` off battery
+    /// power (GKCN _Q38 and SetSmartFanMode), `mode` otherwise. The adapter brings `mode` back.
+    static func running(_ mode: Int, onBattery: Bool?, adapterReported: Bool) -> Int {
+        isAvailable(mode, onBattery: onBattery, adapterReported: adapterReported) ? mode : balanced
+    }
+
+    /// The saved profile to select once the power source changed, or nil to leave the profile alone.
+    /// Only a change is acted on, so a profile picked by hand holds until the next change.
+    static func profile(
+        afterSourceChangeFrom previous: Bool?,
+        to onBattery: Bool?,
+        onAdapter: Int?,
+        onBatteryProfile: Int?
+    ) -> Int? {
+        guard let previous = previous, let onBattery = onBattery, previous != onBattery else {
+            return nil
+        }
+
+        return onBattery ? onBatteryProfile : onAdapter
+    }
 }

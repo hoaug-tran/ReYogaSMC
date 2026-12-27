@@ -34,7 +34,7 @@ typealias io_connect_t = UInt32
 let kIOReturnSuccess: Int32 = 0
 let kIOReturnIOError = Int32(bitPattern: 0xe00002ca)
 let kRYSMCUCThinkFan = 5, kRYSMCUCThinkFanCurve = 6
-let kRYSMCFanQueryRPM: UInt32 = 0x100, kRYSMCFanCurveFullSpeed: UInt32 = 0x47
+let kRYSMCFanQueryRPM: UInt32 = 0x100, kRYSMCFanCurveFullSpeed: UInt32 = 0x47, kRYSMCFanCurveRowTable: UInt32 = 0x4000_0000
 func localizedMessage(_ key: String, _ arguments: CVarArg...) -> String {
     String(format: key, arguments: arguments)
 }
@@ -274,12 +274,19 @@ final class HardwareManager {
     }
 
     var driverState = DriverState.ready
+    // The battery reader is an IOKit boundary; only its adapter state reaches the profile rules.
+    struct LiveBattery {
+        var externalPower: Bool?
+    }
+
+    var liveBattery: LiveBattery?
     var service: UInt32 = 1
     var isShuttingDown = false, connectionGeneration: UInt64 = 0
     var monitoringSuspended = false, sleepGeneration: UInt64 = 0
     var controlsRestoreAttempted = true, initialized = false
     var restoredPreferenceIdentity: String? = nil
     var preferenceIdentity = "", restoreOrigin = "startup"
+    var aiEngineCheckedInBalanced = false
     var lastControlSnapshot: NSDictionary = [:]
     var restoringControls: [(String, SavedControlValue)] = []
     var deferredRestoreControls: [String: SavedControlValue] = [:]
@@ -310,6 +317,10 @@ final class HardwareManager {
 
     func saved() -> SavedHardwareSettings {
         loadHardwareSettings()
+    }
+
+    func save(_ key: String, _ value: Int) {
+        saveHardwareSetting(key, target: value, boolean: false)
     }
 
     func drain() {
@@ -504,8 +515,33 @@ for entry in cases {
             "\(id): delayed power profile readback failed"
         )
         Fixture.reply = .matched
+
+        // On battery the firmware runs Performance and Custom as Balanced: neither a request nor a
+        // restore of the saved profile sends them, and the saved value is kept for the adapter.
+        Fixture.snapshot["ACAdapterFullPower"] = 0
+        manager.receive(Fixture.snapshot)
+        manager.liveBattery = .init(externalPower: false)
+        let profileRequests = Fixture.requests.count
+        manager.setPowerProfile(3)
+        manager.drain()
+        check(!manager.isProfileAvailable(3) && manager.isProfileAvailable(1), "\(id): battery profile lock")
+        check(Fixture.requests.count == profileRequests, "\(id): Performance sent on battery")
+        manager.save("SmartFanMode", 3)
+        manager.restoredPreferenceIdentity = nil
+        manager.receive(Fixture.snapshot)
+        manager.drain()
+        let restored = Fixture.requests.dropFirst(profileRequests).filter { $0["Property"] as? String == "SmartFanMode" }
+        check(restored.isEmpty, "\(id): saved Performance restored on battery: \(restored)")
+        check(
+            manager.saved().values["SmartFanMode"]?.value == 3,
+            "\(id): saved profile changed: \(String(describing: manager.saved().values["SmartFanMode"]))"
+        )
+        manager.liveBattery = nil
+        Fixture.snapshot.removeValue(forKey: "ACAdapterFullPower")
+        manager.receive(Fixture.snapshot)
         profileFlow = "passed"
     }
+
     // Freshness loss disables firmware writes but keeps feature sections present.
     var stale = Fixture.snapshot
     stale["SensorSampleSequence"] = 1
@@ -570,6 +606,47 @@ for entry in cases {
 }
 
 // Transport failures and stale replies must not become saved state.
+// The replayed Legion diagnostics predate the fan ramp; the driver state it adds is replayed on top.
+do {
+    var snapshot = cases.first { $0["id"] as? String == "legion7-gkcn" }!["snapshot"] as! [String: Any]
+    var status = snapshot["FeatureStatus"] as! [String: Any]
+    status["FanCurveRamp"] = ["Available": true, "Backend": "EC table", "Reason": ""]
+    snapshot["FeatureStatus"] = status
+    snapshot["FanCurveRamp"] = 0
+    Fixture.reset(snapshot)
+    let manager = HardwareManager()
+    manager.receive(snapshot)
+    manager.drain()
+
+    // Only values the driver accepts and the Cooling page offers are sent; a confirmed one is saved.
+    for rejected in [1, 2, 6] {
+        let before = Fixture.requests.count
+        manager.setFanCurveRamp(rejected)
+        manager.drain()
+        check(Fixture.requests.count == before, "fan ramp \(rejected) sent")
+    }
+
+    manager.setFanCurveRamp(4)
+    manager.drain()
+    check(
+        manager.fanCurveRamp == 4 && manager.saved().values["FanCurveRamp"]?.value == 4,
+        "fan ramp request, readback or persistence failed"
+    )
+
+    // A choice shows at once; one made while another applies waits in the queue and shows
+    // instead of the driver's value, and no target stays shown once the driver answers.
+    manager.setFanCurveRamp(5)
+    check(manager.displayedTarget("FanCurveRamp", manager.fanCurveRamp) == 5, "fan ramp choice not shown while applying")
+    manager.setFanCurveRamp(3)
+    check(manager.displayedTarget("FanCurveRamp", manager.fanCurveRamp) == 3, "queued fan ramp choice not shown")
+    manager.drain()
+    check(
+        manager.fanCurveRamp == 3 && manager.pendingControlTargets.isEmpty &&
+            manager.saved().values["FanCurveRamp"]?.value == 3,
+        "queued fan ramp did not apply last or left a pending target"
+    )
+}
+
 let baseline = cases.first { $0["id"] as? String == "thinkpad-t490" }!["snapshot"] as! [String: Any]
 
 for reply in [
@@ -776,6 +853,52 @@ let customRestart = HardwareManager()
 customRestart.receive(Fixture.snapshot)
 customRestart.restartRestore()
 check(customRestart.powerProfile == 0xFF, "Restart did not restore the supported Custom profile")
+
+// Firmware turns the AI Engine off on every profile change and runs it only in Balanced, so the
+// user's choice comes back each time Balanced runs, and an explicit off stays off.
+var aiProfile = baseline
+aiProfile["SmartFanMode"] = PowerProfileID.balanced
+aiProfile["AIEngine"] = 0
+var aiFeatures = aiProfile["FeatureStatus"] as! [String: [String: Any]]
+aiFeatures["AIEngine"] = ["Available": true, "Backend": "WMI Game Zone", "Reason": "Protocol-boundary fixture"]
+aiProfile["FeatureStatus"] = aiFeatures
+Fixture.reset(aiProfile)
+let aiEngine = HardwareManager()
+aiEngine.receive(aiProfile)
+aiEngine.drain()
+check(Fixture.requests.isEmpty, "AI Engine turned on without a saved choice")
+aiEngine.toggleAIEngine()
+aiEngine.drain()
+check(aiEngine.isAIEngineOn && aiEngine.saved().values["AIEngine"]?.value == 1, "AI Engine choice was not saved")
+
+func leaveAndReturnToBalanced() {
+    for profile in [PowerProfileID.performance, PowerProfileID.balanced] {
+        Fixture.snapshot["SmartFanMode"] = profile
+        Fixture.snapshot["AIEngine"] = 0
+        aiEngine.receive(Fixture.snapshot)
+        aiEngine.drain()
+    }
+}
+
+let aiRequests = Fixture.requests.count
+leaveAndReturnToBalanced()
+check(
+    aiEngine.isAIEngineOn && Fixture.requests.count == aiRequests + 1 &&
+        Fixture.requests.last?["Property"] as? String == "AIEngine",
+    "AI Engine did not return with Balanced"
+)
+aiEngine.receive(Fixture.snapshot)
+aiEngine.drain()
+check(Fixture.requests.count == aiRequests + 1, "AI Engine was sent again while Balanced kept running")
+aiEngine.toggleAIEngine()
+aiEngine.drain()
+check(!aiEngine.isAIEngineOn && aiEngine.saved().values["AIEngine"]?.value == 0, "AI Engine off was not saved")
+let aiOffRequests = Fixture.requests.count
+leaveAndReturnToBalanced()
+check(
+    !aiEngine.isAIEngineOn && Fixture.requests.count == aiOffRequests,
+    "AI Engine turned on after the user turned it off"
+)
 
 // Saved explicit Off survives restart and equal-value restore emits no duplicate command.
 Fixture.reset(baseline)

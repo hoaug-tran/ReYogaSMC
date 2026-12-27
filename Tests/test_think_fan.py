@@ -34,20 +34,21 @@ class ThinkFanTests(unittest.TestCase):
         )
         fixture = r'''
 import Foundation
-let kRYSMCFanQueryRPM: UInt32 = 0x100, kRYSMCFanCurveFullSpeed: UInt32 = 0x47
+let kRYSMCFanQueryRPM: UInt32 = 0x100, kRYSMCFanCurveFullSpeed: UInt32 = 0x47, kRYSMCFanCurveRowTable: UInt32 = 0x4000_0000
 GEOMETRY
 for width: CGFloat in [160, 280, 490, 900] {
     for temperatures in [[50, 95], [50, 55, 62, 95], Array(stride(from: 30, through: 93, by: 7))] {
         let lower = Double(temperatures.first!), upper = Double(temperatures.last!)
         let plot = CurvePlotGeometry(size: CGSize(width: width, height: 132), domain: lower...upper)
-        assert(plot.x(lower) == plot.inset)
-        assert(abs(plot.x(upper) - (width - plot.inset)) < 0.001)
-        assert(plot.x(lower - 20) == plot.inset)
-        assert(abs(plot.x(upper + 20) - (width - plot.inset)) < 0.001)
+        assert(plot.x(lower) == plot.leadingInset)
+        assert(abs(plot.x(upper) - (width - plot.trailingInset)) < 0.001)
+        assert(plot.x(lower - 20) == plot.leadingInset)
+        assert(abs(plot.x(upper + 20) - (width - plot.trailingInset)) < 0.001)
         for temperature in temperatures {
             assert(plot.temperature(at: plot.x(Double(temperature))) == temperature)
         }
-        assert(abs(plot.x((lower + upper) / 2) - width / 2) < 0.001)
+        assert(abs(plot.x((lower + upper) / 2) - (plot.leadingInset + width - plot.trailingInset) / 2) < 0.001)
+        assert(plot.leadingInset - plot.axisLabelWidth >= 12)
         assert((30...Int(lower)).contains(plot.temperature(at: -100)))
         assert((Int(upper)...95).contains(plot.temperature(at: width + 100)))
         for level in Array(1...7) + [0x47] {
@@ -56,6 +57,12 @@ for width: CGFloat in [160, 280, 490, 900] {
         assert(plot.level(at: -100) == 0x47)
         assert(plot.level(at: 1000) == 1)
     }
+}
+let tableTop = CurvePlotGeometry(size: CGSize(width: 448, height: 132), domain: 50...95, fullSpeedRow: false)
+assert(tableTop.y(0x47) == tableTop.y(7))
+assert(tableTop.level(at: -100) == 7)
+for level in 1...7 {
+    assert(tableTop.level(at: tableTop.y(level)) == level)
 }
 let uneven = CurvePlotGeometry(size: CGSize(width: 448, height: 132), domain: 50...95)
 assert(abs((uneven.x(55) - uneven.x(50)) / (uneven.x(95) - uneven.x(50)) - 5 / 45) < 0.001)
@@ -138,3 +145,4 @@ print("PASS plot domain, nonuniform spacing, inverse transforms, levels and resi
             self.assertIn('PASS real ThinkFanHelper', result.stdout)
             self.assertIn('PASS shared fan telemetry', result.stdout)
             self.assertIn('PASS real ThinkFan curve policy and recovery', result.stdout)
+            self.assertIn('PASS firmware curve and EC row-table requests', result.stdout)

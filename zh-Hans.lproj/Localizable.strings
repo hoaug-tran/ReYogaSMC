@@ -652,6 +652,7 @@
 "CPU temperature curve" = "CPU 温度曲线";
 "Fan level" = "风扇档位";
 "Use increasing temperatures and fan levels, ending in Full Speed by 95°C." = "请使用递增的温度与风扇档位，并在 95°C 之前达到全速。";
+"Use increasing temperatures and fan levels, ending in level 7 by 95°C." = "请使用递增的温度与风扇档位，并在 95°C 之前达到 7 档。";
 "Curve is experimental. Full Speed uses disengaged mode; calibrate on your laptop. Restart after sleep or reconnect." = "曲线属于实验性功能。全速使用脱离固件调节模式，请在自己的笔记本上校准。睡眠或重新连接后需重新启动曲线。";
 "Curve stopped; automatic recovery pending" = "曲线已停止，正在等待恢复自动模式";
 "Level %d" = "档位 %d";
@@ -703,6 +704,8 @@
 "Firmware does not declare the expected EC RAM region; fan table writes stay disabled" = "固件未声明预期的 EC RAM 区域；风扇表写入保持禁用";
 "EC RAM window could not be mapped" = "无法映射 EC RAM 窗口";
 "EC fan table is locked or not plausible; firmware keeps fan control" = "EC 风扇表已锁定或数值不合理；风扇由固件控制";
+"EC fan table was left by an earlier session; switch the power mode once, then restart macOS" = "EC 风扇表为上次会话遗留；请切换一次电源模式，然后重新启动 macOS";
+"EC fan table was left by an earlier session; fans run at top speed until you switch the power mode, then restart macOS" = "EC 风扇表为上次会话遗留；在你切换电源模式之前风扇以最高转速运行，之后请重新启动 macOS";
 "Watchdog timer unavailable; curve writes disabled until driver restart" = "看门狗计时器不可用；在重新启动驱动前禁用曲线写入";
 "Fan curve recovery failed; select Auto and export diagnostics" = "风扇曲线恢复失败；请选择自动并导出诊断信息";
 "Firmware did not accept the fan level" = "固件未接受该风扇档位";
@@ -756,8 +759,11 @@
 "Resume Curve" = "恢复曲线";
 "Add Point" = "添加点";
 "Remove Point" = "移除点";
+"Temperature" = "温度";
 "Reset" = "重置";
 "Reset (4 Points)" = "重置为 4 个点";
+"Firmware Curve" = "固件曲线";
+"Current CPU temperature %.0f °C" = "当前 CPU 温度 %.0f °C";
 "Reset (10 Points)" = "重置为 10 个点";
 "Edit curve for" = "编辑曲线：";
 "Both fans" = "两个风扇";
@@ -766,7 +772,7 @@
 "%@ (active)" = "%@（当前）";
 "Saved for %@. It runs while that power profile is active and Custom Curve is on." = "已为 %@ 保存。该电源模式启用且自定义曲线开启时生效。";
 "Point %d of %d" = "第 %d 个点，共 %d 个";
-"CPU: %.0f °C" = "CPU：%.0f °C";
+"CPU: %.1f °C" = "CPU：%.1f °C";
 "%d points" = "%d 个点";
 "P%d:" = "P%d：";
 "Curve stopped: driver fell back to BIOS Auto." = "曲线已停止：驱动已回退到 BIOS 自动模式。";
@@ -787,6 +793,7 @@
 "Waiting for administrator approval and collecting privileged diagnostics…" = "正在等待管理员授权并采集特权诊断…";
 "Collecting system diagnostics…" = "正在采集系统诊断…";
 "Collecting driver registry snapshots…" = "正在采集驱动注册表快照…";
+"Collecting crash reports…" = "正在采集崩溃报告…";
 "Capturing driver and ACPI metadata…" = "正在采集驱动与 ACPI 元数据…";
 "Preparing diagnostic export…" = "正在准备诊断导出…";
 "Preparing ACPI export…" = "正在准备 ACPI 导出…";
@@ -1262,7 +1269,7 @@
 "Darwin %@ to %@" = "Darwin %@ 至 %@";
 "PROFILE_AI_ENGINE" = "AI 引擎";
 "AI Engine" = "AI 引擎";
-"Raises CPU and GPU power when needed. Turns off when the profile changes." = "按需提高 CPU 和 GPU 功耗。切换模式时自动关闭。";
+"Raises CPU and GPU power when needed. Firmware turns it off when the profile changes; it is turned on again each time Balanced runs." = "按需提高 CPU 和 GPU 功耗。切换模式时固件会将其关闭；每次进入均衡模式时会重新开启。";
 "Firmware has no AI Engine sub-modes" = "固件没有 AI 引擎子模式";
 "Firmware applies the AI Engine only in Balanced" = "固件仅在均衡模式下应用 AI 引擎";
 "CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay." = "CPU 功耗限制只作用于当前电源模式。切换模式后恢复为固件默认值，切回时不会自动重新应用。需要固定的限制请使用自定义模式。";
@@ -1272,3 +1279,18 @@
 "AI Engine raises CPU and GPU power under load. Some laptops cut power without warning when the combined power is too high. If the laptop shuts down, turn AI Engine off and keep it off." = "AI 引擎会在高负载时提高 CPU 和 GPU 功率。总功率过高时，部分笔记本会在无提示的情况下断电。如果笔记本突然关机，请关闭 AI 引擎并保持关闭。";
 "Firmware runs Full Speed only in Custom on this model" = "此机型的固件仅在自定义模式下运行全速";
 "Firmware does not run Full Speed in this power profile" = "固件不在此电源模式下运行全速";
+"Switch profile when the adapter is connected or removed" = "接上或拔下电源适配器时切换性能模式";
+"On adapter" = "接电源时";
+"On battery" = "用电池时";
+"Keep current" = "保持当前";
+"On battery, firmware runs Performance and Custom as Balanced. Connect the adapter to use them." = "使用电池时，固件会以均衡模式运行性能和自定义模式。接上电源适配器即可使用。";
+"Firmware runs Balanced on battery. Performance stays selected and runs again on the adapter." = "使用电池时，固件运行均衡模式。性能模式保持选中，接上电源适配器后恢复运行。";
+"Firmware runs Balanced on battery. Custom stays selected and runs again on the adapter." = "使用电池时，固件运行均衡模式。自定义模式保持选中，接上电源适配器后恢复运行。";
+"This adapter is below full power, so firmware may run Performance and Custom as Balanced." = "此电源适配器功率不足，固件可能会以均衡模式运行性能和自定义模式。";
+"Fan ramp" = "风扇加速度";
+"Fan Ramp" = "风扇加速度";
+"Firmware" = "固件";
+"Gradual" = "平缓";
+"More gradual" = "更平缓";
+"Most gradual" = "最平缓";
+"How quickly the fans change speed while a fan level or curve set here runs. Firmware keeps its own ramp, the fastest." = "在此设置的风扇档位或曲线运行时，风扇变速的快慢。固件保留自身的加速度，速度最快。";

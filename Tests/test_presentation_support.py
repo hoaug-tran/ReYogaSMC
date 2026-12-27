@@ -34,31 +34,15 @@ class PresentationSupportTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     @unittest.skipUnless(sys.platform == 'darwin', 'AppKit requires macOS')
-    def test_monitoring_tabs_fill_width_and_preserve_selection(self):
-        source = (ROOT / 'ReYogaSMCApp/Views/Controls/PerformancePage.swift').read_text(encoding='utf-8')
-        tabs = function(source, 'private struct MonitoringTabs:')
-        container = function(source, 'private final class FullWidthSegmentsContainer:')
-        control = function(source, 'private final class FullWidthSegments:')
+    def test_equal_segments_fill_width_and_preserve_selection(self):
+        source = (ROOT / 'ReYogaSMCApp/Views/Components/EqualSegmentedControl.swift').read_text(encoding='utf-8')
         self.check(
-            'import AppKit\nimport SwiftUI\nfunc localizedMessage(_ value: String) -> String { value }\n'
-            + tabs
-            + '\n'
-            + container
-            + '\n'
-            + control
+            source
             + r'''
 let app = NSApplication.shared
 var selection = "cpu"
-private let tabs = MonitoringTabs(items: ["cpu", "memory", "gpu"], labels: ["CPU", "Memory", "GPU"],
-    selection: Binding(get: { selection }, set: { selection = $0 }))
-private let coordinator = tabs.makeCoordinator()
-private let input = FullWidthSegments(labels: ["CPU", "Memory", "GPU"], trackingMode: .selectOne, target: nil, action: nil)
-input.selectedSegment = 2
-coordinator.select(input)
-precondition(selection == "gpu", "Native tab selection lost its stable ID")
-input.selectedSegment = -1
-coordinator.select(input)
-precondition(selection == "gpu", "Invalid selection changed the current category")
+private let tabs = EqualSegmentedControl(items: ["cpu", "memory", "gpu"], labels: ["CPU", "Memory", "GPU"],
+    accessibilityLabel: "Category", selection: Binding(get: { selection }, set: { selection = $0 }))
 private func find(_ view: NSView) -> FullWidthSegments? {
     if let control = view as? FullWidthSegments { return control }
     return view.subviews.lazy.compactMap { find($0) }.first
@@ -68,12 +52,20 @@ for width in [CGFloat(480), CGFloat(720)] {
     host.frame = NSRect(x: 0, y: 0, width: width, height: 24)
     host.layoutSubtreeIfNeeded()
     guard let control = find(host) else { preconditionFailure("Native monitoring tabs missing") }
+    if width == 480 {
+        control.selectedSegment = 2
+        control.sendAction(control.action, to: control.target)
+        precondition(selection == "gpu", "Native tab selection lost its stable ID")
+        control.selectedSegment = -1
+        control.sendAction(control.action, to: control.target)
+        precondition(selection == "gpu", "Invalid selection changed the current category")
+    }
     let rect = control.convert(control.bounds, to: host)
     precondition(abs(rect.minX) <= 1 && abs(rect.width - width) <= 1,
         "Monitoring tabs must share the chart's leading edge and full width (got \(rect) for width \(width))")
     precondition(control.segmentDistribution == .fillEqually)
 }
-print("PASS monitoring tabs fill chart width, retain leading edge and dispatch stable selections")
+print("PASS equal segments fill the width, retain the leading edge and dispatch stable selections")
 ''',
             [],
         )

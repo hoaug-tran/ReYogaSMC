@@ -428,7 +428,10 @@ final class DriverConnection: NSObject {
             return
         }
 
-        if provider == "ThinkVPC" || supportsMuteLED || supportsMicMuteLED {
+        // Fan helpers need wake handling to consume curve resume and recovery, LEDs or not.
+        let fanProtocol = getNumber("ThinkFanProtocolVersion", context.service) == 1
+
+        if provider == "ThinkVPC" || fanProtocol || supportsMuteLED || supportsMicMuteLED {
             thinkWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification, object: nil,
                 queue: .main
@@ -549,6 +552,9 @@ final class DriverConnection: NSObject {
                 if let curveKey = curveKey {
                     defaults.set(enabled, forKey: curveKey)
                 }
+            },
+            blocksWrites: { [weak self] in
+                self?.driverBlocksControls ?? true
             }
         )
         let generation = connectionGeneration
@@ -579,6 +585,13 @@ final class DriverConnection: NSObject {
     private static let autoBacklightKey = "AutoBacklight"
     private static let autoBacklightRange = 0 ... 0x1f
 
+    /// Read from the driver at each use, so a write never depends on when the manager last refreshed.
+    private var driverBlocksControls: Bool {
+        let driver = getProperties(context.service)?["ReleaseVersion"] as? String
+
+        return DriverRelease.compatibility(app: HardwareManager.appRelease, driver: driver).blocksControls
+    }
+
     private func loadConfig() {
         if defaults.object(forKey: "StartAtLogin") == nil {
             os_log("First launch", type: .info)
@@ -591,7 +604,7 @@ final class DriverConnection: NSObject {
 
         let key = Self.autoBacklightKey
 
-        if defaults.object(forKey: key) != nil {
+        if defaults.object(forKey: key) != nil, !driverBlocksControls {
             if let value = defaults.object(forKey: key) as? Int, Self.autoBacklightRange.contains(value) {
                 _ = sendNumber(key, value, context.service)
             } else {

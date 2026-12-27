@@ -695,6 +695,7 @@
 "Fan level" = "Mức quạt";
 
 "Use increasing temperatures and fan levels, ending in Full Speed by 95°C." = "Đặt nhiệt độ và mức quạt tăng dần, kết thúc ở tốc độ tối đa không quá 95°C.";
+"Use increasing temperatures and fan levels, ending in level 7 by 95°C." = "Đặt nhiệt độ và mức quạt tăng dần, kết thúc ở mức 7 không quá 95°C.";
 
 "Curve is experimental. Full Speed uses disengaged mode; calibrate on your laptop. Restart after sleep or reconnect." = "Đường cong đang thử nghiệm. Tốc độ tối đa dùng chế độ disengaged; cần kiểm chứng trên máy. Bật lại sau khi ngủ hoặc kết nối lại.";
 
@@ -752,6 +753,8 @@
 "Firmware does not declare the expected EC RAM region; fan table writes stay disabled" = "Firmware không khai báo vùng RAM EC như mong đợi; ghi bảng quạt vẫn bị tắt";
 "EC RAM window could not be mapped" = "Không ánh xạ được vùng RAM EC";
 "EC fan table is locked or not plausible; firmware keeps fan control" = "Bảng quạt EC đang bị khoá hoặc không hợp lệ; firmware giữ quyền điều khiển quạt";
+"EC fan table was left by an earlier session; switch the power mode once, then restart macOS" = "Bảng quạt EC còn sót lại từ phiên trước; hãy đổi chế độ nguồn một lần rồi khởi động lại macOS";
+"EC fan table was left by an earlier session; fans run at top speed until you switch the power mode, then restart macOS" = "Bảng quạt EC còn sót lại từ phiên trước; quạt chạy tốc độ cao nhất cho đến khi bạn đổi chế độ nguồn, sau đó khởi động lại macOS";
 "Watchdog timer unavailable; curve writes disabled until driver restart" = "Không có bộ hẹn giờ watchdog; ghi curve bị tắt cho tới khi khởi động lại driver";
 "Fan curve recovery failed; select Auto and export diagnostics" = "Khôi phục curve quạt thất bại; chọn Auto rồi xuất chẩn đoán";
 "Firmware did not accept the fan level" = "Firmware không nhận mức quạt";
@@ -819,8 +822,11 @@
 "Resume Curve" = "Tiếp tục đường cong";
 "Add Point" = "Thêm điểm";
 "Remove Point" = "Xoá điểm";
+"Temperature" = "Nhiệt độ";
 "Reset" = "Đặt lại";
 "Reset (4 Points)" = "Đặt lại (4 điểm)";
+"Firmware Curve" = "Đường cong firmware";
+"Current CPU temperature %.0f °C" = "Nhiệt độ CPU hiện tại %.0f °C";
 "Reset (10 Points)" = "Đặt lại (10 điểm)";
 "Edit curve for" = "Sửa đường cong cho";
 "Both fans" = "Cả hai quạt";
@@ -829,7 +835,7 @@
 "%@ (active)" = "%@ (đang dùng)";
 "Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Đã lưu cho %@. Đường cong này chạy khi hồ sơ công suất đó đang dùng và Đường cong tùy chỉnh đang bật.";
 "Point %d of %d" = "Điểm %d / %d";
-"CPU: %.0f °C" = "CPU: %.0f °C";
+"CPU: %.1f °C" = "CPU: %.1f °C";
 "%d points" = "%d điểm";
 "P%d:" = "P%d:";
 "Curve stopped: driver fell back to BIOS Auto." = "Đường cong dừng: trình điều khiển đã trở về BIOS Auto.";
@@ -850,6 +856,7 @@
 "Waiting for administrator approval and collecting privileged diagnostics…" = "Đang chờ quyền quản trị và thu thập chẩn đoán cần quyền…";
 "Collecting system diagnostics…" = "Đang thu thập chẩn đoán hệ thống…";
 "Collecting driver registry snapshots…" = "Đang thu thập trạng thái registry của driver…";
+"Collecting crash reports…" = "Đang thu thập báo cáo sự cố…";
 "Capturing driver and ACPI metadata…" = "Đang thu thập dữ liệu driver và ACPI…";
 "Preparing diagnostic export…" = "Đang chuẩn bị xuất chẩn đoán…";
 "Preparing ACPI export…" = "Đang chuẩn bị xuất ACPI…";
@@ -1325,7 +1332,7 @@
 "Darwin %@ to %@" = "Darwin %@ đến %@";
 "PROFILE_AI_ENGINE" = "AI Engine";
 "AI Engine" = "AI Engine";
-"Raises CPU and GPU power when needed. Turns off when the profile changes." = "Tự nâng công suất CPU và GPU khi cần. Tự tắt khi đổi chế độ.";
+"Raises CPU and GPU power when needed. Firmware turns it off when the profile changes; it is turned on again each time Balanced runs." = "Tự nâng công suất CPU và GPU khi cần. Firmware tắt nó khi đổi chế độ; app bật lại mỗi lần vào Cân bằng.";
 "Firmware has no AI Engine sub-modes" = "Firmware không có chế độ AI Engine";
 "Firmware applies the AI Engine only in Balanced" = "Firmware chỉ áp dụng AI Engine ở chế độ Cân bằng";
 "CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay." = "Giới hạn CPU chỉ áp cho chế độ nguồn đang chạy. Đổi chế độ thì giới hạn trở về mặc định của firmware và không tự áp lại khi quay về. Muốn giữ cố định thì dùng Tuỳ chỉnh.";
@@ -1335,3 +1342,18 @@
 "AI Engine raises CPU and GPU power under load. Some laptops cut power without warning when the combined power is too high. If the laptop shuts down, turn AI Engine off and keep it off." = "AI Engine nâng công suất CPU và GPU khi tải nặng. Một số máy tự ngắt nguồn không báo trước khi tổng công suất quá cao. Nếu máy tắt đột ngột, hãy tắt AI Engine và không bật lại.";
 "Firmware runs Full Speed only in Custom on this model" = "Máy này chỉ chạy Tốc độ tối đa ở chế độ Tuỳ chỉnh";
 "Firmware does not run Full Speed in this power profile" = "Firmware không chạy Tốc độ tối đa ở chế độ nguồn này";
+"Switch profile when the adapter is connected or removed" = "Tự đổi chế độ nguồn khi cắm hoặc rút bộ tiếp hợp nguồn";
+"On adapter" = "Khi cắm nguồn";
+"On battery" = "Khi dùng pin";
+"Keep current" = "Giữ nguyên";
+"On battery, firmware runs Performance and Custom as Balanced. Connect the adapter to use them." = "Khi dùng pin, firmware chạy Hiệu năng và Tuỳ chỉnh như Cân bằng. Cắm bộ tiếp hợp nguồn để dùng hai chế độ này.";
+"Firmware runs Balanced on battery. Performance stays selected and runs again on the adapter." = "Khi dùng pin, firmware chạy Cân bằng. Hiệu năng vẫn được chọn và chạy lại khi cắm sạc.";
+"Firmware runs Balanced on battery. Custom stays selected and runs again on the adapter." = "Khi dùng pin, firmware chạy Cân bằng. Tuỳ chỉnh vẫn được chọn và chạy lại khi cắm sạc.";
+"This adapter is below full power, so firmware may run Performance and Custom as Balanced." = "Bộ tiếp hợp nguồn này chưa đủ công suất, nên firmware có thể chạy Hiệu năng và Tuỳ chỉnh như Cân bằng.";
+"Fan ramp" = "Độ tăng tốc quạt";
+"Fan Ramp" = "Độ tăng tốc quạt";
+"Firmware" = "Firmware";
+"Gradual" = "Êm";
+"More gradual" = "Êm hơn";
+"Most gradual" = "Êm nhất";
+"How quickly the fans change speed while a fan level or curve set here runs. Firmware keeps its own ramp, the fastest." = "Quạt đổi tốc độ nhanh hay chậm khi mức quạt hoặc đường cong đặt ở đây đang chạy. Firmware giữ độ tăng tốc gốc, nhanh nhất.";

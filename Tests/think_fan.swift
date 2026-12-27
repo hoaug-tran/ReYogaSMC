@@ -4,7 +4,7 @@ let kIOReturnSuccess: Int32 = 0
 let kIOReturnIOError = Int32(bitPattern: 0xe00002ca)
 let kRYSMCUCThinkFan = 5
 let kRYSMCUCThinkFanCurve = 6
-let kRYSMCFanQueryRPM: UInt32 = 0x100, kRYSMCFanCurveFullSpeed: UInt32 = 0x47
+let kRYSMCFanQueryRPM: UInt32 = 0x100, kRYSMCFanCurveFullSpeed: UInt32 = 0x47, kRYSMCFanCurveRowTable: UInt32 = 0x4000_0000
 let notReady = Int32(bitPattern: 0xe00002d8)
 enum ReYogaConstants {
     static let isRendering = false
@@ -160,6 +160,16 @@ func testFanAccessAndSnapshots() {
     )
     fan.setAutomatic()
     precondition(FanFixture.requests.last == 0x84 && fan.level == 7 && fan.isAutomatic && !fan.isFullSpeed)
+
+    // A driver from an incompatible release gets Auto only.
+    let blocked = ThinkFanHelper(connection: 1, isMainFan: true, blocksWrites: { true })
+    let beforeBlocked = FanFixture.requests.count
+    blocked.setManualLevel(5)
+    blocked.setFullSpeed()
+    precondition(FanFixture.requests.count == beforeBlocked, "An incompatible driver received a fan level")
+    FanFixture.responses = [(0, [0, 0, 0x84], 3)]
+    blocked.setAutomatic()
+    precondition(FanFixture.requests.count == beforeBlocked + 1 && FanFixture.requests.last == 0x84)
 
     let polling = ThinkFanHelper(connection: 1, isMainFan: true)
     FanFixture.responses = [(0, [0x60, 0x09, 3], 3), (0, [0, 0, 0x84], 3)]

@@ -973,6 +973,46 @@ func testSMCTemperatureDecoding() {
     )
 }
 
+func testPowerSourceProfiles() {
+    // Firmware that reports adapter power runs Performance and Custom as Balanced on battery.
+    for mode in [PowerProfileID.performance, PowerProfileID.custom] {
+        require(!PowerProfileID.isAvailable(mode, onBattery: true, adapterReported: true), "Battery must hold \(mode)")
+        require(PowerProfileID.isAvailable(mode, onBattery: false, adapterReported: true), "Adapter must allow \(mode)")
+        require(PowerProfileID.isAvailable(mode, onBattery: nil, adapterReported: true), "Unknown source must not lock")
+        require(PowerProfileID.isAvailable(mode, onBattery: true, adapterReported: false), "Unreported firmware locked")
+    }
+    for mode in [PowerProfileID.quiet, PowerProfileID.balanced] {
+        require(PowerProfileID.isAvailable(mode, onBattery: true, adapterReported: true), "Battery locked \(mode)")
+    }
+    let quiet = PowerProfileID.quiet, performance = PowerProfileID.performance
+    require(
+        PowerProfileID.profile(afterSourceChangeFrom: false, to: true, onAdapter: performance, onBatteryProfile: quiet) ==
+            quiet,
+        "Removing the adapter must select the battery profile"
+    )
+    require(
+        PowerProfileID.profile(afterSourceChangeFrom: true, to: false, onAdapter: performance, onBatteryProfile: quiet) ==
+            performance,
+        "Connecting the adapter must select the adapter profile"
+    )
+    for (previous, current) in [(nil, true), (true, true), (false, false), (true, nil)] as [(Bool?, Bool?)] {
+        require(
+            PowerProfileID.profile(
+                afterSourceChangeFrom: previous,
+                to: current,
+                onAdapter: performance,
+                onBatteryProfile: quiet
+            ) == nil,
+            "Only a power-source change may select a profile"
+        )
+    }
+    require(
+        PowerProfileID.profile(afterSourceChangeFrom: false, to: true, onAdapter: performance, onBatteryProfile: nil) ==
+            nil,
+        "Keep current must leave the profile alone"
+    )
+}
+
 func testSavedSettingsAndRGBBounds() throws {
     var preferences = SavedHardwareSettings(identity: "reviewed-firmware-A")
     preferences.record("ConservationMode", value: SavedControlValue(value: 1, boolean: true))
@@ -988,6 +1028,20 @@ func testSavedSettingsAndRGBBounds() throws {
         SavedHardwareSettings.storageKey("A") != SavedHardwareSettings.storageKey("B"),
         "Hardware preferences must be isolated"
     )
+    let legacySettings = Data(#"{"version":1,"identity":"reviewed-firmware-A","values":{}}"#.utf8)
+    let decodedLegacy = try JSONDecoder().decode(SavedHardwareSettings.self, from: legacySettings)
+    require(
+        decodedLegacy.profileOnAdapter == nil && decodedLegacy.profileOnBattery == nil,
+        "Settings saved before power-source profiles must still decode"
+    )
+    var sourceProfiles = decodedLegacy
+    sourceProfiles.profileOnAdapter = PowerProfileID.performance
+    sourceProfiles.profileOnBattery = PowerProfileID.quiet
+    let reloadedProfiles = try JSONDecoder().decode(
+        SavedHardwareSettings.self,
+        from: JSONEncoder().encode(sourceProfiles)
+    )
+    require(reloadedProfiles == sourceProfiles, "Power-source profiles must survive relaunch encoding")
     let savedColors = SavedRGBSettings(
         profileID: "rgb-test",
         mode: "Per-key",
@@ -1316,6 +1370,71 @@ func testDiagnostics() throws {
         )
         require(liveProgress, "AppleScript authorization marker was buffered until completion")
     #endif
+    let reportsRoot = collectorFolder.appendingPathComponent("reports")
+    let systemReports = reportsRoot.appendingPathComponent("system")
+    let userReports = reportsRoot.appendingPathComponent("user")
+    let reportCopies = reportsRoot.appendingPathComponent("copies")
+
+    for folder in [systemReports, userReports, reportCopies] {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    let reportNow = Date()
+    let reportFixtures: [(URL, String, TimeInterval, Int)] = [
+        (systemReports, "panic-full-2026-12-26-163021.0002.panic", 60, 16),
+        (systemReports, "Kernel-2026-12-25-101010.panic", 3600, 16),
+        (userReports, "ReYogaSMC-2026-12-26-160000.ips", 120, DiagnosticCollector.crashReportMaximumBytes + 10),
+        (systemReports, "WindowServer-2026-12-26-163000.ips", 30, 16),
+        (systemReports, "panic-full-2026-12-01-000000.panic", 30 * 24 * 3600, 16),
+        (userReports, "panic-full-2026-12-26-163021.0002.panic", 10, 16)
+    ]
+
+    for (folder, name, age, size) in reportFixtures {
+        let file = folder.appendingPathComponent(name)
+        try Data(repeating: 0x41, count: size).write(to: file)
+        try FileManager.default.setAttributes(
+            [.modificationDate: reportNow.addingTimeInterval(-age)],
+            ofItemAtPath: file.path
+        )
+    }
+
+    let reports = try DiagnosticCollector.collectCrashReports(
+        to: reportCopies,
+        directories: [systemReports, userReports, reportsRoot.appendingPathComponent("missing")],
+        now: reportNow
+    )
+    let copiedReports = try FileManager.default.contentsOfDirectory(atPath: reportCopies.path).sorted()
+    require(
+        copiedReports == [
+            "crash-Kernel-2026-12-25-101010.panic",
+            "crash-ReYogaSMC-2026-12-26-160000.ips",
+            "crash-panic-full-2026-12-26-163021.0002.panic"
+        ],
+        "Crash reports must keep recent panics and app crashes only, one copy per name: \(copiedReports)"
+    )
+    require(
+        (reports["files"] as? [String])?.first?.hasPrefix("crash-panic-full-2026-12-26") == true,
+        "Crash reports must be listed newest first"
+    )
+    let largeReport = try Data(contentsOf: reportCopies.appendingPathComponent("crash-ReYogaSMC-2026-12-26-160000.ips"))
+    require(
+        largeReport.count == DiagnosticCollector.crashReportMaximumBytes &&
+            reports["truncated"] as? [String] == ["ReYogaSMC-2026-12-26-160000.ips"],
+        "Large crash reports must be cut to the limit and reported"
+    )
+    // A cut inside a multi-byte character backs off to the character's first byte.
+    let euro = Data("ab\u{20AC}".utf8)
+    require(
+        DiagnosticCollector.utf8Prefix(euro, maximumBytes: 4) == Data("ab".utf8) &&
+            DiagnosticCollector.utf8Prefix(euro, maximumBytes: 5) == euro &&
+            String(data: DiagnosticCollector.utf8Prefix(euro, maximumBytes: 3), encoding: .utf8) == "ab",
+        "Crash reports must be cut on a UTF-8 character boundary"
+    )
+    require(
+        reports["state"] as? String == "completed" && (reports["unreadableFolders"] as? [String])?.isEmpty == true,
+        "A missing report folder is not a failure"
+    )
+
     let collectedFailure = try DiagnosticCollector.run(
         "/bin/sh",
         ["-c", "exit 7"],
@@ -1888,6 +2007,7 @@ testRGBMatching()
 try testRGBReports()
 testPowerInputAndRGBEffects()
 testSMCTemperatureDecoding()
+testPowerSourceProfiles()
 try testSavedSettingsAndRGBBounds()
 testRGBLightingOwnership()
 testBatteryAndPanelPlacement()

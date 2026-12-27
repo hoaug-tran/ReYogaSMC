@@ -323,5 +323,31 @@ class AppSafetyTests(unittest.TestCase):
         self.assertIn('symbol: failure == nil ? "lightbulb" : failureSymbol', presenter)
 
 
+    def test_curve_profile_switch_and_resume_order(self):
+        manager = (ROOT / 'ReYogaSMCApp/Hardware/HardwareManager.swift').read_text(encoding='utf-8')
+        loop = manager[manager.index('let thermalFresh = self.thinkFanCurveSupported') :]
+        loop = loop[: loop.index('fan.stopCurve(reason: .capabilityOrTemperatureLost)')]
+        # Points before the switch, a fresh sample before any curve write, expiry before a resume.
+        self.assertLess(loop.index('fan.acceptFirmwareCurve('), loop.index('fan.switchPowerProfile('))
+        self.assertIn('thermalFresh &&', loop[: loop.index('fan.switchPowerProfile(')])
+        self.assertLess(loop.index('fan.checkResumeTimeout()'), loop.index('fan.pendingCurveResume'))
+        helper = (ROOT / 'ReYogaSMCApp/Hardware/Fans/ThinkFanHelper.swift').read_text(encoding='utf-8')
+        switch = function(helper, 'func switchPowerProfile(')
+        self.assertIn('rowTableEntries = []', switch)
+        learn = function(helper, 'func acceptFirmwareCurve(')
+        self.assertIn('firmware.profile == currentPowerProfile', learn.split('rowTableEntries = firmware.entries', 1)[0])
+        page = (ROOT / 'ReYogaSMCApp/Views/Controls/CoolingControlsPage.swift').read_text(encoding='utf-8')
+        resume = page[page.index('Button(localizedMessage("Resume Curve"))') :]
+        resume = resume[: resume.index('}.font(')]
+        self.assertLess(resume.index('if editsOtherProfile'), resume.index('fan.appliedCurve, resuming: true'))
+
+    def test_wake_observer_covers_fan_helpers_without_leds(self):
+        driver = (ROOT / 'ReYogaSMCApp/Application/DriverConnection.swift').read_text(encoding='utf-8')
+        observer = function(driver, 'private func ensureThinkWakeObserver(')
+        self.assertIn('getNumber("ThinkFanProtocolVersion", context.service) == 1', observer)
+        self.assertIn('provider == "ThinkVPC" || fanProtocol ||', observer)
+        deferred = function(driver, 'private func handleDeferredThinkFanProtocol(')
+        self.assertLess(deferred.index('== 1 else'), deferred.index('ensureThinkWakeObserver()'))
+
 if __name__ == '__main__':
     unittest.main()

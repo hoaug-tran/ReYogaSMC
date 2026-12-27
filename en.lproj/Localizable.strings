@@ -693,6 +693,7 @@
 "Fan level" = "Fan level";
 
 "Use increasing temperatures and fan levels, ending in Full Speed by 95°C." = "Use increasing temperatures and fan levels, ending in Full Speed by 95°C.";
+"Use increasing temperatures and fan levels, ending in level 7 by 95°C." = "Use increasing temperatures and fan levels, ending in level 7 by 95°C.";
 
 "Curve is experimental. Full Speed uses disengaged mode; calibrate on your laptop. Restart after sleep or reconnect." = "Curve is experimental. Full Speed uses disengaged mode; calibrate on your laptop. Restart after sleep or reconnect.";
 
@@ -750,6 +751,8 @@
 "Firmware does not declare the expected EC RAM region; fan table writes stay disabled" = "Firmware does not declare the expected EC RAM region; fan table writes stay disabled";
 "EC RAM window could not be mapped" = "EC RAM window could not be mapped";
 "EC fan table is locked or not plausible; firmware keeps fan control" = "EC fan table is locked or not plausible; firmware keeps fan control";
+"EC fan table was left by an earlier session; switch the power mode once, then restart macOS" = "EC fan table was left by an earlier session; switch the power mode once, then restart macOS";
+"EC fan table was left by an earlier session; fans run at top speed until you switch the power mode, then restart macOS" = "EC fan table was left by an earlier session; fans run at top speed until you switch the power mode, then restart macOS";
 "Watchdog timer unavailable; curve writes disabled until driver restart" = "Watchdog timer unavailable; curve writes disabled until driver restart";
 "Fan curve recovery failed; select Auto and export diagnostics" = "Fan curve recovery failed; select Auto and export diagnostics";
 "Firmware did not accept the fan level" = "Firmware did not accept the fan level";
@@ -817,8 +820,11 @@
 "Resume Curve" = "Resume Curve";
 "Add Point" = "Add Point";
 "Remove Point" = "Remove Point";
+"Temperature" = "Temperature";
 "Reset" = "Reset";
 "Reset (4 Points)" = "Reset (4 Points)";
+"Firmware Curve" = "Firmware Curve";
+"Current CPU temperature %.0f °C" = "Current CPU temperature %.0f °C";
 "Reset (10 Points)" = "Reset (10 Points)";
 "Edit curve for" = "Edit curve for";
 "Both fans" = "Both fans";
@@ -827,7 +833,7 @@
 "%@ (active)" = "%@ (active)";
 "Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Saved for %@. It runs while that power profile is active and Custom Curve is on.";
 "Point %d of %d" = "Point %d of %d";
-"CPU: %.0f °C" = "CPU: %.0f °C";
+"CPU: %.1f °C" = "CPU: %.1f °C";
 "%d points" = "%d points";
 "P%d:" = "P%d:";
 "Curve stopped: driver fell back to BIOS Auto." = "Curve stopped: driver fell back to BIOS Auto.";
@@ -848,6 +854,7 @@
 "Waiting for administrator approval and collecting privileged diagnostics…" = "Waiting for administrator approval and collecting privileged diagnostics…";
 "Collecting system diagnostics…" = "Collecting system diagnostics…";
 "Collecting driver registry snapshots…" = "Collecting driver registry snapshots…";
+"Collecting crash reports…" = "Collecting crash reports…";
 "Capturing driver and ACPI metadata…" = "Capturing driver and ACPI metadata…";
 "Preparing diagnostic export…" = "Preparing diagnostic export…";
 "Preparing ACPI export…" = "Preparing ACPI export…";
@@ -1323,7 +1330,7 @@
 "Darwin %@ to %@" = "Darwin %@ to %@";
 "PROFILE_AI_ENGINE" = "AI Engine";
 "AI Engine" = "AI Engine";
-"Raises CPU and GPU power when needed. Turns off when the profile changes." = "Raises CPU and GPU power when needed. Turns off when the profile changes.";
+"Raises CPU and GPU power when needed. Firmware turns it off when the profile changes; it is turned on again each time Balanced runs." = "Raises CPU and GPU power when needed. Firmware turns it off when the profile changes; it is turned on again each time Balanced runs.";
 "Firmware has no AI Engine sub-modes" = "Firmware has no AI Engine sub-modes";
 "Firmware applies the AI Engine only in Balanced" = "Firmware applies the AI Engine only in Balanced";
 "CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay." = "CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay.";
@@ -1333,3 +1340,18 @@
 "AI Engine raises CPU and GPU power under load. Some laptops cut power without warning when the combined power is too high. If the laptop shuts down, turn AI Engine off and keep it off." = "AI Engine raises CPU and GPU power under load. Some laptops cut power without warning when the combined power is too high. If the laptop shuts down, turn AI Engine off and keep it off.";
 "Firmware runs Full Speed only in Custom on this model" = "Firmware runs Full Speed only in Custom on this model";
 "Firmware does not run Full Speed in this power profile" = "Firmware does not run Full Speed in this power profile";
+"Switch profile when the adapter is connected or removed" = "Switch profile when the adapter is connected or removed";
+"On adapter" = "On adapter";
+"On battery" = "On battery";
+"Keep current" = "Keep current";
+"On battery, firmware runs Performance and Custom as Balanced. Connect the adapter to use them." = "On battery, firmware runs Performance and Custom as Balanced. Connect the adapter to use them.";
+"Firmware runs Balanced on battery. Performance stays selected and runs again on the adapter." = "Firmware runs Balanced on battery. Performance stays selected and runs again on the adapter.";
+"Firmware runs Balanced on battery. Custom stays selected and runs again on the adapter." = "Firmware runs Balanced on battery. Custom stays selected and runs again on the adapter.";
+"This adapter is below full power, so firmware may run Performance and Custom as Balanced." = "This adapter is below full power, so firmware may run Performance and Custom as Balanced.";
+"Fan ramp" = "Fan ramp";
+"Fan Ramp" = "Fan Ramp";
+"Firmware" = "Firmware";
+"Gradual" = "Gradual";
+"More gradual" = "More gradual";
+"Most gradual" = "Most gradual";
+"How quickly the fans change speed while a fan level or curve set here runs. Firmware keeps its own ramp, the fastest." = "How quickly the fans change speed while a fan level or curve set here runs. Firmware keeps its own ramp, the fastest.";

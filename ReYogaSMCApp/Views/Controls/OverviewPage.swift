@@ -109,7 +109,131 @@ struct OverviewPage: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
             }
+
+            if let note = adapterNote {
+                Text(localizedMessage(note))
+                    .font(.caption).foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+            }
+
+            Divider().padding(.vertical, 8)
+            PowerSourceProfiles(manager: manager)
         }
+    }
+
+    /// Firmware that reports adapter power runs Performance and Custom as Balanced without a
+    /// full-power adapter while still reading back the requested profile.
+    private var adapterNote: String? {
+        guard let fullPower = manager.adapterFullPower, let external = manager.liveBattery?.externalPower else {
+            return nil
+        }
+
+        if !external {
+            switch manager.powerProfile {
+            case PowerProfileID.performance:
+                return "Firmware runs Balanced on battery. Performance stays selected and runs again on the adapter."
+            case PowerProfileID.custom:
+                return "Firmware runs Balanced on battery. Custom stays selected and runs again on the adapter."
+            default:
+                return "On battery, firmware runs Performance and Custom as Balanced. Connect the adapter to use them."
+            }
+        }
+
+        return fullPower ? nil :
+            "This adapter is below full power, so firmware may run Performance and Custom as Balanced."
+    }
+}
+
+/// Profiles selected when the adapter is connected or removed, as one grouped list of two rows
+/// with a pop-up menu each, so the section stays compact under the profile buttons.
+private struct PowerSourceProfiles: View {
+    @ObservedObject var manager: HardwareManager
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(localizedMessage("Switch profile when the adapter is connected or removed"))
+                .font(.caption).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 0) {
+                PowerSourceProfileRow(manager: manager, onBattery: false)
+                Divider().padding(.leading, 40)
+                PowerSourceProfileRow(manager: manager, onBattery: true)
+            }
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.035)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+        }
+        .disabled(!manager.powerProfilesReady)
+    }
+}
+
+/// One power source: its icon and name, and a pop-up menu of the profile to select; "Keep current"
+/// leaves the profile alone. Firmware runs Performance and Custom as Balanced on battery, so the
+/// battery menu leaves them out.
+private struct PowerSourceProfileRow: View {
+    @ObservedObject var manager: HardwareManager
+    let onBattery: Bool
+    private static let keepCurrent = 0
+
+    private var saved: Int? {
+        onBattery ? manager.profileOnBattery : manager.profileOnAdapter
+    }
+
+    private var choices: [Int] {
+        var modes = Array(PowerProfileID.standard)
+
+        if manager.supportsCustomThermalMode {
+            modes.append(PowerProfileID.custom)
+        }
+
+        if onBattery && manager.adapterFullPower != nil {
+            modes.removeAll(where: PowerProfileID.needsAdapter)
+        }
+
+        if let saved = saved, !modes.contains(saved) {
+            modes.append(saved)
+        }
+
+        return modes
+    }
+
+    private var title: String {
+        localizedMessage(onBattery ? "On battery" : "On adapter")
+    }
+
+    private var tint: Color {
+        saved.map(AppTheme.profile) ?? .secondary
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            AnimatedSymbol(onBattery ? "battery.100" : "powerplug")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(tint)
+                .frame(width: 22, height: 22)
+                .background(RoundedRectangle(cornerRadius: 6).fill(tint.opacity(0.14)))
+            Text(title).font(.system(size: 12, weight: .medium))
+            Spacer(minLength: 12)
+            Picker(
+                title,
+                selection: Binding(
+                    get: { saved ?? Self.keepCurrent },
+                    set: { manager.setPowerSourceProfile(onBattery: onBattery, $0 == Self.keepCurrent ? nil : $0) }
+                )
+            ) {
+                Text(localizedMessage("Keep current")).tag(Self.keepCurrent)
+                Divider()
+
+                ForEach(choices, id: \.self) { mode in
+                    Text(localizedMessage(controlValueLabel("SmartFanMode", target: mode))).tag(mode)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(MenuPickerStyle())
+            .fixedSize()
+            .accessibilityLabel(title)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
     }
 }
 
@@ -148,13 +272,13 @@ private struct AIEngineBranch: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(loc(.profileAIEngine)).font(.system(size: 12, weight: .semibold))
                 Text(localizedMessage(available
-                        ? "Raises CPU and GPU power when needed. Turns off when the profile changes."
+                        ? "Raises CPU and GPU power when needed. Firmware turns it off when the profile changes; it is turned on again each time Balanced runs."
                         : manager.featureStatus["AIEngine"]?.reason ?? "No verified interface on this device"))
                     .font(.system(size: 11)).foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            Toggle(loc(.profileAIEngine), isOn: Binding(get: { manager.isAIEngineOn }, set: { enabled in
+            Toggle(loc(.profileAIEngine), isOn: Binding(get: { manager.displayedState("AIEngine", manager.isAIEngineOn) }, set: { enabled in
                 guard !enabled || ReYogaConstants.isRendering || ControlRiskConfirmation.aiEngine() else {
                     return
                 }
@@ -162,7 +286,7 @@ private struct AIEngineBranch: View {
                 manager.toggleAIEngine()
             }))
             .labelsHidden().toggleStyle(SwitchToggleStyle()).accentColor(tint)
-            .disabled(!available || manager.applyingControl == "AIEngine")
+            .disabled(!available)
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(0.08)))
@@ -195,29 +319,31 @@ struct ProfileSelector: View {
                         AnimatedSymbol(mode.2).font(.system(size: 14, weight: .semibold))
                         Text(mode.1).font(.system(size: 11, weight: .semibold)).lineLimit(1)
                     }.padding(.horizontal, 6).frame(maxWidth: .infinity).frame(height: 38)
-                        .foregroundColor(manager.powerProfile == mode.0 ? .white : .primary)
+                        .foregroundColor(manager.selectedPowerProfile == mode.0 ? .white : .primary)
                         .background(background(mode.0))
                         .contentShape(RoundedRectangle(cornerRadius: 10))
                 }.buttonStyle(FeedbackButtonStyle())
+                    .disabled(!manager.isProfileAvailable(mode.0))
+                    .opacity(manager.isProfileAvailable(mode.0) ? 1 : 0.45)
                     .accessibilityLabel(mode.1)
-                    .accessibilityAddTraits(manager.powerProfile == mode.0 ? .isSelected : [])
-                    .accessibilityValue(localizedMessage(manager.powerProfile == mode.0 ? "Selected" : "Not selected"))
+                    .accessibilityAddTraits(manager.selectedPowerProfile == mode.0 ? .isSelected : [])
+                    .accessibilityValue(localizedMessage(manager.selectedPowerProfile == mode.0 ? "Selected" : "Not selected"))
             }
         }
-        .disabled(!manager.powerProfilesReady || manager.applyingControl == "SmartFanMode")
+        .disabled(!manager.powerProfilesReady)
     }
 
     private func background(_ mode: Int) -> some View {
         RoundedRectangle(cornerRadius: 10)
-            .fill(manager.powerProfile == mode ? AppTheme.profile(mode) : Color.primary.opacity(0.035))
+            .fill(manager.selectedPowerProfile == mode ? AppTheme.profile(mode) : Color.primary.opacity(0.035))
             .overlay(
                 RoundedRectangle(cornerRadius: 10)
                     .stroke(
-                        manager.powerProfile == mode ? AppTheme.profile(mode) : Color.primary
+                        manager.selectedPowerProfile == mode ? AppTheme.profile(mode) : Color.primary
                             .opacity(contrast == .increased ? 0.5 : 0.12),
                         lineWidth: 1
                     )
             )
-            .modifier(StateAnimation(value: manager.powerProfile == mode))
+            .modifier(StateAnimation(value: manager.selectedPowerProfile == mode))
     }
 }

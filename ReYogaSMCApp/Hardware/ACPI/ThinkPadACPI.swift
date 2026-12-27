@@ -492,6 +492,8 @@ struct ThinkPadACPI {
 
                 byteOffset = base + bitOffset / 8
             } else if regionType == "SystemMemory" {
+                // AMD ThinkPads map the EC's ACPI space at a page-aligned H2RAM window; thinkpad_acpi
+                // drives the same HFSP byte through EC port I/O at 0x2F, so the low byte is the EC offset.
                 guard base >= 0x10000, base <= 0xffffffff, length >= bitOffset / 8 + width / 8,
                       (base & 0xff) + bitOffset / 8 == expectedOffset else {
                     return ["verified": false]

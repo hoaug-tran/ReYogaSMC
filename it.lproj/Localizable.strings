@@ -691,6 +691,7 @@
 "Fan level" = "Livello ventola";
 
 "Use increasing temperatures and fan levels, ending in Full Speed by 95°C." = "Usa temperature e livelli ventola crescenti, terminando con Velocità massima entro 95°C.";
+"Use increasing temperatures and fan levels, ending in level 7 by 95°C." = "Usa temperature e livelli ventola crescenti, terminando con il livello 7 entro 95°C.";
 
 "Curve is experimental. Full Speed uses disengaged mode; calibrate on your laptop. Restart after sleep or reconnect." = "La curva è sperimentale. Velocità massima usa la modalità sbloccata; calibrala sul tuo portatile. Riavvia dopo lo stop o la riconnessione.";
 
@@ -746,6 +747,8 @@
 "Firmware does not declare the expected EC RAM region; fan table writes stay disabled" = "Il firmware non dichiara la regione RAM EC prevista; la scrittura della tabella ventole resta disattivata";
 "EC RAM window could not be mapped" = "Impossibile mappare la finestra RAM EC";
 "EC fan table is locked or not plausible; firmware keeps fan control" = "La tabella ventole EC è bloccata o non plausibile; il firmware mantiene il controllo delle ventole";
+"EC fan table was left by an earlier session; switch the power mode once, then restart macOS" = "La tabella ventole EC è rimasta da una sessione precedente; cambia la modalità di alimentazione una volta, poi riavvia macOS";
+"EC fan table was left by an earlier session; fans run at top speed until you switch the power mode, then restart macOS" = "La tabella ventole EC è rimasta da una sessione precedente; le ventole girano alla velocità massima finché non cambi la modalità di alimentazione, poi riavvia macOS";
 "Watchdog timer unavailable; curve writes disabled until driver restart" = "Timer watchdog non disponibile; scrittura della curva disattivata fino al riavvio del driver";
 "Fan curve recovery failed; select Auto and export diagnostics" = "Ripristino della curva ventole non riuscito; seleziona Auto ed esporta la diagnostica";
 "Firmware did not accept the fan level" = "Il firmware non ha accettato il livello della ventola";
@@ -812,8 +815,11 @@
 "Resume Curve" = "Riprendi curva";
 "Add Point" = "Aggiungi punto";
 "Remove Point" = "Rimuovi punto";
+"Temperature" = "Temperatura";
 "Reset" = "Ripristina";
 "Reset (4 Points)" = "Ripristina (4 punti)";
+"Firmware Curve" = "Curva del firmware";
+"Current CPU temperature %.0f °C" = "Temperatura CPU attuale %.0f °C";
 "Reset (10 Points)" = "Ripristina (10 punti)";
 "Edit curve for" = "Modifica curva per";
 "Both fans" = "Entrambe le ventole";
@@ -822,7 +828,7 @@
 "%@ (active)" = "%@ (attivo)";
 "Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Salvata per %@. Viene usata quando quel profilo energetico è attivo e la Curva personalizzata è attiva.";
 "Point %d of %d" = "Punto %d di %d";
-"CPU: %.0f °C" = "CPU: %.0f °C";
+"CPU: %.1f °C" = "CPU: %.1f °C";
 "%d points" = "%d punti";
 "P%d:" = "P%d:";
 "Curve stopped: driver fell back to BIOS Auto." = "Curva interrotta: il driver è tornato a BIOS Automatico.";
@@ -843,6 +849,7 @@
 "Waiting for administrator approval and collecting privileged diagnostics…" = "In attesa dell'autorizzazione dell'amministratore e raccolta della diagnostica con privilegi…";
 "Collecting system diagnostics…" = "Raccolta della diagnostica di sistema…";
 "Collecting driver registry snapshots…" = "Raccolta delle istantanee del registro driver…";
+"Collecting crash reports…" = "Raccolta dei rapporti di arresto anomalo…";
 "Capturing driver and ACPI metadata…" = "Acquisizione dei metadati del driver e ACPI…";
 "Preparing diagnostic export…" = "Preparazione esportazione diagnostica…";
 "Preparing ACPI export…" = "Preparazione esportazione ACPI…";
@@ -1312,7 +1319,7 @@
 "Darwin %@ to %@" = "Da Darwin %@ a %@";
 "PROFILE_AI_ENGINE" = "AI Engine";
 "AI Engine" = "AI Engine";
-"Raises CPU and GPU power when needed. Turns off when the profile changes." = "Alza la potenza di CPU e GPU quando serve. Si disattiva cambiando profilo.";
+"Raises CPU and GPU power when needed. Firmware turns it off when the profile changes; it is turned on again each time Balanced runs." = "Alza la potenza di CPU e GPU quando serve. Il firmware lo disattiva cambiando profilo; viene riattivato ogni volta che si torna a Bilanciato.";
 "Firmware has no AI Engine sub-modes" = "Il firmware non ha modalità AI Engine";
 "Firmware applies the AI Engine only in Balanced" = "Il firmware applica AI Engine solo in Bilanciato";
 "CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay." = "I limiti CPU valgono solo per il profilo energetico attivo. Cambiando profilo tornano ai valori predefiniti del firmware e non vengono riapplicati al ritorno. Usa Personalizzato per limiti fissi.";
@@ -1322,3 +1329,18 @@
 "AI Engine raises CPU and GPU power under load. Some laptops cut power without warning when the combined power is too high. If the laptop shuts down, turn AI Engine off and keep it off." = "AI Engine aumenta la potenza di CPU e GPU sotto carico. Alcuni portatili tolgono alimentazione senza avviso quando la potenza combinata è troppo alta. Se il portatile si spegne, disattiva AI Engine e lascialo spento.";
 "Firmware runs Full Speed only in Custom on this model" = "Su questo modello il firmware esegue la velocità massima solo in Personalizzato";
 "Firmware does not run Full Speed in this power profile" = "Il firmware non esegue la velocità massima in questo profilo energetico";
+"Switch profile when the adapter is connected or removed" = "Cambia profilo quando l'alimentatore viene collegato o scollegato";
+"On adapter" = "Con alimentatore";
+"On battery" = "A batteria";
+"Keep current" = "Mantieni attuale";
+"On battery, firmware runs Performance and Custom as Balanced. Connect the adapter to use them." = "A batteria, il firmware esegue Prestazioni e Personalizzato come Bilanciato. Collega l'alimentatore per usarli.";
+"Firmware runs Balanced on battery. Performance stays selected and runs again on the adapter." = "A batteria il firmware esegue Bilanciato. Prestazioni resta selezionato e riprende con l'alimentatore.";
+"Firmware runs Balanced on battery. Custom stays selected and runs again on the adapter." = "A batteria il firmware esegue Bilanciato. Personalizzato resta selezionato e riprende con l'alimentatore.";
+"This adapter is below full power, so firmware may run Performance and Custom as Balanced." = "Questo alimentatore non fornisce la piena potenza, quindi il firmware potrebbe eseguire Prestazioni e Personalizzato come Bilanciato.";
+"Fan ramp" = "Rampa ventole";
+"Fan Ramp" = "Rampa ventole";
+"Firmware" = "Firmware";
+"Gradual" = "Graduale";
+"More gradual" = "Più graduale";
+"Most gradual" = "Massima gradualità";
+"How quickly the fans change speed while a fan level or curve set here runs. Firmware keeps its own ramp, the fastest." = "Quanto rapidamente le ventole cambiano velocità mentre è attivo un livello o una curva impostati qui. Firmware mantiene la propria rampa, la più rapida.";

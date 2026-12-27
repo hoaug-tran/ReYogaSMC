@@ -68,6 +68,7 @@ struct HardwareCapabilities {
             "BacklightLevel",
             "DisplayOverDrive",
             "TouchpadLock",
+            "FanCurveRamp",
             "YLogoStatus",
             "PortLighting",
             "CPUBoostPower",

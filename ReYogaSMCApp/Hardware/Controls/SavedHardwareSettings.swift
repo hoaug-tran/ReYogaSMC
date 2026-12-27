@@ -13,6 +13,10 @@ struct SavedHardwareSettings: Codable, Equatable {
     var version = 1
     var identity: String
     var values: [String: SavedControlValue] = [:]
+    /// Profiles selected when the adapter is connected or removed; nil leaves the profile unchanged.
+    /// Optional so settings saved before these fields still decode.
+    var profileOnAdapter: Int?
+    var profileOnBattery: Int?
     static func storageKey(_ identity: String) -> String {
         "AppliedHardwareSettings." + SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
     }

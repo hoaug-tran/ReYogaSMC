@@ -53,9 +53,10 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var hasDualFan: Bool = false
     /// The IdeaVPC curve backend drives every fan from one level (firmware fan table backends).
     @Published public private(set) var fanCurveCoversAllFans: Bool = false
-    /// Full Speed exists on this firmware, including while the current power profile does not allow it.
+    /// Full Speed can be used in the current power profile.
     @Published public private(set) var hasFanFullSpeed: Bool = false
-    @Published public private(set) var fanFullSpeedReady: Bool = false
+    /// SmartFanMode values in which firmware runs Full Speed; nil when the driver sets no limit.
+    @Published public private(set) var fanFullSpeedProfiles: [Int]?
     @Published public private(set) var hasPowerProfiles: Bool = false
     @Published public private(set) var supportsCustomThermalMode: Bool = false
     @Published public private(set) var powerProfilesReady: Bool = false
@@ -72,6 +73,9 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var hasForceDischarge: Bool = false
     @Published public private(set) var hasOverDrive: Bool = false
     @Published public private(set) var hasTouchpadLock: Bool = false
+    /// The EC table curve's fan ramp: 0 keeps the firmware's, 3 to 5 change fan speed more gradually.
+    @Published public private(set) var hasFanCurveRamp = false
+    @Published public private(set) var fanCurveRamp = 0
     @Published public private(set) var hasYLogo: Bool = false
     @Published public private(set) var hasPortLighting: Bool = false
     @Published public private(set) var hasSpeakerMuteLED: Bool = false
@@ -163,6 +167,9 @@ public final class HardwareManager: ObservableObject {
 
     private(set) var isShuttingDown = false
     private var restoreOrigin = "startup"
+    /// Set once the saved AI Engine choice was checked for the current stay in Balanced; cleared
+    /// when another profile runs, so the next entry into Balanced checks it again.
+    private var aiEngineCheckedInBalanced = false
     private var lastControlSnapshot: NSDictionary = [:]
     public internal(set) var service: io_service_t = 0 {
         didSet {
@@ -200,6 +207,7 @@ public final class HardwareManager: ObservableObject {
             refreshInFlight = false
             isApplying = false
             applyingControl = nil
+            pendingControlTargets.removeAll()
             isConnected = service != 0
 
             if isConnected {
@@ -213,6 +221,7 @@ public final class HardwareManager: ObservableObject {
                 lastSampleSequence = -1
                 lastSampleDate = .distantPast
                 powerProfile = 0
+                adapterFullPower = nil
                 powerRanges = [:]
                 cpuPowerModified = false
                 isConservationOn = false
@@ -222,6 +231,7 @@ public final class HardwareManager: ObservableObject {
                 isOverDriveOn = false
                 isAIEngineOn = false
                 isTouchpadLocked = false
+                fanCurveRamp = 0
                 isFnLocked = false
                 keyboardBacklight = -1
                 keyboardBacklightTimeout = -1
@@ -273,13 +283,14 @@ public final class HardwareManager: ObservableObject {
                 hasOverDrive = false
                 hasAIEngine = false
                 hasTouchpadLock = false
+                hasFanCurveRamp = false
                 hasYLogo = false
                 hasPortLighting = false
                 hasSpeakerMuteLED = false
                 hasAlwaysOnUSB = false
                 alwaysOnUSBBatteryCap = false
                 hasFanFullSpeed = false
-                fanFullSpeedReady = false
+                fanFullSpeedProfiles = nil
                 isFanFullSpeedOn = false
                 preferenceIdentity = ""
                 modelName = detectedIdentity.name
@@ -289,13 +300,14 @@ public final class HardwareManager: ObservableObject {
                 startMonitoring()
                 initialized = false
                 controlsRestoreAttempted = false
+                aiEngineCheckedInBalanced = false
                 restoredPreferenceIdentity = nil
                 restoringControls.removeAll()
             }
         }
     }
 
-    private static let appRelease = ReleaseService.installedVersion() ?? ""
+    static let appRelease = ReleaseService.installedVersion() ?? ""
     private var timer: Timer?
     private var curveActivity: NSObjectProtocol?
 
@@ -322,6 +334,10 @@ public final class HardwareManager: ObservableObject {
     private var pendingFanChecks: [Int: (target: Int, deadline: Date)] = [:]
     @Published public private(set) var isApplying = false
     @Published public private(set) var applyingControl: String?
+    /// Targets the user requested that the driver has not answered yet, by control key. Controls
+    /// show them at once, so a choice does not jump back while it applies, and requests made
+    /// meanwhile wait in `queuedControls` instead of disabling other controls.
+    @Published public private(set) var pendingControlTargets: [String: Int] = [:]
     private struct QueuedControl {
         let key: String
         let target: Int
@@ -334,6 +350,13 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var telemetryStatus = "Waiting for driver"
     @Published public private(set) var batterySummary = ""
     @Published public private(set) var liveBattery: LiveBatterySnapshot?
+    /// Whether firmware reports a full-power adapter; nil where firmware does not report adapter power.
+    @Published public private(set) var adapterFullPower: Bool?
+    /// Profiles applied when the adapter is connected or removed, saved per device; nil leaves the profile.
+    @Published public private(set) var profileOnAdapter: Int?
+    @Published public private(set) var profileOnBattery: Int?
+    /// Last known power source, compared on each battery sample to act only on a change.
+    private var lastOnBattery: Bool?
     @Published public private(set) var batteryDetails: [BatteryDetail] = []
     @Published public private(set) var featureStatus: [String: HardwareFeatureStatus] = [:]
     @Published public private(set) var cpuBoostWatts = 0
@@ -728,6 +751,9 @@ extension HardwareManager {
                     self.cpuSampleTime = cpuSampleTime
                     self.accept(snapshot)
 
+                    let thermalFresh = self.thinkFanCurveSupported && cpuSampleTime > 0 && ProcessInfo.processInfo
+                        .systemUptime - cpuSampleTime <= ThinkFanCurvePolicy.temperatureTimeout
+
                     for (index, fan) in [self.fanHelper, self.fanHelper2].enumerated() {
                         guard let fan = fan else {
                             continue
@@ -739,22 +765,29 @@ extension HardwareManager {
                                     key: SavedHardwareSettings
                                         .storageKey(self.preferenceIdentity) + ".ThinkFanCurve.\(index)"
                                 )
+                        }
 
-                            if PowerProfileID.hasOwnFanCurve(self.powerProfile) {
-                                fan.switchPowerProfile(
-                                    self.powerProfile,
-                                    temperature: self.cpuTemp,
-                                    supported: self.thinkFanCurveSupported
-                                )
-                            }
+                        // The driver's points come first, so a profile switch places levels on the new table.
+                        fan.acceptFirmwareCurve(ThinkFanFirmwareCurve(snapshot))
+
+                        // A switch restarts a running curve, so it waits for a temperature the curve may use.
+                        if !self.preferenceIdentity.isEmpty && thermalFresh &&
+                            PowerProfileID.hasOwnFanCurve(self.powerProfile) {
+                            fan.switchPowerProfile(
+                                self.powerProfile,
+                                temperature: self.cpuTemp,
+                                supported: self.thinkFanCurveSupported
+                            )
                         }
 
                         if fan.curveRecoveryPending {
                             fan.recoverAutomaticForWake()
                         }
 
-                        if self.thinkFanCurveSupported && cpuSampleTime > 0 && ProcessInfo.processInfo
-                            .systemUptime - cpuSampleTime <= ThinkFanCurvePolicy.temperatureTimeout {
+                        // A resume request that has expired must not start when a sample arrives late.
+                        fan.checkResumeTimeout()
+
+                        if thermalFresh {
                             if fan.pendingCurveResume {
                                 if fan.enable && !fan.curveRecoveryPending {
                                     self.startThinkFanCurve(fan, points: fan.appliedCurve, resuming: true)
@@ -764,10 +797,6 @@ extension HardwareManager {
                             }
                         } else {
                             fan.stopCurve(reason: .capabilityOrTemperatureLost)
-                        }
-
-                        if fan.pendingCurveResume {
-                            fan.checkResumeTimeout()
                         }
                     }
                 } else {
@@ -852,6 +881,48 @@ extension HardwareManager {
 
         self.publish(\.batteryDetails, details)
         self.publish(\.liveBattery, live)
+        followPowerSource(onBattery: live?.externalPower.map { !$0 })
+    }
+
+    /// Selects the profile saved for the new power source once the adapter is connected or removed.
+    private func followPowerSource(onBattery: Bool?) {
+        // Until the saved settings are loaded for this connection, a change is left for a later
+        // sample, so the restore that follows cannot undo it.
+        guard restoredPreferenceIdentity != nil else {
+            return
+        }
+
+        let target = PowerProfileID.profile(
+            afterSourceChangeFrom: lastOnBattery,
+            to: onBattery,
+            onAdapter: profileOnAdapter,
+            onBatteryProfile: profileOnBattery
+        )
+
+        if onBattery != nil {
+            lastOnBattery = onBattery
+        }
+
+        guard let target = target, hasPowerProfiles, powerProfilesReady, target != powerProfile else {
+            return
+        }
+
+        ReYogaDiagnostics.shared.record(
+            "power_source_profile",
+            ["onBattery": onBattery == true, "profile": target]
+        )
+
+        // A restore in progress keeps its queue; the profile it restores becomes the target.
+        guard restoringControls.isEmpty else {
+            if isProfileAvailable(target) {
+                restoringControls.removeAll { $0.0 == "SmartFanMode" }
+                restoringControls.insert(("SmartFanMode", SavedControlValue(value: target, boolean: false)), at: 0)
+            }
+
+            return
+        }
+
+        setPowerProfile(target)
     }
 
     private func publish<Value: Equatable>(_ path: ReferenceWritableKeyPath<HardwareManager, Value>, _ value: Value) {
@@ -981,6 +1052,8 @@ extension HardwareManager {
         publish(\.isOverDriveOn, number("DisplayOverDrive") == 1)
         publish(\.isAIEngineOn, number("AIEngine") == 1)
         publish(\.isTouchpadLocked, number("TouchpadLock") == 1)
+        publish(\.adapterFullPower, (props["ACAdapterFullPower"] as? Int).map { $0 == 1 })
+        publish(\.fanCurveRamp, max(0, number("FanCurveRamp")))
 
         if rgbMode == "Factory" {
             publish(\.isYLogoOn, boolean("YLogoStatus"))
@@ -1025,6 +1098,37 @@ extension HardwareManager {
                 }
             }
         }
+
+        restoreAIEngineForBalanced()
+    }
+
+    /// Firmware turns the AI Engine off whenever the power profile changes, including the changes
+    /// this app makes when the adapter is connected or removed, and it applies only in Balanced. The
+    /// user's choice therefore belongs to Balanced: each entry into Balanced turns it on again when
+    /// it was saved on. Turning it off in Balanced saves off, so it is not turned on again.
+    private func restoreAIEngineForBalanced() {
+        guard powerProfile == PowerProfileID.balanced else {
+            aiEngineCheckedInBalanced = false
+
+            return
+        }
+
+        // A profile still applying or a startup restore in progress decides first; availability
+        // can follow the profile by one sample.
+        guard initialized, !aiEngineCheckedInBalanced, controlsRestoreAttempted, restoringControls.isEmpty,
+              pendingControlTargets["SmartFanMode"] == nil, featureStatus["AIEngine"]?.available == true else {
+            return
+        }
+
+        aiEngineCheckedInBalanced = true
+
+        guard !isAIEngineOn, pendingControlTargets["AIEngine"] == nil,
+              loadHardwareSettings().values["AIEngine"]?.value == 1 else {
+            return
+        }
+
+        ReYogaDiagnostics.shared.record("ai_engine_reapplied", ["profile": powerProfile])
+        apply("AIEngine", 1, title: HardwareFeatureStatus.catalog["AIEngine"] ?? "AI Engine", restoring: true)
     }
 
     private func acceptTelemetryStatus(_ props: NSDictionary, sequence: Int, stale: Bool, protocolVersion: Int) {
@@ -1106,8 +1210,11 @@ extension HardwareManager {
             }
 
             let saved = loadHardwareSettings()
+            publish(\.profileOnAdapter, saved.profileOnAdapter)
+            publish(\.profileOnBattery, saved.profileOnBattery)
             let order = [
                 "SmartFanMode",
+                "FanCurveRamp",
                 "FanFullSpeed",
                 "ConservationMode",
                 "RapidChargeMode",
@@ -1121,6 +1228,15 @@ extension HardwareManager {
                 "PortLighting"
             ]
             restoringControls = order.compactMap { key in saved.values[key].map { (key, $0) } }
+
+            // Without a saved Conservation value (first run, or removed preferences) the driver's
+            // reading is kept, so an EC reset that clears it later gets it back.
+            if saved.values["ConservationMode"] == nil, let conservation = props["ConservationMode"] as? Bool {
+                var seeded = saved
+                seeded.record("ConservationMode", value: SavedControlValue(value: conservation ? 1 : 0, boolean: true))
+                storeHardwareSettings(seeded)
+            }
+
             let generation = connectionGeneration
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, generation == self.connectionGeneration else {
@@ -1285,17 +1401,15 @@ extension HardwareManager {
         publish(\.hasOverDrive, supported("DisplayOverDrive"))
         publish(\.hasAIEngine, props["AIEngine"] != nil)
         publish(\.hasTouchpadLock, supported("TouchpadLock"))
+        publish(\.hasFanCurveRamp, supported("FanCurveRamp"))
         publish(\.hasYLogo, supported("YLogoStatus"))
         publish(\.hasPortLighting, supported("PortLighting"))
         publish(
             \.hasSpeakerMuteLED,
             HardwareSnapshot.speakerMuteLEDSupported(providerClass: providerClass, properties: props)
         )
-        publish(
-            \.hasFanFullSpeed,
-            supported("FanFullSpeed") || availability["FanFullSpeed"]?.state == .temporarilyUnavailable
-        )
-        publish(\.fanFullSpeedReady, supported("FanFullSpeed"))
+        publish(\.hasFanFullSpeed, supported("FanFullSpeed"))
+        publish(\.fanFullSpeedProfiles, (props["FanFullSpeedThermalModes"] as? [NSNumber])?.map(\.intValue))
         publish(
             \.hasRGBHardware,
             providerClass != "ThinkVPC" &&
@@ -1441,6 +1555,10 @@ extension HardwareManager {
                 key.contains("TargetRPM") ? powerProfile : nil
         ))
 
+        storeHardwareSettings(saved)
+    }
+
+    private func storeHardwareSettings(_ saved: SavedHardwareSettings) {
         if let data = try? JSONEncoder().encode(saved) {
             UserDefaults.standard.set(
                 data,
@@ -1467,8 +1585,10 @@ extension HardwareManager {
                 }
 
             let lightingOwnedByRGB = lighting.ownsLighting(key, settings: rgbPreference)
+            // A profile firmware runs as Balanced on battery is not restored there.
+            let profileRuns = key != "SmartFanMode" || isProfileAvailable(saved.value)
 
-            guard featureStatus[key]?.available == true, profileMatches, !lightingOwnedByRGB else {
+            guard featureStatus[key]?.available == true, profileMatches, profileRuns, !lightingOwnedByRGB else {
                 if key == "BacklightTimeout",
                    featureStatus["BacklightLevel"]?.available == true,
                    featureStatus[key]?.available != true,
@@ -1487,7 +1607,8 @@ extension HardwareManager {
                         [
                             "property": key,
                             "reason": lightingOwnedByRGB ? "USB RGB owns lighting" : !profileMatches ?
-                                "Power profile differs" : featureStatus[key]?.reason ?? "Backend unavailable"
+                                "Power profile differs" : !profileRuns ? "Profile needs the adapter" :
+                                featureStatus[key]?.reason ?? "Backend unavailable"
                         ]
                     )
                 }
@@ -1538,6 +1659,7 @@ extension HardwareManager {
             deferredRestoreControls.removeValue(forKey: key)
             restoringControls.removeAll()
             queuedControls.removeAll { $0.restoring }
+            pendingControlTargets[key] = target
         }
 
         if isApplying {
@@ -1564,6 +1686,7 @@ extension HardwareManager {
             let reason = featureStatus[key]?.reason ?? "Driver unavailable"
 
             if !restoring {
+                pendingControlTargets.removeValue(forKey: key)
                 feedback(.control(key: key, target: target, title: title, failure: reason))
             }
 
@@ -1614,6 +1737,12 @@ extension HardwareManager {
 
                 self.isApplying = false
                 self.applyingControl = nil
+
+                // A newer request for the same control keeps its target shown until it is answered.
+                if !restoring && !self.queuedControls.contains(where: { $0.key == key }) {
+                    self.pendingControlTargets.removeValue(forKey: key)
+                }
+
                 self.dequeueControl()
 
                 if result.confirmed && !restoring {
@@ -1642,8 +1771,30 @@ extension HardwareManager {
         }
     }
 
+    /// The value a control shows: the target still applying, otherwise the driver's value.
+    public func displayedTarget(_ key: String, _ actual: Int) -> Int {
+        pendingControlTargets[key] ?? actual
+    }
+
+    /// The state a switch shows: the state still applying, otherwise the driver's state.
+    public func displayedState(_ key: String, _ actual: Bool) -> Bool {
+        pendingControlTargets[key].map { $0 != 0 } ?? actual
+    }
+
+    /// The target that flips a switch from the state it shows, so a second click before the
+    /// first one is answered turns it back rather than repeating the first request.
+    private func toggledTarget(_ key: String, _ actual: Bool) -> Int {
+        displayedState(key, actual) ? 0 : 1
+    }
+
+    /// The power profile the selection shows: the profile still applying, otherwise the one
+    /// firmware runs.
+    public var selectedPowerProfile: Int {
+        displayedTarget("SmartFanMode", runningPowerProfile)
+    }
+
     public func toggleFnLock() {
-        apply("FnlockMode", isFnLocked ? 0 : 1, boolean: true, title: "Fn Lock")
+        apply("FnlockMode", toggledTarget("FnlockMode", isFnLocked), boolean: true, title: "Fn Lock")
     }
 
     public func setKeyboardBacklight(_ level: Int) {
@@ -1680,11 +1831,51 @@ extension HardwareManager {
     }
 
     public func setPowerProfile(_ mode: Int) {
-        guard PowerProfileID.isSelectable(mode, customSupported: supportsCustomThermalMode) else {
+        guard PowerProfileID.isSelectable(mode, customSupported: supportsCustomThermalMode),
+              isProfileAvailable(mode) else {
             return
         }
 
         apply("SmartFanMode", mode, title: "Power Profile")
+    }
+
+    /// Whether firmware runs `mode` on the current power source.
+    public func isProfileAvailable(_ mode: Int) -> Bool {
+        PowerProfileID.isAvailable(
+            mode,
+            onBattery: liveBattery?.externalPower.map { !$0 },
+            adapterReported: adapterFullPower != nil
+        )
+    }
+
+    /// The profile firmware runs now. Firmware reads back Performance and Custom on battery while it
+    /// runs Balanced, so the selection shows Balanced until the adapter returns.
+    public var runningPowerProfile: Int {
+        PowerProfileID.running(
+            powerProfile,
+            onBattery: liveBattery?.externalPower.map { !$0 },
+            adapterReported: adapterFullPower != nil
+        )
+    }
+
+    /// Saves the profile to select when the adapter is connected (`onBattery` false) or removed.
+    public func setPowerSourceProfile(onBattery: Bool, _ mode: Int?) {
+        guard !preferenceIdentity.isEmpty,
+              mode.map({ PowerProfileID.isSelectable($0, customSupported: supportsCustomThermalMode) }) ?? true,
+              !(onBattery && mode.map(PowerProfileID.needsAdapter) == true && adapterFullPower != nil) else {
+            return
+        }
+
+        var saved = loadHardwareSettings()
+
+        if onBattery {
+            saved.profileOnBattery = mode
+        } else {
+            saved.profileOnAdapter = mode
+        }
+
+        storeHardwareSettings(saved)
+        publish(onBattery ? \.profileOnBattery : \.profileOnAdapter, mode)
     }
 
     public func setAlwaysOnUSBState(_ state: Int) {
@@ -1735,7 +1926,7 @@ extension HardwareManager {
     public func toggleConservation() {
         apply(
             "ConservationMode",
-            isConservationOn ? 0 : 1,
+            toggledTarget("ConservationMode", isConservationOn),
             boolean: true,
             title: "Conservation"
         )
@@ -1744,7 +1935,7 @@ extension HardwareManager {
     public func toggleRapidCharge() {
         apply(
             "RapidChargeMode",
-            isRapidChargeOn ? 0 : 1,
+            toggledTarget("RapidChargeMode", isRapidChargeOn),
             boolean: true,
             title: "Rapid Charge"
         )
@@ -1753,7 +1944,7 @@ extension HardwareManager {
     public func toggleInhibitCharge() {
         apply(
             "InhibitCharge",
-            isInhibitChargeOn ? 0 : 1,
+            toggledTarget("InhibitCharge", isInhibitChargeOn),
             boolean: true,
             title: "Inhibit Charge"
         )
@@ -1762,31 +1953,46 @@ extension HardwareManager {
     public func toggleForceDischarge() {
         apply(
             "ForceDischarge",
-            isForceDischargeOn ? 0 : 1,
+            toggledTarget("ForceDischarge", isForceDischargeOn),
             boolean: true,
             title: "Force Discharge"
         )
     }
 
+    /// Whether firmware runs Full Speed in a power profile. Where it does not, Full Speed and the
+    /// curve's top point both hold the top of the firmware fan table, the same as level 7.
+    public func fanFullSpeedAllowed(inProfile profile: Int) -> Bool {
+        fanFullSpeedProfiles?.contains(profile) ?? true
+    }
+
     public func toggleFanFullSpeed() {
         apply(
             "FanFullSpeed",
-            isFanFullSpeedOn ? 0 : 1,
+            toggledTarget("FanFullSpeed", isFanFullSpeedOn),
             boolean: true,
             title: "Full Speed"
         )
     }
 
     public func toggleAIEngine() {
-        apply("AIEngine", isAIEngineOn ? 0 : 1, title: "AI Engine")
+        apply("AIEngine", toggledTarget("AIEngine", isAIEngineOn), title: "AI Engine")
     }
 
     public func toggleOverDrive() {
-        apply("DisplayOverDrive", isOverDriveOn ? 0 : 1, title: "Display Overdrive")
+        apply("DisplayOverDrive", toggledTarget("DisplayOverDrive", isOverDriveOn), title: "Display Overdrive")
+    }
+
+    /// Fan ramp for the EC table curve: 0 for the firmware's, or a value the driver accepts.
+    public func setFanCurveRamp(_ ramp: Int) {
+        guard hasFanCurveRamp, ramp == FanCurveRamp.firmware || FanCurveRamp.choices.contains(ramp) else {
+            return
+        }
+
+        apply("FanCurveRamp", ramp, title: "Fan Ramp")
     }
 
     public func toggleTouchpad() {
-        apply("TouchpadLock", isTouchpadLocked ? 0 : 1, title: "Touchpad Lock")
+        apply("TouchpadLock", toggledTarget("TouchpadLock", isTouchpadLocked), title: "Touchpad Lock")
     }
 
     public func toggleYLogo() {
@@ -1804,14 +2010,14 @@ extension HardwareManager {
                 lighting.releaseFactoryLighting()
             }
 
-            apply("YLogoStatus", isYLogoOn ? 0 : 1, boolean: true, title: "Logo Lighting")
+            apply("YLogoStatus", toggledTarget("YLogoStatus", isYLogoOn), boolean: true, title: "Logo Lighting")
         }
     }
 
     public func togglePortLighting() {
         apply(
             "PortLighting",
-            isPortLightingOn ? 0 : 1,
+            toggledTarget("PortLighting", isPortLightingOn),
             boolean: true,
             title: "Port Lighting"
         )
@@ -2055,17 +2261,19 @@ extension HardwareManager {
             fanCurveCoversAllFans = false
             hasPowerProfiles = false
             powerProfilesReady = false
+            adapterFullPower = nil
             hasConservation = false
             hasRapidCharge = false
             hasOverDrive = false
             hasAIEngine = false
             isAIEngineOn = false
             hasTouchpadLock = false
+            hasFanCurveRamp = false
             hasYLogo = false
             hasPortLighting = false
             hasAlwaysOnUSB = false
             hasFanFullSpeed = false
-            fanFullSpeedReady = false
+            fanFullSpeedProfiles = nil
             isFanFullSpeedOn = false
             hasSpeakerMuteLED = false
             fan1RPM = -1
@@ -2152,6 +2360,7 @@ extension HardwareManager {
         refreshInFlight = false
         isApplying = false
         applyingControl = nil
+        pendingControlTargets.removeAll()
         queuedControls.removeAll()
         restoringControls.removeAll()
         deferredRestoreControls.removeAll()
@@ -2176,6 +2385,7 @@ extension HardwareManager {
         restoreOrigin = "wake"
         ReYogaDiagnostics.shared.record("restore_after_wake", ["generation": connectionGeneration])
         controlsRestoreAttempted = false
+        aiEngineCheckedInBalanced = false
         restoredPreferenceIdentity = nil
 
         if rgbStatus.available {
@@ -2201,6 +2411,7 @@ extension HardwareManager {
         refreshInFlight = false
         isApplying = false
         applyingControl = nil
+        pendingControlTargets.removeAll()
         acpiAnalysis.connectionChanged()
         fanHelper?.stopCurve(reason: .appShutdown)
         fanHelper2?.stopCurve(reason: .appShutdown)

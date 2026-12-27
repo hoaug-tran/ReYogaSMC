@@ -197,6 +197,110 @@ struct ThinkFanCurvePolicy {
         return true
     }
 
+    /// EC table points a row-table request carries (kThinkFanCurveRows); each takes a 3-bit level.
+    static let tableRows = 10
+    static let tableRowBits = 3
+
+    /// The level a valid curve asks for at a temperature: the line between the neighbouring points,
+    /// rounded to the nearest level. The first point's level applies below it and the last point's
+    /// above it. Full speed counts as the level above 7, so the curve reaches it halfway along the
+    /// line to its point.
+    static func level(at temperature: Double, points: [ThinkFanCurvePoint]) -> Int {
+        guard let index = points.lastIndex(where: { Double($0.temperature) <= temperature }) else {
+            return points.first?.level ?? ThinkFanLevel.manual.lowerBound
+        }
+
+        let point = points[index]
+
+        guard index + 1 < points.count else {
+            return point.level
+        }
+
+        let fullSpeedRank = ThinkFanLevel.manual.upperBound + 1
+        let rank = { (level: Int) in level == ThinkFanLevel.fullSpeed ? fullSpeedRank : level }
+        let next = points[index + 1]
+        let fraction = (temperature - Double(point.temperature)) / Double(next.temperature - point.temperature)
+        let level = rank(point.level) + Int((fraction * Double(rank(next.level) - rank(point.level))).rounded())
+
+        return level == fullSpeedRank ? ThinkFanLevel.fullSpeed : level
+    }
+
+    /// The firmware curve as editable points from the driver's FanCurveFirmwarePoints: the entry
+    /// temperature and level of each EC table point. Points entered below the editable range start
+    /// the curve at its lower bound, points between two of the same level are left out as they do
+    /// not change the line, and the curve ends at full speed at fullSpeedCelsius, which the table
+    /// backend runs as its top speed. Every EC point then reads its own level from the curve.
+    static func firmwareCurve(_ pairs: [Int]) -> [ThinkFanCurvePoint]? {
+        guard pairs.count >= 2, pairs.count % 2 == 0, pairs.count / 2 <= tableRows else {
+            return nil
+        }
+
+        var points: [ThinkFanCurvePoint] = []
+
+        for index in stride(from: 0, to: pairs.count, by: 2) {
+            let point = ThinkFanCurvePoint(
+                temperature: max(temperatureRange.lowerBound, pairs[index]),
+                level: pairs[index + 1]
+            )
+
+            guard ThinkFanLevel.manual.contains(point.level) else {
+                return nil
+            }
+
+            guard point.temperature < fullSpeedCelsius else {
+                break
+            }
+
+            if points.last?.temperature == point.temperature {
+                points[points.count - 1] = point
+            } else {
+                points.append(point)
+            }
+        }
+
+        points.append(ThinkFanCurvePoint(temperature: fullSpeedCelsius, level: ThinkFanLevel.fullSpeed))
+        points = points.indices.filter { index in
+            index == 0 || index == points.count - 1 ||
+                points[index - 1].level != points[index].level || points[index + 1].level != points[index].level
+        }.map { points[$0] }
+
+        return valid(points) ? points : nil
+    }
+
+    /// Row-table request for a valid curve on EC table points entered at the given temperatures.
+    /// Each point takes the curve's level at its entry temperature, as a table written on Windows
+    /// holds one level per point; points from fullSpeedCelsius up take the table's top level, where
+    /// the curve itself requests full speed. Points past the table repeat its last level. Nil when
+    /// the inputs cannot describe a table.
+    static func rowTableRequest(_ points: [ThinkFanCurvePoint], entries: [Int]) -> UInt64? {
+        guard valid(points), (1 ... tableRows).contains(entries.count),
+              zip(entries, entries.dropFirst()).allSatisfy({ $0 < $1 }) else {
+            return nil
+        }
+
+        let top = ThinkFanLevel.manual.upperBound
+        var levels = entries.map { entry -> Int in
+            entry < fullSpeedCelsius ? min(level(at: Double(entry), points: points), top) : top
+        }
+
+        while levels.count < tableRows {
+            levels.append(levels[levels.count - 1])
+        }
+
+        return levels.enumerated().reduce(UInt64(kRYSMCFanCurveRowTable)) { request, row in
+            request | UInt64(row.element) << UInt64(row.offset * tableRowBits)
+        }
+    }
+
+    /// Level of the last EC point in a row-table request, which the driver echoes as the control byte.
+    static func rowTableTopLevel(_ request: UInt64) -> UInt64 {
+        request >> UInt64((tableRows - 1) * tableRowBits) & (1 << UInt64(tableRowBits) - 1)
+    }
+
+    static func isRowTableRequest(_ request: UInt64) -> Bool {
+        request & UInt64(kRYSMCFanCurveRowTable) != 0
+    }
+
     private(set) var target: Int?
     private var lowerSince: TimeInterval?
     mutating func reset() {
@@ -211,7 +315,7 @@ struct ThinkFanCurvePolicy {
         }
 
         let desired = temperature >= Double(Self.fullSpeedCelsius) ? ThinkFanLevel.fullSpeed
-            : points.last(where: { temperature >= Double($0.temperature) })?.level ?? points[0].level
+            : Self.level(at: temperature, points: points)
 
         guard let current = target else {
             target = desired
@@ -226,7 +330,9 @@ struct ThinkFanCurvePolicy {
             return desired
         }
 
-        let threshold = points.first(where: { $0.level == current })?.temperature ?? Self.fullSpeedCelsius
+        // The lowest temperature at which the curve reaches the current level.
+        let threshold = Self.temperatureRange.first { Self.level(at: Double($0), points: points) >= current } ??
+            Self.fullSpeedCelsius
 
         guard temperature < Double(threshold - Self.downshiftHysteresisCelsius) else {
             lowerSince = nil
@@ -239,14 +345,8 @@ struct ThinkFanCurvePolicy {
         }
 
         if now - (lowerSince ?? now) >= Self.downshiftDelay {
-            if let currentIndex = points.firstIndex(where: { $0.level == current }), currentIndex > 0 {
-                let desiredIndex = points.lastIndex(where: { temperature >= Double($0.temperature) }) ?? 0
-                let nextIndex = max(desiredIndex, currentIndex - 1)
-                target = points[nextIndex].level
-            } else {
-                target = desired
-            }
-
+            let lower = current == ThinkFanLevel.fullSpeed ? ThinkFanLevel.manual.upperBound : current - 1
+            target = max(desired, lower)
             lowerSince = nil
         }
 
@@ -269,6 +369,28 @@ enum CurveStopReason: String, CaseIterable {
     case appShutdown = "app_shutdown"
 }
 
+/// Firmware curve published by the IdeaVPC EC table backend: FanCurveRowTable marks a driver that
+/// accepts row-table requests, FanCurveFirmwarePoints holds the entry temperature and level of each
+/// EC point and FanCurveFirmwareProfile is the SmartFan mode whose table the points describe.
+/// FanCurveRunningLevel is the level of the point a row-table curve currently runs.
+struct ThinkFanFirmwareCurve {
+    let rowTable: Bool
+    let pairs: [Int]
+    let profile: Int
+    let runningLevel: Int?
+
+    init(_ properties: NSDictionary) {
+        rowTable = properties["FanCurveRowTable"] as? Bool == true
+        pairs = (properties["FanCurveFirmwarePoints"] as? [NSNumber])?.map(\.intValue) ?? []
+        profile = (properties["FanCurveFirmwareProfile"] as? NSNumber)?.intValue ?? 0
+        runningLevel = (properties["FanCurveRunningLevel"] as? NSNumber)?.intValue
+    }
+
+    var entries: [Int] {
+        stride(from: 0, to: pairs.count - 1, by: 2).map { pairs[$0] }
+    }
+}
+
 class ThinkFanHelper: ObservableObject {
     let connect: io_connect_t
     let main: Bool
@@ -285,6 +407,11 @@ class ThinkFanHelper: ObservableObject {
     private var curveSampleTime: TimeInterval = 0
     private var curveWriteTime: TimeInterval = 0
     private var lastCurveTarget: Int?
+    private var lastCurveRequest: UInt64?
+    /// Entry temperatures of the EC table points, set while the driver accepts row-table curves.
+    /// A profile switch drops them, since each mode loads its own table (8 to 10 points); the
+    /// curve sends single levels until the driver publishes the new mode's points.
+    private var rowTableEntries: [Int] = []
     private(set) var curveRecoveryPending = false
     private var wakeRecoveryAttempts = 0
     private var lastWakeRecoveryTime: TimeInterval = 0
@@ -301,6 +428,8 @@ class ThinkFanHelper: ObservableObject {
     }
 
     @Published private(set) var level = 4
+    /// Level of the point a row-table curve runs; the confirmed level is the table's top level.
+    @Published private(set) var runningLevel: Int?
     @Published private(set) var rpm: Int?
     var minimumLevel: Int {
         defaults.bool(forKey: "AllowFanStop") ? 0 : 1
@@ -331,14 +460,18 @@ class ThinkFanHelper: ObservableObject {
     private let feedback: (HardwareFeedback) -> Void
     private let saveStartupMode: (UInt8) -> Void
     private let saveCurveMode: (Bool) -> Void
+    /// True while the driver comes from a release the app cannot share controls with; only Auto is sent then.
+    private let blocksWrites: () -> Bool
     init(
         connection: io_connect_t,
         isMainFan: Bool,
         feedback: @escaping (HardwareFeedback) -> Void = { _ in },
         saveStartupMode: @escaping (UInt8) -> Void = { _ in },
-        saveCurveMode: @escaping (Bool) -> Void = { _ in }
+        saveCurveMode: @escaping (Bool) -> Void = { _ in },
+        blocksWrites: @escaping () -> Bool = { false }
     ) {
         self.feedback = feedback
+        self.blocksWrites = blocksWrites
         self.connect = connection
         self.main = isMainFan
         self.saveStartupMode = saveStartupMode
@@ -455,6 +588,8 @@ class ThinkFanHelper: ObservableObject {
             matched = raw & ThinkFanLevel.autoBit != 0
         } else if requested == UInt64(Self.fullSpeedLevel) {
             matched = raw & ThinkFanLevel.fullSpeedBit != 0
+        } else if ThinkFanCurvePolicy.isRowTableRequest(requested) {
+            matched = UInt64(raw) == ThinkFanCurvePolicy.rowTableTopLevel(requested)
         } else {
             matched = UInt64(raw) == requested
         }
@@ -465,7 +600,7 @@ class ThinkFanHelper: ObservableObject {
             ReYogaDiagnostics.shared.record("think_fan_access", [
                 "operation": operation, "fan": main ? 0 : 1, "requested": requested,
                 "transportStatus": status, "outputBytes": size, "raw": output,
-                "manualEnabledBefore": enable, "automaticRecovery": automatic, "confirmed": confirmed
+                "manualEnabledBefore": enable, "autoRequested": automatic, "confirmed": confirmed
             ])
         }
 
@@ -496,6 +631,15 @@ class ThinkFanHelper: ObservableObject {
         let target = requested ?? savedLevel
 
         guard enable || ThinkFanLevel.isAuto(Int(target)) else {
+            return
+        }
+
+        // Auto returns fan control to firmware, so it stays available with an incompatible driver.
+        guard ThinkFanLevel.isAuto(Int(target)) || !blocksWrites() else {
+            ReYogaDiagnostics.shared.record("think_fan_write_blocked", [
+                "fan": main ? 0 : 1, "operation": operation, "reason": "driver_release_incompatible"
+            ])
+
             return
         }
 
@@ -577,6 +721,7 @@ class ThinkFanHelper: ObservableObject {
         curvePolicy.reset()
         curveWriteTime = 0
         lastCurveTarget = nil
+        lastCurveRequest = nil
         curveSampleTime = ProcessInfo.processInfo.systemUptime
         curveEnabled = true
         pendingCurveResume = false
@@ -596,6 +741,92 @@ class ThinkFanHelper: ObservableObject {
             "hysteresisC": 3
         ])
         updateCurve(temperature: temperature)
+    }
+
+    /// The request for a curve level. Where the driver accepts row tables, levels below full speed
+    /// go out as one table for the EC's own temperature points, so firmware moves between them with
+    /// its own thresholds as it does with Lenovo's Windows software, and each request also renews the
+    /// driver lease. Full speed keeps its own request, which engages firmware full speed.
+    private func curveRequest(target: Int) -> UInt64 {
+        guard !rowTableEntries.isEmpty, target != ThinkFanLevel.fullSpeed,
+              let request = ThinkFanCurvePolicy.rowTableRequest(curvePoints, entries: rowTableEntries) else {
+            return UInt64(target)
+        }
+
+        return request
+    }
+
+    /// Takes the firmware curve the driver published: its EC points place row-table levels, and the
+    /// curve is kept per SmartFan mode as that profile's firmware curve. Learning a profile's curve
+    /// for the first time drops a saved curve equal to an app default, because earlier versions
+    /// saved the default as the profile's curve on its first start without the user choosing it.
+    func acceptFirmwareCurve(_ firmware: ThinkFanFirmwareCurve) {
+        let running = firmware.rowTable ? firmware.runningLevel : nil
+
+        if runningLevel != running {
+            runningLevel = running
+        }
+
+        guard firmware.rowTable else {
+            rowTableEntries = []
+
+            return
+        }
+
+        guard let curve = ThinkFanCurvePolicy.firmwareCurve(firmware.pairs) else {
+            return
+        }
+
+        // Points the driver still publishes for the previous profile do not describe the table
+        // the new one loads.
+        if currentPowerProfile == 0 || !PowerProfileID.hasOwnFanCurve(firmware.profile) ||
+            firmware.profile == currentPowerProfile {
+            rowTableEntries = firmware.entries
+        }
+
+        guard PowerProfileID.hasOwnFanCurve(firmware.profile), let key = profileKey(firmware.profile),
+              let data = try? JSONEncoder().encode(curve) else {
+            return
+        }
+
+        let firmwareKey = key + ".Firmware"
+        let stored = defaults.data(forKey: firmwareKey)
+
+        guard stored != data else {
+            return
+        }
+
+        defaults.set(data, forKey: firmwareKey)
+
+        if stored == nil {
+            let appDefaults = [ThinkFanCurvePolicy.defaults, ThinkFanCurvePolicy.legionDefaults]
+
+            // Only an untouched default draft gives way to the firmware curve; a curve the user
+            // applied stays theirs, even when it equals a default.
+            if let saved = defaults.data(forKey: key),
+               let points = try? JSONDecoder().decode([ThinkFanCurvePoint].self, from: saved),
+               appDefaults.contains(points) {
+                defaults.removeObject(forKey: key)
+            }
+        }
+
+        if firmware.profile == currentPowerProfile && !curveEnabled {
+            curvePoints = savedCurveDraft
+        }
+    }
+
+    /// The firmware curve last learned for a profile, or nil before the driver has published it.
+    func firmwareCurve(forProfile profile: Int? = nil) -> [ThinkFanCurvePoint]? {
+        let targetProfile = profile ?? currentPowerProfile
+
+        guard targetProfile > 0, let key = profileKey(targetProfile),
+              let data = defaults.data(forKey: key + ".Firmware"), data.count <= 4096,
+              let points = try? JSONDecoder().decode([ThinkFanCurvePoint].self, from: data),
+              ThinkFanCurvePolicy.valid(points) else {
+            return nil
+        }
+
+        return points
     }
 
     private func profileKey(_ profile: Int) -> String? {
@@ -618,6 +849,7 @@ class ThinkFanHelper: ObservableObject {
         }
 
         currentPowerProfile = newProfile
+        rowTableEntries = []
         let profilePoints = savedCurveDraft(forProfile: newProfile)
         curvePoints = profilePoints
 
@@ -627,6 +859,7 @@ class ThinkFanHelper: ObservableObject {
             curveRequestPending = false
             curvePolicy.reset()
             lastCurveTarget = nil
+            lastCurveRequest = nil
             curveWriteTime = 0
             startCurve(temperature: temperature, supported: supported)
             isProfileTransitioning = false
@@ -656,6 +889,10 @@ class ThinkFanHelper: ObservableObject {
            let points = try? JSONDecoder().decode([ThinkFanCurvePoint].self, from: data),
            ThinkFanCurvePolicy.valid(points) {
             return points
+        }
+
+        if let firmware = firmwareCurve(forProfile: targetProfile) {
+            return firmware
         }
 
         guard let key = curveStorageKey, let data = defaults.data(forKey: key), data.count <= 4096,
@@ -774,6 +1011,7 @@ class ThinkFanHelper: ObservableObject {
         curveRequestPending = false
         curvePolicy.reset()
         lastCurveTarget = nil
+        lastCurveRequest = nil
         let restored = access(level: UInt64(Self.automaticLevel), operation: "curve_stop")
         curveRecoveryPending = restored == nil
         wakeRecoveryAttempts = 0
@@ -832,8 +1070,9 @@ class ThinkFanHelper: ObservableObject {
         }
 
         curveSampleTime = now
+        let request = curveRequest(target: target)
 
-        guard !curveRequestPending, lastCurveTarget != target || now - curveWriteTime >= 1 else {
+        guard !curveRequestPending, lastCurveRequest != request || now - curveWriteTime >= 1 else {
             return
         }
 
@@ -854,7 +1093,7 @@ class ThinkFanHelper: ObservableObject {
                 return
             }
 
-            let result = Self.transaction(connect: connection, main: isMain, requested: UInt64(target), curve: true)
+            let result = Self.transaction(connect: connection, main: isMain, requested: request, curve: true)
             DispatchQueue.main.async {
                 guard self.curveEnabled, self.curveGeneration == generation else {
                     return
@@ -863,6 +1102,7 @@ class ThinkFanHelper: ObservableObject {
                 self.curveRequestPending = false
                 self.acceptCurveResult(
                     result,
+                    request: request,
                     target: target,
                     temperature: temperature,
                     points: points,
@@ -874,12 +1114,13 @@ class ThinkFanHelper: ObservableObject {
 
     private func acceptCurveResult(
         _ result: (Int32, Int, [UInt8]),
+        request: UInt64,
         target: Int,
         temperature: Double,
         points: [ThinkFanCurvePoint],
         storageKey: String?
     ) {
-        guard let sample = acceptAccess(result, requested: UInt64(target), operation: "curve") else {
+        guard let sample = acceptAccess(result, requested: request, operation: "curve") else {
             stopCurve(reason: .writeOrReadbackFailed)
 
             return
@@ -899,6 +1140,7 @@ class ThinkFanHelper: ObservableObject {
                 "temperature": temperature,
                 "previousLevel": lastCurveTarget ?? -1,
                 "level": target,
+                "request": request,
                 "actualControl": sample[2],
                 "rpm": rpm ?? -1
             ])
@@ -906,6 +1148,7 @@ class ThinkFanHelper: ObservableObject {
 
         acceptLevel(sample[2])
         lastCurveTarget = target
+        lastCurveRequest = request
         curveWriteTime = ProcessInfo.processInfo.systemUptime
         curveStatus = target == ThinkFanLevel.fullSpeed ? localizedMessage("Full Speed") : String(
             format: localizedMessage("Level %d"),
@@ -938,6 +1181,7 @@ class ThinkFanHelper: ObservableObject {
                 curveGeneration &+= 1
                 curvePolicy.reset()
                 lastCurveTarget = nil
+                lastCurveRequest = nil
                 saveCurveMode(false)
                 curveStatus = "BIOS Auto"
                 curveStopReason = "Curve stopped: driver fell back to BIOS Auto."
@@ -959,12 +1203,6 @@ class ThinkFanHelper: ObservableObject {
             enable = false
             rpm = nil
         }
-    }
-
-    func resetCurveToDefaults(legion: Bool = false) {
-        let newPoints = legion ? ThinkFanCurvePolicy.legionDefaults : ThinkFanCurvePolicy.defaults
-        curvePoints = newPoints
-        saveCurveDraft(newPoints)
     }
 
     func setPollingPaused(_ paused: Bool) {

@@ -44,15 +44,25 @@ func testFanCurvePolicy() {
     precondition(!ThinkFanCurvePolicy.valid([]))
     precondition(!ThinkFanCurvePolicy.valid([.init(temperature: 70, level: 7), .init(temperature: 60, level: 0x47)]))
     precondition(!ThinkFanCurvePolicy.valid([.init(temperature: 50, level: 5), .init(temperature: 80, level: 4)]))
-    precondition(policy.sample(60, now: 1, points: curve) == 4)
+    // Between points the level follows the line, rounded to the nearest level.
+    precondition(ThinkFanCurvePolicy.level(at: 45, points: curve) == 4, "Below the first point its level applies")
+    precondition(ThinkFanCurvePolicy.level(at: 50, points: curve) == 4)
+    precondition(ThinkFanCurvePolicy.level(at: 59, points: curve) == 4)
+    precondition(ThinkFanCurvePolicy.level(at: 61, points: curve) == 5)
+    precondition(ThinkFanCurvePolicy.level(at: 76, points: curve) == 6)
+    precondition(ThinkFanCurvePolicy.level(at: 83, points: curve) == 7)
+    precondition(ThinkFanCurvePolicy.level(at: 84, points: curve) == 0x47, "Full Speed is the level above 7")
+    precondition(ThinkFanCurvePolicy.level(at: 88, points: curve) == 0x47)
+    precondition(policy.sample(60, now: 1, points: curve) == 5)
     precondition(policy.sample(89, now: 2, points: curve) == 0x47)
     precondition(policy.sample(87, now: 3, points: curve) == 0x47)
-    precondition(policy.sample(82, now: 4, points: curve) == 0x47)
-    precondition(policy.sample(82, now: 13, points: curve) == 0x47)
-    precondition(policy.sample(82, now: 14, points: curve) == 7)
-    precondition(policy.sample(96, now: 15, points: curve) == 0x47)
-    precondition(policy.sample(.nan, now: 16, points: curve) == nil)
-    precondition(policy.sample(-1, now: 17, points: curve) == nil)
+    precondition(policy.sample(82, now: 4, points: curve) == 0x47, "Lowered inside the hysteresis band")
+    precondition(policy.sample(80, now: 5, points: curve) == 0x47)
+    precondition(policy.sample(80, now: 14, points: curve) == 0x47)
+    precondition(policy.sample(80, now: 15, points: curve) == 7)
+    precondition(policy.sample(96, now: 16, points: curve) == 0x47)
+    precondition(policy.sample(.nan, now: 17, points: curve) == nil)
+    precondition(policy.sample(-1, now: 18, points: curve) == nil)
 
     policy.reset()
     precondition(policy.sample(90, now: 100, points: curve) == 0x47)
@@ -64,10 +74,20 @@ func testFanCurvePolicy() {
     )
     precondition(policy.sample(50, now: 112, points: curve) == 7)
     precondition(policy.sample(50, now: 121, points: curve) == 7)
-    precondition(policy.sample(50, now: 122, points: curve) == 5, "Must step down incrementally to 5")
-    precondition(policy.sample(50, now: 123, points: curve) == 5)
-    precondition(policy.sample(50, now: 132, points: curve) == 5)
-    precondition(policy.sample(50, now: 133, points: curve) == 4, "Must step down incrementally to 4")
+    precondition(policy.sample(50, now: 122, points: curve) == 6, "Must step down one level at a time")
+    precondition(policy.sample(50, now: 123, points: curve) == 6)
+    precondition(policy.sample(50, now: 132, points: curve) == 6)
+    precondition(policy.sample(50, now: 133, points: curve) == 5, "Must step down one level at a time")
+    precondition(policy.sample(50, now: 134, points: curve) == 5)
+    precondition(policy.sample(50, now: 144, points: curve) == 4, "Must stop at the curve level")
+    precondition(policy.sample(50, now: 160, points: curve) == 4)
+    // Within the hysteresis band of the current level's temperature the level holds.
+    policy.reset()
+    precondition(policy.sample(70, now: 200, points: curve) == 5)
+    precondition(policy.sample(58, now: 201, points: curve) == 5)
+    precondition(policy.sample(58, now: 230, points: curve) == 5, "Lowered inside the hysteresis band")
+    precondition(policy.sample(56, now: 231, points: curve) == 5)
+    precondition(policy.sample(56, now: 241, points: curve) == 4, "Did not lower below the hysteresis band")
 
     precondition(CurveStopReason.allCases.map { $0.rawValue } == [
         "user_or_lifecycle", "hardware_identity_changed", "temperature_timeout",
@@ -185,7 +205,7 @@ func testFanCurveRecovery() {
     curveFan.startCurve(temperature: 82, supported: true)
     waitForCurve(curveFan)
     FanFixture.responses = [(0, [0x88, 0x13, 0x84], 3)]
-    curveFan.checkCurveFreshness(now: ProcessInfo.processInfo.systemUptime + 4)
+    curveFan.checkCurveFreshness(now: ProcessInfo.processInfo.systemUptime + ThinkFanCurvePolicy.temperatureTimeout + 1)
     precondition(!curveFan.curveEnabled && curveFan.isAutomatic, "Missing temperature must return to Auto")
     precondition(curveFan.curveStopReason == "Curve stopped: CPU temperature updates timed out.")
     precondition(
@@ -224,7 +244,11 @@ func testCurveModeRequiresConfirmedWrite() {
         RunLoop.current.run(until: Date().addingTimeInterval(0.01))
     }
 
-    precondition(!fan.curveRequestPending && savedModes == [true], "Confirmed curve write must persist active mode")
+    // The failed start persisted the curve as off; only the confirmed write turns it on.
+    precondition(
+        !fan.curveRequestPending && savedModes == [false, true],
+        "Confirmed curve write must persist active mode"
+    )
     FanFixture.responses = [(0, [0x60, 0x09, 0x84], 3)]
     fan.stopCurve()
 }
@@ -339,3 +363,105 @@ func testProfileDraftOwnership() {
 }
 
 testProfileDraftOwnership()
+
+func testFirmwareCurveRowTable() {
+    FanFixture.reset()
+    defer { FanFixture.finish() }
+    // FanCurveFirmwarePoints of the Legion 7 16ACHg6 Balanced table: entry Celsius, level per EC point.
+    let balanced = [0, 1, 49, 1, 55, 1, 59, 1, 63, 2, 72, 2, 77, 3, 82, 4, 91, 5, 96, 7]
+    let entries = stride(from: 0, to: balanced.count, by: 2).map { balanced[$0] }
+    let firmware: [ThinkFanCurvePoint] = [
+        .init(temperature: 30, level: 1), .init(temperature: 59, level: 1), .init(temperature: 63, level: 2),
+        .init(temperature: 72, level: 2), .init(temperature: 77, level: 3), .init(temperature: 82, level: 4),
+        .init(temperature: 91, level: 5), .init(temperature: 95, level: 0x47)
+    ]
+    precondition(ThinkFanCurvePolicy.firmwareCurve(balanced) == firmware)
+    precondition(ThinkFanCurvePolicy.firmwareCurve([]) == nil && ThinkFanCurvePolicy.firmwareCurve([0, 1, 49]) == nil)
+    precondition(ThinkFanCurvePolicy.firmwareCurve([0, 0, 60, 2]) == nil, "Level 0 is not a curve level")
+
+    func rows(_ request: UInt64?) -> [Int] {
+        guard let request = request else {
+            return []
+        }
+
+        precondition(ThinkFanCurvePolicy.isRowTableRequest(request) && request >> 30 == 1)
+
+        return (0 ..< 10).map { Int(request >> UInt64($0 * 3) & 7) }
+    }
+
+    // The firmware curve reads the firmware's own level at every EC point.
+    let firmwareRows = ThinkFanCurvePolicy.rowTableRequest(firmware, entries: entries)
+    precondition(rows(firmwareRows) == [1, 1, 1, 1, 2, 2, 3, 4, 5, 7])
+    precondition(ThinkFanCurvePolicy.rowTableTopLevel(firmwareRows!) == 7)
+    // Each point takes the curve's level at its own entry temperature; full speed runs as level 7.
+    precondition(
+        rows(ThinkFanCurvePolicy.rowTableRequest(ThinkFanCurvePolicy.defaults, entries: entries)) ==
+            [4, 4, 4, 4, 5, 5, 6, 7, 7, 7]
+    )
+    // Points past a shorter table repeat its last level.
+    precondition(rows(ThinkFanCurvePolicy.rowTableRequest(firmware, entries: Array(entries.prefix(8)))) ==
+        [1, 1, 1, 1, 2, 2, 3, 4, 4, 4])
+    precondition(ThinkFanCurvePolicy.rowTableRequest(firmware, entries: [0, 50, 50]) == nil)
+    precondition(ThinkFanCurvePolicy.rowTableRequest(firmware, entries: []) == nil)
+    precondition(ThinkFanCurvePolicy.rowTableRequest([], entries: entries) == nil)
+    precondition(!ThinkFanCurvePolicy.isRowTableRequest(0x47) && !ThinkFanCurvePolicy.isRowTableRequest(0x84))
+
+    // The helper learns each profile's firmware curve; a saved app default becomes that curve.
+    let fan = ThinkFanHelper(connection: 1, isMainFan: true)
+    fan.defaults.removeObject(forKey: "FirmwareCurveTest.Profile2")
+    fan.defaults.removeObject(forKey: "FirmwareCurveTest.Profile2.Firmware")
+    fan.defaults.removeObject(forKey: "FirmwareCurveTest.Profile1.Firmware")
+    // A curve the user applied stays even when it equals an app default.
+    fan.defaults.set(try! JSONEncoder().encode(ThinkFanCurvePolicy.defaults), forKey: "FirmwareCurveTest.Profile2.Applied")
+    fan.loadCurve(key: "FirmwareCurveTest")
+    fan.switchPowerProfile(2, temperature: 45, supported: true)
+    fan.saveCurveDraft(ThinkFanCurvePolicy.defaults)
+    var custom = ThinkFanCurvePolicy.defaults
+    custom[0].temperature = 47
+    fan.saveCurveDraft(custom, forProfile: 1)
+    let published: NSDictionary = [
+        "FanCurveRowTable": true, "FanCurveFirmwarePoints": balanced, "FanCurveFirmwareProfile": 2
+    ]
+    fan.acceptFirmwareCurve(ThinkFanFirmwareCurve(published))
+    precondition(fan.firmwareCurve(forProfile: 2) == firmware && fan.firmwareCurve(forProfile: 1) == nil)
+    precondition(fan.savedCurveDraft == firmware && fan.curvePoints == firmware)
+    precondition(fan.appliedCurve == ThinkFanCurvePolicy.defaults, "The applied curve was dropped")
+    fan.defaults.removeObject(forKey: "FirmwareCurveTest.Profile2.Applied")
+    fan.acceptFirmwareCurve(ThinkFanFirmwareCurve([
+        "FanCurveRowTable": true, "FanCurveFirmwarePoints": balanced, "FanCurveFirmwareProfile": 1
+    ] as NSDictionary))
+    precondition(fan.savedCurveDraft(forProfile: 1) == custom, "A curve the user edited was replaced")
+    // Once learned, a default the user picks again stays.
+    fan.saveCurveDraft(ThinkFanCurvePolicy.defaults)
+    fan.acceptFirmwareCurve(ThinkFanFirmwareCurve(published))
+    precondition(fan.savedCurveDraft == ThinkFanCurvePolicy.defaults)
+    fan.saveCurveDraft(firmware)
+    fan.curvePoints = firmware
+
+    // The curve goes out as one row table; the driver echoes the top point's level.
+    fan.acceptSnapshot(ThinkFanReading(["RPM": 2400, "Control": 0x84]))
+    FanFixture.responses = [(0, [0xa4, 0x06, 7], 3)]
+    fan.startCurve(temperature: 45, supported: true)
+    let deadline = Date().addingTimeInterval(2)
+
+    while fan.curveRequestPending && Date() < deadline {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+    }
+
+    precondition(fan.curveEnabled && FanFixture.requests.last == firmwareRows, "Row table was not sent")
+    // The driver reports the level its current point runs, apart from the confirmed top level.
+    precondition(fan.level == 7 && fan.runningLevel == nil)
+    let running = NSMutableDictionary(dictionary: published)
+    running["FanCurveRunningLevel"] = 3
+    fan.acceptFirmwareCurve(ThinkFanFirmwareCurve(running))
+    precondition(fan.runningLevel == 3 && fan.level == 7, "Running level was not taken")
+    // Without the driver's points the helper falls back to single levels.
+    fan.acceptFirmwareCurve(ThinkFanFirmwareCurve([:] as NSDictionary))
+    precondition(fan.runningLevel == nil, "A running level outlived the row table")
+    FanFixture.responses = [(0, [0x60, 0x09, 0x84], 3)]
+    fan.prepareForSleep(savePreference: false)
+    precondition(!fan.curveEnabled)
+    print("PASS firmware curve and EC row-table requests")
+}
+
+testFirmwareCurveRowTable()

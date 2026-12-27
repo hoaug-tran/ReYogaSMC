@@ -57,6 +57,7 @@ final class HardwareManager {
     func isControlsWindowVisible() -> Bool { true }
     var isShuttingDown=false,refreshInFlight=false,isApplying=true
     var applyingControl:String?="fixture"
+    var pendingControlTargets=["fixture":1]
     var monitoringSuspended=false, sleepGeneration:UInt64=0
     var connectionGeneration:UInt64=0
     let controlCancellation=OperationCancellation()
@@ -91,7 +92,7 @@ sleeping.hardwareQueue.sync {}
 drainMain()
 precondition(sleeping.smcTemperatures.reads == 2 && sleeping.cpuTemp == -1 && sleeping.liveBattery == nil)
 precondition(sleeping.fanHelper?.paused == true && sleeping.fanHelper2?.paused == true)
-precondition(!sleeping.refreshInFlight && sleeping.deferredRestoreControls.isEmpty)
+precondition(!sleeping.refreshInFlight && sleeping.deferredRestoreControls.isEmpty && sleeping.pendingControlTargets.isEmpty)
 let manager=HardwareManager()
 manager.queueRead()
 manager.shutdown()
@@ -101,7 +102,7 @@ precondition(manager.cpuTemp == -1 && manager.liveBattery == nil,"Late completio
 manager.queueRead();manager.hardwareQueue.sync{};drainMain()
 precondition(manager.smcTemperatures.reads == reads && manager.smcTemperatures.reopens == 0)
 manager.shutdown();precondition(manager.smcTemperatures.closes == 1)
-precondition(manager.queuedControls.isEmpty && manager.restoringControls.isEmpty && manager.deferredRestoreControls.isEmpty && manager.pendingFanChecks.isEmpty)
+precondition(manager.queuedControls.isEmpty && manager.restoringControls.isEmpty && manager.deferredRestoreControls.isEmpty && manager.pendingFanChecks.isEmpty && manager.pendingControlTargets.isEmpty)
 precondition(writes == 0)
 print("PASS production manager terminal shutdown")
 '''.replace('// METHODS', methods).replace('import Dispatch', 'import Dispatch\nimport CoreFoundation')

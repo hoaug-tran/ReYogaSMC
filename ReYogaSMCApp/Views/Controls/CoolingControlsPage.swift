@@ -44,14 +44,7 @@ struct CoolingControlsPage: View {
         VStack(alignment: .leading, spacing: 12) {
             if manager.hasFanFullSpeed {
                 ControlSection(loc(.fanFullSpeed)) {
-                    ControlFeatureRow(
-                        manager,
-                        .fanFullSpeed,
-                        "FanFullSpeed",
-                        "wind",
-                        manager.isFanFullSpeedOn,
-                        manager.fanFullSpeedReady
-                    ) {
+                    ControlFeatureRow(manager, .fanFullSpeed, "FanFullSpeed", "wind", manager.isFanFullSpeedOn, true) {
                         manager.toggleFanFullSpeed()
                     }
                 }
@@ -153,15 +146,12 @@ private struct ThinkPadFanPanel: View {
                 .providerClass == "ThinkVPC" ? loc(.thinkPadFans) : localizedMessage("Custom Fan Curve"),
             help: "Each power profile has its own curve. The active profile's curve runs and switches with the profile. Edit curve for only picks which curve you edit."
         ) {
-            VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
                 Toggle(localizedMessage("Restore fan mode at startup"), isOn: $saveFanLevel)
-                Text(
-                    localizedMessage(
-                        "Auto, Manual, Custom Curve and Full Speed are restored automatically when valid thermal data is available."
-                    )
+                ContextHelp(
+                    title: "Restore fan mode at startup",
+                    message: "Auto, Manual, Custom Curve and Full Speed are restored automatically when valid thermal data is available."
                 )
-                .font(.caption).foregroundColor(.secondary)
-                .padding(.top, 2)
             }
 
             if manager.thinkFanAuthorizationBusy {
@@ -209,6 +199,9 @@ private struct ThinkPadFanPanel: View {
 }
 
 private struct ThinkPadFanControl: View {
+    /// What the levels do on backends where one level drives both fans; shown as help beside the fan.
+    private static let levelsHelp =
+        "One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom."
     @ObservedObject var manager: HardwareManager
     @ObservedObject var fan: ThinkFanHelper
     @State private var level: Double = 4
@@ -218,6 +211,7 @@ private struct ThinkPadFanControl: View {
     @State private var lastCalculatedMode = 0
     @State private var selectedPointIndex = 0
     @State private var draftProfile = 0
+    @State private var cpuSmoothing = TemperatureSmoothing()
 
     private var title: String {
         if manager.fanCurveCoversAllFans {
@@ -225,6 +219,39 @@ private struct ThinkPadFanControl: View {
         }
 
         return fan.main ? loc(.mainFan) : loc(.secondaryFan)
+    }
+
+    /// Where firmware does not run Full Speed, the full-speed level holds the top of the firmware
+    /// fan table, so it is offered and shown as level 7.
+    private var fullSpeedOffered: Bool {
+        manager.fanFullSpeedAllowed(inProfile: manager.powerProfile)
+    }
+
+    private var draftFullSpeedOffered: Bool {
+        manager.fanFullSpeedAllowed(inProfile: draftProfile)
+    }
+
+    private func levelText(_ level: Int, fullSpeed: Bool) -> String {
+        guard level == ThinkFanLevel.fullSpeed else {
+            return String(format: loc(.fanLevelFormat), level)
+        }
+
+        return fullSpeed ? loc(.fanFullSpeed) : String(format: loc(.fanLevelFormat), CurveLimits.maximumManualLevel)
+    }
+
+    private func modeLabel(_ mode: Int) -> String {
+        switch mode {
+        case 0: return localizedMessage("BIOS Auto")
+        case 1: return localizedMessage("Manual")
+        case 2: return localizedMessage("Custom Curve")
+        default: return loc(.fanFullSpeed)
+        }
+    }
+
+    private var currentLevelText: String {
+        // A row-table curve confirms its top level; the level shown is the one its current point runs.
+        let running = fan.curveEnabled ? fan.runningLevel ?? fan.level : fan.level
+        return levelText(fan.isFullSpeed ? ThinkFanLevel.fullSpeed : running, fullSpeed: fullSpeedOffered)
     }
 
     private var rpmText: String {
@@ -251,14 +278,14 @@ private struct ThinkPadFanControl: View {
         }
 
         if fan.isFullSpeed {
-            return loc(.fanFullSpeed)
+            return currentLevelText
         }
 
         if fan.isAutomatic {
             return localizedMessage("BIOS Auto")
         }
 
-        return String(format: loc(.fanLevelFormat), fan.level)
+        return currentLevelText
     }
 
     private var calculatedMode: Int {
@@ -321,6 +348,27 @@ private struct ThinkPadFanControl: View {
     /// without switching the profile, and runs once that profile becomes active.
     private var editsOtherProfile: Bool {
         editsKnownProfile && draftProfile != fan.currentPowerProfile
+    }
+
+    /// Without Full Speed in the edited profile the picker lists levels 1 to 7 only. A point at the
+    /// full-speed level shows as level 7, and the last point keeps the full-speed level the curve
+    /// policy requires, which firmware runs as the table top there.
+    private func curveLevelBinding(_ index: Int) -> Binding<Int> {
+        Binding(get: {
+            guard curveDraft.indices.contains(index) else {
+                return 1
+            }
+            let level = curveDraft[index].level
+
+            return !draftFullSpeedOffered && level == ThinkFanLevel.fullSpeed ? CurveLimits.maximumManualLevel : level
+        }, set: { level in
+            guard curveDraft.indices.contains(index) else {
+                return
+            }
+            let keepsFullSpeed = !draftFullSpeedOffered && index == curveDraft.count - 1 &&
+                level == CurveLimits.maximumManualLevel
+            curveDraft[index].level = keepsFullSpeed ? ThinkFanLevel.fullSpeed : level
+        })
     }
 
     private func selectDraftProfile(_ profile: Int) {
@@ -431,58 +479,53 @@ private struct ThinkPadFanControl: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(spacing: 4) {
                 Text(title).font(.system(size: 12, weight: .medium))
+
+                if manager.fanCurveCoversAllFans {
+                    ContextHelp(title: title, message: Self.levelsHelp)
+                }
+
                 Spacer()
 
                 if manager.cpuTemp > 0 {
-                    Text(String(format: localizedMessage("CPU: %.0f °C"), manager.cpuTemp))
-                        .font(.system(size: 11, design: .monospaced)).foregroundColor(.secondary)
+                    Text(String(
+                        format: localizedMessage("CPU: %.1f °C"),
+                        locale: Locale.current,
+                        cpuSmoothing.shownCelsius["cpu"] ?? manager.cpuTemp
+                    ))
+                    .font(.system(size: 11, design: .monospaced)).foregroundColor(.secondary)
                 }
 
                 Text(rpmText)
                     .font(.system(size: 11, design: .monospaced)).foregroundColor(.secondary)
 
                 if fan.enable {
-                    Text(
-                        fan.isAutomatic ? localizedMessage("BIOS Auto") : fan
-                            .isFullSpeed ? loc(.fanFullSpeed) : String(
-                                format: loc(.fanLevelFormat),
-                                fan.level
-                            )
-                    )
-                    .font(.system(size: 11)).foregroundColor(.secondary)
+                    Text(fan.isAutomatic ? localizedMessage("BIOS Auto") : currentLevelText)
+                        .font(.system(size: 11)).foregroundColor(.secondary)
                 }
             }
 
-            Picker(localizedMessage("Fan control mode"), selection: Binding(
-                get: { selectedMode },
-                set: { value in
-                    selectedMode = value
+            let modes = fullSpeedOffered || selectedMode == 3 ? [0, 1, 2, 3] : [0, 1, 2]
+            EqualSegmentedControl(
+                items: modes,
+                labels: modes.map(modeLabel),
+                accessibilityLabel: localizedMessage("Fan control mode"),
+                selection: Binding(
+                    get: { selectedMode },
+                    set: { value in
+                        selectedMode = value
 
-                    if value == 0 {
-                        command { fan.setAutomatic() }
-                    } else if value == 3 {
-                        command { fan.setFullSpeed() }
+                        if value == 0 {
+                            command { fan.setAutomatic() }
+                        } else if value == 3 {
+                            command { fan.setFullSpeed() }
+                        }
                     }
-                }
-            )) {
-                Text(localizedMessage("BIOS Auto")).tag(0)
-                Text(localizedMessage("Manual")).tag(1)
-                Text(localizedMessage("Custom Curve")).tag(2)
-                Text(loc(.fanFullSpeed)).tag(3)
-            }
-            .pickerStyle(SegmentedPickerStyle())
-            .labelsHidden()
-            .accessibilityLabel(Text(localizedMessage("Fan control mode")))
+                )
+            )
+            .frame(maxWidth: .infinity).frame(height: 24)
 
-            if manager.fanCurveCoversAllFans {
-                Text(localizedMessage(
-                    "One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom."
-                ))
-                .font(.caption).foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            }
 
             if selectedMode == 0 && !fan.enable {
                 Button(loc(.fanAuto)) { command { fan.setAutomatic() } }
@@ -517,7 +560,6 @@ private struct ThinkPadFanControl: View {
                                 active: fan.currentPowerProfile,
                                 select: selectDraftProfile
                             )
-                            .disabled(manager.isApplying)
                         }
                     }
 
@@ -528,9 +570,8 @@ private struct ThinkPadFanControl: View {
                         }
 
                         curveDraft = points
-                    }), currentTemp: manager.cpuTemp, selectedIndex: $selectedPointIndex)
+                    }), currentTemp: cpuSmoothing.shownCelsius["cpu"] ?? manager.cpuTemp, selectedIndex: $selectedPointIndex, fullSpeedRow: draftFullSpeedOffered)
                         .id(draftProfile)
-                        .disabled(manager.isApplying)
                         .modifier(StateAnimation(value: curveDraft.count))
 
                     if curveDraft.indices.contains(selectedPointIndex) {
@@ -538,12 +579,16 @@ private struct ThinkPadFanControl: View {
                         let lower = index == 0 ? CurveLimits.minimumCelsius : curveDraft[index - 1].temperature + 1
                         let upper = index == curveDraft.count - 1 ? CurveLimits.maximumCelsius : curveDraft[index + 1]
                             .temperature - 1
-                        HStack(spacing: 10) {
-                            HStack(spacing: 6) {
+                        HStack(spacing: 12) {
+                            HStack(spacing: 2) {
                                 Button(action: { selectedPointIndex = max(0, selectedPointIndex - 1) }) {
-                                    AnimatedSymbol("chevron.left").font(.system(size: 10, weight: .bold))
+                                    AnimatedSymbol("chevron.left")
+                                        .font(.system(size: CurveGraphStyle.stepperSymbolSize, weight: .bold))
+                                        .frame(width: CurveGraphStyle.stepperButtonSize, height: CurveGraphStyle.stepperButtonSize)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(BorderlessButtonStyle())
+                                .help(localizedMessage("Previous curve point"))
                                 .accessibilityLabel(localizedMessage("Previous curve point"))
                                 .disabled(selectedPointIndex <= 0)
 
@@ -552,54 +597,72 @@ private struct ThinkPadFanControl: View {
                                     selectedPointIndex + 1,
                                     curveDraft.count
                                 ))
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                .frame(minWidth: 64)
 
                                 Button(action: { selectedPointIndex = min(curveDraft.count - 1, selectedPointIndex + 1)
                                 }) {
-                                    AnimatedSymbol("chevron.right").font(.system(size: 10, weight: .bold))
+                                    AnimatedSymbol("chevron.right")
+                                        .font(.system(size: CurveGraphStyle.stepperSymbolSize, weight: .bold))
+                                        .frame(width: CurveGraphStyle.stepperButtonSize, height: CurveGraphStyle.stepperButtonSize)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(BorderlessButtonStyle())
+                                .help(localizedMessage("Next curve point"))
                                 .accessibilityLabel(localizedMessage("Next curve point"))
                                 .disabled(selectedPointIndex >= curveDraft.count - 1)
                             }
 
-                            Spacer(minLength: 4)
+                            Spacer(minLength: 8)
 
-                            if lower <= upper {
-                                Stepper(value: $curveDraft[index].temperature, in: lower ... upper) {
-                                    Text("\(curveDraft[index].temperature) °C")
-                                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                }
-                            } else {
+                            HStack(spacing: 4) {
                                 Text("\(curveDraft[index].temperature) °C")
-                                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                    .frame(minWidth: 40, alignment: .trailing)
+
+                                if lower <= upper {
+                                    Stepper(
+                                        localizedMessage("Temperature"),
+                                        value: $curveDraft[index].temperature,
+                                        in: lower ... upper
+                                    )
+                                    .labelsHidden()
+                                }
                             }
 
-                            Picker(localizedMessage("Fan level"), selection: $curveDraft[index].level) {
-                                ForEach(1 ... 7, id: \.self) { value in
+                            Picker(localizedMessage("Fan level"), selection: curveLevelBinding(index)) {
+                                ForEach(1 ... CurveLimits.maximumManualLevel, id: \.self) { value in
                                     Text(String(format: loc(.fanLevelFormat), value)).tag(value)
                                 }
 
-                                Text(loc(.fanFullSpeed)).tag(ThinkFanLevel.fullSpeed)
+                                if draftFullSpeedOffered {
+                                    Text(loc(.fanFullSpeed)).tag(ThinkFanLevel.fullSpeed)
+                                }
                             }
                             .labelsHidden()
                             .accessibilityLabel(localizedMessage("Fan level"))
                             .frame(width: 126)
 
-                            if curveDraft.count > 2 && index < curveDraft.count - 1 {
-                                Button(action: {
-                                    curveDraft.remove(at: index)
-                                    selectedPointIndex = max(0, index - 1)
-                                }) {
-                                    Image(systemName: "trash")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(.secondary)
-                                }
-                                .buttonStyle(BorderlessButtonStyle())
-                                .accessibilityLabel(localizedMessage("Remove Point"))
+                            // The last point and the minimum two points stay; the button keeps its place so
+                            // the row does not shift while stepping through points.
+                            let removable = curveDraft.count > 2 && index < curveDraft.count - 1
+                            Button(action: {
+                                curveDraft.remove(at: index)
+                                selectedPointIndex = max(0, index - 1)
+                            }) {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 12))
+                                    .frame(width: CurveGraphStyle.stepperButtonSize, height: CurveGraphStyle.stepperButtonSize)
+                                    .contentShape(Rectangle())
                             }
+                            .buttonStyle(BorderlessButtonStyle())
+                            .foregroundColor(.secondary)
+                            .disabled(!removable)
+                            .opacity(removable ? 1 : 0.35)
+                            .help(localizedMessage("Remove Point"))
+                            .accessibilityLabel(localizedMessage("Remove Point"))
                         }
-                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .padding(.leading, 6).padding(.trailing, 8).padding(.vertical, 6)
                         .background(AppTheme.surface)
                         .cornerRadius(8)
                     }
@@ -618,8 +681,16 @@ private struct ThinkPadFanControl: View {
                             }
                         }
 
-                        Spacer()
                         Menu {
+                            if let firmware = fan.firmwareCurve(forProfile: draftProfile) {
+                                Button(localizedMessage("Firmware Curve")) {
+                                    curveDraft = firmware
+                                    selectedPointIndex = 0
+                                }
+
+                                Divider()
+                            }
+
                             Button(localizedMessage("Reset (10 Points)")) {
                                 curveDraft = ThinkFanCurvePolicy.legionDefaults
                                 selectedPointIndex = 0
@@ -638,6 +709,9 @@ private struct ThinkPadFanControl: View {
                             .font(.system(size: 11, weight: .medium))
                         }
                         .menuStyle(BorderlessButtonMenuStyle())
+                        .fixedSize()
+
+                        Spacer()
 
                         if !editsOtherProfile {
                             Button(loc(.coolingApply)) {
@@ -663,12 +737,31 @@ private struct ThinkPadFanControl: View {
                 }
 
                 if !ThinkFanCurvePolicy.valid(curveDraft) {
-                    Text(localizedMessage("Use increasing temperatures and fan levels, ending in Full Speed by 95°C."))
-                        .font(.caption).foregroundColor(AppTheme.accent)
+                    Text(localizedMessage(
+                        draftFullSpeedOffered ? "Use increasing temperatures and fan levels, ending in Full Speed by 95°C."
+                            : "Use increasing temperatures and fan levels, ending in level 7 by 95°C."
+                    ))
+                    .font(.caption).foregroundColor(AppTheme.accent)
                 }
 
                 if !fan.curveStatus.isEmpty && !fan.curveEnabled && fan.curveStatus != "BIOS Auto" {
                     Text(localizedMessage(fan.curveStatus)).font(.caption).foregroundColor(.secondary)
+                }
+
+                if manager.hasFanCurveRamp {
+                    Picker(localizedMessage("Fan ramp"), selection: Binding(
+                        get: { manager.displayedTarget("FanCurveRamp", manager.fanCurveRamp) },
+                        set: { manager.setFanCurveRamp($0) }
+                    )) {
+                        ForEach([FanCurveRamp.firmware] + FanCurveRamp.choices, id: \.self) { ramp in
+                            Text(localizedMessage(controlValueLabel("FanCurveRamp", target: ramp))).tag(ramp)
+                        }
+                    }.pickerStyle(SegmentedPickerStyle())
+                    Text(localizedMessage(
+                        "How quickly the fans change speed while a fan level or curve set here runs. Firmware keeps its own ramp, the fastest."
+                    ))
+                    .font(.caption).foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             } else if selectedMode == 2 {
                 Text(localizedMessage(manager.thinkFanCurveReason))
@@ -702,7 +795,12 @@ private struct ThinkPadFanControl: View {
                     if manager.thinkFanCurveSupported && fan.enable {
                         Button(localizedMessage("Resume Curve")) {
                             command {
-                                manager.startThinkFanCurve(fan, points: curveDraft)
+                                // A draft for another profile must not run here; resume what this one applied.
+                                if editsOtherProfile {
+                                    manager.startThinkFanCurve(fan, points: fan.appliedCurve, resuming: true)
+                                } else {
+                                    manager.startThinkFanCurve(fan, points: curveDraft)
+                                }
                             }
                         }.font(.system(size: 11))
                     }
@@ -720,6 +818,10 @@ private struct ThinkPadFanControl: View {
         }.padding(.vertical, 6)
             .onAppear {
                 syncOnAppear()
+                cpuSmoothing.update(manager.sensorReadings)
+            }
+            .onChange(of: manager.cpuTemp) { _ in
+                cpuSmoothing.update(manager.sensorReadings)
             }
             .onChange(of: fan.curveEnabled) { _ in
                 syncModeFromDriver(forceCurveTransition: true)
@@ -774,7 +876,7 @@ private struct ManualFanControls: View {
                     ))
                 Spacer()
                 Button(loc(.coolingRestoreAuto)) { manager.restoreAutomaticFans() }
-                    .disabled(!manager.manualFanMode || manager.isApplying)
+                    .disabled(!manager.manualFanMode)
             }
 
             Text(loc(.coolingManualFanDesc))
@@ -835,9 +937,8 @@ private struct ManualFanControls: View {
                         manager.setFanMinimum(index, rpm: 0)
                     }
                     .disabled(
-                        manager.isApplying || manager
-                            .featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?
-                            .available != true || applied == 0
+                        manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?.available != true ||
+                            applied == 0
                     )
                 }
 
@@ -849,8 +950,8 @@ private struct ManualFanControls: View {
                     manager.setFanMinimum(index, rpm: intValue)
                 }
                 .disabled(
-                    manager.isApplying || manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?
-                        .available != true || maxRPM <= 0 || !validRPM || intValue == applied
+                    manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?.available != true ||
+                        maxRPM <= 0 || !validRPM || intValue == applied
                 )
             }
 
@@ -865,7 +966,6 @@ private struct ManualFanControls: View {
                             )
                         )
                     }, set: { value.wrappedValue = $0 }), in: sliderRange, step: Double(step))
-                        .disabled(manager.isApplying)
                 }
             } else {
                 Text(localizedMessage(
@@ -1083,9 +1183,22 @@ private struct CPUPowerControls: View {
 struct CurvePlotGeometry {
     let size: CGSize
     let domain: ClosedRange<Double>
-    let inset: CGFloat = 34
+    /// Whether full speed has its own row above level 7. Without it the full-speed level is drawn
+    /// on the level 7 row and dragging stops at level 7.
+    var fullSpeedRow = true
+    /// Width of the level labels at the leading edge.
+    let axisLabelWidth: CGFloat = 24
+    /// The plot starts past the labels with room for a selected point, so a point never covers a label.
+    let leadingInset: CGFloat = 40
+    /// Room for half of the last temperature label.
+    let trailingInset: CGFloat = 22
+
+    private var rows: Int {
+        fullSpeedRow ? CurveLimits.levelRows : CurveLimits.maximumManualLevel
+    }
+
     var plotWidth: CGFloat {
-        max(1, size.width - inset * 2)
+        max(1, size.width - leadingInset - trailingInset)
     }
 
     var plotHeight: CGFloat {
@@ -1100,18 +1213,17 @@ struct CurvePlotGeometry {
         let span = max(1, domain.upperBound - domain.lowerBound)
         let visible = min(domain.upperBound, max(domain.lowerBound, temperature))
 
-        return inset + CGFloat((visible - domain.lowerBound) / span) * plotWidth
+        return leadingInset + CGFloat((visible - domain.lowerBound) / span) * plotWidth
     }
 
     func y(_ level: Int) -> CGFloat {
-        baseline - CGFloat(level == ThinkFanLevel.fullSpeed ? CurveLimits.levelRows : min(
-            CurveLimits.maximumManualLevel,
-            max(1, level)
-        )) / CGFloat(CurveLimits.levelRows) * plotHeight
+        let row = level == ThinkFanLevel.fullSpeed ? rows : min(CurveLimits.maximumManualLevel, max(1, level))
+
+        return baseline - CGFloat(row) / CGFloat(rows) * plotHeight
     }
 
     func temperature(at x: CGFloat) -> Int {
-        let fraction = Double((x - inset) / plotWidth)
+        let fraction = Double((x - leadingInset) / plotWidth)
 
         return min(
             CurveLimits.maximumCelsius,
@@ -1123,17 +1235,14 @@ struct CurvePlotGeometry {
     }
 
     func level(at y: CGFloat) -> Int {
-        let level = min(
-            CurveLimits.levelRows,
-            max(1, Int(((baseline - y) / plotHeight * CGFloat(CurveLimits.levelRows)).rounded()))
-        )
+        let level = min(rows, max(1, Int(((baseline - y) / plotHeight * CGFloat(rows)).rounded())))
 
-        return level == CurveLimits.levelRows ? ThinkFanLevel.fullSpeed : level
+        return fullSpeedRow && level == CurveLimits.levelRows ? ThinkFanLevel.fullSpeed : level
     }
 }
 
 /// Editing and plotting bounds shared with ThinkFanCurvePolicy validation. The graph draws manual
-/// levels on rows 1-7 and full speed on the row above them.
+/// levels on rows 1-7 and, where the profile runs it, full speed on the row above them.
 private enum CurveLimits {
     static let minimumCelsius = ThinkFanCurvePolicy.temperatureRange.lowerBound
     static let maximumCelsius = ThinkFanCurvePolicy.temperatureRange.upperBound
@@ -1141,37 +1250,76 @@ private enum CurveLimits {
     static let levelRows = maximumManualLevel + 1
 }
 
+/// Curve editor sizes in points.
+private enum CurveGraphStyle {
+    static let height: CGFloat = 160
+    static let pointDiameter: CGFloat = 8
+    static let selectedPointDiameter: CGFloat = 12
+    static let pointHitSize: CGFloat = 32
+    static let stepperSymbolSize: CGFloat = 13
+    static let stepperButtonSize: CGFloat = 24
+}
+
 private struct CurveGraphView: View {
     @Binding var points: [ThinkFanCurvePoint]
     let currentTemp: Double
     @Binding var selectedIndex: Int
+    let fullSpeedRow: Bool
     @State private var hoveredIndex: Int?
     @State private var dragIndex: Int?
-    @State private var dragDomain: ClosedRange<Double>?
     @GestureState private var dragging = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var domain: ClosedRange<Double> {
-        let first = Double(points.first?.temperature ?? CurveLimits.minimumCelsius)
+    /// The whole editable range, so the axis stays put while points move and the current
+    /// temperature is always on it.
+    private let domain = Double(CurveLimits.minimumCelsius) ... Double(CurveLimits.maximumCelsius)
+    /// Temperature gridlines; a tick label near the current temperature gives way to its label.
+    private static let tickCelsius = Array(
+        stride(from: CurveLimits.minimumCelsius, to: CurveLimits.maximumCelsius, by: 10)
+    )
+    private static let currentLabelClearance = 6.0
 
-        return first ... max(first + 1, Double(points.last?.temperature ?? CurveLimits.maximumCelsius))
+    /// The curve as the fan follows it: a line from point to point, the first level below the first
+    /// point and the last one up to the end of the range.
+    private func curveLine(_ plot: CurvePlotGeometry) -> [CGPoint] {
+        guard let first = points.first, let last = points.last else {
+            return []
+        }
+
+        var line = [CGPoint(x: plot.x(domain.lowerBound), y: plot.y(first.level))]
+
+        for point in points {
+            line.append(CGPoint(x: plot.x(Double(point.temperature)), y: plot.y(point.level)))
+        }
+
+        line.append(CGPoint(x: plot.x(domain.upperBound), y: plot.y(last.level)))
+
+        return line
     }
 
     var body: some View {
         GeometryReader { geo in
-            let plot = CurvePlotGeometry(size: geo.size, domain: dragDomain ?? domain)
+            let plot = CurvePlotGeometry(size: geo.size, domain: domain, fullSpeedRow: fullSpeedRow)
+            let showsCurrent = currentTemp.isFinite && currentTemp > 0
             ZStack(alignment: .topLeading) {
-                ForEach([1, 4, 7, ThinkFanLevel.fullSpeed], id: \.self) { level in
+                ForEach(fullSpeedRow ? [1, 4, 7, ThinkFanLevel.fullSpeed] : [1, 4, 7], id: \.self) { level in
+                    Path { path in
+                        path.move(to: CGPoint(x: plot.leadingInset, y: plot.y(level)))
+                        path.addLine(to: CGPoint(x: plot.leadingInset + plot.plotWidth, y: plot.y(level)))
+                    }
+                    .stroke(
+                        Color.primary.opacity(contrast == .increased ? 0.2 : 0.06),
+                        style: StrokeStyle(lineWidth: 1)
+                    )
                     Text(level == ThinkFanLevel.fullSpeed ? localizedMessage("MAX") : String(level))
-                        .font(.system(size: 9)).foregroundColor(.secondary)
-                        .frame(width: plot.inset - 8, alignment: .trailing)
-                        .position(x: (plot.inset - 8) / 2, y: plot.y(level))
+                        .font(.system(size: 9, weight: .medium).monospacedDigit()).foregroundColor(.secondary)
+                        .frame(width: plot.axisLabelWidth, alignment: .trailing)
+                        .position(x: plot.axisLabelWidth / 2, y: plot.y(level))
                 }
 
-                ForEach(0 ..< 3) { index in
-                    let temperature = plot.domain
-                        .lowerBound + Double(index) * (plot.domain.upperBound - plot.domain.lowerBound) / 2
+                ForEach(Self.tickCelsius, id: \.self) { celsius in
+                    let temperature = Double(celsius)
                     Path { path in
                         path.move(to: CGPoint(x: plot.x(temperature), y: 8))
                         path.addLine(to: CGPoint(x: plot.x(temperature), y: plot.baseline))
@@ -1180,37 +1328,39 @@ private struct CurveGraphView: View {
                         Color.primary.opacity(contrast == .increased ? 0.25 : 0.09),
                         style: StrokeStyle(lineWidth: 1, dash: [3, 3])
                     )
-                    Text(String(format: "%.0f °C", temperature))
-                        .font(.system(size: 10, design: .monospaced)).foregroundColor(.secondary)
-                        .position(x: plot.x(temperature), y: geo.size.height - 7)
+
+                    if !showsCurrent || abs(currentTemp - temperature) >= Self.currentLabelClearance {
+                        Text(String(format: "%d °C", celsius))
+                            .font(.system(size: 10, weight: .medium).monospacedDigit()).foregroundColor(.secondary)
+                            .position(x: plot.x(temperature), y: geo.size.height - 7)
+                    }
                 }
 
-                if let first = points.first, points.count >= 2 {
+                if points.count >= 2 {
+                    let line = curveLine(plot)
                     Path { path in
-                        path.move(to: CGPoint(x: plot.x(Double(first.temperature)), y: plot.baseline))
-
-                        for point in points {
-                            path.addLine(to: CGPoint(x: plot.x(Double(point.temperature)), y: plot.y(point.level)))
-                        }
-
-                        path.addLine(to: CGPoint(x: plot.x(Double(points.last!.temperature)), y: plot.baseline))
+                        // addLines would start a new subpath; the area runs from the baseline along the line.
+                        path.move(to: CGPoint(x: plot.x(domain.lowerBound), y: plot.baseline))
+                        line.forEach { path.addLine(to: $0) }
+                        path.addLine(to: CGPoint(x: plot.x(domain.upperBound), y: plot.baseline))
                         path.closeSubpath()
                     }.fill(AppTheme.accent.opacity(0.08))
                     Path { path in
-                        path.move(to: CGPoint(x: plot.x(Double(first.temperature)), y: plot.y(first.level)))
-
-                        for point in points.dropFirst() {
-                            path.addLine(to: CGPoint(x: plot.x(Double(point.temperature)), y: plot.y(point.level)))
-                        }
+                        path.addLines(line)
                     }.stroke(AppTheme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                 }
 
-                if plot.domain.contains(currentTemp) {
+                if showsCurrent {
+                    let x = plot.x(currentTemp)
                     Path { path in
-                        let x = plot.x(currentTemp)
                         path.move(to: CGPoint(x: x, y: 8))
                         path.addLine(to: CGPoint(x: x, y: plot.baseline))
                     }.stroke(AppTheme.cpu, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    Text(String(format: "%.0f °C", currentTemp))
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundColor(AppTheme.cpu)
+                        .fixedSize()
+                        .position(x: x, y: geo.size.height - 7)
+                        .accessibilityLabel(String(format: localizedMessage("Current CPU temperature %.0f °C"), currentTemp))
                 }
 
                 ForEach(points.indices, id: \.self) { index in
@@ -1219,11 +1369,13 @@ private struct CurveGraphView: View {
                     Circle()
                         .fill(selected ? AppTheme.accent : Color.primary.opacity(0.65))
                         .frame(
-                            width: selected || hoveredIndex == index ? 9 : 6,
-                            height: selected || hoveredIndex == index ? 9 : 6
+                            width: selected || hoveredIndex == index ? CurveGraphStyle.selectedPointDiameter
+                                : CurveGraphStyle.pointDiameter,
+                            height: selected || hoveredIndex == index ? CurveGraphStyle.selectedPointDiameter
+                                : CurveGraphStyle.pointDiameter
                         )
                         .overlay(Circle().stroke(AppTheme.surface, lineWidth: 2))
-                        .frame(width: 28, height: 28)
+                        .frame(width: CurveGraphStyle.pointHitSize, height: CurveGraphStyle.pointHitSize)
                         .contentShape(Circle())
                         .modifier(StateAnimation(value: selected))
                         .modifier(StateAnimation(value: hoveredIndex == index))
@@ -1262,7 +1414,6 @@ private struct CurveGraphView: View {
                                 return
                             }
 
-                            dragDomain = domain
                             dragIndex = index
                             selectedIndex = index
                         }
@@ -1288,29 +1439,25 @@ private struct CurveGraphView: View {
                             points[index].level = min(upperLevel, max(lowerLevel, plot.level(at: value.location.y)))
                         }
                     }
-                    .onEnded { _ in dragIndex = nil
-                        dragDomain = nil
-                    }
+                    .onEnded { _ in dragIndex = nil }
             )
         }
-        .frame(height: 132)
+        .frame(height: CurveGraphStyle.height)
         .onChange(of: dragging) { active in
             if !active {
                 dragIndex = nil
-                dragDomain = nil
             }
         }
         .onDisappear { dragIndex = nil
-            dragDomain = nil
             hoveredIndex = nil
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(localizedMessage("Fan curve"))
         .accessibilityAddTraits(.isImage)
         .accessibilityValue(points.map { point in
-            let level = point.level == ThinkFanLevel.fullSpeed ? loc(.fanFullSpeed) : String(
+            let level = point.level == ThinkFanLevel.fullSpeed && fullSpeedRow ? loc(.fanFullSpeed) : String(
                 format: loc(.fanLevelFormat),
-                point.level
+                min(point.level, CurveLimits.maximumManualLevel)
             )
 
             return "\(point.temperature) °C, \(level)"

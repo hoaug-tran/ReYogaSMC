@@ -119,8 +119,19 @@ func powerDraftStorageKey(
     return key
 }
 
+/// Fan ramps the app offers for the EC table curve. The driver accepts 2 to 5 (LegionFanControl and
+/// LenovoLegionLinux both write them; lower changes speed faster). GKCN firmware loads 2, the fastest,
+/// so the offered ramps only make changes more gradual; 0 keeps the firmware's own rows.
+enum FanCurveRamp {
+    static let firmware = 0
+    static let choices = [3, 4, 5]
+    static let labels = [firmware: "Firmware", 3: "Gradual", 4: "More gradual", 5: "Most gradual"]
+}
+
 func controlValueLabel(_ key: String, target: Int) -> String {
     switch key {
+    case "FanCurveRamp":
+        return FanCurveRamp.labels[target] ?? localizedMessage("Unknown (%@)", String(target))
     case "SmartFanMode":
         return [
             PowerProfileID.quiet: "Quiet",

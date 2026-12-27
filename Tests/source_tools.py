@@ -88,8 +88,19 @@ def published_variables(source):
 
 
 def game_zone_constants():
-    """Thermal mode, CPU power limit and AI Engine constants from IdeaWMI.hpp, for compiled harnesses."""
+    """Thermal mode, CPU power limit and AI Engine constants from IdeaWMI.hpp, for compiled harnesses.
+
+    Each harness uses only some of them; the pragmas keep -Werror from failing on the rest.
+    """
     header = (ROOT / 'ReYogaSMC/WMI/IdeaWMI.hpp').read_text(encoding='utf-8')
     start = header.index('// Game Zone Smart Fan thermal modes')
     last = 'static constexpr UInt32 kGameZoneAIEngineOn = 1;'
-    return header[start:header.index(last) + len(last)]
+    return '\n'.join(
+        [
+            '#pragma GCC diagnostic push',
+            '#pragma GCC diagnostic ignored "-Wunused-function"',
+            '#pragma GCC diagnostic ignored "-Wunused-const-variable"',
+            header[start : header.index(last) + len(last)],
+            '#pragma GCC diagnostic pop',
+        ]
+    )
