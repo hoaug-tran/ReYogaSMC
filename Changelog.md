@@ -16,7 +16,7 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 
 - Add a Monitoring page with live CPU (overall and per logical core), memory, storage, network, GPU and sensor history, CSV recording of up to 300 samples and an off switch.
 - Add AppleSMC temperatures and read-only NVMe SMART drive temperatures, sensor pinning on Overview, and sensor readings and power profiles in the menu bar.
-- Add signed app and EFI driver updates (Ed25519) with EFI partition selection, read-only OpenCore inspection, verified backups and recovery of interrupted installs. OpenCore Vault setups still need a manual update.
+- Add signed app and EFI driver updates (Ed25519) with EFI partition selection, read-only OpenCore inspection, verified backups, an atomic swap where the volume supports it and recovery of interrupted installs. OpenCore Vault setups still need a manual update.
 - Add pre-release labels, such as `2.2.2-beta.4`, and an update channel in Settings. Releases offers stable releases; Pre-releases also offers newer betas. Prepare update installs stable releases only.
 - Add a kext and app release check: Overview and Diagnostics warn when the releases differ.
 - Add opt-in function key mapping for F1-F20, recorded keys and shortcuts to run media actions, open apps or send shortcut sequences. Mapping works without the Lenovo driver, survives sleep and stops under Secure Keyboard Entry.
@@ -24,22 +24,31 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 - Add **Hide window when logging in** to keep login launches in the menu bar (#18).
 - Add in-app language selection, an Auto, Light or Dark appearance setting, and Simplified Chinese and Italian translations.
 - Add a collapsible sidebar. The sidebar (Control-Command-S) and About buttons sit in the title bar in line with the page title, and Quit is at the end of the menu bar menu.
-- Add Subtle and Colorful sensor styles, battery charge and Low Power Mode indicators, an interactive fan curve graph with drafts per power profile, and a live log in Diagnostics.
+- Add Subtle and Colorful sensor styles, battery charge and Low Power Mode indicators, an interactive fan curve graph from 30 to 95 °C with drafts per power profile, level gridlines, larger points and the current temperature marked, and a live log in Diagnostics.
 - Add DYTC revision 4 and later thermal profile detection without boot arguments, using `FCAP` or, without it, `\_SB.IETM.DPTE` and a non-destructive `MMC` Balance probe. Show profiles as `firmware_blocked` while firmware requires DPTF and check again after lap mode ends.
 - Add capability states shared by the driver and the app (`read_write`, `read_only`, `firmware_blocked`, `temporarily_unavailable`, `unsupported`, `unknown`) to Diagnostics.
 - Add Lenovo WMI Other Mode (`DC2A8805`) and `CapData00` support: fan RPM, CPU and GPU temperature fallback, Full Speed fallback and manual fan target RPM within the `FanTestData` range. Fans return to BIOS Auto on sleep, quit or unload.
 - Add CPU boost (`SPPT`) and sustained (`SPL`) power limits from `CapData01` without `-reycpupower`, following the firmware `VALID`, `GET` and `SET` flags and the active thermal mode.
 - Add Custom Curve on Legion, LOQ and IdeaPad through WMI Other Mode fan targets or the WMI fan table (`Fan_Set_Table`). Curve levels only raise the firmware's own table, writes are read back, and fans return to BIOS Auto when the app stops renewing the curve, on sleep, quit or unload.
-- Add a Legion Gen 6 EC fan table backend for Custom Curve (BIOS `GKCN` and `HHCN`). It is verified on the Legion 7 16ACHg6 (`GKCN`); other models need `-reyecfan` until they are verified. It needs the profile's `ERAX` region in the DSDT, writes only fan speeds the firmware table already uses, follows the table the EC loads for each power mode and shows the captured table in Diagnostics. One level drives both fans, as the EC table has one temperature index for both.
+- Add a Legion Gen 6 EC fan table backend (BIOS `GKCN` and `HHCN`) for manual fan levels and Custom Curve. It is verified on the Legion 7 16ACHg6 (`GKCN`); other models need `-reyecfan` until they are verified. It needs the profile's `ERAX` region in the DSDT and writes only fan speeds the firmware table already uses. One level drives both fans, as the EC table has one temperature index for both.
+  - The driver pins the table and picks the point itself, as LegionFanControl does, and keeps the firmware's stopped first point and 127 °C last threshold. Raised tables without them powered the Legion 7 16ACHg6 off within seconds.
+  - Each level runs a speed of its own from the table the current power profile loaded. A curve goes to the EC once, as one level per point, and the EC follows the temperature with its own thresholds.
+  - A manual level or curve keeps running after a power profile change: the driver pins the table firmware loads for the new profile.
+  - A raised table left in EC RAM by an earlier session is written back at startup, using the firmware table recorded in the profile.
+  - Diagnostics shows the captured firmware table, the live EC table (`FanCurveECTable`) and the last table firmware loaded in each EC power mode (`FanCurveFirmwareTableMode0` to `3`).
+- Add each power profile's firmware curve to Custom Curve on the Legion EC fan table. A profile without an edited curve uses it, and Reset offers it as **Firmware Curve**.
+- Add a fan ramp setting for the Legion EC fan table. Slower ramps make speed changes more gradual while a manual level or curve runs; firmware control keeps the firmware's ramp.
+- Add a power profile per power source. Overview switches to the chosen profile when the adapter is connected or removed, and a profile picked by hand holds until the next change. On Legion firmware that runs Performance and Custom as Balanced without a full-power adapter (`IsACFitForOC`), both stay locked on battery.
 - Add Lenovo Super Hotkey WMI speaker and microphone mute LED sync, camera shutter events and Fn+Q thermal refresh.
 - Add Custom (`0xFF`) thermal mode on Game Zone Smart Fan v4 and later, and read-only Extreme (`0xE0`) readback.
-- Add the AI Engine switch under Balanced on Legion and LOQ firmware that reports AI Engine sub-modes (Game Zone `GetLearningProfileCount`). It sets Game Zone `SetIntelligentSubMode` only in Balanced and reads the sub-mode back. Firmware turns it off when the power profile changes.
+- Add the AI Engine switch under Balanced on Legion and LOQ firmware that reports AI Engine sub-modes (Game Zone `GetLearningProfileCount`). It sets Game Zone `SetIntelligentSubMode` only in Balanced and confirms it with `GetIntelligentSubMode`, as the setter returns no value on `GKCN`. Firmware turns it off on every power profile change, so the app turns it back on each time Balanced runs until it is switched off there.
 - Add ThinkPad `InhibitCharge` and `ForceDischarge` battery controls, gated by firmware capability bits and never restored at startup.
 - Add read-only ThinkPad PrivacyGuard state to Diagnostics when firmware reports it through `GSSS`, refreshed on the PrivacyGuard key (`0x130F`) and on wake.
 - Add ThinkPad HKEY events `0x131A`, `0x131B`, `0x131F` and `0x1401`, and Intel HID IDs `INTC107B`, `INTC10CB`, `INTC10CC`, `INTC10F1` and `INTC10F2`.
 - Add app support for the standalone `ReYogaVPC` (`VPC0000`) backend with DYTC and keyboard backlight.
 - Add the Lenovo Legion Y7000 2025 profile (`83LY`/`83DG`, BIOS `PTCN`) (#17).
 - Add a driver log (`driver-log.txt`) to diagnostic exports with the driver's boot and recent lines, which `dmesg` and the unified log can lose.
+- Add the newest 4 kernel panic and ReYogaSMC crash reports from the last 7 days to diagnostic exports, up to 2 MiB each. A power loss or EC reset writes no report.
 - Add the app version and detected model to diagnostic archive names, and the firmware strings and PCI subsystem IDs used to name the laptop to `report.plist`.
 
 ### Fixed
@@ -48,8 +57,11 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 - Fix ThinkPads that turn on AMT in Balanced showing no active power profile.
 - Fix Full Speed staying unavailable on Legion models that report no Game Zone fan cooling (`IsSupportFanCooling` 0) but provide `LENOVO_FAN_METHOD` full speed. Game Zone `SetFanCooling` is still never used on them.
 - Confirm Full Speed by readback. Firmware that ignores it, as the Legion 7 16ACHg6 does outside Custom, gets an off request and the switch shows the reason. A curve at the Full Speed level notices when firmware drops it after a power profile change, and no longer resends the EC command on every update.
-- Show Full Speed as unavailable, with the reason, in power profiles where the hardware profile says firmware does not run it. The Legion 7 16ACHg6 profile allows it only in Custom; the curve's top level stays at the fan table maximum in the other profiles. Full Speed that is already on can still be turned off.
-- Fix the AI Engine switch reporting a readback mismatch after firmware accepted it. Game Zone `SetIntelligentSubMode` returns no value on `GKCN`, so the switch is confirmed by `GetIntelligentSubMode` only.
+- Offer Full Speed only in power profiles where the hardware profile says firmware runs it. The Legion 7 16ACHg6 profile allows it only in Custom; in the other profiles the switch and the Full Speed choices are hidden and the curve's top point shows as level 7, the fan table maximum.
+- Return fans, Full Speed and CPU power limits to firmware before shutdown and restart. EC RAM keeps a written fan table and Full Speed across a restart, so a curve or Full Speed left on no longer carries into Windows.
+- Fix the buttons next to a control flashing while a change applies. A selection shows at once, and a newer request for the same control waits for the one in progress.
+- Keep Conservation mode after the app is reinstalled. Without a saved value the app saves the driver's reading, so an EC reset that clears it later gets it back.
+- Keep reading Legion fan RPM from Game Zone when fan discovery fell back to it.
 - Fix the app window losing focus after an administrator password prompt.
 - Fix the app not opening again after macOS asks to quit and reopen it for Accessibility or Input Monitoring.
 - Fix fan discovery and VirtualSMC fan counts, cap invalid WMI fan numbers and keep native ACPI readings when WMI data is partial.
@@ -64,7 +76,11 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 - Resolve named ACPI sensor and fan fields without a Lilu string helper, including alternate bridge paths.
 - Fix IdeaPad 3-level `KBLC` keyboard backlight and the `VPCR`/`VPCW` touchpad lock fallback, serialize IdeaSMC fallback reads, and keep valid DYTC profiles after one mode is rejected.
 - Restore manual fans before power limits and before releasing WMI on `IdeaVPC` teardown and wake.
-- Leave the ThinkPad mic mute LED to firmware when `MMTG` reports the hardware-managed `HDMC` bit, and return an error for failed DYTC AMT toggles.
+- Leave the ThinkPad mic mute LED to firmware when `MMTG` reports the hardware-managed `HDMC` bit or cannot be read, and return an error for failed DYTC AMT toggles.
+- Turn the ThinkPad keyboard off only in the tablet postures the multi-mode type declares.
+- Keep the selected ThinkPad battery when probing the secondary battery fails, and hold battery writes until it answers.
+- Retry a failed ThinkPad fan restoration on wake, and report SMC sensors unavailable after wake until the next sample.
+- Name a DYTC profile the driver filled in as the configured profile, not a firmware readback, when firmware cannot report the MMC mode.
 - Stop `IdeaSMC` and `DYSMC` sensor polling before releasing WMI, deliver `DYVPC` and `ReYogaWMI` ACPI events on the command gate, and format single-digit WMI notify IDs correctly.
 - Fix notification port ownership, allocation failure cleanup, ACPI response validation and partial initialization and teardown.
 - Require administrator rights for legacy registry keys for raw EC, fan, numeric DYTC, PSC, thermal protection, BIOS, battery and LED access.
@@ -72,6 +88,8 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 ### Changed
 
 - Read the legacy Legion CPU power limits (`14AFD777`) without `-reycpupower`, which is no longer used. `CapData01` is preferred when present, legacy replies must pass range checks, and every write is read back.
+- Run Custom Curve along the line between its points instead of holding each point's level until the next point. Levels are rounded to the nearest one, Full Speed counts as the level above 7, and levels are lowered one at a time.
+- Smooth the temperatures on Overview and Cooling over about two seconds, keeping one decimal. A rise of 2 °C or more shows at once; fan control and diagnostics use the raw readings.
 - Group Settings into appearance and language, startup, updates, diagnostics, compatibility and shortcuts.
 - Move charging controls and Always-On USB to Battery; Fn Lock, touchpad, hotkey permissions, keyboard backlight and idle timeout to Keyboard & Lighting; and display overdrive to Overview.
 - Move power profile selection to Overview and the menu bar. Cooling names the active profile in the fan curve editor and CPU power limits, and can edit the curve of Quiet, Balanced, Performance or Custom without switching to it. Custom keeps its own curve.

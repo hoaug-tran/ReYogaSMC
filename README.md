@@ -45,8 +45,10 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 **Power and cooling**
 
 - Power profiles through ThinkPad DYTC (revision 4 and later) and Lenovo Game Zone, including Custom and read-only Extreme modes where firmware supports them.
+- A power profile to switch to when the adapter is connected or removed. On Legion firmware that runs Performance and Custom as Balanced on battery, those two stay locked until the adapter is back.
+- AI Engine in Balanced on Legion and LOQ firmware that reports it. Firmware turns it off on every profile change; the app turns it back on when Balanced runs again.
 - ThinkPad manual fan levels, Full Speed and an editable fan curve backed by a kernel watchdog.
-- Legion and LOQ Full Speed, manual fan target RPM and Custom Curve through Lenovo WMI, within the limits the firmware reports.
+- Legion and LOQ fan control through Lenovo WMI or, on Legion Gen 6, the EC fan table: manual levels 1 to 7, a Custom Curve per power profile, fan ramp and Full Speed, within the limits the firmware reports.
 - CPU boost and sustained power limits on Lenovo models that publish them.
 
 **Battery**
@@ -85,7 +87,13 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 
 ### Fan and CPU power control
 
-Custom Curve, Full Speed and CPU power limits are verified on the Lenovo Legion 7 16ACHg6 (82N6, BIOS `GKCN65WW`) and need no boot arguments there. On that model the firmware runs Full Speed only in the Custom power profile, so the switch is unavailable in the other profiles.
+Manual fan levels, Custom Curve, Full Speed and CPU power limits are verified on the Lenovo Legion 7 16ACHg6 (82N6, BIOS `GKCN65WW`) and need no boot arguments there.
+
+- Fan levels follow the table the firmware runs in the current power profile: level 7 is 4500 RPM in Performance and in Balanced with AI Engine, 3800 RPM in Balanced and 3500 RPM in Quiet.
+- A manual level or curve keeps running after a power profile change; the driver pins the new profile's table about two seconds after the EC loads it.
+- Firmware runs Full Speed (about 6000 RPM) only in the Custom power profile, so the switch is hidden in the others.
+
+[Legion fan control](Docs/legion-fan-control.md) explains the EC table, the pinned table that keeps the EC stable and the hardware results.
 
 Other models get only the controls their firmware reports, and writes that are not verified stay off. To add a model, [open an issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose) with a diagnostic export; support is added after its fan table and power limits are checked. To test the Legion Gen 6 EC fan table on another Gen 6 model before then, boot with `-reyecfan`.
 

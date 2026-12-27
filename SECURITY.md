@@ -15,7 +15,7 @@ This policy applies to the app's diagnostic ZIP, not raw files collected separat
 
 ## Fan-authorization broker
 
-ThinkPad manual fan control uses a root launch daemon (`org.reyoga.ReYogaSMC.FanAuthorization`) installed via the macOS administrator dialog:
+Manual fan levels and Custom Curve on ThinkPad, Legion, LOQ and IdeaPad use a root launch daemon (`org.reyoga.ReYogaSMC.FanAuthorization`) installed via the macOS administrator dialog:
 
 - Its root-owned launch job pins the requesting app's code hash and macOS user.
 - Each XPC call checks the live peer signature using its OS audit token.

@@ -47,8 +47,8 @@ Every profile requires `schema_version: 1`, a unique `id`, a display `name`, a `
 | `pci_subsystem_ids` | Optional model-specific Lenovo PCI/ACPI subsystem IDs (`17aa:xxxx`) |
 | `ec_path` | Absolute ACPI path to the Embedded Controller |
 | `native_telemetry` | Named ACPI sensor fields and scales |
-| `ec_fan_curve` | Optional EC fan-table layout for Custom Curve: `layout` (`legion-gen6`), `ram_base` of the DSDT `ERAX` region, `verified_writes` and `sources`. Writes need `verified_writes: true` or the `-reyecfan` test boot argument |
-| `fan_full_speed` | Optional thermal modes in which firmware runs Full Speed (`quiet`, `balanced`, `performance`, `extreme`, `custom`) and `sources`. Other modes show Full Speed as unavailable |
+| `ec_fan_curve` | Optional EC fan-table layout for Custom Curve: `layout` (`legion-gen6`), `ram_base` of the DSDT `ERAX` region, `verified_writes`, `sources` and, with verified writes, an optional `firmware_speeds` (`fan1` and `fan2` lists of the firmware table read before any write, 100 RPM units) with that table's `firmware_cpu_celsius` (`upper` and `lower` lists, Celsius) and `firmware_point_counts`, the rising list of sizes the EC was seen loading it at, ending with its full size. A shorter table is the first points with the full table's last upper threshold. Writes need `verified_writes: true` or the `-reyecfan` test boot argument. A table of a listed size found pinned, or raised above that size's table, when the backend starts is written back |
+| `fan_full_speed` | Optional thermal modes in which firmware runs Full Speed (`quiet`, `balanced`, `performance`, `extreme`, `custom`) and `sources`. The app offers Full Speed only in these modes |
 | `rpm_scale` | Fan reading multiplier (`1` or `100`) |
 | `required_patterns` | Optional ACPI declarations required to export the read-only named-field SSDT |
 | `hotkeys` | Optional reviewed keyboard hotkey mappings for the laptop profile |

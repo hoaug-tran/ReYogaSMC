@@ -54,6 +54,8 @@ Click **Diagnostics > Export diagnostics** to save a ZIP named with the installe
 
 `driver-log.txt` is the log kept by the driver itself. The kernel message buffer behind `dmesg` is a small ring shared by every driver, so Wi-Fi or audio messages can overwrite the boot lines within minutes, and the unified log can contain no lines from a kext injected by OpenCore. The driver therefore keeps the first 16 KiB and the latest 48 KiB of its own log lines in memory. Each line starts with the uptime in seconds, and a marker shows where older lines were discarded. A kext without this feature produces no `driver-log.txt`.
 
+The export also includes the newest 4 kernel panic and ReYogaSMC crash reports from the last 7 days, up to 2 MiB each, from `/Library/Logs/DiagnosticReports` and the user's own folder. macOS writes a panic report on the boot after a panic; a power loss or an EC power-off leaves none.
+
 `identityEvidence` in `report.plist` lists the firmware strings and Lenovo PCI subsystem IDs used to name the laptop, plus the possible models when several share an ID. See [Show the exact laptop model](#show-the-exact-laptop-model) if the model is missing or approximate.
 
 Every command runs with fixed arguments, timeouts (15 s unprivileged, 180 s privileged), and stream caps (4 MiB / 8 MiB), recorded in `collection-manifest.plist`.
