@@ -60,7 +60,8 @@ private:
     // _WDG instance count bounds sensor index queries, not sensor quality.
     UInt8 sensorRange{0};
 
-    /* Query zero-based sensor instance; result receives caller-owned ACPI object. */
+    /* Query zero-based sensor instance under this service's gate; result receives a
+     * caller-owned ACPI object. Fails without querying once the service is stopping. */
     bool getSensorInfo(UInt8 index, OSObject **result);
 
     /* Apply supported diagnostic sensor properties while commandGate is held. */

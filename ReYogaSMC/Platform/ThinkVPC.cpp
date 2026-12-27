@@ -92,8 +92,10 @@ bool ThinkVPC::initVPC() {
 
     micMuteLEDSupport = (vpc->validateObject(setMicMuteLED) == kIOReturnSuccess);
 
-    if (micMuteLEDSupport && vpc->evaluateInteger(getMicMuteLED, &micMuteLEDcap) == kIOReturnSuccess &&
-        (micMuteLEDcap & TPACPI_AML_MIC_MUTE_HDMC) != 0)
+    // A failed MMTG read cannot rule out hardware-managed HDMC; leave that LED to firmware.
+    if (micMuteLEDSupport && vpc->validateObject(getMicMuteLED) == kIOReturnSuccess &&
+        (vpc->evaluateInteger(getMicMuteLED, &micMuteLEDcap) != kIOReturnSuccess ||
+         (micMuteLEDcap & TPACPI_AML_MIC_MUTE_HDMC) != 0))
         micMuteLEDSupport = false;
     setProperty("MicMuteLEDSupport", micMuteLEDSupport);
 
@@ -260,6 +262,12 @@ UInt32 ThinkVPC::updateYogaMode() {
     // GMMS low word is the current posture (1 laptop, 2 flat, 3 tablet, 4 stand, 5 tent);
     // the high word is the multi-mode type decoded above.
     UInt32 data = mode & 0xf;
+    // A tablet-like posture turns the keyboard off only when this multi-mode type declares it.
+    auto setTabletPosture = [&](unsigned postures) {
+        if (!(validModes & postures))
+            AlwaysLog("tablet mode %x is not valid for multi-mode type %x", data, mode >> 16);
+        setTopCase(validModes & postures ? clamshellMode : true);
+    };
 
     switch (data) {
     case 1:
@@ -273,11 +281,11 @@ UInt32 ThinkVPC::updateYogaMode() {
         setProperty("YogaMode", "Flat");
         break;
     case 3:
-        setTopCase(clamshellMode);
+        setTabletPosture(TP_ACPI_MULTI_MODE_TABLET);
         setProperty("YogaMode", "Tablet");
         break;
     case 4:
-        setTopCase(clamshellMode);
+        setTabletPosture(TP_ACPI_MULTI_MODE_STAND | TP_ACPI_MULTI_MODE_STAND_TENT);
 
         if ((mode >> 16) == 1)
             setProperty("YogaMode", "Stand/Tent");
@@ -285,7 +293,7 @@ UInt32 ThinkVPC::updateYogaMode() {
             setProperty("YogaMode", "Stand");
         break;
     case 5:
-        setTopCase(clamshellMode);
+        setTabletPosture(TP_ACPI_MULTI_MODE_TENT | TP_ACPI_MULTI_MODE_STAND_TENT);
         setProperty("YogaMode", "Tent");
         break;
     default:
@@ -576,6 +584,10 @@ IOReturn ThinkVPC::setPowerStateGated(unsigned long powerStateOrdinal, IOService
         if ((automaticBacklightMode & kAutoBacklightMicMuteLED) && micMuteLEDSupport && micMuteLEDstateSaved)
             setMicMuteLEDStatus(micMuteLEDstateSaved);
         restoreThermalOnWake();
+
+        // A failed sleep restoration keeps its recovery state; retry it now that the EC is powered.
+        if (thinkFans.modifiedMask || thinkFans.selectorRestorePending)
+            restoreThinkFans();
     }
 
     return kIOPMAckImplied;

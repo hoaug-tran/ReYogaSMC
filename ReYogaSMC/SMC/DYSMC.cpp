@@ -157,7 +157,7 @@ bool DYSMC::addTemperatureKey(OSString *name) {
 }
 
 void DYSMC::addVSMCKey() {
-    if (!wmis || wmis->isInactive() || wmis->isStopping()) {
+    if (!wmis || wmis->isInactive()) {
         super::addVSMCKey();
 
         return;
@@ -268,8 +268,13 @@ void DYSMC::addVSMCKey() {
 }
 
 void DYSMC::updateECVendor() {
-    if (!wmis || wmis->isInactive() || wmis->isStopping())
+    if (!wmis || wmis->isInactive()) {
+        // Without the provider no reading is current; report every sensor unavailable.
+        for (UInt8 index = 0; index < ECSensorBase; ++index)
+            atomic_store_explicit(&currentSensor[index], UINT32_MAX, memory_order_release);
+
         return;
+    }
     OSObject *result = nullptr;
 
     for (UInt8 index = 0; index < ECSensorBase; ++index) {

@@ -344,6 +344,20 @@ int main() {
         self.run_fixture(fixture)
 
     @unittest.skipUnless(shutil.which('g++') or shutil.which('clang++'), 'C++ compiler required')
+    def test_intel_hid_and_hp_query_inputs(self):
+        hid = (ROOT / 'ReYogaSMC/Platform/ReYogaHIDD.cpp').read_text(encoding='utf-8')
+        # A failed allocation of a _DSM or method argument returns kIOReturnNoMemory before firmware is called.
+        dsm = function(hid, 'IOReturn ReYogaHIDD::evaluateDSM(')
+        self.assertIn('params[0] && params[1] && params[2] && params[3]', dsm)
+        self.assertLess(dsm.index('kIOReturnNoMemory'), dsm.index('OSSafeReleaseNULL(params[0])'))
+        self.assertNotIn('->release()', dsm)
+        method = function(hid, 'IOReturn ReYogaHIDD::evaluateHIDD(')
+        self.assertIn('arr && val && arr->setObject(val)', method)
+        self.assertLess(method.index('if (!params[0])'), method.index('intel_hid_dsm_fn_to_method[index], &obj, params'))
+        # The 4-byte input of a debug BIOS query is zero, never kernel stack contents.
+        hp = function((ROOT / 'ReYogaSMC/Platform/DYVPC.cpp').read_text(encoding='utf-8'), 'void DYVPC::setPropertiesGated(')
+        self.assertIn('UInt32 result = 0;', hp)
+
     def test_notification_right_transfer_and_teardown(self):
         source = (ROOT / 'ReYogaSMC/ReYogaSMCUserClient.cpp').read_text()
         methods = '\n'.join(

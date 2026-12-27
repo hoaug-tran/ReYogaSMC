@@ -44,13 +44,6 @@ protected:
     IOCommandGate *commandGate{nullptr}; // Owned gate attached to workLoop after successful start.
     bool stopping{false};                // Read and written only under commandGate after start.
 
-public:
-    /* Gate-owned shutdown flag; caller must respect the command-gate contract. */
-    bool isStopping() const {
-        return stopping;
-    }
-
-protected:
     WMI *YWMI{nullptr};
 
     /* Find a unique PNP match on IOACPIPlane without transferring ownership.

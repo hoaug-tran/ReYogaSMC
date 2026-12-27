@@ -59,9 +59,11 @@ private:
 
     /* Interpret GET reply, update cached profile/status, and preserve nonthermal state.
      * @param result Decoded GET variant from a successful DYTC transaction.
+     * @param readbackSource Published as ReadbackSource unless a later firmware read replaces the
+     * mode; a mode the driver filled in from its own profile names that profile, not DYTC GET.
      * @return true when the reply can be represented by the published status dictionary.
      */
-    bool parseDYTC(DYTC_RESULT result);
+    bool parseDYTC(DYTC_RESULT result, const char *readbackSource = "DYTC GET");
     OSDictionary *DYTCVersion{nullptr}; // Owned; released by exitVPC().
 
     /* Discover PNP0C14 transports, create matching personalities and retain sets. */
@@ -216,6 +218,13 @@ protected:
     virtual void restorePlatformFans() {
     }
 
+    /* Gate-only hook run once before shutdown or restart, after commands are rejected. EC state
+     * such as fan control outlives a restart, so backends return it to firmware here.
+     */
+    virtual void prepareForShutdownGated() {
+        restorePlatformFans();
+    }
+
     /* Initialize backend-owned control/watchdog resources; base is empty. */
     virtual void initPlatformControls() {
     }
@@ -363,6 +372,11 @@ public:
 
     /* Serialize Off/On transitions, readiness and backend recovery. */
     IOReturn setPowerState(unsigned long state, IOService *device) APPLE_KEXT_OVERRIDE;
+
+    /* Reject later firmware commands and run prepareForShutdownGated on commandGate, then
+     * acknowledge. Restart does not call setPowerState, and the EC keeps its RAM across it.
+     */
+    void systemWillShutdown(IOOptionBits specifier) APPLE_KEXT_OVERRIDE;
 
     ReYogaSMCUserClient *client{nullptr}; // Borrowed; cleared under commandGate.
 

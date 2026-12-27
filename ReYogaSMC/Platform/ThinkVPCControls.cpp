@@ -187,6 +187,17 @@ void ThinkVPC::updateControlStatus() {
         "Keyboard idle timeout requires a compatible keyboard wake notification",
         backlightTimeoutHardware ? ReYogaControl::CapabilityState::temporarilyUnavailable
                                  : ReYogaControl::CapabilityState::unsupported);
+    UInt32 secSample = 0;
+    const bool individual = vpc->validateObject(getCMstart) == kIOReturnSuccess &&
+                            evaluateIntegerParam(getCMstart, &secSample, BAT_SECONDARY) == kIOReturnSuccess &&
+                            !(secSample & BIT(31));
+    // A failed probe never moves the selected battery: the next write would reach the other one.
+    // Battery writes wait until the selected secondary battery answers again, and the index stays
+    // selectable so the primary battery can be chosen.
+    const bool targetConfirmed = batnum != BAT_SECONDARY || individual;
+    setProperty("BatteryIndividualAddressing", individual);
+    add("BatteryIndex", individual || batnum == BAT_SECONDARY, "Single battery platform");
+    setProperty("BatteryIndex", batnum, 32);
     const char *batteryKeys[] = {"BAT_ANY", "BAT_PRIMARY", "BAT_SECONDARY"};
     auto battery = OSDynamicCast(OSDictionary, getProperty(batteryKeys[batnum]));
     const char *keys[] = {"ChargeStartThreshold", "ChargeStopThreshold"};
@@ -207,23 +218,10 @@ void ThinkVPC::updateControlStatus() {
         auto counterpart = battery ? OSDynamicCast(OSNumber, battery->getObject(getters[1 - i])) : nullptr;
         const bool orderingKnown =
             counterpart != nullptr && ReYogaControl::validThresholdState(counterpart->unsigned32BitValue(), i == 0);
-        add(keys[i], supported && orderingKnown,
+        add(keys[i], supported && orderingKnown && targetConfirmed,
             "Battery threshold capability, setter or paired threshold unavailable");
     }
 
-    UInt32 secSample = 0;
-    const bool secondaryExists = vpc->validateObject(getCMstart) == kIOReturnSuccess &&
-                                 evaluateIntegerParam(getCMstart, &secSample, BAT_SECONDARY) == kIOReturnSuccess &&
-                                 !(secSample & BIT(31));
-    const bool individual = secondaryExists;
-
-    if (!individual && batnum != BAT_PRIMARY) {
-        batnum = BAT_PRIMARY;
-    }
-
-    setProperty("BatteryIndividualAddressing", individual);
-    add("BatteryIndex", individual, "Single battery platform");
-    setProperty("BatteryIndex", batnum, 32);
     auto addBatteryFlag = [&](const char *key, const char *getter, const char *setter, unsigned capBit,
                               const char *reason) {
         auto raw = battery ? OSDynamicCast(OSNumber, battery->getObject(getter)) : nullptr;
@@ -235,7 +233,7 @@ void ThinkVPC::updateControlStatus() {
             setProperty(key, (value & 1U) != 0);
         else
             removeProperty(key);
-        add(key, supported, reason);
+        add(key, supported && targetConfirmed, reason);
     };
 
     addBatteryFlag("InhibitCharge", getCMInhibitCharge, setCMInhibitCharge, 5,
@@ -734,9 +732,12 @@ bool ThinkVPC::updateMicMuteLEDStatus(bool logChanges) {
     if (logChanges)
         DebugLog(updateSuccess, __func__, micMuteLEDcap);
 
-    if (micMuteLEDcap & TPACPI_AML_MIC_MUTE_HDMC)
+    if (micMuteLEDcap & TPACPI_AML_MIC_MUTE_HDMC) {
+        // Firmware reports it owns this LED; stop writing MMTS from now on.
+        micMuteLEDSupport = false;
+        setProperty("MicMuteLEDSupport", false);
         setProperty(micMuteLEDPrompt, "HDMC");
-    else
+    } else
         setProperty(micMuteLEDPrompt, micMuteLEDcap, 32);
 
     return true;

@@ -271,7 +271,7 @@ struct ReYogaVPC {
     bool DYTCCommand(DYTC_CMD command, DYTC_RESULT *result, UInt8 function = 0, UInt8 mode = 0, bool enabled = false);
     void initDYTC();
     bool evaluateNamedThermalMode(const char *name, UInt32 *out);
-    bool parseDYTC(DYTC_RESULT result);
+    bool parseDYTC(DYTC_RESULT result, const char *readbackSource = "DYTC GET");
     bool updateDYTC();
     bool setDYTC(int function, int mode);
     bool setThermalProfile(UInt32 profile);
@@ -737,6 +737,8 @@ int main(int argc, char **argv) {
             assert(device.published.strings["PerfMode"] ==
                    (requested == 1 ? "Quiet" : "Performance (Reduced as lapmode active)"));
             assert(device.published.strings["ReadbackSource"] != "Driver cached profile");
+            // Firmware cannot report the masked MMC mode, so the published mode names its source.
+            assert(device.published.strings["ReadbackSource"] == "Configured profile");
         }
     } else if (test == "x1-cold-boot-and-switch-without-fields") {
         device.firmware.fieldsAvailable = false;

@@ -211,7 +211,7 @@ void ReYogaVPC::initDYTC() {
     setProperty("DYTC", DYTCVersion);
 }
 
-bool ReYogaVPC::parseDYTC(DYTC_RESULT result) {
+bool ReYogaVPC::parseDYTC(DYTC_RESULT result, const char *readbackSource) {
     if (!DYTCVersion)
         return false;
     OSDictionary *DYTCStatus = OSDictionary::withDictionary(DYTCVersion);
@@ -305,7 +305,7 @@ bool ReYogaVPC::parseDYTC(DYTC_RESULT result) {
     functionStatus->release();
 
     unsigned readbackFunction = result.get.funcmode;
-    ReYogaProperty::setString(DYTCStatus, "ReadbackSource", "DYTC GET");
+    ReYogaProperty::setString(DYTCStatus, "ReadbackSource", readbackSource);
 
     if (readbackFunction == DYTC_FUNCTION_CQL || readbackFunction == DYTC_FUNCTION_CSC ||
         readbackFunction == DYTC_FUNCTION_STP) {
@@ -606,12 +606,18 @@ bool ReYogaVPC::updateDYTC() {
             return unavailable();
     }
 
+    // Without MMC_GET or SMMC firmware cannot report the MMC mode; the mode filled in below is the
+    // driver's own profile and is published as such, never as a firmware readback.
+    const char *readbackSource = "DYTC GET";
+    const char *configured = activeThermalProfile ? "Configured profile" : "Platform default profile";
+
     if (result.get.funcmode == DYTC_FUNCTION_CQL && supportsMMCThermal() && !mmcGetCap) {
         UInt32 dummyMode = 0;
 
         if (!evaluateNamedThermalMode("SMMC", &dummyMode)) {
             result.get.funcmode = DYTC_FUNCTION_MMC;
             result.get.perfmode = mmcThermalMode(activeThermalProfile);
+            readbackSource = configured;
         }
     } else if (result.get.funcmode == DYTC_FUNCTION_CSC && supportsMMCThermal() && !mmcGetCap) {
         UInt32 dummyMode = 0;
@@ -620,10 +626,11 @@ bool ReYogaVPC::updateDYTC() {
             const bool mmcActive = (result.get.func_sta & DYTCCap & BIT(DYTC_FUNCTION_MMC)) != 0;
             result.get.funcmode = DYTC_FUNCTION_MMC;
             result.get.perfmode = mmcActive ? mmcThermalMode(activeThermalProfile) : DYTC_MODE_BALANCE;
+            readbackSource = mmcActive ? configured : "Platform default profile";
         }
     }
 
-    return parseDYTC(result) || unavailable();
+    return parseDYTC(result, readbackSource) || unavailable();
 }
 
 bool ReYogaVPC::setThermalProfile(UInt32 profile) {

@@ -76,6 +76,9 @@ protected:
     // Refresh the cached EC sample used by SMC readers.
     void updateEC();
 
+    /* Mark every cached sample unavailable (UINT32_MAX) so SMC readers get no stale value. */
+    void invalidateSensors();
+
     /* Backend hook for additional cached samples; base implementation is empty. */
     virtual inline void updateECVendor() {};
 

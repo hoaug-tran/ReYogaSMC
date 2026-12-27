@@ -129,3 +129,39 @@ int main() {
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_hp_sensor_reads_use_the_provider_gate(self):
+        wmi = (ROOT / 'ReYogaSMC/WMI/DYWMI.cpp').read_text(encoding='utf-8')
+        smc = (ROOT / 'ReYogaSMC/SMC/DYSMC.cpp').read_text(encoding='utf-8')
+        query = function(wmi, 'bool DYWMI::getSensorInfo(')
+        # The stop flag belongs to DYWMI's gate; DYSMC must not read it from its own timer.
+        self.assertLess(query.index('commandGate->runAction('), query.index('self->stopping'))
+        self.assertLess(query.index('self->stopping'), query.index('queryBlock('))
+        self.assertNotIn('isStopping()', smc)
+        refresh = function(smc, 'void DYSMC::updateECVendor(')
+        missing = refresh.split('if (!wmis || wmis->isInactive()) {', 1)[1].split('return;', 1)[0]
+        self.assertIn('UINT32_MAX', missing)
+
+    def test_game_zone_fan_speed_follows_discovery(self):
+        zone = (ROOT / 'ReYogaSMC/WMI/IdeaWMIGameZone.cpp').read_text(encoding='utf-8')
+        speed = function(zone, 'bool IdeaWMIGameZone::getFanSpeed(')
+        # A fan found through Game Zone 8/9 must keep reading there when method 7 fails.
+        self.assertLess(speed.index('LENOVO_FAN_METHOD'), speed.index('gameZoneFanSpeed'))
+        self.assertLess(speed.index('GAME_ZONE_WMI_GET_FAN_ONE'), speed.rindex('getOtherModeFanSpeed'))
+        discovery = function(zone, 'void IdeaWMIGameZone::processWMI(')
+        self.assertIn('gameZoneFanSpeed = false;', discovery)
+        self.assertEqual(discovery.count('gameZoneFanSpeed = true;'), 2)
+
+    def test_sleep_and_failed_polling_drop_cached_samples(self):
+        smc = (ROOT / 'ReYogaSMC/ReYogaSMC.cpp').read_text(encoding='utf-8')
+        power = function(smc, 'IOReturn ReYogaSMC::setPowerStateGated(')
+        sleep, wake = power.split('} else {', 1)
+        self.assertIn('invalidateSensors();', sleep)
+        # Wake must not report polling as resumed when the timer could not be attached.
+        self.assertLess(wake.index('addEventSource(poller) != kIOReturnSuccess'), wake.index('awake = true;'))
+        self.assertIn('armPollingTimer(poller, POLLING_INTERVAL) != kIOReturnSuccess', wake)
+        poll = function(smc, 'void ReYogaSMC::updateEC(')
+        rearm = poll.split('armPollingTimer(poller, POLLING_INTERVAL) != kIOReturnSuccess', 1)[1]
+        self.assertIn('invalidateSensors();', rearm)
+        reset = function(smc, 'void ReYogaSMC::invalidateSensors(')
+        self.assertIn('UINT32_MAX', reset)

@@ -320,7 +320,8 @@ void DYVPC::setPropertiesGated(OSObject *props) {
                     continue;
                 }
 
-                UInt32 result;
+                // The query sends this as its 4-byte input, as Linux hp_wmi_read_int does with 0.
+                UInt32 result = 0;
 
                 if (WMIQuery(value->unsigned32BitValue(), &result))
                     AlwaysLog("%s 0x%x result: 0x%x", "BIOSQuery", value->unsigned32BitValue(), result);

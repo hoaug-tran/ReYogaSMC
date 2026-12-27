@@ -205,7 +205,15 @@ void ReYogaSMC::updateEC() {
         atomic_store_explicit(&currentSensor[i], valid ? result : 0, memory_order_release);
     }
 
-    armPollingTimer(poller, POLLING_INTERVAL);
+    if (armPollingTimer(poller, POLLING_INTERVAL) != kIOReturnSuccess) {
+        AlwaysLog("Failed to rearm sensor polling; sensors reported unavailable");
+        invalidateSensors();
+    }
+}
+
+void ReYogaSMC::invalidateSensors() {
+    for (auto &reading : currentSensor)
+        atomic_store_explicit(&reading, UINT32_MAX, memory_order_release);
 }
 
 IOReturn ReYogaSMC::setPowerState(unsigned long powerStateOrdinal, IOService *whatDevice) {
@@ -236,13 +244,21 @@ IOReturn ReYogaSMC::setPowerStateGated(unsigned long powerStateOrdinal, IOServic
             poller->disable();
             workLoop->removeEventSource(poller);
             awake = false;
+            // Samples taken before sleep are not current after wake; readers see none until the next poll.
+            invalidateSensors();
             DebugLog("Going to sleep");
         }
     } else {
         if (!awake && ready) {
+            if (workLoop->addEventSource(poller) != kIOReturnSuccess) {
+                AlwaysLog("Failed to resume sensor polling after wake; sensors reported unavailable");
+
+                return kIOPMAckImplied;
+            }
             awake = true;
-            workLoop->addEventSource(poller);
-            armPollingTimer(poller, POLLING_INTERVAL);
+
+            if (armPollingTimer(poller, POLLING_INTERVAL) != kIOReturnSuccess)
+                AlwaysLog("Failed to arm sensor polling after wake; sensors reported unavailable");
             poller->enable();
             DebugLog("Woke up");
         }

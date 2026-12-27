@@ -644,6 +644,23 @@ IOReturn ReYogaVPC::readThinkFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control) {
     return readPlatformFanRPM(fan, rpm, control);
 }
 
+void ReYogaVPC::systemWillShutdown(IOOptionBits specifier) {
+    if (commandGate && getProperty("SafeMode") != kOSBooleanTrue)
+        commandGate->runAction([](OSObject *owner, void *, void *, void *, void *) -> IOReturn {
+            auto self = static_cast<ReYogaVPC *>(owner);
+
+            // Asleep, fans were already returned to firmware by setPowerState.
+            if (self->stopping || self->isInactive() || !self->firmwareAwake)
+                return kIOReturnSuccess;
+            self->firmwareAwake = false;
+            self->prepareForShutdownGated();
+
+            return kIOReturnSuccess;
+        });
+
+    super::systemWillShutdown(specifier);
+}
+
 void ReYogaVPC::restoreThinkFans() {
     restorePlatformFans();
 }

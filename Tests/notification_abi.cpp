@@ -4,7 +4,8 @@ static_assert(kRYSMCUCOpen == 0 && kRYSMCUCClose == 1 && kRYSMCUCReadEC == 2 && 
                   kRYSMCUCReadECName == 4 && kRYSMCUCThinkFan == 5 && kRYSMCUCThinkFanCurve == 6 &&
                   kRYSMCUCAuthorizeThinkFan == 7 && kRYSMCUCNumMethods == 8,
               "User-client selectors are a stable ABI");
-static_assert(kRYSMCFanReplySize == 3 && kRYSMCFanQueryRPM == 0x100 && kRYSMCFanCurveFullSpeed == 0x47,
+static_assert(kRYSMCFanReplySize == 3 && kRYSMCFanQueryRPM == 0x100 && kRYSMCFanCurveFullSpeed == 0x47 &&
+                  kRYSMCFanCurveRowTable == 0x40000000,
               "Fan protocol values changed");
 
 #ifdef KERNEL

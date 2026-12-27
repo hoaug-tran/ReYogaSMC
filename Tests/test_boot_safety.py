@@ -232,6 +232,8 @@ class BootSafetyTests(unittest.TestCase):
         wake_branch = function(think, 'IOReturn ThinkVPC::setPowerStateGated(').split('} else {', 1)[1]
         self.assertIn('restoreThermalOnWake()', wake_branch)
         self.assertIn('enableNotificationMasks();', wake_branch)
+        self.assertIn('if (thinkFans.modifiedMask || thinkFans.selectorRestorePending)', wake_branch)
+        self.assertIn('restoreThinkFans();', wake_branch.split('thinkFans.selectorRestorePending)', 1)[1])
         masks = function(think, 'void ThinkVPC::enableNotificationMasks(')
         for bank in ('hotkey_all_mask', 'DHKN_MASK_offset', 'hotkey_alter_all_mask', 'DHKF_MASK_offset'):
             self.assertIn(bank, masks)

@@ -137,9 +137,11 @@ void ThinkVPC::expireThinkFanCurve(OSObject *, IOTimerEventSource *) {
 
         if (self->stopping || !self->thinkFanWatchdog || !self->getProperty("ThinkFanCurveVersion"))
             return kIOReturnNotAttached;
+        // Asleep: leave the EC alone; the wake transition retries any failed sleep restoration.
+        const bool awake = self->isFirmwareAwake();
 
         for (unsigned fan = 0; fan < 2; ++fan) {
-            if (!self->thinkFanLease.expired(fan, ReYogaVPC::uptimeMilliseconds()))
+            if (!awake || !self->thinkFanLease.expired(fan, ReYogaVPC::uptimeMilliseconds()))
                 continue;
             UInt8 output[3]{};
 
@@ -163,8 +165,8 @@ void ThinkVPC::expireThinkFanCurve(OSObject *, IOTimerEventSource *) {
                     continue;
                 UInt8 output[3]{};
 
-                if (self->accessThinkFanGated(fan, ReYogaControl::kThinkFanLevelAutoRestore, output) ==
-                    kIOReturnSuccess)
+                if (awake && self->accessThinkFanGated(fan, ReYogaControl::kThinkFanLevelAutoRestore, output) ==
+                                 kIOReturnSuccess)
                     self->thinkFanLease.cancel(fan);
                 else
                     restored = false;

@@ -269,15 +269,16 @@ IOReturn ReYogaHIDD::evaluateDSM(UInt32 index, OSObject **result, OSArray *arg, 
         OSNumber::withNumber(index, 32),
         arg ? arg : OSArray::withCapacity(1),
     };
+    const bool allocated = params[0] && params[1] && params[2] && params[3];
 
-    ret = vpc->evaluateObject("_DSM", result, params, 4);
+    ret = allocated ? vpc->evaluateObject("_DSM", result, params, 4) : kIOReturnNoMemory;
 
-    params[0]->release();
-    params[1]->release();
-    params[2]->release();
+    OSSafeReleaseNULL(params[0]);
+    OSSafeReleaseNULL(params[1]);
+    OSSafeReleaseNULL(params[2]);
 
     if (!arg)
-        params[3]->release();
+        OSSafeReleaseNULL(params[3]);
 
     return ret;
 }
@@ -296,8 +297,14 @@ IOReturn ReYogaHIDD::evaluateHIDD(intel_hid_dsm_fn_codes index, UInt64 *value, S
         if (arg >= 0) {
             arr = OSArray::withCapacity(1);
             OSNumber *val = OSNumber::withNumber(arg, 32);
-            arr->setObject(val);
+            const bool added = arr && val && arr->setObject(val);
             OSSafeReleaseNULL(val);
+
+            if (!added) {
+                OSSafeReleaseNULL(arr);
+
+                return kIOReturnNoMemory;
+            }
         }
 
         ret = evaluateDSM(index, &obj, arr);
@@ -308,6 +315,8 @@ IOReturn ReYogaHIDD::evaluateHIDD(intel_hid_dsm_fn_codes index, UInt64 *value, S
                 OSNumber::withNumber(arg, 32),
             };
 
+            if (!params[0])
+                return kIOReturnNoMemory;
             ret = vpc->evaluateObject(intel_hid_dsm_fn_to_method[index], &obj, params, 1);
             params[0]->release();
         } else {

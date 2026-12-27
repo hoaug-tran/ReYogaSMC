@@ -121,14 +121,29 @@ void DYWMI::processWMI() {
 }
 
 bool DYWMI::getSensorInfo(UInt8 index, OSObject **result) {
-    IOReturn ret;
+    if (!commandGate || !result)
+        return false;
+    struct Query {
+        UInt8 index;
+        OSObject **result;
+    } query{index, result};
+    // DYSMC calls from its own timer; check this service's gate-owned stop state under its gate.
+    const IOReturn ret = commandGate->runAction(
+        [](OSObject *owner, void *context, void *, void *, void *) -> IOReturn {
+            auto *self = static_cast<DYWMI *>(owner);
+            auto *query = static_cast<Query *>(context);
 
-    ret = YWMI->queryBlock(SENSOR_DATA_WMI_ARRAY, index, result, true);
+            if (self->stopping || self->isInactive() || !self->YWMI)
+                return kIOReturnNotAttached;
 
-    if (ret != kIOReturnSuccess)
+            return self->YWMI->queryBlock(SENSOR_DATA_WMI_ARRAY, query->index, query->result, true);
+        },
+        &query);
+
+    if (ret != kIOReturnSuccess && ret != kIOReturnNotAttached)
         AlwaysLog("Sensor %d evaluation failed", index);
 
-    return (ret == kIOReturnSuccess);
+    return ret == kIOReturnSuccess;
 }
 
 const char *DYWMI::registerEvent(OSString *guid, UInt32 id) {
