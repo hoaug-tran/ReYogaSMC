@@ -353,7 +353,9 @@ class AppSafetyTests(unittest.TestCase):
         power = function(source, 'IOReturn IdeaWMIYoga::setPowerState(')
         sleep, wake = power.split('} else {', 1)
         self.assertLess(sleep.index('setTopCase(true);'), sleep.index('topCaseEnabledForSleep = true;'))
-        self.assertIn('updateYogaMode() && topCaseEnabledForSleep && YogaMode != kYogaMode_laptop', wake)
+        self.assertIn('updateYogaMode() && self->topCaseEnabledForSleep && self->YogaMode != kYogaMode_laptop', wake)
+        # Posture events run on commandGate, so the sleep and wake decision runs there too.
+        self.assertLess(power.index('commandGate->runAction('), power.index('setTopCase(true);'))
         self.assertLess(wake.index('updateYogaMode()'), wake.index('setTopCase(false);'))
         update = function(source, 'bool IdeaWMIYoga::updateYogaMode(')
         self.assertNotIn('return;', update)
