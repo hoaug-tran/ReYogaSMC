@@ -766,6 +766,7 @@
 "The driver connection is unavailable. Reconnect before starting Custom Curve." = "Chưa có kết nối driver. Kết nối lại trước khi bật Custom Curve.";
 "Fan controls are disabled by saved app preferences." = "Điều khiển quạt đang bị tắt trong cấu hình app đã lưu.";
 "Reconnect the driver to initialize fan controls." = "Kết nối lại driver để khởi tạo điều khiển quạt.";
+"The firmware offers no control for this fan." = "Firmware không cho phép điều khiển quạt này.";
 "Open Diagnostics" = "Mở Chẩn đoán";
 "Curve stopped: CPU temperature updates timed out." = "Curve đã dừng: quá thời gian chờ cập nhật nhiệt độ CPU.";
 "Curve stopped: fan status or CPU temperature is unavailable." = "Curve đã dừng: chưa có trạng thái quạt hoặc nhiệt độ CPU hợp lệ.";

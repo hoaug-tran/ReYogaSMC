@@ -87,6 +87,9 @@ struct ThinkFanCurvePoint: Codable, Equatable {
 }
 
 struct ThinkFanCurvePolicy {
+    /// IdeaVPC::fanCurveBackendName for the WMI Other Mode fan target, which sets fan 1 only.
+    static let otherModeTargetBackend = "WMI Other Mode"
+
     static func supported(_ properties: NSDictionary) -> Bool {
         unavailableReason(properties) == nil
     }
@@ -102,6 +105,10 @@ struct ThinkFanCurvePolicy {
         }
 
         return curve["Available"] as? Bool == true
+    }
+
+    static func customFanCurveBackend(_ properties: NSDictionary) -> String? {
+        ((properties["FeatureStatus"] as? NSDictionary)?["CustomFanCurve"] as? NSDictionary)?["Backend"] as? String
     }
 
     static func unavailableReason(_ properties: NSDictionary) -> String? {

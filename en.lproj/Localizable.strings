@@ -764,6 +764,7 @@
 "The driver connection is unavailable. Reconnect before starting Custom Curve." = "The driver connection is unavailable. Reconnect before starting Custom Curve.";
 "Fan controls are disabled by saved app preferences." = "Fan controls are disabled by saved app preferences.";
 "Reconnect the driver to initialize fan controls." = "Reconnect the driver to initialize fan controls.";
+"The firmware offers no control for this fan." = "The firmware offers no control for this fan.";
 "Open Diagnostics" = "Open Diagnostics";
 "Curve stopped: CPU temperature updates timed out." = "Curve stopped: CPU temperature updates timed out.";
 "Curve stopped: fan status or CPU temperature is unavailable." = "Curve stopped: fan status or CPU temperature is unavailable.";

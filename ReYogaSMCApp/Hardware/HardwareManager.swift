@@ -998,11 +998,13 @@ extension HardwareManager {
         let dualFan = declaredDualFan ?? (number("Fan number") >= 0 ?
             number("Fan number") >= 2 : HardwareSnapshot.fanRPM(props["Fan2RPM"]) >= 0)
         publish(\.hasDualFan, dualFan)
-        // IdeaVPC publishes "Dual fan" only for a backend with a level per fan.
+        // IdeaVPC publishes "Dual fan" only for a backend with a level per fan. Without it, a fan table drives both
+        // fans with one level, while WMI Other Mode targets only fan 1.
         publish(
             \.fanCurveCoversAllFans,
             providerClass == "IdeaVPC" && dualFan && declaredDualFan != true &&
-                ThinkFanCurvePolicy.hasCustomFanCurveCapability(props)
+                ThinkFanCurvePolicy.hasCustomFanCurveCapability(props) &&
+                ThinkFanCurvePolicy.customFanCurveBackend(props) != ThinkFanCurvePolicy.otherModeTargetBackend
         )
 
         if thinkFanTelemetrySupported {
