@@ -1408,8 +1408,11 @@ extension HardwareManager {
         publish(\.hasPowerProfiles, descriptors["SmartFanMode"]?["Available"] as? Bool == true)
         publish(\.powerProfilesReady, supported("SmartFanMode"))
         let profileResult = props["LastControlResult"] as? [String: Any]
+        // A result still waiting for its readback has succeeded once the profile reads back as requested.
+        let profileReadBack = profileResult?["ReadbackPending"] as? Bool == true &&
+            profileResult?["Requested"] as? NSNumber == props["SmartFanMode"] as? NSNumber
         let profileFailed = profileResult?["Property"] as? String == "SmartFanMode" &&
-            ((profileResult?["Status"] as? Int) ?? 0) != 0
+            ((profileResult?["Status"] as? Int) ?? 0) != 0 && !profileReadBack
         publish(
             \.powerProfileError,
             profileFailed ? (profileResult?["Reason"] as? String) ?? "Firmware call failed" : ""

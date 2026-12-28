@@ -69,6 +69,16 @@ func testPowerProfileState() {
         profileState.hasPowerProfiles && profileState.powerProfilesReady && profileState.powerProfileError
             .isEmpty
     )
+    // A result whose readback was still pending is a success once the profile reads back as requested,
+    // and stays an error while it reads back anything else.
+    let pending: [String: Any] = ["Property": "SmartFanMode", "Status": 1, "Reason": "Readback pending",
+                                  "ReadbackPending": true, "Requested": 2]
+    profileState.accept(["FeatureStatus": profileSupported, "SmartFanMode": 2, "LastControlResult": pending],
+                        ready: true)
+    precondition(profileState.powerProfileError.isEmpty, "A confirmed delayed readback must not show an error")
+    profileState.accept(["FeatureStatus": profileSupported, "SmartFanMode": 3, "LastControlResult": pending],
+                        ready: true)
+    precondition(profileState.powerProfileError == "Readback pending", "A mismatched readback must keep its error")
     profileState.accept([:], ready: false)
     precondition(!profileState.hasPowerProfiles && !profileState.powerProfilesReady)
 }
