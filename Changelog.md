@@ -42,9 +42,9 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
   - A raised table left in EC RAM by an earlier session is written back at startup, using the firmware table recorded in the profile.
   - Diagnostics shows the captured firmware table, the live EC table (`FanCurveECTable`) and the last table firmware loaded in each EC power mode (`FanCurveFirmwareTableMode0` to `3`).
 - Add each power profile's firmware curve to Custom Curve on the Legion EC fan table. A profile without an edited curve uses it, and Reset offers it as **Firmware Curve**.
-- Add a fan ramp setting for the Legion EC fan table. Slower ramps make speed changes more gradual while a manual level or curve runs; firmware control keeps the firmware's ramp.
-- Add a power profile per power source. Overview switches to the chosen profile when the adapter is connected or removed, and a profile picked by hand holds until the next change. On Legion firmware that runs Performance and Custom as Balanced without a full-power adapter (`IsACFitForOC`), both stay locked on battery.
-- Add Lenovo Super Hotkey WMI speaker and microphone mute LED sync, camera shutter events and Fn+Q thermal refresh.
+- Add a fan ramp setting for the Legion EC fan table. Slower ramps make speed changes more gradual while a manual level or curve runs; firmware control keeps the firmware's ramp. The driver writes the ramp only at the table points in use and returns only those points to their firmware values.
+- Add a power profile per power source. Overview switches to the chosen profile when the adapter is connected or removed, and a profile picked by hand holds until the next change. A change that arrives while profiles cannot be selected, such as during telemetry recovery, is applied once they can. On Legion firmware that runs Performance and Custom as Balanced without a full-power adapter (`IsACFitForOC`), both stay locked on battery.
+- Add Lenovo Super Hotkey WMI speaker and microphone mute LED sync, camera shutter events and Fn+Q thermal refresh. Mute LED sync stays off with a driver release that keeps controls off.
 - Add Custom (`0xFF`) thermal mode on Game Zone Smart Fan v4 and later, and read-only Extreme (`0xE0`) readback.
 - Add the AI Engine switch under Balanced on Legion and LOQ firmware that reports AI Engine sub-modes (Game Zone `GetLearningProfileCount`). It sets Game Zone `SetIntelligentSubMode` only in Balanced and confirms it with `GetIntelligentSubMode`, as the setter returns no value on `GKCN`. Firmware turns it off on every power profile change, so the app turns it back on each time Balanced runs until it is switched off there.
 - Add ThinkPad `InhibitCharge` and `ForceDischarge` battery controls, gated by firmware capability bits and never restored at startup.
@@ -72,7 +72,8 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 - Fix fan discovery and VirtualSMC fan counts, cap invalid WMI fan numbers and keep native ACPI readings when WMI data is partial.
 - Fix Legion Gen 6, 7 and 8 thermal mode readback by querying `0x2D` before `0x37` and rejecting zero.
 - Reject firmware commands during sleep, cancel stale control and authorization callbacks on disconnect or sleep, and stop RGB software effects before sleep.
-- Keep fan curve drafts across power profile changes, recapture reloaded Legion factory tables without writing the previous profile's curve, and report failed controls even when telemetry matches.
+- Make the `BDVT` SMC key read-only. VirtualSMC can call key handlers inside a spinlock, where the ACPI calls behind a Conservation mode write must not run. The app sets Conservation mode through the driver as before.
+- Keep fan curve drafts across power profile changes, recapture reloaded Legion factory tables without writing the previous profile's curve, and report failed controls even when telemetry matches. Overview clears a power profile error once a delayed readback confirms the requested profile.
 - Keep per-fan Auto recovery pending after a failed WMI response, and refuse ThinkPad curve writes when the watchdog cannot be scheduled.
 - Restore CPU power limits per changed attribute through the original provider, with a bounded reset to the driver's baseline that keeps the original error.
 - Read ThinkPad and HP identity from `/efi/platform` and `IOPlatformExpertDevice`, so saved settings and fan curves survive spoofed SMBIOS.
@@ -83,6 +84,7 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 - Restore manual fans before power limits and before releasing WMI on `IdeaVPC` teardown and wake.
 - Leave the ThinkPad mic mute LED to firmware when `MMTG` reports the hardware-managed `HDMC` bit or cannot be read, and return an error for failed DYTC AMT toggles.
 - Turn the ThinkPad keyboard off only in the tablet postures the multi-mode type declares.
+- Turn the IdeaPad Yoga keyboard and touchpad off again after wake when the laptop is still in a tablet, stand or tent posture. Sleep turns them on, and wake left them on.
 - Keep the selected ThinkPad battery when probing the secondary battery fails, and hold battery writes until it answers.
 - Retry a failed ThinkPad fan restoration on wake, and report SMC sensors unavailable after wake until the next sample.
 - Name a DYTC profile the driver filled in as the configured profile, not a firmware readback, when firmware cannot report the MMC mode.
@@ -101,7 +103,7 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 - Group Settings into appearance and language, startup, updates, diagnostics, compatibility and shortcuts.
 - Move charging controls and Always-On USB to Battery; Fn Lock, touchpad, hotkey permissions, keyboard backlight and idle timeout to Keyboard & Lighting; and display overdrive to Overview.
 - Move power profile selection to Overview and the menu bar. Cooling names the active profile in the fan curve editor and CPU power limits, and can edit the curve of Quiet, Balanced, Performance or Custom without switching to it. Custom keeps its own curve.
-- Show one fan card for both fans when the Legion curve backend drives them together. The top curve level and Full Speed also engage firmware full speed (`LENOVO_FAN_METHOD`) where firmware allows it, which the curve turns off again when it lowers the level, returns to Auto, sleeps or stops.
+- Show one fan card for both fans when the Legion curve backend drives them together. The top curve level and Full Speed also engage firmware full speed (`LENOVO_FAN_METHOD`) where firmware allows it, which the curve turns off again when it lowers the level, returns to Auto, sleeps or stops. If firmware refuses that off request, the curve keeps tracking Full Speed and the return to firmware control sends it again.
 - Mention sudden power loss in the CPU power limit confirmation, and ask for confirmation before turning on AI Engine.
 - Replace the shortcut table with a compact function key grid and collect privacy controls in Settings.
 - Match native profiles by machine type, BIOS family, OEM table ID, PCI/ACPI subsystem IDs and required ACPI declarations instead of DSDT hashes. Reject ambiguous OEM-only matches and key saved settings by hardware and protocol identity.
@@ -115,7 +117,7 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 - Rename `-ideabr` to `-reyideabr`, so every ReYogaSMC boot argument starts with `-rey`. Remove `-reynosensors`, which did the same as `-reynosmc`, and stop reading VirtualSMC's `-vsmcdbg`.
 - Debug builds turn on driver debug output, the firmware call trace and detailed app logging without boot arguments or settings, and show **(Debug build)** in Diagnostics. Release builds keep them off; `-reytrace` and **Detailed logging** still enable them on demand.
 - Allow a 10% delivery leeway on kernel sensor and telemetry timers so macOS can batch wakeups, and republish IdeaPad and Legion sensor status only when it changes. The fan watchdog keeps exact timing.
-- Opt out of App Nap while a fan curve runs, so a hidden window cannot delay temperature updates past the curve's 5 second limit. The limit stays below the driver's 6 second watchdog. After a stall, for example while a file dialog opens, the fans return to BIOS Auto and the curve resumes once temperatures are fresh again.
+- Opt out of App Nap while a fan curve runs, so a hidden window cannot delay temperature updates past the curve's 5 second limit. The limit stays below the driver's 6 second watchdog. After a stall, for example while a file dialog opens, the fans return to BIOS Auto and the curve resumes once temperatures are fresh again. A power profile change also restarts the curve only from a fresh temperature. A curve stopped because fan status or CPU temperature became unavailable stays off at the next launch.
 - Build every kext against the pinned Lilu and VirtualSMC releases, name firmware values that were inline literals, and share one set of update limits between the app, installer and release signer.
 - Run CI support checks next to the main tests, render the UI in every language in parallel, and build on push only for `main`, `develop` and tags.
 - Ask for the kext build, boot arguments, power state and a diagnostic export in bug reports, and for firmware evidence in device requests.
