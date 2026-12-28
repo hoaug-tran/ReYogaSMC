@@ -44,13 +44,14 @@ final class DriverConnection: NSObject {
         context.modifier
     }
 
+    // LED sync writes firmware, so a driver release that keeps controls off gets none.
     private var canSyncThinkMuteLED: Bool {
         supportsMuteLED && context.service != 0 &&
-            HardwareSnapshot.isThinkMuteLEDFixupEnabled(defaults)
+            HardwareSnapshot.isThinkMuteLEDFixupEnabled(defaults) && !driverBlocksControls
     }
 
     private var canSyncMicMuteLED: Bool {
-        supportsMicMuteLED && context.service != 0
+        supportsMicMuteLED && context.service != 0 && !driverBlocksControls
     }
 
     // MARK: - Initialization

@@ -229,6 +229,10 @@ class AppSafetyTests(unittest.TestCase):
         self.assertNotIn('VolumeObserver', driver)
         self.assertNotIn('com.apple.sound.settingsChangedNotification', driver)
         self.assertIn('CoreAudioMuteObserver', driver)
+        # LED sync writes firmware, so it stops with every other control on an incompatible driver.
+        for gate in ('private var canSyncThinkMuteLED: Bool {', 'private var canSyncMicMuteLED: Bool {'):
+            body = driver[driver.index(gate) :]
+            self.assertIn('!driverBlocksControls', body[: body.index('}')])
         sync_fn = function(driver, 'private func syncThinkMuteLEDObserver(')
         self.assertIn('canSyncThinkMuteLED', sync_fn)
         self.assertIn('outputMuteObserver.start', sync_fn)
