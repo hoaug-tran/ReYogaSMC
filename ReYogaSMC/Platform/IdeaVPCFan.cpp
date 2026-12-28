@@ -570,7 +570,11 @@ bool IdeaVPC::syncCurveFullSpeed(UInt8 level) {
             AlwaysLog("Curve firmware full speed ignored in thermal mode %u; off %s, kept at the table top", mode,
                       cleared ? "sent" : "failed");
 
-            // The table top still holds, so the commit stands; a failed off is reported.
+            // The table top still holds, so the commit stands; a failed off is reported. Full speed may
+            // still run, so the curve keeps owning it and the return to firmware control retries the off.
+            if (!cleared)
+                curveFullSpeed = true;
+
             return cleared;
         }
     }

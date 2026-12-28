@@ -468,6 +468,8 @@ struct IdeaWMIGameZone {
     UInt32 fanCount{2};
     bool fullFan{false};
     bool fullFanWriteFails{false};
+    bool fullFanOffFails{false};
+    bool fullFanReadFails{false};
     bool coolingReadable{false};
     UInt32 coolingCapability{0};
     bool lastGameZoneCooling{true};
@@ -507,12 +509,12 @@ struct IdeaWMIGameZone {
     bool setFanFullSpeed(bool on, bool gameZoneCooling) {
         lastGameZoneCooling = gameZoneCooling;
         ++fullFanWrites;
-        if (fullFanWriteFails || (!hasFanMethod && !gameZoneCooling)) return false;
+        if (fullFanWriteFails || (!on && fullFanOffFails) || (!hasFanMethod && !gameZoneCooling)) return false;
         fullFan = on && !fullFanIgnored;
         return true;
     }
     bool getFanFullSpeed(bool *on, bool gameZoneCooling) {
-        if (!hasFanMethod && !gameZoneCooling) return false;
+        if (fullFanReadFails || (!hasFanMethod && !gameZoneCooling)) return false;
         if (on) *on = fullFan;
         return true;
     }
@@ -1134,6 +1136,20 @@ int main() {
     assert(ecDevice.accessFanCurveGated(0, 0x47, out) == kIOReturnSuccess && ecDevice.mockWMI.fullFanWrites == 2);
     ecDevice.mockWMI.fullFanIgnored = false;
     assert(ecDevice.restoreFanCurve() && !ecDevice.mockWMI.fullFan && !ecDevice.curveFullSpeed);
+    // Full speed that reads back nothing after it was turned on, and refuses the off, may still run:
+    // the curve keeps owning it, and Auto succeeds only once the off is accepted.
+    const UInt32 rejectedMode = ecDevice.curveFullSpeedRejectedMode;
+    ecDevice.mockWMI.thermalMode = 0xFF;
+    ecDevice.mockWMI.fullFanReadFails = true;
+    ecDevice.mockWMI.fullFanOffFails = true;
+    assert(ecDevice.accessFanCurveGated(0, 0x47, out) == kIOReturnIOError);
+    assert(ecDevice.mockWMI.fullFan && ecDevice.curveFullSpeed);
+    assert(!ecDevice.restoreFanCurve() && ecDevice.mockWMI.fullFan && ecDevice.curveFullSpeed);
+    ecDevice.mockWMI.fullFanOffFails = false;
+    assert(ecDevice.restoreFanCurve() && !ecDevice.mockWMI.fullFan && !ecDevice.curveFullSpeed);
+    assert(!ecDevice.fanCurveRestorePending && !memcmp(ecDevice.ecRAM, pristine, sizeof(pristine)));
+    ecDevice.mockWMI.fullFanReadFails = false;
+    ecDevice.curveFullSpeedRejectedMode = rejectedMode;
     ecDevice.mockWMI.hasFanMethod = false;
     // A locked fan controller or an implausible table is never written.
     ecDevice.ecRAM[LegionFan::ECv0::kLockFan] = 1;
