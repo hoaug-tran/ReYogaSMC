@@ -995,6 +995,7 @@ class ThinkFanHelper: ObservableObject {
             curveStopReason = "Curve stopped: CPU temperature updates timed out."
         case .fanOrTemperatureUnavailable:
             curveStopReason = "Curve stopped: fan status or CPU temperature is unavailable."
+            saveCurveMode(false)
         case .writeOrReadbackFailed:
             curveStopReason = "Curve stopped: a fan command or its readback failed."
             // A curve stopped by a fault needs an explicit restart, not a resume on the next launch.

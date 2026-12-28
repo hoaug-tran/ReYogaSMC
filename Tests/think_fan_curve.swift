@@ -213,6 +213,19 @@ func testFanCurveRecovery() {
         ReYogaDiagnostics.shared.events.last?["reason"] as? String == "temperature_timeout",
         "Curve stop diagnostics must serialize the original raw reason"
     )
+    // A curve stopped because the fan or temperature became unusable needs an explicit restart, so the
+    // saved mode is cleared and the next launch does not resume it.
+    var savedCurveModes: [Bool] = []
+    let faultFan = ThinkFanHelper(connection: 1, isMainFan: true, saveCurveMode: { savedCurveModes.append($0) })
+    FanFixture.responses = [(0, [0x88, 0x13, 0x84], 3)]
+    faultFan.update()
+    FanFixture.responses = [(0, [0x88, 0x13, 0x07], 3)]
+    faultFan.startCurve(temperature: 82, supported: true)
+    waitForCurve(faultFan)
+    precondition(faultFan.curveEnabled && savedCurveModes.last == true)
+    FanFixture.responses = [(0, [0x88, 0x13, 0x84], 3)]
+    faultFan.updateCurve(temperature: .nan)
+    precondition(!faultFan.curveEnabled && savedCurveModes.last == false, "A faulted curve must not resume on launch")
     print("PASS real ThinkFan curve policy and recovery")
 }
 
