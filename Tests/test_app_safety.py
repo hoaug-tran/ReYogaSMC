@@ -318,6 +318,17 @@ class AppSafetyTests(unittest.TestCase):
                 found = [character for character in decorative if character in line]
                 self.assertFalse(found, f'{path.relative_to(ROOT)}:{number} uses {found}')
 
+    def test_smc_key_callbacks_never_reach_firmware(self):
+        # VirtualSMC may run key callbacks inside an IOSimpleLock, where ACPI calls must not run.
+        smc = read('ReYogaSMC/SMC/IdeaSMC.cpp')
+        conservation = smc[smc.index('VirtualSMCAPI::addKey(KeyBDVT') :]
+        conservation = conservation[: conservation.index(';')]
+        self.assertIn('SMC_KEY_ATTRIBUTE_READ', conservation)
+        self.assertNotIn('SMC_KEY_ATTRIBUTE_WRITE', conservation)
+        keys = read('ReYogaSMC/KeyImplementations.cpp') + read('ReYogaSMC/KeyImplementations.hpp')
+        self.assertNotIn('dispatchMessage', keys)
+        self.assertNotIn('evaluate', keys)
+
     def test_hud_failures_use_a_distinct_symbol(self):
         presenter = read('ReYogaSMCApp/Views/HUD/HardwareFeedbackPresenter.swift')
         self.assertIn('failure == nil ? ReYogaBrand.controlSymbol(key, value: target) : failureSymbol', presenter)

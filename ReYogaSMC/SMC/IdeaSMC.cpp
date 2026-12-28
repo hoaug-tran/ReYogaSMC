@@ -17,8 +17,7 @@ void IdeaSMC::addVSMCKey() {
 
         if (state && feature && feature->getObject("Available") == kOSBooleanTrue)
             VirtualSMCAPI::addKey(KeyBDVT, vsmcPlugin.data,
-                                  VirtualSMCAPI::valueWithFlag(state->getValue(), new BDVT(this),
-                                                               SMC_KEY_ATTRIBUTE_READ | SMC_KEY_ATTRIBUTE_WRITE));
+                                  VirtualSMCAPI::valueWithFlag(state->getValue(), nullptr, SMC_KEY_ATTRIBUTE_READ));
         OSSafeReleaseNULL(featureProperty);
         OSSafeReleaseNULL(stateProperty);
     }

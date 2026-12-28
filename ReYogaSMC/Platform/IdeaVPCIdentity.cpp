@@ -136,14 +136,12 @@ void IdeaVPC::updateBatteryCapability() {
         bat0->setObject("Critical", kOSBooleanTrue);
         setProperty("Battery", "Critical");
         AlwaysLog("Battery 0 critical!");
-        conservationModeLock = true;
     }
 
     if (BIT(BM1_BATTERYBAD_BIT) & batState) {
         bat1->setObject("Critical", kOSBooleanTrue);
         setProperty("Battery", "Critical");
         AlwaysLog("Battery 1 critical!");
-        conservationModeLock = true;
     }
 
     if (updateBatteryID(bat0, bat1) && updateBatteryInfo(bat0, bat1)) {

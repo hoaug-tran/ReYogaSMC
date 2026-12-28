@@ -171,10 +171,6 @@ IOReturn ThinkVPC::message(UInt32 type, IOService *provider, void *argument) {
         return kIOReturnUnsupported;
 
     switch (type) {
-    case kSMC_getConservation:
-    case kSMC_setConservation:
-        break;
-
     case kIOACPIMessageDeviceNotification:
         if (argument && *(reinterpret_cast<UInt32 *>(argument)) == kIOACPIMessageReserved) {
             if (!commandGate || isInactive())

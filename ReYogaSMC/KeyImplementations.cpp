@@ -3,29 +3,6 @@
 //  Copyright © 2020 Zhen. All rights reserved.
 #include "KeyImplementations.hpp"
 
-SMC_RESULT BDVT::writeAccess() {
-    if (!drv)
-        return SmcNotWritable;
-
-    return SmcSuccess;
-}
-
-SMC_RESULT BDVT::update(const SMC_DATA *src) {
-    // SMC clients may write any nonzero byte for true; reading it as bool would be undefined.
-    bool newValue = src[0] != 0;
-    bool *oldValue = reinterpret_cast<bool *>(data);
-    DBGLOG("vpckey", "BDVT update %d -> %d", *oldValue, newValue);
-    drv->dispatchMessage(kSMC_setConservation, &newValue);
-    bool actual = !newValue;
-    drv->dispatchMessage(kSMC_getConservation, &actual);
-
-    if (actual != newValue)
-        return SmcError;
-    *oldValue = actual;
-
-    return SmcSuccess;
-}
-
 SMC_RESULT atomicSpKey::readAccess() {
     uint32_t value = atomic_load_explicit(currentSensor, memory_order_acquire);
 

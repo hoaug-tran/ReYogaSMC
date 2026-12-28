@@ -627,10 +627,6 @@ private:
 
     bool conservationMode{false};
 
-    // Gate conservation-mode requests during initialization, for critical batteries,
-    // or when locked through the legacy property.
-    bool conservationModeLock{true};
-
     // Gate explicitly unlocked legacy raw reads; raw writes remain unsupported.
     bool ECLock{true};
 
@@ -673,7 +669,7 @@ private:
     /* Decode available GSBI information into borrowed per-battery dictionaries. */
     bool updateBatteryInfo(OSDictionary *bat0, OSDictionary *bat1);
 
-    /* Decode GBMD support/status; critical/illegal batteries retain conservation lock. */
+    /* Decode GBMD support/status and mark critical batteries. */
     void updateBatteryCapability();
 
     /* Discover HALS/KBLC backlight, Fn-lock and auxiliary capability/state. */

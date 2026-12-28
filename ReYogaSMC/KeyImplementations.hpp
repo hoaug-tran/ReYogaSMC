@@ -18,7 +18,9 @@ struct sensorPair {
 // Hex digit used in indexed SMC names; every key helper requires i < 16.
 static constexpr const char *KeyIndexes = "0123456789ABCDEF";
 
-// Battery conservation Boolean exposed through the legacy BDVT SMC key.
+/* Battery conservation Boolean exposed read-only through the legacy BDVT SMC key. VirtualSMC may run key
+ * callbacks inside an IOSimpleLock, where the ACPI calls a conservation write needs must not run.
+ */
 static constexpr SMC_KEY KeyBDVT = SMC_MAKE_IDENTIFIER('B', 'D', 'V', 'T');
 
 // Ambient temperature family TAxP; x is a hexadecimal sensor index.
@@ -220,29 +222,6 @@ protected:
 
 public:
     atomicFpKey(_Atomic(uint32_t) *currentSensor) : currentSensor(currentSensor) {};
-};
-
-/* Borrow message service for SMC control callbacks; service lifetime must cover
- * callback use. A null service allows derived keys to reject writes explicitly.
- */
-class messageKey : public VirtualSMCValue {
-protected:
-    ReYogaBaseService *drv;
-
-public:
-    messageKey(ReYogaBaseService *src = nullptr) : drv(src) {};
-};
-
-/* Conservation-mode SMC Boolean. Writes dispatch set then get messages and
- * update cached data only when readback matches the requested Boolean.
- */
-class BDVT : public messageKey {
-    using messageKey::messageKey;
-
-protected:
-    SMC_RESULT writeAccess() override;
-
-    SMC_RESULT update(const SMC_DATA *src) override;
 };
 
 #endif

@@ -295,8 +295,6 @@ IOReturn IdeaVPC::message(UInt32 type, IOService *provider, void *argument) {
     switch (type) {
     case kSMC_YogaEvent:
     case kSMC_FnlockEvent:
-    case kSMC_getConservation:
-    case kSMC_setConservation:
         break;
     case kIOACPIMessageDeviceNotification:
         if (argument && *(reinterpret_cast<UInt32 *>(argument)) == kIOACPIMessageReserved)
@@ -363,29 +361,6 @@ IOReturn IdeaVPC::messageGated(UInt32 type, IOService *provider, void *argument)
         DebugLog("message: %s Fnlock event", provider->getName());
         updateFnLock();
         setFnLock(!FnlockMode);
-        break;
-
-    case kSMC_getConservation:
-        if (!argument)
-            return kIOReturnBadArgument;
-
-        if (!updateBattery(false))
-            return kIOReturnIOError;
-        *(reinterpret_cast<bool *>(argument)) = conservationMode;
-        DebugLog("message: %s get conservation mode %d", provider->getName(), conservationMode);
-        break;
-
-    case kSMC_setConservation:
-        if (!argument)
-            return kIOReturnBadArgument;
-
-        if (!updateBattery(false))
-            return kIOReturnIOError;
-        AlwaysLog("message: %s set conservation mode %d -> %d", provider->getName(), conservationMode,
-                  *(reinterpret_cast<bool *>(argument)));
-
-        if (*(reinterpret_cast<bool *>(argument)) != conservationMode && !conservationModeLock)
-            toggleConservation();
         break;
 
     case kIOACPIMessageDeviceNotification:

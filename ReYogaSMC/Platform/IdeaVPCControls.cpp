@@ -106,15 +106,6 @@ void IdeaVPC::setPropertiesGated(OSObject *props) {
                     AlwaysLog("%s failed 0x%x %d", readECPrompt, value->unsigned32BitValue(), retries);
             } else if (key->isEqualTo(writeECPrompt)) {
                 AlwaysLog("Raw VPC writes are unsupported; use a capability-checked control");
-            } else if (key->isEqualTo(batteryPrompt)) {
-                auto value = ReYogaProperty::get<OSBoolean>(dict, batteryPrompt);
-
-                if (value == nullptr) {
-                    AlwaysLog(valueInvalid, batteryPrompt);
-                    continue;
-                }
-
-                conservationModeLock = value->getValue();
             } else if (key->isEqualTo(muteLEDPrompt)) {
                 auto value = ReYogaProperty::get<OSBoolean>(dict, muteLEDPrompt);
 
