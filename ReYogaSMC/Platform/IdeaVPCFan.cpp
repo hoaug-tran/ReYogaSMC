@@ -904,7 +904,7 @@ void IdeaVPC::stepPinnedECTable() {
     restoreFanCurve();
 }
 
-bool IdeaVPC::writeECRamp(const UInt8 (&rows)[2][LegionFan::kECPoints]) {
+bool IdeaVPC::writeECRamp(const UInt8 (&rows)[2][LegionFan::kECPoints], UInt16 mask) {
     namespace EC = LegionFan::ECv0;
     const UInt32 bases[2] = {EC::kFanAccel, EC::kFanDecel};
 
@@ -913,14 +913,14 @@ bool IdeaVPC::writeECRamp(const UInt8 (&rows)[2][LegionFan::kECPoints]) {
 
     for (unsigned row = 0; row < 2; ++row) {
         for (unsigned i = 0; i < LegionFan::kECPoints; ++i) {
-            if (ecFanWindow[bases[row] + i] != rows[row][i])
+            if ((mask & 1U << i) && ecFanWindow[bases[row] + i] != rows[row][i])
                 ecFanWindow[bases[row] + i] = rows[row][i];
         }
     }
 
     for (unsigned row = 0; row < 2; ++row) {
         for (unsigned i = 0; i < LegionFan::kECPoints; ++i) {
-            if (ecFanWindow[bases[row] + i] != rows[row][i])
+            if ((mask & 1U << i) && ecFanWindow[bases[row] + i] != rows[row][i])
                 return false;
         }
     }
@@ -938,6 +938,7 @@ void IdeaVPC::keepECRamp(unsigned points) {
     }
     const UInt32 bases[2] = {EC::kFanAccel, EC::kFanDecel};
     UInt8 rows[2][LegionFan::kECPoints];
+    UInt16 active = 0;
     bool held = true;
 
     for (unsigned row = 0; row < 2; ++row) {
@@ -945,9 +946,17 @@ void IdeaVPC::keepECRamp(unsigned points) {
             rows[row][i] = ecFanWindow[bases[row] + i];
     }
 
-    if (!ecRampWritten)
-        memcpy(ecFirmwareRamp, rows, sizeof(rows));
-    ecRampWritten = true;
+    for (unsigned i = 0; i < points && i < LegionFan::kECPoints; ++i) {
+        const UInt16 bit = static_cast<UInt16>(1U << i);
+        active |= bit;
+
+        if (ecRampCaptured & bit)
+            continue;
+
+        for (unsigned row = 0; row < 2; ++row)
+            ecFirmwareRamp[row][i] = rows[row][i];
+        ecRampCaptured |= bit;
+    }
 
     for (unsigned row = 0; row < 2; ++row) {
         for (unsigned i = 0; i < points && i < LegionFan::kECPoints; ++i) {
@@ -956,7 +965,7 @@ void IdeaVPC::keepECRamp(unsigned points) {
         }
     }
 
-    if (held || writeECRamp(rows))
+    if (held || writeECRamp(rows, active))
         return;
     AlwaysLog("EC fan ramp %u was not kept; firmware ramp restored", ecRampTarget);
     ecRampTarget = 0;
@@ -965,13 +974,14 @@ void IdeaVPC::keepECRamp(unsigned points) {
 }
 
 void IdeaVPC::restoreECRamp() {
-    if (!ecRampWritten)
+    if (!ecRampCaptured)
         return;
 
-    // A failed restore keeps the captured rows, so the next return to firmware control retries them
-    // and a later curve does not capture the driver's ramp as the firmware's.
-    if (writeECRamp(ecFirmwareRamp))
-        ecRampWritten = false;
+    // A failed restore keeps the captured points, so the next return to firmware control retries them
+    // and a later curve does not capture the driver's ramp as the firmware's. Points the driver never
+    // wrote keep what firmware holds there now.
+    if (writeECRamp(ecFirmwareRamp, ecRampCaptured))
+        ecRampCaptured = 0;
     else
         AlwaysLog("EC fan ramp restore failed");
 }

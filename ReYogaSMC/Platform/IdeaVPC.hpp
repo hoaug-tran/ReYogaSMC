@@ -417,11 +417,18 @@ private:
      * firmware's rows back.
      */
     UInt8 ecRampTarget{0};
-    // Both ramp rows as the firmware left them, read before the first ramp write of a curve.
+    /* Both ramp rows as the firmware left them. Each point is read before the driver's first ramp write
+     * to it, since a power mode change can activate more points while a curve runs, and only those
+     * points are written back.
+     */
     UInt8 ecFirmwareRamp[2][LegionFan::kECPoints]{};
-    bool ecRampWritten{false};
-    /* Writes both ramp rows and reads them back; false when the EC is locked or kept other values. */
-    bool writeECRamp(const UInt8 (&rows)[2][LegionFan::kECPoints]);
+    // Bit i is set while point i holds a ramp written by the driver.
+    UInt16 ecRampCaptured{0};
+    static_assert(LegionFan::kECPoints <= 16, "ecRampCaptured has one bit per EC point");
+    /* Writes the ramp rows at the points in `mask` and reads them back; false when the EC is locked or
+     * kept other values.
+     */
+    bool writeECRamp(const UInt8 (&rows)[2][LegionFan::kECPoints], UInt16 mask);
     /* Holds the selected ramp on the active points of the driver's table; 0 restores the firmware's. */
     void keepECRamp(unsigned points);
     /* Puts the firmware's ramp rows back once the driver has written its own. */

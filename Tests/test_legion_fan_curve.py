@@ -317,6 +317,7 @@ static const char *strnstr(const char *haystack, const char *needle, size_t len)
 using UInt32 = uint32_t;
 using UInt64 = uint64_t;
 using UInt8 = uint8_t;
+using UInt16 = uint16_t;
 using IOReturn = int;
 
 constexpr int kIOReturnSuccess = 0;
@@ -771,8 +772,8 @@ public:
     void publishRunningLevel(UInt8 level);
     UInt8 ecRampTarget{0};
     UInt8 ecFirmwareRamp[2][LegionFan::kECPoints]{};
-    bool ecRampWritten{false};
-    bool writeECRamp(const UInt8 (&rows)[2][LegionFan::kECPoints]);
+    UInt16 ecRampCaptured{0};
+    bool writeECRamp(const UInt8 (&rows)[2][LegionFan::kECPoints], UInt16 mask);
     void keepECRamp(unsigned points);
     void restoreECRamp();
     void publishFanCurveTable();
@@ -1415,7 +1416,7 @@ int main() {
     memcpy(beforeRamp, leftover.ecRAM, sizeof(beforeRamp));
     OSNumber rampRequest(LegionFan::kRampSlowest - 1);
     assert(leftover.setControl(fanRampPrompt, &rampRequest) == kIOReturnSuccess);
-    assert(leftover.ecRampTarget == LegionFan::kRampSlowest - 1 && !leftover.ecRampWritten);
+    assert(leftover.ecRampTarget == LegionFan::kRampSlowest - 1 && !leftover.ecRampCaptured);
     assert(leftover.numberProperties[fanRampPrompt] == leftover.ecRampTarget);
     assert(!memcmp(leftover.ecRAM, beforeRamp, sizeof(beforeRamp)));
     leftover.fanCurveBackend = IdeaVPC::FanCurveBackend::firmwareTable;
@@ -1443,11 +1444,33 @@ int main() {
     // A ramp restore the EC refuses keeps the captured rows for the next return to firmware control.
     leftover.ecRAM[LegionFan::ECv0::kLockFan] = 1;
     leftover.restoreECRamp();
-    assert(leftover.ecRampWritten && leftover.ecRAM[LegionFan::ECv0::kFanAccel] == leftover.ecRampTarget);
+    assert(leftover.ecRampCaptured && leftover.ecRAM[LegionFan::ECv0::kFanAccel] == leftover.ecRampTarget);
     leftover.ecRAM[LegionFan::ECv0::kLockFan] = 0;
     // Firmware control restores the firmware's ramp with its table, so the EC RAM matches the start.
     assert(leftover.accessFanCurveGated(0, ReYogaControl::kThinkFanLevelAuto, out) == kIOReturnSuccess);
-    assert(!leftover.ecRampWritten);
+    assert(!leftover.ecRampCaptured);
+    // The ramp is captured per point as the table grows, and a restore writes back only the points the
+    // driver's ramp covered: a point outside the table keeps what firmware holds there now.
+    {
+        namespace E = LegionFan::ECv0;
+        const unsigned last = LegionFan::kECPoints - 1;
+        leftover.keepECRamp(found.points);
+        assert(leftover.ecRampCaptured == (1U << found.points) - 1);
+        leftover.ecRAM[E::kFanAccel + last] = 3;
+        leftover.ecRAM[E::kFanDecel + last] = 3;
+        leftover.restoreECRamp();
+        assert(!leftover.ecRampCaptured && leftover.ecRAM[E::kFanAccel + last] == 3);
+        leftover.keepECRamp(found.points);
+        leftover.keepECRamp(LegionFan::kECPoints);
+        assert(leftover.ecRampCaptured == (1U << LegionFan::kECPoints) - 1);
+        assert(leftover.ecFirmwareRamp[0][last] == 3 && leftover.ecFirmwareRamp[1][last] == 3);
+        assert(leftover.ecRAM[E::kFanAccel + last] == leftover.ecRampTarget);
+        leftover.restoreECRamp();
+        assert(!leftover.ecRampCaptured && leftover.ecRAM[E::kFanAccel + last] == 3);
+        leftover.ecRAM[E::kFanAccel + last] = pristine[E::kFanAccel + last];
+        leftover.ecRAM[E::kFanDecel + last] = pristine[E::kFanDecel + last];
+        assert(!memcmp(leftover.ecRAM, pristine, sizeof(pristine)));
+    }
     OSNumber firmwareRamp(0);
     assert(leftover.setControl(fanRampPrompt, &firmwareRamp) == kIOReturnSuccess && leftover.ecRampTarget == 0);
     assert(!leftover.numberProperties.count("FanCurveRunningLevel"));
