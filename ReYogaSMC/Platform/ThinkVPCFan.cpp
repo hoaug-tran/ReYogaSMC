@@ -210,6 +210,10 @@ IOReturn ThinkVPC::accessPlatformFan(UInt32 fan, UInt32 requested, UInt8 output[
 
             if (self->stopping || self->isInactive())
                 return kIOReturnNotAttached;
+
+            // After sleep or shutdown preparation the EC belongs to firmware; even a query moves the fan selector.
+            if (!self->isFirmwareAwake())
+                return kIOReturnNotReady;
             const IOReturn status = self->accessThinkFanGated(request->fan, request->target, request->output);
 
             if (status == kIOReturnSuccess && request->target != ReYogaControl::kThinkFanQueryRPM)
