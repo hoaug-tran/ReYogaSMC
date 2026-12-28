@@ -1031,8 +1031,12 @@ bool IdeaVPC::restoreFanCurve() {
     ecRowTable = false;
     publishRunningLevel(0);
 
-    if (fanCurveReturned())
+    if (fanCurveReturned()) {
+        // A ramp restore that failed earlier is retried, so a shutdown does not leave the driver's ramp in EC RAM.
+        restoreECRamp();
+
         return true;
+    }
     const UInt8 automatic[2] = {0, 0};
 
     if (commitFanCurve(automatic) && fanCurveReturned()) {
