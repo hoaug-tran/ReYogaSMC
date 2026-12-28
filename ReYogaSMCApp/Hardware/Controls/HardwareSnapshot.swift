@@ -15,7 +15,8 @@ struct HardwareSnapshot {
         let bios = properties["FirmwareBIOSFamily"] as? String ?? ""
         let profile = properties["HardwareProfile"] as? String ?? ""
 
-        guard !profile.isEmpty || (!machine.isEmpty && !oem.isEmpty) else {
+        // A Mac SMBIOS hides the machine type, so the OEM table ID alone must be enough; it survives BIOS updates.
+        guard !profile.isEmpty || !oem.isEmpty else {
             return ""
         }
 

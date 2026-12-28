@@ -1566,9 +1566,16 @@ extension HardwareManager {
     }
 
     private func saveHardwareSetting(_ key: String, target: Int, boolean: Bool) {
-        guard !preferenceIdentity.isEmpty,
-              !["BatteryIndex", "InhibitCharge", "ForceDischarge"].contains(key),
-              !key.hasPrefix("Charge") else {
+        guard !["BatteryIndex", "InhibitCharge", "ForceDischarge"].contains(key), !key.hasPrefix("Charge") else {
+            return
+        }
+
+        guard !preferenceIdentity.isEmpty else {
+            ReYogaDiagnostics.shared.record(
+                "preference_save_skipped",
+                ["property": key, "reason": "Hardware identity unavailable"]
+            )
+
             return
         }
 

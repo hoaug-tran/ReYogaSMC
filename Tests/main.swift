@@ -1567,6 +1567,26 @@ func testHardwarePreferenceIdentity() {
         HardwareSnapshot.preferenceIdentity(props as NSDictionary) != identity,
         "Incompatible fan protocol inherited settings"
     )
+    props["ThinkFanProtocolVersion"] = 1
+    props["FirmwareDSDTLength"] = 163_324
+    props["FirmwareDSDTChecksum"] = 26
+    require(
+        HardwareSnapshot.preferenceIdentity(props as NSDictionary) == identity,
+        "DSDT fields changed an SMBIOS-based identity"
+    )
+
+    // A Mac SMBIOS leaves the machine type and BIOS family empty.
+    props["FirmwareMachineType"] = ""
+    props["FirmwareBIOSFamily"] = ""
+    let spoofed = HardwareSnapshot.preferenceIdentity(props as NSDictionary)
+    require(!spoofed.isEmpty && spoofed != identity, "Mac SMBIOS left no settings identity")
+    props["FirmwareDSDTLength"] = 170_000
+    props["FirmwareDSDTChecksum"] = 27
+    require(HardwareSnapshot.preferenceIdentity(props as NSDictionary) == spoofed, "A BIOS update reset settings")
+    props["FirmwareDSDTOEMTableID"] = "CB-01"
+    require(HardwareSnapshot.preferenceIdentity(props as NSDictionary) != spoofed, "Another platform shared settings")
+    props["FirmwareDSDTOEMTableID"] = ""
+    require(HardwareSnapshot.preferenceIdentity(props as NSDictionary).isEmpty, "Identity without machine or OEM ID")
 }
 
 func testSpecialKeyCustomization() {

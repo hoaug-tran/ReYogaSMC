@@ -541,6 +541,13 @@ final class DriverConnection: NSObject {
     private func makeThinkFan(main: Bool) -> ThinkFanHelper {
         let key = fanPreferenceKey(main ? "FanLevel" : "Fan2Level")
         let curveKey = fanPreferenceKey(main ? "FanCurve" : "Fan2Curve")
+
+        if curveKey == nil {
+            ReYogaDiagnostics.shared.record(
+                "preference_save_skipped",
+                ["property": main ? "FanCurve" : "Fan2Curve", "reason": "Hardware identity unavailable"]
+            )
+        }
         let fan = ThinkFanHelper(
             connection: context.connect,
             isMainFan: main,
