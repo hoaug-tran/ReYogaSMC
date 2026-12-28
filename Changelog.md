@@ -4,9 +4,15 @@
 
 ### Fixed
 
-- Save and restore hardware settings, the fan mode and Custom Curve on models without a hardware profile when a Mac SMBIOS hides the Lenovo machine type, for example the ThinkPad T490. These settings were not kept across restarts. On those models settings are tied to the driver and the DSDT OEM table ID, which stay the same across BIOS updates. A setting that still cannot be saved is recorded in diagnostics as `preference_save_skipped`.
-- Restore saved settings on IdeaPad, Yoga and Legion models whose profile cannot be identified under a Mac SMBIOS. The app waited for profile matching that had already stopped, so it never restored or saved settings there. The driver now reports `ProfileMatchPending` while it retries a late PCI match, and the app waits only for that.
-- Poll at the full rate while a Custom Curve waits to resume, so a launch at login does not miss the fresh CPU temperature the resume needs.
+- Fix settings, the fan mode and Custom Curve resetting after every restart on models without a hardware profile, such as the ThinkPad T490: a Mac SMBIOS hides the machine type, so no settings identity existed. Settings are now tied to the driver and the DSDT OEM table ID, which stays the same across BIOS updates.
+- Fix IdeaPad, Yoga and Legion models whose profile cannot be identified under a Mac SMBIOS never restoring settings: the app waited for profile matching that had already stopped. The driver now reports `ProfileMatchPending` for the whole of each retry, and the app waits only for that.
+- Fix settings changed in the first minute after boot on those models being reverted by the restore that followed.
+- Fix a Custom Curve resumed at login starting with the default points and then stopping in BIOS Auto: fan control started before profile matching ended. On those models fan control can take up to a minute after boot to appear.
+- Fix a Custom Curve resumed at login missing the fresh CPU temperature it needs: the app now polls at the full rate while the curve waits to resume.
+- Fix profile matching, settings and ThinkPad SSDT generation failing when the DSDT checksum changes after a BIOS update or an ACPI patch. Nothing depends on the DSDT checksum or a hash, and the driver no longer publishes `FirmwareDSDTChecksum`.
+- Fix a fan level that IdeaPad, Yoga and Legion firmware accepted being reported as a failure when the fan speed cannot be read.
+- Fix **Restore previous version...** not appearing after an in-app update: only root could read the update record.
+- Fix every later in-app update failing after the administrator prompt once the kext or app was replaced by hand or OpenCore moved to another EFI partition.
 
 ## 2.2.2
 
