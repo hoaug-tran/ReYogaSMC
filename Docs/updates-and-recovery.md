@@ -122,6 +122,8 @@ During installation, the root installer writes verified backups and a root-owned
 
 Whenever `state.json` is in a restorable phase (`installed`, `replacing-driver`, `restoring`, `recovery-required`, and related staged phases), **Restore previous version...** appears under **Settings > Updates > EFI and OpenCore**, independent of the reboot notice. Select the original EFI partition, click **Restore previous version...**, approve administrator access, and reboot.
 
+The journal is root-owned and readable by your account, so the app can show these controls. The next install replaces a journal in `installed` or `restored`, even after you replaced the kext or app by hand or moved OpenCore to another EFI partition. An unfinished journal still requires its original partition and driver filename.
+
 If the app cannot launch after an interrupted update, run the root recovery tool directly from Terminal using the original EFI device and partition UUID from `diskutil list` and `diskutil info`:
 
 ```sh
