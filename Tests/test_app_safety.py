@@ -391,6 +391,8 @@ class AppSafetyTests(unittest.TestCase):
         helper = (ROOT / 'ReYogaSMCApp/Hardware/Fans/ThinkFanHelper.swift').read_text(encoding='utf-8')
         switch = function(helper, 'func switchPowerProfile(')
         self.assertIn('rowTableEntries = []', switch)
+        # The resumed points may be a fallback, which must not become the profile's saved draft.
+        self.assertIn('saveDraft: false', switch)
         learn = function(helper, 'func acceptFirmwareCurve(')
         self.assertIn('firmware.profile == currentPowerProfile', learn.split('rowTableEntries = firmware.entries', 1)[0])
         page = (ROOT / 'ReYogaSMCApp/Views/Controls/CoolingControlsPage.swift').read_text(encoding='utf-8')

@@ -869,7 +869,9 @@ class ThinkFanHelper: ObservableObject {
             lastCurveTarget = nil
             lastCurveRequest = nil
             curveWriteTime = 0
-            startCurve(temperature: temperature, supported: supported)
+            // The points are the profile's saved draft or its fallback; saving a fallback would hide later
+            // firmware curve updates for this profile.
+            startCurve(temperature: temperature, supported: supported, saveDraft: false)
             isProfileTransitioning = false
         }
     }
