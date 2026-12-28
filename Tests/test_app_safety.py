@@ -334,6 +334,20 @@ class AppSafetyTests(unittest.TestCase):
         self.assertNotIn('dispatchMessage', keys)
         self.assertNotIn('evaluate', keys)
 
+    def test_fan_access_stops_with_firmware_and_retries_the_ec_ramp(self):
+        think = function(read('ReYogaSMC/Platform/ThinkVPCFan.cpp'), 'IOReturn ThinkVPC::accessPlatformFan(')
+        self.assertLess(think.index('!self->isFirmwareAwake()'), think.index('accessThinkFanGated('))
+        restore = function(read('ReYogaSMC/Platform/IdeaVPCFan.cpp'), 'bool IdeaVPC::restoreFanCurve(')
+        returned = restore[restore.index('if (fanCurveReturned())') :]
+        self.assertLess(returned.index('restoreECRamp();'), returned.index('return true;'))
+
+    def test_legacy_read_ec_sends_only_vpc_read_commands(self):
+        controls = read('ReYogaSMC/Platform/IdeaVPCControls.cpp')
+        branch = controls[controls.index('key->isEqualTo(readECPrompt)') : controls.index('key->isEqualTo(writeECPrompt)')]
+        allowed = branch[: branch.index('default:')]
+        self.assertNotIn('VPCCMD_W_', allowed)
+        self.assertLess(branch.index('default:'), branch.index('read_ec_data('))
+
     def test_yoga_wake_disables_top_case_again_in_tablet_postures(self):
         source = read('ReYogaSMC/WMI/IdeaWMIYoga.cpp')
         power = function(source, 'IOReturn IdeaWMIYoga::setPowerState(')
