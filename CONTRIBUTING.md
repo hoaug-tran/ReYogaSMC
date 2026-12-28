@@ -195,7 +195,7 @@ Use the pull request template. Describe the problem, resulting behavior, verific
 
 Use Conventional Commits (`feat(app): ...`, `fix(driver): ...`, `docs: ...`, `test: ...`). Add user-visible changes to the pending version section in [Changelog.md](Changelog.md) consolidated by root change, and leave published release sections untouched.
 
-GitHub Actions (`.github/workflows/main.yml`) runs on `macos-15-intel` for pull requests, for pushes to `main` and `develop`, for `v*` tags and for manual runs. Feature branches are checked through their pull request, so a push to a branch with an open pull request starts one run, not two. Two jobs run side by side:
+GitHub Actions (`.github/workflows/main.yml`) runs on `macos-15-intel` for pull requests, for pushes to `main`, for `v*` tags and for manual runs. Every other branch, `develop` included, is checked through its pull request, so a push to a branch with an open pull request starts one run, not two. To build `ReYogaSMC-development` from `develop` without a pull request, run the workflow manually on `develop`. Two jobs run side by side:
 
 - **Test** runs `check_device_flows.py`, then bootstraps the locked SDK and runs `test-support.sh`.
 - **Build and package** builds Debug and Release, verifies signatures, renders the UI fixtures in `en`, `vi`, `zh-Hans` and `it` in parallel, and packages the archives.

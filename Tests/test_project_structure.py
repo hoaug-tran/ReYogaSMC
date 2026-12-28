@@ -158,6 +158,9 @@ class ProjectStructureTests(unittest.TestCase):
         workflow = (ROOT / '.github/workflows/main.yml').read_text(encoding='utf-8')
         events = workflow.split('permissions:', 1)[0]
         self.assertIn('push:\n', events)
+        # A pull request from develop already checks each develop commit; a develop push run would repeat it.
+        self.assertIn('    branches: [main]\n', events)
+        self.assertNotIn('develop', events)
         self.assertIn('pull_request:\n', events)
         self.assertIn('workflow_dispatch:', events)
         self.assertIn(
