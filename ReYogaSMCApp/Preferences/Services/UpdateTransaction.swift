@@ -313,6 +313,8 @@ enum UpdateTransaction {
 
         func save(_ state: State) throws {
             try JSONEncoder().encode(state).write(to: journal, options: .atomic)
+            // The installer runs under umask 077; the app reads the journal as the user to offer recovery.
+            try manager.setAttributes([.posixPermissions: 0o644], ofItemAtPath: journal.path)
             let file = try FileHandle(forWritingTo: journal)
             defer { try? file.close() }
             try file.synchronize()
@@ -368,13 +370,16 @@ enum UpdateTransaction {
 
         if manager.fileExists(atPath: journal.path) {
             var previous = try readState(journal, requireRoot: geteuid() == 0)
+            // A finished update has nothing left to recover, so a later manual change or another EFI
+            // partition only makes its journal stale; this update backs up the installed pair again.
+            let settled = !rollback && ["installed", "restored"].contains(previous.phase)
 
-            guard previous.partition == partition
+            guard settled || previous.partition == partition
             else {
                 throw SupportError.message("Select the partition used for the pending update.")
             }
 
-            guard previous.driverName == installedDriver.lastPathComponent else {
+            guard settled || previous.driverName == installedDriver.lastPathComponent else {
                 throw SupportError.message("The recovery configuration no longer matches the backup.")
             }
 
@@ -386,17 +391,10 @@ enum UpdateTransaction {
 
                 try manager.removeItem(at: stateFolder)
             } else {
-                if rollback || !["installed", "restored"].contains(previous.phase) {
+                if !settled {
                     try restore(&previous)
 
                     return
-                }
-
-                let expectedApp = previous.phase == "installed" ? previous.appHash : previous.oldAppHash
-                let expectedDriver = previous.phase == "installed" ? previous.driverHash : previous.oldDriverHash
-
-                guard try digest(installedApp) == expectedApp, try digest(installedDriver) == expectedDriver else {
-                    throw SupportError.message("The installation changed during update preparation.")
                 }
 
                 let archive = stateFolder.deletingLastPathComponent().appendingPathComponent(

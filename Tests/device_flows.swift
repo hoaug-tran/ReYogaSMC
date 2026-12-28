@@ -293,6 +293,8 @@ final class HardwareManager {
     var lastControlSnapshot: NSDictionary = [:]
     var restoringControls: [(String, SavedControlValue)] = []
     var deferredRestoreControls: [String: SavedControlValue] = [:]
+    var choicesBeforeIdentity: [(String, SavedControlValue)] = []
+    var profileMatchPending = false
     private var queuedControls: [QueuedControl] = []
     var pendingFanChecks: [Int: (target: Int, deadline: Date)] = [:]
     var lastSampleSequence = -1, lastSampleDate = Date.distantPast

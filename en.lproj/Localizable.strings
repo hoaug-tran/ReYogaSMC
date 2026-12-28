@@ -299,9 +299,8 @@
 "Current %d W - Range %d-%d W - Step %d W" = "Current %d W - Range %d-%d W - Step %d W";
 "Cycle count" = "Cycle count";
 "DSDT OEM vendor is not LENOVO; generic interfaces remain available" = "DSDT OEM vendor is not LENOVO; generic interfaces remain available";
-"DSDT checksum is invalid" = "DSDT checksum is invalid";
 "DSDT header or length is invalid" = "DSDT header or length is invalid";
-"DSDT length or checksum is invalid" = "DSDT length or checksum is invalid";
+"DSDT length is invalid" = "DSDT length is invalid";
 "DSDT source exceeds the supported size" = "DSDT source exceeds the supported size";
 "DSDT unavailable (0x%08x)" = "DSDT unavailable (0x%08x)";
 "DSDT unavailable or outside the validated size range" = "DSDT unavailable or outside the validated size range";
@@ -716,7 +715,7 @@
 "ACPI scope nesting exceeds the analysis limit" = "ACPI scope nesting exceeds the analysis limit";
 "ACPI source exceeds 16 MiB" = "ACPI source exceeds 16 MiB";
 "ACPI table capture is empty or exceeds the analysis limit" = "ACPI table capture is empty or exceeds the analysis limit";
-"ACPI table length or checksum is invalid" = "ACPI table length or checksum is invalid";
+"ACPI table length is invalid" = "ACPI table length is invalid";
 "ACPI token count exceeds the analysis limit" = "ACPI token count exceeds the analysis limit";
 "All ThinkPad helpers already exist; no SSDT is needed. Export diagnostics if fan access still fails." = "All ThinkPad helpers already exist; no SSDT is needed. Export diagnostics if fan access still fails.";
 "Combined ACPI source exceeds the analysis limit" = "Combined ACPI source exceeds the analysis limit";
@@ -765,6 +764,8 @@
 "The driver connection is unavailable. Reconnect before starting Custom Curve." = "The driver connection is unavailable. Reconnect before starting Custom Curve.";
 "Fan controls are disabled by saved app preferences." = "Fan controls are disabled by saved app preferences.";
 "Reconnect the driver to initialize fan controls." = "Reconnect the driver to initialize fan controls.";
+"Settings are not kept after a restart: the driver reports no hardware identity." = "Settings are not kept after a restart: the driver reports no hardware identity.";
+"The firmware offers no control for this fan." = "The firmware offers no control for this fan.";
 "Open Diagnostics" = "Open Diagnostics";
 "Curve stopped: CPU temperature updates timed out." = "Curve stopped: CPU temperature updates timed out.";
 "Curve stopped: fan status or CPU temperature is unavailable." = "Curve stopped: fan status or CPU temperature is unavailable.";
@@ -1060,6 +1061,7 @@
 "The driver update identity is invalid." = "The driver update identity is invalid.";
 "The installer selection does not match this package." = "The installer selection does not match this package.";
 "The update is not newer than the installed application." = "The update is not newer than the installed application.";
+"The installation was not confirmed." = "The installation was not confirmed.";
 "Invalid installer operation." = "Invalid installer operation.";
 "Invalid recovery driver path." = "Invalid recovery driver path.";
 "The recovery configuration no longer matches the backup." = "The recovery configuration no longer matches the backup.";

@@ -93,11 +93,10 @@ class HardwareSupportTests(unittest.TestCase):
                 tables.mkdir()
                 report = {'errors': [], 'excluded_tables': [], 'acpi': []}
                 inputs = support.collect_tables(args, tables, report)
-                sources, combined, hashes = support.analyze_tables([], tables, report)
+                sources, combined = support.analyze_tables([], tables, report)
             self.assertEqual(len(inputs), 1)
             self.assertEqual(sources, inputs)
             self.assertEqual(combined, source.read_text(encoding='utf-8'))
-            self.assertEqual(hashes, [])
             self.assertEqual(report['acpi'][0]['normalized_sha256'], support.normalized_hash(combined))
             output.mkdir()
             sentinel = output / 'keep.txt'
@@ -296,12 +295,12 @@ class HardwareSupportTests(unittest.TestCase):
     def test_unknown_device_and_bad_compiler_still_export_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            # Minimal checksum-valid DSDT with a firmware identity that is not supported.
+            # Minimal DSDT with a firmware identity that is not supported; its checksum is deliberately wrong.
             table = bytearray(36)
             table[:4] = b'DSDT'
             table[4:8] = (36).to_bytes(4, 'little')
             table[8] = 2
-            table[9] = (-sum(table)) % 256
+            table[9] = (1 - sum(table)) % 256
             input_file = root / 'DSDT.aml'
             input_file.write_bytes(table)
             output = root / 'report'
@@ -325,6 +324,7 @@ class HardwareSupportTests(unittest.TestCase):
             report = json.loads((output / 'report.json').read_text(encoding='utf-8'))
             self.assertEqual(report['generation']['status'], 'unmatched')
             self.assertEqual(report['acpi'][0]['sha256'], hashlib.sha256(table).hexdigest())
+            self.assertTrue(report['acpi'][0]['valid_header'])
             self.assertTrue(report['errors'])
             self.assertTrue(output.with_suffix('.zip').is_file())
             self.assertFalse(list(output.glob('SSDT-*.dsl')))

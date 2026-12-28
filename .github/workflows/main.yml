@@ -1,7 +1,8 @@
 name: CI
 on:
+  # Other branches are checked by their pull request, so a commit on a branch with an open pull request runs once.
   push:
-    branches: [main, develop]
+    branches: [main]
     tags: ['v*']
   pull_request:
   workflow_dispatch:

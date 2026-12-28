@@ -40,7 +40,7 @@ OpenCore replaces the firmware product name with a Mac model, so the app may onl
 2. Add `0x08` to the current value. The OpenCore default `0x06` becomes `0x0E`. Editors that show plain numbers, such as ProperTree, display this as `6` and `14`. Leave the value unchanged if it already includes `0x08` (`0x08` to `0x0F`, or `8` to `15`).
 3. Save, restart, and check that the full model name appears on Overview.
 
-Bit `0x08` makes OpenCore publish the original vendor, product and board names as NVRAM variables (`oem-vendor`, `oem-product`, `oem-board`). It does not change the Mac model or serial number that macOS uses, and it does not enable any hardware control.
+Bit `0x08` makes OpenCore publish the original vendor, product and board names as NVRAM variables (`oem-vendor`, `oem-product`, `oem-board`). It does not change the Mac model or serial number that macOS uses, and it does not enable any hardware control. Saved settings do not need it: they are tied to the driver and the DSDT OEM table ID.
 
 ## Diagnostics export and live log
 
@@ -61,7 +61,7 @@ The export also includes the newest 4 kernel panic and ReYogaSMC crash reports f
 Every command runs with fixed arguments, timeouts (15 s unprivileged, 180 s privileged), and stream caps (4 MiB / 8 MiB), recorded in `collection-manifest.plist`.
 
 > [!NOTE]
-> Before packaging, the app masks serial identifiers, recognized credentials, network hardware (MAC) addresses and Wi-Fi network names in structured reports, historical app logs and command output. Password/API-key/token fields and private-key blocks are redacted; discovered identifiers are also masked when echoed elsewhere. Diagnostic paths, boot arguments, firmware IDs and ACPI remain available. Sensitive AML string payloads are masked only in the exported copy, preserving table length and updating its checksum. Original local files stay unchanged. Redaction failure prevents export from replacing an existing archive. Review unfamiliar free-form content before posting; an unlabeled arbitrary string cannot always be identified as a secret.
+> Before packaging, the app masks serial identifiers, recognized credentials, network hardware (MAC) addresses, Wi-Fi network names and the account name in `/Users/` paths in structured reports, historical app logs and command output. Password/API-key/token fields and private-key blocks are redacted; discovered identifiers are also masked when echoed elsewhere. Diagnostic paths, boot arguments, firmware IDs and ACPI remain available. Sensitive AML string payloads are masked only in the exported copy, preserving table length and updating its checksum. Original local files stay unchanged. Redaction failure prevents export from replacing an existing archive. Review unfamiliar free-form content before posting; an unlabeled arbitrary string cannot always be identified as a secret.
 
 Enable **Show live log** in Diagnostics to inspect up to the last 100 app events (64 KiB cap), refreshed every second while open. The app keeps two logs: `events.jsonl` for control results and app events, and `telemetry.jsonl` for driver snapshots, sensor samples and RGB transfers. Each rotates on its own, and the export includes both. Turn on **Detailed logging** in Settings to record driver snapshots; after the first complete one, later snapshots contain only the values that changed.
 

@@ -281,9 +281,8 @@
 "Current %d W - Range %d-%d W - Step %d W" = "当前 %d W - 范围 %d-%d W - 步进 %d W";
 "Cycle count" = "循环次数";
 "DSDT OEM vendor is not LENOVO; generic interfaces remain available" = "DSDT OEM 厂商不是 LENOVO，通用接口仍可用";
-"DSDT checksum is invalid" = "DSDT 校验和无效";
 "DSDT header or length is invalid" = "DSDT 头部或长度无效";
-"DSDT length or checksum is invalid" = "DSDT 长度或校验和无效";
+"DSDT length is invalid" = "DSDT 长度无效";
 "DSDT source exceeds the supported size" = "DSDT 源文件超过支持的大小";
 "DSDT unavailable (0x%08x)" = "DSDT 不可用（0x%08x）";
 "DSDT unavailable or outside the validated size range" = "DSDT 不可用或超出已验证的大小范围";
@@ -670,7 +669,7 @@
 "ACPI scope nesting exceeds the analysis limit" = "ACPI 作用域嵌套超过分析上限";
 "ACPI source exceeds 16 MiB" = "ACPI 源文件超过 16 MiB";
 "ACPI table capture is empty or exceeds the analysis limit" = "ACPI 表采集为空或超过分析上限";
-"ACPI table length or checksum is invalid" = "ACPI 表长度或校验和无效";
+"ACPI table length is invalid" = "ACPI 表长度无效";
 "ACPI token count exceeds the analysis limit" = "ACPI 词法单元数量超过分析上限";
 "All ThinkPad helpers already exist; no SSDT is needed. Export diagnostics if fan access still fails." = "所有 ThinkPad 辅助方法均已存在，无需 SSDT。如果风扇访问仍失败，请导出诊断。";
 "Combined ACPI source exceeds the analysis limit" = "合并的 ACPI 源文件超过分析上限";
@@ -718,6 +717,8 @@
 "The driver connection is unavailable. Reconnect before starting Custom Curve." = "驱动连接不可用。启动自定义曲线前请重新连接。";
 "Fan controls are disabled by saved app preferences." = "保存的应用偏好设置禁用了风扇控制。";
 "Reconnect the driver to initialize fan controls." = "请重新连接驱动以初始化风扇控制。";
+"Settings are not kept after a restart: the driver reports no hardware identity." = "重启后设置不会保留：驱动程序未报告硬件标识。";
+"The firmware offers no control for this fan." = "固件不提供此风扇的控制。";
 "Open Diagnostics" = "打开诊断";
 "Curve stopped: CPU temperature updates timed out." = "曲线已停止：CPU 温度更新超时。";
 "Curve stopped: fan status or CPU temperature is unavailable." = "曲线已停止：风扇状态或 CPU 温度不可用。";
@@ -999,6 +1000,7 @@
 "The driver update identity is invalid." = "驱动更新标识无效。";
 "The installer selection does not match this package." = "安装程序选择与此安装包不匹配。";
 "The update is not newer than the installed application." = "更新版本不高于已安装的应用版本。";
+"The installation was not confirmed." = "安装未获确认。";
 "Invalid installer operation." = "安装程序操作无效。";
 "Invalid recovery driver path." = "恢复驱动路径无效。";
 "The recovery configuration no longer matches the backup." = "恢复配置不再与备份匹配。";

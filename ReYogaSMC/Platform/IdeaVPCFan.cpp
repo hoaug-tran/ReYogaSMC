@@ -1031,8 +1031,12 @@ bool IdeaVPC::restoreFanCurve() {
     ecRowTable = false;
     publishRunningLevel(0);
 
-    if (fanCurveReturned())
+    if (fanCurveReturned()) {
+        // A ramp restore that failed earlier is retried, so a shutdown does not leave the driver's ramp in EC RAM.
+        restoreECRamp();
+
         return true;
+    }
     const UInt8 automatic[2] = {0, 0};
 
     if (commitFanCurve(automatic) && fanCurveReturned()) {
@@ -1125,8 +1129,12 @@ IOReturn IdeaVPC::accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3
     UInt32 rpm = 0;
     const IOReturn status = readPlatformFanRPM(fan, rpm, nullptr);
 
-    if (status != kIOReturnSuccess)
-        return status;
+    // A level the firmware already accepted is still reported; only the tachometer reading is missing.
+    if (status != kIOReturnSuccess) {
+        if (request == ReYogaControl::kThinkFanQueryRPM)
+            return status;
+        rpm = ReYogaControl::kThinkFanRPMUnavailable;
+    }
     output[0] = static_cast<UInt8>(rpm & 0xff);
     output[1] = static_cast<UInt8>(rpm >> 8);
     output[2] = fanCurveLevel[fan] ? fanCurveLevel[fan] : static_cast<UInt8>(ReYogaControl::kThinkFanLevelAuto);

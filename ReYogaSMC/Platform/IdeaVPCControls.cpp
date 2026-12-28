@@ -97,6 +97,29 @@ void IdeaVPC::setPropertiesGated(OSObject *props) {
                     continue;
                 }
 
+                // read_ec_data sends the command as is; a write command would write whatever VDAT holds.
+                switch (value->unsigned32BitValue()) {
+                case VPCCMD_R_VPC1:
+                case VPCCMD_R_BL_MAX:
+                case VPCCMD_R_BL:
+                case VPCCMD_R_WIFI:
+                case VPCCMD_R_BT:
+                case VPCCMD_R_BL_POWER:
+                case VPCCMD_R_NOVO:
+                case VPCCMD_R_VPC2:
+                case VPCCMD_R_TOUCHPAD:
+                case VPCCMD_R_CAMERA:
+                case VPCCMD_R_3G:
+                case VPCCMD_R_ODD:
+                case VPCCMD_R_RF:
+                case VPCCMD_R_FAN:
+                case VPCCMD_R_SPECIAL_BUTTONS:
+                    break;
+                default:
+                    AlwaysLog("%s 0x%x is not a VPC read command", readECPrompt, value->unsigned32BitValue());
+                    continue;
+                }
+
                 UInt32 result;
                 UInt32 retries = 0;
 

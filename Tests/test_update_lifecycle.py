@@ -214,3 +214,30 @@ print("PASS installer mount ownership and original errors")
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_installer_replaces_a_pre_release_with_its_stable_release_only(self):
+        source = (ROOT / 'ReYogaSMCUpdateInstaller/main.swift').read_text(encoding='utf-8')
+        fixture = 'import Foundation\n' + function(source, 'func packageReplaces(') + r'''
+func replaces(_ version: String, _ tag: String, over installed: String, _ installedTag: String) -> Bool {
+    packageReplaces(version: version, prerelease: tag, installedVersion: installed, installedPrerelease: installedTag)
+}
+precondition(replaces("2.2.3", "", over: "2.2.2", ""))
+precondition(replaces("2.2.10", "", over: "2.2.9", ""))
+precondition(replaces("2.2.3", "", over: "2.2.3", "beta.2"))
+precondition(!replaces("2.2.3", "", over: "2.2.3", ""))
+precondition(!replaces("2.2.3", "beta.3", over: "2.2.3", "beta.2"))
+precondition(!replaces("2.2.3", "beta.1", over: "2.2.3", ""))
+precondition(!replaces("2.2.2", "", over: "2.2.3", "beta.1"))
+print("PASS installer version order")
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory)
+            main = path / 'main.swift'
+            executable = path / 'installer-version'
+            main.write_text(fixture, encoding='utf-8')
+            build = subprocess.run(
+                ['swiftc', str(main), '-o', str(executable)], capture_output=True, text=True, timeout=60
+            )
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

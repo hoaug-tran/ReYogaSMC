@@ -25,9 +25,10 @@ class WindowsSupportTests(unittest.TestCase):
     def test_only_valid_support_tables_are_accepted(self):
         self.assertTrue(module.table_valid(self.table()))
         self.assertFalse(module.table_valid(self.table(b'MSDM')))
+        # A wrong checksum is accepted: BIOS updates and patched tables change it.
         damaged = bytearray(self.table())
         damaged[-1] ^= 1
-        self.assertFalse(module.table_valid(bytes(damaged)))
+        self.assertTrue(module.table_valid(bytes(damaged)))
         self.assertFalse(module.table_valid(self.table()[:-1]))
 
     def test_powershell_failure_is_not_an_empty_success(self):

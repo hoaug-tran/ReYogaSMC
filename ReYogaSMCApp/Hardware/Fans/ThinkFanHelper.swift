@@ -87,6 +87,9 @@ struct ThinkFanCurvePoint: Codable, Equatable {
 }
 
 struct ThinkFanCurvePolicy {
+    /// IdeaVPC::fanCurveBackendName for the WMI Other Mode fan target, which sets fan 1 only.
+    static let otherModeTargetBackend = "WMI Other Mode"
+
     static func supported(_ properties: NSDictionary) -> Bool {
         unavailableReason(properties) == nil
     }
@@ -102,6 +105,10 @@ struct ThinkFanCurvePolicy {
         }
 
         return curve["Available"] as? Bool == true
+    }
+
+    static func customFanCurveBackend(_ properties: NSDictionary) -> String? {
+        ((properties["FeatureStatus"] as? NSDictionary)?["CustomFanCurve"] as? NSDictionary)?["Backend"] as? String
     }
 
     static func unavailableReason(_ properties: NSDictionary) -> String? {
@@ -403,6 +410,8 @@ class ThinkFanHelper: ObservableObject {
     @Published var curvePoints = ThinkFanCurvePolicy.defaults
     @Published var pendingCurveResume = false
     var resumeCurveAfterWake = false
+    /// The curve the driver last accepted, for a resume when no hardware identity gives it a storage key.
+    private var acceptedCurveWithoutStorage: [ThinkFanCurvePoint]?
     private(set) var resumeRequestedTime: TimeInterval = 0
     private var curvePolicy = ThinkFanCurvePolicy()
     private var curveSampleTime: TimeInterval = 0
@@ -678,6 +687,7 @@ class ThinkFanHelper: ObservableObject {
 
         stopCurve(reason: .hardwareIdentityChanged)
         curveStorageKey = key
+        acceptedCurveWithoutStorage = nil
         curvePoints = ThinkFanCurvePolicy.defaults
         curvePoints = savedCurveDraft
     }
@@ -862,7 +872,9 @@ class ThinkFanHelper: ObservableObject {
             lastCurveTarget = nil
             lastCurveRequest = nil
             curveWriteTime = 0
-            startCurve(temperature: temperature, supported: supported)
+            // The points are the profile's saved draft or its fallback; saving a fallback would hide later
+            // firmware curve updates for this profile.
+            startCurve(temperature: temperature, supported: supported, saveDraft: false)
             isProfileTransitioning = false
         }
     }
@@ -912,7 +924,11 @@ class ThinkFanHelper: ObservableObject {
     var appliedCurve: [ThinkFanCurvePoint] {
         let key = (currentPowerProfile > 0 ? profileKey(currentPowerProfile) : nil) ?? curveStorageKey
 
-        guard let key = key, let data = defaults.data(forKey: key + ".Applied"), data.count <= 4096,
+        guard let key = key else {
+            return acceptedCurveWithoutStorage ?? savedCurveDraft
+        }
+
+        guard let data = defaults.data(forKey: key + ".Applied"), data.count <= 4096,
               let points = try? JSONDecoder().decode([ThinkFanCurvePoint].self, from: data),
               ThinkFanCurvePolicy.valid(points) else {
             return savedCurveDraft
@@ -1128,8 +1144,12 @@ class ThinkFanHelper: ObservableObject {
             return
         }
 
-        if lastCurveTarget == nil, let key = storageKey, let data = try? JSONEncoder().encode(points) {
-            defaults.set(data, forKey: key + ".Applied")
+        if lastCurveTarget == nil {
+            if let key = storageKey, let data = try? JSONEncoder().encode(points) {
+                defaults.set(data, forKey: key + ".Applied")
+            } else if storageKey == nil {
+                acceptedCurveWithoutStorage = points
+            }
         }
 
         if lastCurveTarget == nil {

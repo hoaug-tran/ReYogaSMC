@@ -154,6 +154,16 @@ for failure in ["", "staging-driver", "replacing-driver", "verified-driver", "st
         } catch {}
         check(try UpdateTransaction.digest(installed) == oldApp)
         check(try UpdateTransaction.digest(installedDriver) == oldDriver)
+        // The app reads the journal as the user, so it stays readable whatever the installer umask is.
+        let mode = try manager.attributesOfItem(atPath: state.appendingPathComponent("state.json").path)[.posixPermissions]
+        check((mode as? NSNumber)?.intValue == 0o644)
+        // A settled journal does not block a later update after a manual change or on another partition.
+        try Data("manual-app".utf8).write(to: installed.appendingPathComponent("data"))
+        let manualApp = try UpdateTransaction.digest(installed)
+        try UpdateTransaction.apply(payload: payload, app: app, driver: driver, installedApp: installed, installedDriver: installedDriver, stateFolder: state, partition: "other")
+        check(try UpdateTransaction.digest(installed) == payload.appHash)
+        try UpdateTransaction.apply(payload: payload, app: app, driver: driver, installedApp: installed, installedDriver: installedDriver, stateFolder: state, partition: "other", rollback: true)
+        check(try UpdateTransaction.digest(installed) == manualApp)
     }
     try manager.createSymbolicLink(at: app.appendingPathComponent("escape"), withDestinationURL: root)
     do { _ = try UpdateTransaction.digest(app); fatalError("Symlink accepted") } catch {}

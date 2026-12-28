@@ -94,8 +94,9 @@ struct ThinkPadACPI {
 
         let length = (0 ..< 4).reduce(UInt32(0)) { $0 | UInt32(bytes[4 + $1]) << (8 * $1) }
 
-        guard Int(length) == bytes.count, bytes.reduce(UInt8(0), { $0 &+ $1 }) == 0 else {
-            throw SupportError.message("ACPI table length or checksum is invalid")
+        // The checksum is not checked: patched or updated firmware tables may carry any value.
+        guard Int(length) == bytes.count else {
+            throw SupportError.message("ACPI table length is invalid")
         }
     }
 

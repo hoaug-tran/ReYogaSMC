@@ -546,17 +546,13 @@ def disassemble_tables(args, binaries, tables, report):
     return iasl
 
 
-# Record AML header/checksum evidence and bounded DSL declaration analysis.
-# The combined DSL limit is 16 MiB; return sources, combined text and valid DSDT hashes.
+# Record AML header evidence and bounded DSL declaration analysis; the table checksum is not required.
+# The combined DSL limit is 16 MiB; return sources and combined text.
 def analyze_tables(binaries, tables, report):
-    aml_hashes = []
     for path in binaries:
         data = path.read_bytes()
-        valid = len(data) >= 36 and int.from_bytes(data[4:8], 'little') == len(data) and sum(data) % 256 == 0
-        item = {'file': path.name, 'sha256': hashlib.sha256(data).hexdigest(), 'valid_header_checksum': valid}
-        if valid and data[:4] == b'DSDT':
-            aml_hashes.append(item['sha256'])
-        report['acpi'].append(item)
+        valid = len(data) >= 36 and int.from_bytes(data[4:8], 'little') == len(data)
+        report['acpi'].append({'file': path.name, 'sha256': hashlib.sha256(data).hexdigest(), 'valid_header': valid})
     sources = sorted(p for p in tables.iterdir() if p.suffix.lower() == '.dsl')
     combined_parts = []
     combined_size = 0
@@ -570,7 +566,7 @@ def analyze_tables(binaries, tables, report):
         )
         combined_parts.append(source)
     combined = '\n'.join(combined_parts)
-    return sources, combined, aml_hashes
+    return sources, combined
 
 
 # Try combined declaration evidence first, then each source independently.
@@ -796,7 +792,7 @@ def main(argv=None):
     inputs = collect_tables(args, tables, report)
     binaries = [path for path in inputs if path.suffix.lower() != '.dsl']
     iasl = disassemble_tables(args, binaries, tables, report)
-    sources, combined, _ = analyze_tables(binaries, tables, report)
+    sources, combined = analyze_tables(binaries, tables, report)
     profile = select_bridge_profile(combined, sources)
     iasl = export_bridge(args, profile, output, iasl, report)
     report['ec'] = ec_reader.collect(output, combined, args.ec_read, args.offline)

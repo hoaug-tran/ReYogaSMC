@@ -19,6 +19,8 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var smbiosModel: String = ""
     @Published public private(set) var modelSource: String = "SMBIOS"
     @Published public private(set) var modelWarning: String = ""
+    /// The driver finished matching but reported nothing that identifies this machine, so settings cannot be saved.
+    @Published public private(set) var settingsIdentityUnavailable = false
     /// The exact model is unknown and OpenCore does not publish the firmware product names yet.
     @Published public private(set) var modelNeedsOEMNames = false
     @Published public private(set) var cpuBrand: String = ""
@@ -301,6 +303,9 @@ public final class HardwareManager: ObservableObject {
                 fanFullSpeedProfiles = nil
                 isFanFullSpeedOn = false
                 preferenceIdentity = ""
+                settingsIdentityUnavailable = false
+                profileMatchPending = false
+                choicesBeforeIdentity.removeAll()
                 modelName = detectedIdentity.name
                 modelSource = detectedIdentity.source
                 modelWarning = ""
@@ -339,6 +344,9 @@ public final class HardwareManager: ObservableObject {
     private var restoredPreferenceIdentity: String? = nil
     private var restoringControls: [(String, SavedControlValue)] = []
     private var deferredRestoreControls: [String: SavedControlValue] = [:]
+    /// Choices made while the driver still matches a profile, saved in order once the identity is known.
+    private var choicesBeforeIdentity: [(String, SavedControlValue)] = []
+    private var profileMatchPending = false
     private var pendingFanChecks: [Int: (target: Int, deadline: Date)] = [:]
     @Published public private(set) var isApplying = false
     @Published public private(set) var applyingControl: String?
@@ -568,7 +576,9 @@ extension HardwareManager {
 
             self.fanHelper?.checkCurveFreshness()
             self.fanHelper2?.checkCurveFreshness()
-            let curveActive = self.fanHelper?.curveEnabled == true || self.fanHelper2?.curveEnabled == true
+            // A curve waiting to resume needs a fresh sample before its timeout, even from a login launch.
+            let curveActive = [self.fanHelper, self.fanHelper2]
+                .contains { $0?.curveEnabled == true || $0?.pendingCurveResume == true }
             self.holdCurveActivity(curveActive)
             let visible = self.isControlsWindowVisible()
 
@@ -991,11 +1001,13 @@ extension HardwareManager {
         let dualFan = declaredDualFan ?? (number("Fan number") >= 0 ?
             number("Fan number") >= 2 : HardwareSnapshot.fanRPM(props["Fan2RPM"]) >= 0)
         publish(\.hasDualFan, dualFan)
-        // IdeaVPC publishes "Dual fan" only for a backend with a level per fan.
+        // IdeaVPC publishes "Dual fan" only for a backend with a level per fan. Without it, a fan table drives both
+        // fans with one level, while WMI Other Mode targets only fan 1.
         publish(
             \.fanCurveCoversAllFans,
             providerClass == "IdeaVPC" && dualFan && declaredDualFan != true &&
-                ThinkFanCurvePolicy.hasCustomFanCurveCapability(props)
+                ThinkFanCurvePolicy.hasCustomFanCurveCapability(props) &&
+                ThinkFanCurvePolicy.customFanCurveBackend(props) != ThinkFanCurvePolicy.otherModeTargetBackend
         )
 
         if thinkFanTelemetrySupported {
@@ -1198,14 +1210,24 @@ extension HardwareManager {
             return
         }
 
-        let isDeferred = (props["ProfileMatchStage"] as? String) == "identity_unavailable"
-        // Defer restore until driver finishes deferred identity matching (e.g. PCI dGPU lookup)
-        guard !isDeferred else {
+        // Wait while the driver still retries a late PCI match (e.g. dGPU lookup). A Mac SMBIOS keeps the stage at
+        // identity_unavailable after the retries end, and settings must still restore then.
+        profileMatchPending = props["ProfileMatchPending"] as? Bool == true
+
+        guard !profileMatchPending else {
             return
         }
 
         let newIdentity = HardwareSnapshot.preferenceIdentity(props)
+
+        // Earlier settings move before the fan curve refresh or a restore reads the current identity.
+        if newIdentity != preferenceIdentity, !newIdentity.isEmpty,
+           let earlier = HardwareSnapshot.earlierPreferenceIdentity(props) {
+            SavedHardwareSettings.adoptEarlierSettings(from: earlier, to: newIdentity, defaults: UserDefaults.standard)
+        }
+
         preferenceIdentity = newIdentity
+        publish(\.settingsIdentityUnavailable, newIdentity.isEmpty)
 
         guard !newIdentity.isEmpty, !sampleIsStale else {
             return
@@ -1223,6 +1245,13 @@ extension HardwareManager {
                 hardwareQueue.async { _ = sendBoolean("DetailedTelemetry", self.detailedLogging, handle)
                     IOObjectRelease(handle)
                 }
+            }
+
+            if !choicesBeforeIdentity.isEmpty {
+                var early = loadHardwareSettings()
+                choicesBeforeIdentity.forEach { early.record($0.0, value: $0.1) }
+                storeHardwareSettings(early)
+                choicesBeforeIdentity.removeAll()
             }
 
             let saved = loadHardwareSettings()
@@ -1318,7 +1347,11 @@ extension HardwareManager {
         publish(\.profileMatchState, (props["ProfileMatchState"] as? String) ?? "Not reported")
         publish(\.firmwareProfileID, (props["HardwareProfile"] as? String) ?? "")
         featurePollingSupported = props["FeaturePollingVersion"] as? Int == 1
-        publish(\.thinkFanProtocolVersion, (props["ThinkFanProtocolVersion"] as? Int) ?? 0)
+        // Fan helpers start after profile matching, so their saved mode and curve use the final identity.
+        publish(
+            \.thinkFanProtocolVersion,
+            props["ProfileMatchPending"] as? Bool == true ? 0 : (props["ThinkFanProtocolVersion"] as? Int) ?? 0
+        )
         publish(
             \.thinkFanTelemetrySupported,
             providerClass == "ThinkVPC" && props["ThinkFanTelemetryVersion"] as? Int == 1 && props[
@@ -1566,20 +1599,33 @@ extension HardwareManager {
     }
 
     private func saveHardwareSetting(_ key: String, target: Int, boolean: Bool) {
-        guard !preferenceIdentity.isEmpty,
-              !["BatteryIndex", "InhibitCharge", "ForceDischarge"].contains(key),
-              !key.hasPrefix("Charge") else {
+        guard !["BatteryIndex", "InhibitCharge", "ForceDischarge"].contains(key), !key.hasPrefix("Charge") else {
             return
         }
 
-        var saved = loadHardwareSettings()
-        saved.record(key, value: SavedControlValue(
+        let value = SavedControlValue(
             value: target,
             boolean: boolean,
             powerProfile: key == "CPUBoostPower" || key == "CPUSustainedPower" ||
                 key.contains("TargetRPM") ? powerProfile : nil
-        ))
+        )
 
+        guard !preferenceIdentity.isEmpty else {
+            // Kept so the restore that follows profile matching does not undo this choice.
+            if profileMatchPending {
+                choicesBeforeIdentity.append((key, value))
+            } else {
+                ReYogaDiagnostics.shared.record(
+                    "preference_save_skipped",
+                    ["property": key, "reason": "Hardware identity unavailable"]
+                )
+            }
+
+            return
+        }
+
+        var saved = loadHardwareSettings()
+        saved.record(key, value: value)
         storeHardwareSettings(saved)
     }
 
@@ -2226,14 +2272,18 @@ extension HardwareManager {
                 hasRGBHardware = HardwareProfiles.hasRGBHardware(profileID: profile)
             }
 
-            // ThinkPad fixtures review one card per fan; IdeaVPC table backends review the shared card.
-            if providerClass == "ThinkVPC" || fanCurveCoversAllFans {
+            // ThinkPad fixtures review one card per fan; IdeaVPC table backends review the shared card, and a
+            // WMI Other Mode target reviews fan 1 with fan 2 read-only.
+            let mainFanOnly = review["MainFanControlOnly"] as? Bool == true
+
+            if providerClass == "ThinkVPC" || fanCurveCoversAllFans || mainFanOnly {
                 let main = ThinkFanHelper(connection: 0, isMainFan: true)
                 let secondary = ThinkFanHelper(connection: 0, isMainFan: false)
                 let curve = review["ThinkCurve"] as? Bool == true
                 main.loadUIReview(rpm: fan1RPM, curve: curve, powerProfile: powerProfile)
                 secondary.loadUIReview(rpm: fan2RPM, curve: curve, powerProfile: powerProfile)
-                installFanHelpers(main, secondary: hasDualFan && !fanCurveCoversAllFans ? secondary : nil)
+                let perFanCards = hasDualFan && !fanCurveCoversAllFans && !mainFanOnly
+                installFanHelpers(main, secondary: perFanCards ? secondary : nil)
             }
 
             rgbMode = review["RGBMode"] as? String ?? "Factory"
@@ -2288,6 +2338,7 @@ extension HardwareManager {
             isConnected = false
             driverState = .missing
             driverMessage = "Firmware driver unavailable. Independent battery, SMC and USB RGB functions remain accessible."
+            settingsIdentityUnavailable = false
             featureStatus = [:]
             hasDualFan = false
             fanCurveCoversAllFans = false

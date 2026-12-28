@@ -112,6 +112,25 @@ IOReturn IdeaWMIYoga::setPowerState(unsigned long powerStateOrdinal, IOService *
     if (super::setPowerState(powerStateOrdinal, whatDevice) != kIOPMAckImplied)
         return kIOReturnInvalid;
 
+    if (!commandGate)
+        return kIOPMAckImplied;
+
+    // Posture events update YogaMode on commandGate, so sleep and wake decide on the same gate.
+    commandGate->runAction(
+        [](OSObject *owner, void *ordinal, void *, void *, void *) -> IOReturn {
+            static_cast<IdeaWMIYoga *>(owner)->setPowerStateGated(*static_cast<unsigned long *>(ordinal));
+
+            return kIOReturnSuccess;
+        },
+        &powerStateOrdinal);
+
+    return kIOPMAckImplied;
+}
+
+void IdeaWMIYoga::setPowerStateGated(unsigned long powerStateOrdinal) {
+    if (stopping)
+        return;
+
     if (powerStateOrdinal == 0) {
         if (YogaMode != kYogaMode_laptop) {
             DebugLog("Re-enabling top case");
@@ -126,6 +145,4 @@ IOReturn IdeaWMIYoga::setPowerState(unsigned long powerStateOrdinal, IOService *
             setTopCase(false);
         topCaseEnabledForSleep = false;
     }
-
-    return kIOPMAckImplied;
 }

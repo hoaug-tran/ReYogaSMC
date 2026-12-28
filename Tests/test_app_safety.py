@@ -101,7 +101,8 @@ class AppSafetyTests(unittest.TestCase):
         self.assertIn('collectFirmwareIdentity(', body)
         collect_body = function(kernel_sources('ReYogaVPC'), 'bool ReYogaVPC::collectFirmwareIdentity(')
         self.assertIn('FirmwareIdentityConflict', collect_body)
-        self.assertTrue('if (checksum)' in body)
+        self.assertNotIn('checksum +=', body)
+        self.assertNotIn('if (checksum)', body)
         self.assertTrue('if (!candidate)' in body)
 
     def test_native_telemetry_evaluates_leaf_before_full_path(self):
@@ -333,10 +334,36 @@ class AppSafetyTests(unittest.TestCase):
         self.assertNotIn('dispatchMessage', keys)
         self.assertNotIn('evaluate', keys)
 
+    def test_fan_access_stops_with_firmware_and_retries_the_ec_ramp(self):
+        think = function(read('ReYogaSMC/Platform/ThinkVPCFan.cpp'), 'IOReturn ThinkVPC::accessPlatformFan(')
+        self.assertLess(think.index('!self->isFirmwareAwake()'), think.index('accessThinkFanGated('))
+        restore = function(read('ReYogaSMC/Platform/IdeaVPCFan.cpp'), 'bool IdeaVPC::restoreFanCurve(')
+        returned = restore[restore.index('if (fanCurveReturned())') :]
+        self.assertLess(returned.index('restoreECRamp();'), returned.index('return true;'))
+
+    def test_missing_settings_identity_is_shown_after_matching_ends(self):
+        manager = read('ReYogaSMCApp/Hardware/HardwareManager.swift')
+        restore = function(manager, 'private func restoreSavedControlsIfNeeded(')
+        warn = restore.index('publish(\\.settingsIdentityUnavailable, newIdentity.isEmpty)')
+        # While the driver still matches a profile, an empty identity is not a failure yet.
+        self.assertLess(restore.index('guard !profileMatchPending'), warn)
+        overview = read('ReYogaSMCApp/Views/Controls/OverviewPage.swift')
+        self.assertIn('if manager.settingsIdentityUnavailable {', overview)
+
+    def test_legacy_read_ec_sends_only_vpc_read_commands(self):
+        controls = read('ReYogaSMC/Platform/IdeaVPCControls.cpp')
+        branch = controls[controls.index('key->isEqualTo(readECPrompt)') : controls.index('key->isEqualTo(writeECPrompt)')]
+        allowed = branch[: branch.index('default:')]
+        self.assertNotIn('VPCCMD_W_', allowed)
+        self.assertLess(branch.index('default:'), branch.index('read_ec_data('))
+
     def test_yoga_wake_disables_top_case_again_in_tablet_postures(self):
         source = read('ReYogaSMC/WMI/IdeaWMIYoga.cpp')
         power = function(source, 'IOReturn IdeaWMIYoga::setPowerState(')
-        sleep, wake = power.split('} else {', 1)
+        # Posture events run on commandGate, so the sleep and wake decision runs there too.
+        self.assertLess(power.index('commandGate->runAction('), power.index('->setPowerStateGated('))
+        gated = function(source, 'void IdeaWMIYoga::setPowerStateGated(')
+        sleep, wake = gated.split('} else {', 1)
         self.assertLess(sleep.index('setTopCase(true);'), sleep.index('topCaseEnabledForSleep = true;'))
         self.assertIn('updateYogaMode() && topCaseEnabledForSleep && YogaMode != kYogaMode_laptop', wake)
         self.assertLess(wake.index('updateYogaMode()'), wake.index('setTopCase(false);'))
@@ -374,6 +401,8 @@ class AppSafetyTests(unittest.TestCase):
         helper = (ROOT / 'ReYogaSMCApp/Hardware/Fans/ThinkFanHelper.swift').read_text(encoding='utf-8')
         switch = function(helper, 'func switchPowerProfile(')
         self.assertIn('rowTableEntries = []', switch)
+        # The resumed points may be a fallback, which must not become the profile's saved draft.
+        self.assertIn('saveDraft: false', switch)
         learn = function(helper, 'func acceptFirmwareCurve(')
         self.assertIn('firmware.profile == currentPowerProfile', learn.split('rowTableEntries = firmware.entries', 1)[0])
         page = (ROOT / 'ReYogaSMCApp/Views/Controls/CoolingControlsPage.swift').read_text(encoding='utf-8')

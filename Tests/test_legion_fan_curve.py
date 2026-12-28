@@ -854,6 +854,12 @@ int main() {
     assert(target.accessFanCurveGated(1, 4, out) == kIOReturnUnsupported);
     assert(target.accessFanCurveGated(0, 4, out) == kIOReturnSuccess);
     assert(target.mockWMI.fanTarget[0] == 3400 && out[2] == 4 && (out[0] | out[1] << 8) == 2400);
+    // A level the firmware accepted is reported even when the tachometer cannot be read; a query still fails.
+    target.mockEC.ryf0 = 0xFFFF;
+    assert(target.accessFanCurveGated(0, 4, out) == kIOReturnSuccess && out[2] == 4 &&
+           (out[0] | out[1] << 8) == ReYogaControl::kThinkFanRPMUnavailable);
+    assert(target.accessFanCurveGated(0, ReYogaControl::kThinkFanQueryRPM, out) == kIOReturnUnderrun);
+    target.mockEC.ryf0 = 2400;
     assert(target.setControl("Fan1TargetRPM", &validRPM) == kIOReturnBusy && target.wmiFanRestoreMask == 0);
     assert(target.accessFanCurveGated(0, 0x47, out) == kIOReturnSuccess);
     assert(target.mockWMI.fanTarget[0] == 5200 && out[2] == 0x47);

@@ -300,6 +300,31 @@ func testWakeRecoveryLimitAndReset() {
 
 testWakeRecoveryLimitAndReset()
 
+func testWakeResumesTheAcceptedCurveWithoutStorage() {
+    FanFixture.reset()
+    defer { FanFixture.finish() }
+    let fan = ThinkFanHelper(connection: 1, isMainFan: true)
+    fan.acceptSnapshot(ThinkFanReading(["RPM": 2400, "Control": 0x84]))
+    var custom = ThinkFanCurvePolicy.defaults
+    custom[0].temperature = 35
+    fan.curvePoints = custom
+    FanFixture.responses = [(0, [0x60, 0x09, 4], 3)]
+    fan.startCurve(temperature: 45, supported: true)
+    let deadline = Date().addingTimeInterval(2)
+
+    while fan.curveRequestPending && Date() < deadline {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+    }
+
+    precondition(fan.curveEnabled, "Curve did not start")
+    // Sleep stops the curve and returns the fan to BIOS Auto.
+    FanFixture.responses = [(0, [0x60, 0x09, 0x84], 3)]
+    fan.prepareForSleep(savePreference: true)
+    precondition(fan.appliedCurve == custom, "Wake without a hardware identity resumed the default curve")
+}
+
+testWakeResumesTheAcceptedCurveWithoutStorage()
+
 func testProfileDraftOwnership() {
     FanFixture.reset()
     defer { FanFixture.finish() }

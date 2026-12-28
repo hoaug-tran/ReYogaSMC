@@ -266,6 +266,13 @@ The exact model is unknown because OpenCore hides the firmware product name by d
 </details>
 
 <details>
+<summary>Overview says settings are not kept after a restart</summary>
+
+The driver finished matching but reported nothing that identifies the laptop: no hardware profile and no DSDT OEM table ID. Changes still apply, but the app cannot save them for the next boot. Export diagnostics from the Diagnostics page and attach the ZIP to an issue.
+
+</details>
+
+<details>
 <summary>CPU or GPU temperature is missing</summary>
 
 Diagnostics shows which source each sensor uses. When firmware does not report CPU or GPU temperature, add the matching SMC plugin: [SMCProcessor](https://github.com/acidanthera/VirtualSMC) for Intel, [SMCAMDProcessor](https://github.com/trulyspinach/SMCAMDProcessor) for AMD Ryzen or [SMCRadeonSensors](https://github.com/ChefKissInc/SMCRadeonSensors) for AMD GPUs.

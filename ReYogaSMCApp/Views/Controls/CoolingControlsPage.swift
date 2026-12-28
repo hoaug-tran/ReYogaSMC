@@ -177,8 +177,11 @@ private struct ThinkPadFanPanel: View {
                         }
 
                         let disabled = ReYogaConstants.userDefaults.bool(forKey: "DisableFan")
+                        // The main fan has a helper, so this fan is one the firmware gives no control for.
+                        let readOnly = index == 1 && helper(0) != nil
                         Text(localizedMessage(
                             disabled ? "Fan controls are disabled by saved app preferences." :
+                                readOnly ? "The firmware offers no control for this fan." :
                                 manager.thinkFanCurveReason
                                 .isEmpty ? "Reconnect the driver to initialize fan controls." : manager
                                 .thinkFanCurveReason
