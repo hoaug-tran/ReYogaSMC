@@ -31,7 +31,7 @@ void IdeaWMIYoga::processWMI() {
     setProperty("Feature", feature);
 }
 
-void IdeaWMIYoga::updateYogaMode() {
+bool IdeaWMIYoga::updateYogaMode() {
     IOReturn ret;
     OSNumber *in;
     UInt32 value;
@@ -39,7 +39,7 @@ void IdeaWMIYoga::updateYogaMode() {
     in = OSNumber::withNumber(0ULL, 32);
 
     if (in == nullptr)
-        return;
+        return false;
     ret = YWMI->evaluateInteger(extension ? GSENSOR_DATA_WMI_METHOD_EXT : GSENSOR_DATA_WMI_METHOD, 0,
                                 GSENSOR_DATA_WMI_UASGE_MODE, &value, in, true);
     OSSafeReleaseNULL(in);
@@ -48,14 +48,14 @@ void IdeaWMIYoga::updateYogaMode() {
         setProperty("YogaMode", false);
         AlwaysLog(updateFailure, "YogaMode");
 
-        return;
+        return false;
     }
 
     DebugLog("YogaMode: %d", value);
     bool sync = updateTopCase();
 
     if (YogaMode == value && sync)
-        return;
+        return true;
 
     bool clamshellMode = false;
 
@@ -87,11 +87,13 @@ void IdeaWMIYoga::updateYogaMode() {
         AlwaysLog("Unknown yoga mode: %d", value);
         setProperty("YogaMode", value, 32);
 
-        return;
+        return false;
     }
 
     YogaMode = value;
     dispatchMessage(kSMC_YogaEvent, &YogaMode);
+
+    return true;
 }
 
 void IdeaWMIYoga::stop(IOService *provider) {
@@ -114,9 +116,15 @@ IOReturn IdeaWMIYoga::setPowerState(unsigned long powerStateOrdinal, IOService *
         if (YogaMode != kYogaMode_laptop) {
             DebugLog("Re-enabling top case");
             setTopCase(true);
+            topCaseEnabledForSleep = true;
         }
     } else {
-        updateYogaMode();
+        // An unchanged tablet-like posture reads as in sync after sleep enabled the top case, so
+        // updateYogaMode leaves it on. Only a posture read now turns it off again; after a failed read
+        // the keyboard stays on.
+        if (updateYogaMode() && topCaseEnabledForSleep && YogaMode != kYogaMode_laptop)
+            setTopCase(false);
+        topCaseEnabledForSleep = false;
     }
 
     return kIOPMAckImplied;

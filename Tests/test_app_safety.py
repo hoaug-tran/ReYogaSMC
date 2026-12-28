@@ -329,6 +329,18 @@ class AppSafetyTests(unittest.TestCase):
         self.assertNotIn('dispatchMessage', keys)
         self.assertNotIn('evaluate', keys)
 
+    def test_yoga_wake_disables_top_case_again_in_tablet_postures(self):
+        source = read('ReYogaSMC/WMI/IdeaWMIYoga.cpp')
+        power = function(source, 'IOReturn IdeaWMIYoga::setPowerState(')
+        sleep, wake = power.split('} else {', 1)
+        self.assertLess(sleep.index('setTopCase(true);'), sleep.index('topCaseEnabledForSleep = true;'))
+        self.assertIn('updateYogaMode() && topCaseEnabledForSleep && YogaMode != kYogaMode_laptop', wake)
+        self.assertLess(wake.index('updateYogaMode()'), wake.index('setTopCase(false);'))
+        update = function(source, 'bool IdeaWMIYoga::updateYogaMode(')
+        self.assertNotIn('return;', update)
+        self.assertIn('return false;', update)
+        self.assertIn('topCaseEnabledForSleep = false;', wake)
+
     def test_hud_failures_use_a_distinct_symbol(self):
         presenter = read('ReYogaSMCApp/Views/HUD/HardwareFeedbackPresenter.swift')
         self.assertIn('failure == nil ? ReYogaBrand.controlSymbol(key, value: target) : failureSymbol', presenter)

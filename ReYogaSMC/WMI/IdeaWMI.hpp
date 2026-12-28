@@ -229,9 +229,13 @@ class IdeaWMIYoga : public ReYogaWMI {
     UInt32 YogaEvent{0xd0};
     bool extension{false};
     int YogaMode{kYogaMode_laptop};
+    // Sleep enabled the top case in a tablet-like posture; wake disables it again if the posture holds.
+    bool topCaseEnabledForSleep{false};
 
-    /* Read posture and update shared top-case/event state from valid mode only. */
-    void updateYogaMode();
+    /* Read posture and update shared top-case/event state from valid mode only; false when no valid
+     * posture was read.
+     */
+    bool updateYogaMode();
 
     /* Discover this personality interfaces and publish only validated capability state. */
     void processWMI() APPLE_KEXT_OVERRIDE;
