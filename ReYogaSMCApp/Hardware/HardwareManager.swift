@@ -568,7 +568,9 @@ extension HardwareManager {
 
             self.fanHelper?.checkCurveFreshness()
             self.fanHelper2?.checkCurveFreshness()
-            let curveActive = self.fanHelper?.curveEnabled == true || self.fanHelper2?.curveEnabled == true
+            // A curve waiting to resume needs a fresh sample before its timeout, even from a login launch.
+            let curveActive = [self.fanHelper, self.fanHelper2]
+                .contains { $0?.curveEnabled == true || $0?.pendingCurveResume == true }
             self.holdCurveActivity(curveActive)
             let visible = self.isControlsWindowVisible()
 

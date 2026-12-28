@@ -77,6 +77,7 @@ class BootSafetyTests(unittest.TestCase):
         self.assertIn('endActivity(activity)', hold)
         start = function(manager, 'public func startMonitoring(')
         self.assertIn('self.holdCurveActivity(curveActive)', start)
+        self.assertIn('pendingCurveResume == true', start)
         stop = function(manager, 'public func stopMonitoring(')
         self.assertLess(stop.index('stopCurve(reason: .monitoringStopped)'), stop.index('holdCurveActivity(false)'))
 
