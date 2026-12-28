@@ -907,11 +907,17 @@ extension HardwareManager {
             onBatteryProfile: profileOnBattery
         )
 
+        // A change that arrives while profiles cannot be selected, as while telemetry recovers, stays
+        // pending for a later sample instead of being consumed.
+        if target != nil && !(hasPowerProfiles && powerProfilesReady) {
+            return
+        }
+
         if onBattery != nil {
             lastOnBattery = onBattery
         }
 
-        guard let target = target, hasPowerProfiles, powerProfilesReady, target != powerProfile else {
+        guard let target = target, target != powerProfile else {
             return
         }
 

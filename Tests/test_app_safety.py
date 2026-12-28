@@ -345,6 +345,13 @@ class AppSafetyTests(unittest.TestCase):
         self.assertIn('return false;', update)
         self.assertIn('topCaseEnabledForSleep = false;', wake)
 
+    def test_power_source_change_waits_for_selectable_profiles(self):
+        manager = read('ReYogaSMCApp/Hardware/HardwareManager.swift')
+        follow = function(manager, 'private func followPowerSource(')
+        wait = follow.index('target != nil && !(hasPowerProfiles && powerProfilesReady)')
+        self.assertLess(wait, follow.index('lastOnBattery = onBattery'))
+        self.assertLess(follow.index('lastOnBattery = onBattery'), follow.index('setPowerProfile(target)'))
+
     def test_hud_failures_use_a_distinct_symbol(self):
         presenter = read('ReYogaSMCApp/Views/HUD/HardwareFeedbackPresenter.swift')
         self.assertIn('failure == nil ? ReYogaBrand.controlSymbol(key, value: target) : failureSymbol', presenter)
