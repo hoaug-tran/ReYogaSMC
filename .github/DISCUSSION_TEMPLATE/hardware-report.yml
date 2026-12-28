@@ -22,7 +22,7 @@ body:
     id: versions
     attributes:
       label: macOS, OpenCore and ReYogaSMC versions
-      placeholder: macOS 15.4, OpenCore 1.0.4, ReYogaSMC 2.2.3
+      placeholder: macOS 15.4, OpenCore 1.0.4, ReYogaSMC 2.2.4
     validations:
       required: true
   - type: checkboxes
