@@ -168,6 +168,8 @@ for name in ["key", "keyCode", "hotkey", "FirmwareMachineType", "ACPIECPath", "F
     precondition(!DiagnosticRedaction.isSensitiveKey(name))
 }
 precondition(DiagnosticRedaction.text("password=0 status=0 keyCode=42") == "password=redacted status=0 keyCode=42")
+precondition(DiagnosticRedaction.text("at /Users/alice/Applications/ReYogaSMC.app") == "at /Users/redacted/Applications/ReYogaSMC.app")
+precondition(DiagnosticRedaction.text("/Users/Shared/log.txt and /Users/bob") == "/Users/Shared/log.txt and /Users/redacted")
 for address in ["d6:92:5e:7e:af:6d", "D6:92:5E:7E:AF:6D", "d:92:5e:7:af:6d", "d6-92-5e-7e-af-6d"] {
     precondition(DiagnosticRedaction.text("TX(\(address)) rssi=-50") == "TX(redacted) rssi=-50")
     precondition(DiagnosticRedaction.text("BSSID:\(address)") == "BSSID:redacted")

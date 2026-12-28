@@ -60,6 +60,10 @@ struct DiagnosticRedaction {
     private static let hardwareAddresses = try! NSRegularExpression(
         pattern: #"(?i)(?<![0-9a-f])(?<!\b[0-9a-f][:-])(?<!\b[0-9a-f]{2}[:-])(?<!\b[0-9a-f]{3}:)(?<!\b[0-9a-f]{4}:)(?<!::)(?:[0-9a-f]{1,2}(?::[0-9a-f]{1,2}){5}|[0-9a-f]{2}(?:-[0-9a-f]{2}){5})(?![0-9a-f]|[:-][0-9a-f])"#
     )
+    /// Home folders name the account in crash reports and logs; /Users/Shared names nobody.
+    private static let homeFolders = try! NSRegularExpression(
+        pattern: #"(/Users/)(?!Shared(?:/|\b))[^/\s:'"]+"#
+    )
     /// Wi-Fi scan records declare the SSID byte length before the quoted name: ssid[ 8]='name'.
     private static let scannedNetworks = try! NSRegularExpression(
         pattern: #"(?i)\bssid\[[ \t]*([0-9]{1,3})\][ \t]*=[ \t]*'"#
@@ -179,6 +183,9 @@ struct DiagnosticRedaction {
         )
         result = hardwareAddresses.stringByReplacingMatches(
             in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "redacted"
+        )
+        result = homeFolders.stringByReplacingMatches(
+            in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "$1redacted"
         )
         result = privateKeys.stringByReplacingMatches(
             in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "[private key redacted]"
