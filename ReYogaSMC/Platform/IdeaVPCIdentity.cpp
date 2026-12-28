@@ -167,7 +167,6 @@ void IdeaVPC::initNativeProfile() {
     removeProperty("CustomFanCurve");
     removeProperty("Dual fan");
     setProperty("NativeTelemetryProfile", false);
-    setProperty("ProfileMatchPending", false);
     setProperty("ProfileMatchState", "unmatched");
     setProperty("ProfileMatchStage", "start");
     setProperty("ProfileMatchReason", bridgeDisabled ? "ACPI profile discovery disabled by -reynobridge"

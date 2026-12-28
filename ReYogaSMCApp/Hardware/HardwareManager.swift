@@ -301,6 +301,8 @@ public final class HardwareManager: ObservableObject {
                 fanFullSpeedProfiles = nil
                 isFanFullSpeedOn = false
                 preferenceIdentity = ""
+                profileMatchPending = false
+                choicesBeforeIdentity.removeAll()
                 modelName = detectedIdentity.name
                 modelSource = detectedIdentity.source
                 modelWarning = ""
@@ -339,6 +341,9 @@ public final class HardwareManager: ObservableObject {
     private var restoredPreferenceIdentity: String? = nil
     private var restoringControls: [(String, SavedControlValue)] = []
     private var deferredRestoreControls: [String: SavedControlValue] = [:]
+    /// Choices made while the driver still matches a profile, saved in order once the identity is known.
+    private var choicesBeforeIdentity: [(String, SavedControlValue)] = []
+    private var profileMatchPending = false
     private var pendingFanChecks: [Int: (target: Int, deadline: Date)] = [:]
     @Published public private(set) var isApplying = false
     @Published public private(set) var applyingControl: String?
@@ -1202,7 +1207,9 @@ extension HardwareManager {
 
         // Wait while the driver still retries a late PCI match (e.g. dGPU lookup). A Mac SMBIOS keeps the stage at
         // identity_unavailable after the retries end, and settings must still restore then.
-        guard props["ProfileMatchPending"] as? Bool != true else {
+        profileMatchPending = props["ProfileMatchPending"] as? Bool == true
+
+        guard !profileMatchPending else {
             return
         }
 
@@ -1225,6 +1232,13 @@ extension HardwareManager {
                 hardwareQueue.async { _ = sendBoolean("DetailedTelemetry", self.detailedLogging, handle)
                     IOObjectRelease(handle)
                 }
+            }
+
+            if !choicesBeforeIdentity.isEmpty {
+                var early = loadHardwareSettings()
+                choicesBeforeIdentity.forEach { early.record($0.0, value: $0.1) }
+                storeHardwareSettings(early)
+                choicesBeforeIdentity.removeAll()
             }
 
             let saved = loadHardwareSettings()
@@ -1320,7 +1334,11 @@ extension HardwareManager {
         publish(\.profileMatchState, (props["ProfileMatchState"] as? String) ?? "Not reported")
         publish(\.firmwareProfileID, (props["HardwareProfile"] as? String) ?? "")
         featurePollingSupported = props["FeaturePollingVersion"] as? Int == 1
-        publish(\.thinkFanProtocolVersion, (props["ThinkFanProtocolVersion"] as? Int) ?? 0)
+        // Fan helpers start after profile matching, so their saved mode and curve use the final identity.
+        publish(
+            \.thinkFanProtocolVersion,
+            props["ProfileMatchPending"] as? Bool == true ? 0 : (props["ThinkFanProtocolVersion"] as? Int) ?? 0
+        )
         publish(
             \.thinkFanTelemetrySupported,
             providerClass == "ThinkVPC" && props["ThinkFanTelemetryVersion"] as? Int == 1 && props[
@@ -1572,23 +1590,29 @@ extension HardwareManager {
             return
         }
 
+        let value = SavedControlValue(
+            value: target,
+            boolean: boolean,
+            powerProfile: key == "CPUBoostPower" || key == "CPUSustainedPower" ||
+                key.contains("TargetRPM") ? powerProfile : nil
+        )
+
         guard !preferenceIdentity.isEmpty else {
-            ReYogaDiagnostics.shared.record(
-                "preference_save_skipped",
-                ["property": key, "reason": "Hardware identity unavailable"]
-            )
+            // Kept so the restore that follows profile matching does not undo this choice.
+            if profileMatchPending {
+                choicesBeforeIdentity.append((key, value))
+            } else {
+                ReYogaDiagnostics.shared.record(
+                    "preference_save_skipped",
+                    ["property": key, "reason": "Hardware identity unavailable"]
+                )
+            }
 
             return
         }
 
         var saved = loadHardwareSettings()
-        saved.record(key, value: SavedControlValue(
-            value: target,
-            boolean: boolean,
-            powerProfile: key == "CPUBoostPower" || key == "CPUSustainedPower" ||
-                key.contains("TargetRPM") ? powerProfile : nil
-        ))
-
+        saved.record(key, value: value)
         storeHardwareSettings(saved)
     }
 

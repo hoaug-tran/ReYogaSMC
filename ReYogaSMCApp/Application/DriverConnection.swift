@@ -454,6 +454,11 @@ final class DriverConnection: NSObject {
 
         ensureThinkWakeObserver()
 
+        // The fan keys use the settings identity, which is final only after profile matching.
+        guard !getBoolean("ProfileMatchPending", context.service) else {
+            return
+        }
+
         guard !thinkFanAutoInitAttempted, fanHelper == nil, !manager.thinkFanAuthorizationBusy,
               context.notificationPort != nil else {
             return
@@ -479,6 +484,7 @@ final class DriverConnection: NSObject {
         guard !manager.isShuttingDown, !manager.thinkFanAuthorizationBusy, fanHelper == nil,
               context.connect != 0, context.service != 0,
               !defaults.bool(forKey: "DisableFan"),
+              !getBoolean("ProfileMatchPending", context.service),
               thinkFanBackendAvailable,
               getNumber("ThinkFanProtocolVersion", context.service) == 1 else {
             return

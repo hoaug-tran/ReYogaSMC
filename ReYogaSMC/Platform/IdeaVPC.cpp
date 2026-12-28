@@ -98,7 +98,8 @@ bool IdeaVPC::start(IOService *provider) {
                     } else
                         self->profileRetriesLeft = 0;
 
-                    if (!self->profileRetriesLeft)
+                    // Pending stays set through each retry, so the app never reads a half-published identity.
+                    if (!self->profileRetriesLeft || self->nativeProfile)
                         self->setProperty("ProfileMatchPending", false);
                 }
 
@@ -110,8 +111,12 @@ bool IdeaVPC::start(IOService *provider) {
         if (telemetryPoller && workLoop->addEventSource(telemetryPoller) == kIOReturnSuccess) {
             telemetryPoller->enable();
             armPollingTimer(telemetryPoller, telemetryIntervalMS);
-        } else
+        } else {
             OSSafeReleaseNULL(telemetryPoller);
+            // Without the poller no retry can run, so the app must not keep waiting for one.
+            profileRetriesLeft = 0;
+            setProperty("ProfileMatchPending", false);
+        }
     }
 
     return true;

@@ -73,17 +73,29 @@ class BootSafetyTests(unittest.TestCase):
     def test_settings_restore_waits_only_while_profile_matching_retries(self):
         manager = source('ReYogaSMCApp/Hardware/HardwareManager.swift')
         restore = function(manager, 'private func restoreSavedControlsIfNeeded(')
-        self.assertIn('props["ProfileMatchPending"] as? Bool != true', restore)
+        self.assertIn('profileMatchPending = props["ProfileMatchPending"] as? Bool == true', restore)
         self.assertNotIn('== "identity_unavailable"', restore)
+        # Choices made while matching is pending are saved before the restore reads the settings.
+        self.assertLess(restore.index('choicesBeforeIdentity.forEach'), restore.index('let saved = loadHardwareSettings()'))
+        save = function(manager, 'private func saveHardwareSetting(')
+        self.assertIn('choicesBeforeIdentity.append((key, value))', save)
+        # Fan helpers wait for the final identity, so their saved mode and curve keys match the settings.
+        self.assertIn('props["ProfileMatchPending"] as? Bool == true ? 0', manager)
+        connection = source('ReYogaSMCApp/Application/DriverConnection.swift')
+        for name in ('private func handleDeferredThinkFanProtocol(', 'private func initializeThinkFans('):
+            with self.subTest(function=name):
+                self.assertIn('getBoolean("ProfileMatchPending", context.service)', function(connection, name))
         identity = source('ReYogaSMC/Platform/IdeaVPCIdentity.cpp')
         profile = identity[identity.index('void IdeaVPC::initNativeProfile('):]
-        self.assertLess(profile.index('setProperty("ProfileMatchPending", false)'),
-                        profile.index('stage = "identity_unavailable"'))
+        # A retry keeps pending set until it finishes, so the app never reads a half-published identity.
+        self.assertNotIn('setProperty("ProfileMatchPending", false)', profile)
         self.assertIn('setProperty("ProfileMatchPending", profileRetriesLeft > 0)', profile)
         poller = source('ReYogaSMC/Platform/IdeaVPC.cpp')
         retry = poller[poller.index('if (!self->nativeProfile && self->profileRetriesLeft)'):]
-        self.assertLess(retry.index('if (!self->profileRetriesLeft)'), retry.index('self->updateTelemetry()'))
+        self.assertLess(retry.index('if (!self->profileRetriesLeft || self->nativeProfile)'),
+                        retry.index('self->updateTelemetry()'))
         self.assertIn('setProperty("ProfileMatchPending", false)', retry)
+        self.assertIn('profileRetriesLeft = 0;\n            setProperty("ProfileMatchPending", false);', poller)
 
     def test_firmware_identity_never_depends_on_dsdt_checksum_or_hash(self):
         # BIOS updates and patched tables change the checksum and any hash; identity and matching must not.
