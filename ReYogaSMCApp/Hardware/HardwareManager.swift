@@ -1223,7 +1223,7 @@ extension HardwareManager {
         // Earlier settings move before the fan curve refresh or a restore reads the current identity.
         if newIdentity != preferenceIdentity, !newIdentity.isEmpty,
            let earlier = HardwareSnapshot.earlierPreferenceIdentity(props) {
-            SavedHardwareSettings.adoptEarlierSettings(from: earlier, to: newIdentity, defaults: .standard)
+            SavedHardwareSettings.adoptEarlierSettings(from: earlier, to: newIdentity, defaults: UserDefaults.standard)
         }
 
         preferenceIdentity = newIdentity

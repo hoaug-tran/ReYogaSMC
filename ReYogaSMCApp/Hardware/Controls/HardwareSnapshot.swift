@@ -7,8 +7,11 @@ struct HardwareSnapshot {
     static func preferenceIdentity(_ properties: NSDictionary) -> String {
         // IdeaVPC publishes ThinkFanProtocolVersion only once a fan backend attaches, which can follow the first
         // settings restore, so its identity always names version 1 and keeps one key for the whole session.
-        let fanProtocol = properties["IOClass"] as? String == "IdeaVPC" ? 1 : integer(properties["ThinkFanProtocolVersion"])
-        return preferenceIdentity(properties, fanProtocol: fanProtocol ?? 0)
+        let ideaVPC = properties["IOClass"] as? String == "IdeaVPC"
+        return preferenceIdentity(
+            properties,
+            fanProtocol: ideaVPC ? 1 : integer(properties["ThinkFanProtocolVersion"]) ?? 0
+        )
     }
 
     /// The identity IdeaVPC settings were saved under while no fan backend was attached, before 2.2.3.

@@ -317,6 +317,8 @@ func testWakeResumesTheAcceptedCurveWithoutStorage() {
     }
 
     precondition(fan.curveEnabled, "Curve did not start")
+    // Sleep stops the curve and returns the fan to BIOS Auto.
+    FanFixture.responses = [(0, [0x60, 0x09, 0x84], 3)]
     fan.prepareForSleep(savePreference: true)
     precondition(fan.appliedCurve == custom, "Wake without a hardware identity resumed the default curve")
 }

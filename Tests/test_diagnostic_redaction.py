@@ -123,7 +123,8 @@ for case let file as URL in files {
 let raw = try String(contentsOf: found["boot-args.txt"]!, encoding: .utf8)
 precondition(raw.contains("-v keepsyms=1") && raw.contains("FCAP=30739") && raw.contains("keyCode=42"))
 precondition(raw.contains("rssi=-50") && raw.contains("channel=<60:3>") && raw.contains("12:34:56"))
-precondition(raw.contains("/Users/tester/Projects/Trace") && raw.contains("\\_SB.PCI0.LPCB.EC"))
+// The path stays for debugging; only the account name in it is masked.
+precondition(raw.contains("/Users/redacted/Projects/Trace") && !raw.contains("tester") && raw.contains("\\_SB.PCI0.LPCB.EC"))
 let registry = try PropertyListSerialization.propertyList(from: Data(contentsOf: found["registry-ThinkVPC.txt"]!), format: nil) as! [String: Any]
 precondition((registry["DYTC"] as! [String: Any])["FCAP"] as? Int == 30739)
 precondition(registry["serial-number"] as? String == "redacted")
