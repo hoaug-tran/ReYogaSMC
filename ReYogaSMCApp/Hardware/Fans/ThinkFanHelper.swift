@@ -410,6 +410,8 @@ class ThinkFanHelper: ObservableObject {
     @Published var curvePoints = ThinkFanCurvePolicy.defaults
     @Published var pendingCurveResume = false
     var resumeCurveAfterWake = false
+    /// The curve the driver last accepted, for a resume when no hardware identity gives it a storage key.
+    private var acceptedCurveWithoutStorage: [ThinkFanCurvePoint]?
     private(set) var resumeRequestedTime: TimeInterval = 0
     private var curvePolicy = ThinkFanCurvePolicy()
     private var curveSampleTime: TimeInterval = 0
@@ -685,6 +687,7 @@ class ThinkFanHelper: ObservableObject {
 
         stopCurve(reason: .hardwareIdentityChanged)
         curveStorageKey = key
+        acceptedCurveWithoutStorage = nil
         curvePoints = ThinkFanCurvePolicy.defaults
         curvePoints = savedCurveDraft
     }
@@ -921,7 +924,11 @@ class ThinkFanHelper: ObservableObject {
     var appliedCurve: [ThinkFanCurvePoint] {
         let key = (currentPowerProfile > 0 ? profileKey(currentPowerProfile) : nil) ?? curveStorageKey
 
-        guard let key = key, let data = defaults.data(forKey: key + ".Applied"), data.count <= 4096,
+        guard let key = key else {
+            return acceptedCurveWithoutStorage ?? savedCurveDraft
+        }
+
+        guard let data = defaults.data(forKey: key + ".Applied"), data.count <= 4096,
               let points = try? JSONDecoder().decode([ThinkFanCurvePoint].self, from: data),
               ThinkFanCurvePolicy.valid(points) else {
             return savedCurveDraft
@@ -1137,8 +1144,12 @@ class ThinkFanHelper: ObservableObject {
             return
         }
 
-        if lastCurveTarget == nil, let key = storageKey, let data = try? JSONEncoder().encode(points) {
-            defaults.set(data, forKey: key + ".Applied")
+        if lastCurveTarget == nil {
+            if let key = storageKey, let data = try? JSONEncoder().encode(points) {
+                defaults.set(data, forKey: key + ".Applied")
+            } else if storageKey == nil {
+                acceptedCurveWithoutStorage = points
+            }
         }
 
         if lastCurveTarget == nil {
