@@ -23,6 +23,7 @@ enum HardwareDiagnosticsExporter {
             "smbiosModel": manager.smbiosModel,
             "modelSource": manager.modelSource,
             "modelWarning": manager.modelWarning,
+            "settingsIdentityUnavailable": manager.settingsIdentityUnavailable,
             "cpu": manager.cpuBrand,
             "macOS": ProcessInfo.processInfo.operatingSystemVersionString,
             "appVersion": ReleaseService.installedVersion() ?? "unknown",

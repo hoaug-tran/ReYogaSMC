@@ -717,6 +717,7 @@
 "The driver connection is unavailable. Reconnect before starting Custom Curve." = "驱动连接不可用。启动自定义曲线前请重新连接。";
 "Fan controls are disabled by saved app preferences." = "保存的应用偏好设置禁用了风扇控制。";
 "Reconnect the driver to initialize fan controls." = "请重新连接驱动以初始化风扇控制。";
+"Settings are not kept after a restart: the driver reports no hardware identity." = "重启后设置不会保留：驱动程序未报告硬件标识。";
 "The firmware offers no control for this fan." = "固件不提供此风扇的控制。";
 "Open Diagnostics" = "打开诊断";
 "Curve stopped: CPU temperature updates timed out." = "曲线已停止：CPU 温度更新超时。";

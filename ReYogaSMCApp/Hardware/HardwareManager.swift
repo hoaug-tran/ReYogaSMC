@@ -19,6 +19,8 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var smbiosModel: String = ""
     @Published public private(set) var modelSource: String = "SMBIOS"
     @Published public private(set) var modelWarning: String = ""
+    /// The driver finished matching but reported nothing that identifies this machine, so settings cannot be saved.
+    @Published public private(set) var settingsIdentityUnavailable = false
     /// The exact model is unknown and OpenCore does not publish the firmware product names yet.
     @Published public private(set) var modelNeedsOEMNames = false
     @Published public private(set) var cpuBrand: String = ""
@@ -301,6 +303,7 @@ public final class HardwareManager: ObservableObject {
                 fanFullSpeedProfiles = nil
                 isFanFullSpeedOn = false
                 preferenceIdentity = ""
+                settingsIdentityUnavailable = false
                 profileMatchPending = false
                 choicesBeforeIdentity.removeAll()
                 modelName = detectedIdentity.name
@@ -1224,6 +1227,7 @@ extension HardwareManager {
         }
 
         preferenceIdentity = newIdentity
+        publish(\.settingsIdentityUnavailable, newIdentity.isEmpty)
 
         guard !newIdentity.isEmpty, !sampleIsStale else {
             return
@@ -2330,6 +2334,7 @@ extension HardwareManager {
             isConnected = false
             driverState = .missing
             driverMessage = "Firmware driver unavailable. Independent battery, SMC and USB RGB functions remain accessible."
+            settingsIdentityUnavailable = false
             featureStatus = [:]
             hasDualFan = false
             fanCurveCoversAllFans = false

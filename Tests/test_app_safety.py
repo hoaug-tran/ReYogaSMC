@@ -341,6 +341,15 @@ class AppSafetyTests(unittest.TestCase):
         returned = restore[restore.index('if (fanCurveReturned())') :]
         self.assertLess(returned.index('restoreECRamp();'), returned.index('return true;'))
 
+    def test_missing_settings_identity_is_shown_after_matching_ends(self):
+        manager = read('ReYogaSMCApp/Hardware/HardwareManager.swift')
+        restore = function(manager, 'private func restoreSavedControlsIfNeeded(')
+        warn = restore.index('publish(\\.settingsIdentityUnavailable, newIdentity.isEmpty)')
+        # While the driver still matches a profile, an empty identity is not a failure yet.
+        self.assertLess(restore.index('guard !profileMatchPending'), warn)
+        overview = read('ReYogaSMCApp/Views/Controls/OverviewPage.swift')
+        self.assertIn('if manager.settingsIdentityUnavailable {', overview)
+
     def test_legacy_read_ec_sends_only_vpc_read_commands(self):
         controls = read('ReYogaSMC/Platform/IdeaVPCControls.cpp')
         branch = controls[controls.index('key->isEqualTo(readECPrompt)') : controls.index('key->isEqualTo(writeECPrompt)')]

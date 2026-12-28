@@ -760,6 +760,7 @@
 "The driver connection is unavailable. Reconnect before starting Custom Curve." = "La connessione al driver non è disponibile. Ricollega prima di avviare la curva personalizzata.";
 "Fan controls are disabled by saved app preferences." = "I controlli delle ventole sono disabilitati dalle preferenze salvate dell'app.";
 "Reconnect the driver to initialize fan controls." = "Ricollega il driver per inizializzare i controlli delle ventole.";
+"Settings are not kept after a restart: the driver reports no hardware identity." = "Le impostazioni non vengono mantenute dopo il riavvio: il driver non segnala alcuna identità hardware.";
 "The firmware offers no control for this fan." = "Il firmware non offre alcun controllo per questa ventola.";
 "Open Diagnostics" = "Apri Diagnostica";
 "Curve stopped: CPU temperature updates timed out." = "Curva interrotta: tempo scaduto per gli aggiornamenti della temperatura CPU.";

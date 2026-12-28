@@ -28,6 +28,14 @@ struct OverviewPage: View {
                         .font(.system(size: 10)).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
                 }
 
+                if manager.settingsIdentityUnavailable {
+                    SymbolLabel(
+                        localizedMessage("Settings are not kept after a restart: the driver reports no hardware identity."),
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .font(.system(size: 10)).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                }
+
                 DriverReleaseNotice(compatibility: manager.driverRelease).font(.system(size: 10))
             }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
                 .background(AppTheme.surface).cornerRadius(10)
