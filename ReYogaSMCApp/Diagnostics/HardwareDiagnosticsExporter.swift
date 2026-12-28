@@ -135,6 +135,7 @@ enum HardwareDiagnosticsExporter {
                 "ACPIBridgeProfileName",
                 "ProfileMatchState",
                 "ProfileMatchStage",
+                "ProfileMatchPending",
                 "ProfileMatchReason",
                 "ProfileMatchProfilesChecked",
                 "ProfileMatchOEMMatches",

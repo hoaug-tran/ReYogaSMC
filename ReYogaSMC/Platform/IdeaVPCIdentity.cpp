@@ -167,6 +167,7 @@ void IdeaVPC::initNativeProfile() {
     removeProperty("CustomFanCurve");
     removeProperty("Dual fan");
     setProperty("NativeTelemetryProfile", false);
+    setProperty("ProfileMatchPending", false);
     setProperty("ProfileMatchState", "unmatched");
     setProperty("ProfileMatchStage", "start");
     setProperty("ProfileMatchReason", bridgeDisabled ? "ACPI profile discovery disabled by -reynobridge"
@@ -254,6 +255,8 @@ void IdeaVPC::initNativeProfile() {
         case ReYogaFirmware::MatchState::missingIdentity:
             stage = "identity_unavailable";
             reason = "Original machine type or BIOS family unavailable; generic ACPI/WMI interfaces remain available";
+            // The app waits for a late PCI match only while the start poller can still retry.
+            setProperty("ProfileMatchPending", profileRetriesLeft > 0);
             break;
         case ReYogaFirmware::MatchState::conflict:
             state = "conflict";

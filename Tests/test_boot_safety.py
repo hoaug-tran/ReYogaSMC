@@ -70,6 +70,21 @@ class BootSafetyTests(unittest.TestCase):
         self.assertIn('thinkFanWatchdog->setTimeoutMS(ReYogaControl::kThinkFanWatchdogPeriodMS)', fan)
         self.assertNotIn('armPollingTimer', fan)
 
+    def test_settings_restore_waits_only_while_profile_matching_retries(self):
+        manager = source('ReYogaSMCApp/Hardware/HardwareManager.swift')
+        restore = function(manager, 'private func restoreSavedControlsIfNeeded(')
+        self.assertIn('props["ProfileMatchPending"] as? Bool != true', restore)
+        self.assertNotIn('== "identity_unavailable"', restore)
+        identity = source('ReYogaSMC/Platform/IdeaVPCIdentity.cpp')
+        profile = identity[identity.index('void IdeaVPC::initNativeProfile('):]
+        self.assertLess(profile.index('setProperty("ProfileMatchPending", false)'),
+                        profile.index('stage = "identity_unavailable"'))
+        self.assertIn('setProperty("ProfileMatchPending", profileRetriesLeft > 0)', profile)
+        poller = source('ReYogaSMC/Platform/IdeaVPC.cpp')
+        retry = poller[poller.index('if (!self->nativeProfile && self->profileRetriesLeft)'):]
+        self.assertLess(retry.index('if (!self->profileRetriesLeft)'), retry.index('self->updateTelemetry()'))
+        self.assertIn('setProperty("ProfileMatchPending", false)', retry)
+
     def test_fan_curve_activity_is_released_when_monitoring_stops(self):
         manager = source('ReYogaSMCApp/Hardware/HardwareManager.swift')
         hold = function(manager, 'private func holdCurveActivity(')

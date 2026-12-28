@@ -97,6 +97,9 @@ bool IdeaVPC::start(IOService *provider) {
                         }
                     } else
                         self->profileRetriesLeft = 0;
+
+                    if (!self->profileRetriesLeft)
+                        self->setProperty("ProfileMatchPending", false);
                 }
 
                 self->updateTelemetry();

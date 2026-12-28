@@ -1200,9 +1200,9 @@ extension HardwareManager {
             return
         }
 
-        let isDeferred = (props["ProfileMatchStage"] as? String) == "identity_unavailable"
-        // Defer restore until driver finishes deferred identity matching (e.g. PCI dGPU lookup)
-        guard !isDeferred else {
+        // Wait while the driver still retries a late PCI match (e.g. dGPU lookup). A Mac SMBIOS keeps the stage at
+        // identity_unavailable after the retries end, and settings must still restore then.
+        guard props["ProfileMatchPending"] as? Bool != true else {
             return
         }
 
