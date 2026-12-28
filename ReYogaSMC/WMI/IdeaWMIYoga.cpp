@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Original work: Copyright (c) 2020 Zhen.
-
 #include "IdeaWMI.hpp"
 
 OSDefineMetaClassAndStructors(IdeaWMIYoga, ReYogaWMI);
@@ -11,13 +10,16 @@ const char *IdeaWMIYoga::registerEvent(OSString *guid, UInt32 id) {
             return nullptr;
         extension = true;
     }
+
     YogaEvent = id;
+
     return feature;
 }
 
 void IdeaWMIYoga::ACPIEvent(UInt32 argument) {
     if (argument != YogaEvent) {
         super::ACPIEvent(argument);
+
         return;
     }
 
@@ -29,28 +31,31 @@ void IdeaWMIYoga::processWMI() {
     setProperty("Feature", feature);
 }
 
-void IdeaWMIYoga::updateYogaMode() {
+bool IdeaWMIYoga::updateYogaMode() {
     IOReturn ret;
     OSNumber *in;
     UInt32 value;
 
     in = OSNumber::withNumber(0ULL, 32);
+
     if (in == nullptr)
-        return;
-    ret = YWMI->evaluateInteger(extension ? GSENSOR_DATA_WMI_METHOD_EXT : GSENSOR_DATA_WMI_METHOD,
-                                0, GSENSOR_DATA_WMI_UASGE_MODE, &value, in, true);
+        return false;
+    ret = YWMI->evaluateInteger(extension ? GSENSOR_DATA_WMI_METHOD_EXT : GSENSOR_DATA_WMI_METHOD, 0,
+                                GSENSOR_DATA_WMI_UASGE_MODE, &value, in, true);
     OSSafeReleaseNULL(in);
 
     if (ret != kIOReturnSuccess) {
         setProperty("YogaMode", false);
         AlwaysLog(updateFailure, "YogaMode");
-        return;
+
+        return false;
     }
 
     DebugLog("YogaMode: %d", value);
     bool sync = updateTopCase();
+
     if (YogaMode == value && sync)
-        return;
+        return true;
 
     bool clamshellMode = false;
 
@@ -81,10 +86,14 @@ void IdeaWMIYoga::updateYogaMode() {
     default:
         AlwaysLog("Unknown yoga mode: %d", value);
         setProperty("YogaMode", value, 32);
-        return;
+
+        return false;
     }
+
     YogaMode = value;
     dispatchMessage(kSMC_YogaEvent, &YogaMode);
+
+    return true;
 }
 
 void IdeaWMIYoga::stop(IOService *provider) {
@@ -92,10 +101,14 @@ void IdeaWMIYoga::stop(IOService *provider) {
         DebugLog("Re-enabling top case");
         setTopCase(true);
     }
+
     super::stop(provider);
 }
 
 IOReturn IdeaWMIYoga::setPowerState(unsigned long powerStateOrdinal, IOService *whatDevice) {
+    if (isInactive())
+        return kIOPMAckImplied;
+
     if (super::setPowerState(powerStateOrdinal, whatDevice) != kIOPMAckImplied)
         return kIOReturnInvalid;
 
@@ -103,9 +116,15 @@ IOReturn IdeaWMIYoga::setPowerState(unsigned long powerStateOrdinal, IOService *
         if (YogaMode != kYogaMode_laptop) {
             DebugLog("Re-enabling top case");
             setTopCase(true);
+            topCaseEnabledForSleep = true;
         }
     } else {
-        updateYogaMode();
+        // An unchanged tablet-like posture reads as in sync after sleep enabled the top case, so
+        // updateYogaMode leaves it on. Only a posture read now turns it off again; after a failed read
+        // the keyboard stays on.
+        if (updateYogaMode() && topCaseEnabledForSleep && YogaMode != kYogaMode_laptop)
+            setTopCase(false);
+        topCaseEnabledForSleep = false;
     }
 
     return kIOPMAckImplied;

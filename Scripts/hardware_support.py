@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
 """ReYoga hardware discovery and ACPI export. No EC writes or installation."""
+
 import argparse
 import ctypes
 import datetime
@@ -18,27 +20,39 @@ import urllib.request
 import uuid
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+# HID devices report only identity and transport; their serial numbers stay out of the report.
+HID_KEYS = {'VendorID', 'ProductID', 'Product', 'Transport', 'MaxFeatureReportSize', 'PrimaryUsagePage', 'PrimaryUsage'}
+# Binary properties above this size (WMI BMF blobs) are left out; the ACPI tables are exported as files.
+MAX_PROPERTY_BYTES = 4096
+# Table copies and the driver log the app exports on request; the report keeps the driver state only.
+EXPORTED_PROPERTIES = {'ExportedACPITables', 'ExportedDSDT', 'ExportedDriverLog'}
+# Dependency cache is per-user and separate from exported tables and repository sources.
 CACHE = pathlib.Path.home() / '.cache' / 'reyoga' / 'acpica'
 
 
 def profiles():
-    """Return only profiles with a complete reviewed bridge definition."""
+    """Return only profiles with a complete reviewed read-only bridge definition."""
     result = []
     for path in sorted((ROOT / 'HardwareProfiles').glob('*.json')):
         item = json.loads(path.read_text(encoding='utf-8'))
         if item.get('schema_version') != 1 or item.get('kind') != 'acpi':
             continue
-        if not item.get('required_patterns') or not item.get('offsets'):
-            continue
-        if item.get('verified_writes', 0) != 0 and not (item.get('reviewed_dsdt_hashes') or item.get('reviewed_aml_hashes')):
+        if (
+            not item.get('required_patterns')
+            or not item.get('native_telemetry')
+            or not item.get('lighting_owner_field')
+        ):
             continue
         result.append(item)
     return result
 
 
+# Per-file and combined DSL ceiling in bytes; also bounds normalized source hashing.
 MAX_DSL_BYTES = 16 * 1024 * 1024
 
 
+# Read at most 16 MiB of DSL, rejecting larger input before parsing.
+# Invalid UTF-8 is retained as replacement characters for diagnostic inspection.
 def read_dsl(path):
     with path.open('rb') as stream:
         data = stream.read(MAX_DSL_BYTES + 1)
@@ -47,6 +61,8 @@ def read_dsl(path):
     return data.decode('utf-8', errors='replace')
 
 
+# Hash DSL after removing comments and whitespace outside quoted strings.
+# This is source comparison metadata, not a firmware identity or write authorization.
 def normalized_hash(source):
     if len(source) > MAX_DSL_BYTES or len(source.encode('utf-8')) > MAX_DSL_BYTES:
         raise ValueError('DSL input exceeds 16 MiB')
@@ -82,37 +98,29 @@ def normalized_hash(source):
     return hashlib.sha256(''.join(tokens).encode()).hexdigest()
 
 
-def match_profile(source, candidates, aml_hashes=()):
-    digest = normalized_hash(source)
+# Require exactly one profile whose reviewed declaration patterns all match source.
+# Raise ValueError for zero or multiple matches instead of guessing a device.
+def match_profile(source, candidates):
     matches = []
     for p in candidates:
         if not all(re.search(pattern, source) for pattern in p['required_patterns']):
             continue
-        dsdt_hashes = p.get('reviewed_dsdt_hashes')
-        aml_h = p.get('reviewed_aml_hashes')
-        if dsdt_hashes is not None or aml_h is not None:
-            if digest in (dsdt_hashes or []) or any(h in (aml_h or []) for h in aml_hashes):
-                matches.append(p)
-        elif p.get('verified_writes', 0) == 0 and p.get('native_telemetry'):
-            matches.append(p)
+        matches.append(p)
     if len(matches) != 1:
         raise ValueError('No unique reviewed firmware profile matched. The report is ready for a device-support issue.')
     return matches[0]
 
 
+# Substitute a reviewed profile into the read-only named-field bridge template.
+# Reject retired raw-access keys and unresolved placeholders before returning DSL.
 def render(profile):
-    values = dict(profile, profile_name=profile['name'], **profile['offsets'])
-    values['verified_writes'] = 1 if profile.get('verified_writes') == 1 else 0
-    kind = profile.get('bridge_kind')
-    if not kind:
-        kind = 'named-fields-readonly' if profile.get('native_telemetry') else 'raw-offsets'
-    templates = {'raw-offsets': 'SSDT-ReYoga.template.dsl',
-                 'named-fields-readonly': 'SSDT-ReYoga-readonly.template.dsl'}
-    if kind not in templates:
-        raise ValueError('Unsupported bridge kind')
-    if kind == 'named-fields-readonly' and profile.get('verified_writes', 0) != 0:
-        raise ValueError('Read-only bridge cannot validate writes')
-    source = (ROOT / 'HardwareProfiles' / templates[kind]).read_text(encoding='utf-8')
+    for retired_key in ('verified_writes', 'offsets', 'ec_base', 'ec_size', 'bridge_kind'):
+        if retired_key in profile:
+            raise ValueError(
+                f"Retired bridge key '{retired_key}' is not supported; only read-only named-field bridges are allowed"
+            )
+    values = dict(profile, profile_name=profile['name'])
+    source = (ROOT / 'HardwareProfiles' / 'SSDT-ReYoga-readonly.template.dsl').read_text(encoding='utf-8')
     for key, value in values.items():
         source = source.replace('{{' + key + '}}', str(value))
     if '{{' in source:
@@ -120,14 +128,20 @@ def render(profile):
     return source
 
 
+# Run one process for at most 180 seconds and return its status plus decoded output.
+# Launch/timeout exceptions remain visible to the caller; nonzero exit is not an exception.
 def run(command, cwd=None):
-    result = subprocess.run([str(x) for x in command], cwd=cwd, capture_output=True,
-                            timeout=180, check=False)
-    return {'command': [str(x) for x in command], 'status': result.returncode,
-            'stdout': result.stdout.decode('utf-8', errors='replace'),
-            'stderr': result.stderr.decode('utf-8', errors='replace')}
+    result = subprocess.run([str(x) for x in command], cwd=cwd, capture_output=True, timeout=180, check=False)
+    return {
+        'command': [str(x) for x in command],
+        'status': result.returncode,
+        'stdout': result.stdout.decode('utf-8', errors='replace'),
+        'stderr': result.stderr.decode('utf-8', errors='replace'),
+    }
 
 
+# Reuse only checksum-matching cache entries; otherwise fetch at most 32 MiB.
+# Validate the pinned SHA-256 before replacing destination; network timeout is 60 seconds.
 def download(item, destination):
     if destination.exists() and hashlib.sha256(destination.read_bytes()).hexdigest() == item['sha256']:
         return
@@ -138,6 +152,8 @@ def download(item, destination):
     destination.write_bytes(data)
 
 
+# Prefer iasl on PATH; otherwise obtain the platform build pinned in acpica.json.
+# Offline mode forbids downloads. Downloaded Windows/macOS executables are rechecked per use.
 def compiler(offline=False):
     existing = shutil.which('iasl')
     if existing:
@@ -164,7 +180,9 @@ def compiler(offline=False):
     if offline:
         raise ValueError('iasl unavailable in offline mode')
     if not shutil.which('make') or not (shutil.which('cc') or shutil.which('gcc')):
-        raise ValueError('Install the system C build tools once, or put iasl on PATH. The report can still be exported.')
+        raise ValueError(
+            'Install the system C build tools once, or put iasl on PATH. The report can still be exported.'
+        )
     archive = directory / 'source.tar.gz'
     download(lock['source'], archive)
     with tarfile.open(archive) as bundle:
@@ -184,8 +202,11 @@ def compiler(offline=False):
     return executable
 
 
+# Supplement registry ACPI tables with GetSystemFirmwareTable output, deduplicated by hash.
+# Only DSDT/SSDT are exported; the Windows API cannot enumerate duplicate SSDT signatures.
 def windows_tables(directory):
     import windows_support
+
     registry = windows_support.registry_tables(directory)
     # GetSystemFirmwareTable reads firmware through Windows; no physical-memory driver.
     kernel = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -207,7 +228,7 @@ def windows_tables(directory):
     seen = set()
     hashes = {hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
     for offset in range(0, size, 4):
-        identifier = int.from_bytes(buffer.raw[offset:offset + 4], 'little')
+        identifier = int.from_bytes(buffer.raw[offset : offset + 4], 'little')
         if identifier in seen:
             continue
         seen.add(identifier)
@@ -230,28 +251,57 @@ def windows_tables(directory):
     return files
 
 
+# Return passive OS/registry discovery plus optional reviewed Windows getter results.
+# No probe result grants model-specific control or write permission.
 def inventory(windows_live=False):
     report = {'platform': platform.system(), 'release': platform.release(), 'probes': {}, 'services': []}
     if platform.system() == 'Windows':
         import windows_support
+
+        report['privileges'] = windows_support.privileges()
         report['windows'] = windows_support.inventory(live=windows_live)
     elif platform.system() == 'Darwin':
         report['probes']['os'] = run(['sw_vers'])
-        for name in ['IdeaVPC', 'ThinkVPC', 'ReYogaHIDD', 'DYVPC', 'IOHIDDevice']:
-            raw = subprocess.run(['ioreg', '-a', '-r', '-c', name], capture_output=True, timeout=30)
+
+        # Context probes are optional: a missing tool or unset variable is recorded, not fatal.
+        def context(command):
+            try:
+                return run(command)
+            except (OSError, subprocess.SubprocessError) as error:
+                return {'command': command, 'status': None, 'reason': str(error)}
+
+        report['probes']['hardware'] = context(['sysctl', 'hw.model', 'machdep.cpu.brand_string'])
+        # boot-args and the OpenCore version; Lilu, VirtualSMC and ReYogaSMC load state and versions.
+        report['probes']['boot_args'] = context(['nvram', 'boot-args'])
+        report['probes']['opencore_version'] = context(
+            ['nvram', '4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102:opencore-version']
+        )
+        loaded = context(['kmutil', 'showloaded', '--list-only'])
+        loaded['stdout'] = '\n'.join(
+            line for line in loaded.get('stdout', '').splitlines() if re.search(r'Lilu|VirtualSMC|ReYoga', line)
+        )
+        report['probes']['loaded_kexts'] = loaded
+        # Every ReYogaSMC service derives from ReYogaBaseService; depth 1 leaves out user clients.
+        services = [('ReYogaBaseService', None), ('IOHIDDevice', HID_KEYS)]
+        for name, keys in services:
+            raw = subprocess.run(['ioreg', '-a', '-r', '-d', '1', '-c', name], capture_output=True, timeout=30)
             if raw.returncode or not raw.stdout.strip():
                 report['probes'][name] = {'status': raw.returncode, 'reason': raw.stderr.decode(errors='replace')}
                 continue
-            entries = plistlib.loads(raw.stdout)
-            keys = ['VersionInfo', 'ControlProtocolVersion', 'FeatureStatus', 'SensorStatus',
-                    'SensorSampleSequence', 'LastControlResult', 'ACPIBridgeVersion', 'ACPIProfileID',
-                    'FanWritesValidated', 'HardwareProfile', 'HardwareProfileName', 'PowerLimitRanges', 'YLogoRawState', 'YLogoRawBrightness', 'PortLightingRawState', 'PortLightingRawBrightness', 'FanFullSpeedRaw', 'BatteryModeRaw', 'ConservationMode', 'RapidChargeMode', 'Fan1RPM', 'Fan2RPM',
-                    'CPUTemp', 'GPUTemp', 'VendorID', 'ProductID', 'Product', 'Transport', 'MaxFeatureReportSize']
-            report['services'].extend({'class': name, 'properties': {k: e[k] for k in keys if k in e}}
-                                      for e in entries)
+            for entry in plistlib.loads(raw.stdout):
+                properties = {
+                    key: value
+                    for key, value in entry.items()
+                    if (key in keys if keys else key not in EXPORTED_PROPERTIES)
+                    and not (isinstance(value, bytes) and len(value) > MAX_PROPERTY_BYTES)
+                }
+                report['services'].append(
+                    {'query': name, 'class': entry.get('IOObjectClass', name), 'properties': properties}
+                )
     return report
 
 
+# Recognize only literal ASL integers, Zero and One; return None for expressions.
 def constant(text):
     text = text.strip()
     if text in ('Zero', 'One'):
@@ -261,6 +311,7 @@ def constant(text):
     return None
 
 
+# Split comma-separated ASL terms outside parentheses; this is not a full ASL parser.
 def split_terms(text):
     terms, start, depth = [], 0, 0
     for index, char in enumerate(text):
@@ -275,12 +326,18 @@ def split_terms(text):
     return terms
 
 
+# Describe static Field declarations in bits and bytes using literal offsets/widths.
+# Dynamic widths suspend offset inference; declared SystemMemory addresses are evidence only.
 def scan_fields(clean, regions):
     fields = []
     for block in re.finditer(r'(?<![\w])Field\s*\(([^{}]+?)\)\s*\{([^}]+)\}', clean):
         region = block.group(1).split(',')[0].strip()
         candidates = [r for r in regions if r['name'] == region]
-        base = constant(candidates[0]['base_expression']) if len(candidates) == 1 and candidates[0]['space'] == 'SystemMemory' else None
+        base = (
+            constant(candidates[0]['base_expression'])
+            if len(candidates) == 1 and candidates[0]['space'] == 'SystemMemory'
+            else None
+        )
         bit_offset = 0
         terms = split_terms(block.group(2))
         index = 0
@@ -299,8 +356,13 @@ def scan_fields(clean, regions):
                 break
             width = constant(terms[index + 1])
             if re.fullmatch(r'[A-Z_][A-Z0-9_]{0,3}', term):
-                item = {'name': term, 'region': region, 'bit_offset': bit_offset, 'bit_width': width,
-                        'declaration_line': clean[:block.start()].count('\n') + 1}
+                item = {
+                    'name': term,
+                    'region': region,
+                    'bit_offset': bit_offset,
+                    'bit_width': width,
+                    'declaration_line': clean[: block.start()].count('\n') + 1,
+                }
                 if bit_offset is not None:
                     item['byte_offset'] = bit_offset // 8
                     item['bit_in_byte'] = bit_offset % 8
@@ -313,6 +375,8 @@ def scan_fields(clean, regions):
     return fields
 
 
+# Decode literal WMI _WDG buffers as 20-byte entries with little-endian GUID fields.
+# Flags 0x02/0x08 identify methods/events; incomplete or dynamic buffers stay unparsed.
 def decode_wdg(buffers):
     entries = []
     for index, text in enumerate(buffers):
@@ -323,32 +387,47 @@ def decode_wdg(buffers):
             continue
         data = bytes(values)
         for offset in range(0, len(data), 20):
-            row = data[offset:offset + 20]
+            row = data[offset : offset + 20]
             flags = row[19]
-            entries.append({'buffer': index, 'guid': str(uuid.UUID(bytes_le=row[:16])),
-                            'object_id_hex': row[16:18].hex(),
-                            'object_id': row[16:18].decode('ascii', errors='replace') if not flags & 8 else None,
-                            'instance_count': row[18], 'flags': flags,
-                            'method': bool(flags & 2), 'event': bool(flags & 8)})
+            entries.append(
+                {
+                    'buffer': index,
+                    'guid': str(uuid.UUID(bytes_le=row[:16])),
+                    'object_id_hex': row[16:18].hex(),
+                    'object_id': row[16:18].decode('ascii', errors='replace') if not flags & 8 else None,
+                    'instance_count': row[18],
+                    'flags': flags,
+                    'method': bool(flags & 2),
+                    'event': bool(flags & 8),
+                }
+            )
     return entries
 
 
+# Extract static declarations without executing AML or inferring hardware units.
+# Aliases, banked/indexed fields and dynamic expressions still require manual review.
 def scan(source):
     clean = re.sub(r'/\*.*?\*/|//[^\n]*', lambda match: re.sub(r'[^\n]', ' ', match.group()), source, flags=re.S)
-    regions = [{'name': m[0], 'space': m[1], 'base_expression': m[2].strip(), 'length_expression': m[3].strip()}
-               for m in re.findall(r'OperationRegion\s*\(\s*([\\\w.]+)\s*,\s*(\w+)\s*,\s*([^,\n]+),\s*([^\)\n]+)\)', clean)]
+    regions = [
+        {'name': m[0], 'space': m[1], 'base_expression': m[2].strip(), 'length_expression': m[3].strip()}
+        for m in re.findall(r'OperationRegion\s*\(\s*([\\\w.]+)\s*,\s*(\w+)\s*,\s*([^,\n]+),\s*([^\)\n]+)\)', clean)
+    ]
     wdg = re.findall(r'Name\s*\(\s*_WDG\s*,\s*Buffer[^\{]*\{([^}]+)\}', clean)
     return {
-        'methods': [{'name': m[0], 'arguments': int(m[1])} for m in
-                    re.findall(r'Method\s*\(\s*([\\\w.]+)\s*,\s*([0-7])', clean)],
-        'regions': regions, 'fields': scan_fields(clean, regions), 'wmi_guids': decode_wdg(wdg),
+        'methods': [
+            {'name': m[0], 'arguments': int(m[1])} for m in re.findall(r'Method\s*\(\s*([\\\w.]+)\s*,\s*([0-7])', clean)
+        ],
+        'regions': regions,
+        'fields': scan_fields(clean, regions),
+        'wmi_guids': decode_wdg(wdg),
         'device_ids': sorted(set(re.findall(r'(?:PNP|LEN|VPC|ITE)[0-9A-Fa-f]{4}', clean))),
         'wmi_buffers': wdg,
         'field_blocks': re.findall(r'Field\s*\([^\{]+\{[^}]+\}', clean),
-        'limits': 'Static declarations only. Namespace aliases, banked/indexed fields, dynamic expressions and units require review. Declared addresses are not control instructions.'
+        'limits': 'Static declarations only. Namespace aliases, banked/indexed fields, dynamic expressions and units require review. Declared addresses are not control instructions.',
     }
 
 
+# Inspect the first 8 KiB for an ASL DefinitionBlock, or return the binary signature.
 def table_signature(path):
     with path.open('rb') as stream:
         header = stream.read(8192)
@@ -359,11 +438,17 @@ def table_signature(path):
     return header[:4].decode('ascii', errors='replace')
 
 
+# Parse CLI inputs; only an interactive macOS terminal prompts for an optional dump path.
 def parse_arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--acpi', type=pathlib.Path, help='Directory of AML/DAT/DSL tables, or a single table')
     parser.add_argument('--dsdt', type=pathlib.Path, help='Alias for a DSDT input')
-    parser.add_argument('--output', type=pathlib.Path, default=pathlib.Path('ReYoga-report-' + datetime.datetime.now().strftime('%Y%m%d-%H%M%S')), help='New export directory')
+    parser.add_argument(
+        '--output',
+        type=pathlib.Path,
+        default=pathlib.Path('ReYoga-report-' + datetime.datetime.now().strftime('%Y%m%d-%H%M%S')),
+        help='New export directory',
+    )
     parser.add_argument('--model', default='', help='Model label for generated SSDT filename')
     parser.add_argument('--compile', action='store_true', help='Request compiler setup even for source input')
     parser.add_argument('--source-only', action='store_true', help='Export a matched bridge without compiling it')
@@ -380,6 +465,8 @@ def parse_arguments(argv=None):
     return args
 
 
+# Copy supplied DSDT/SSDT or collect platform tables into the isolated export directory.
+# Record individual failures in report; never modify input tables or install AML.
 def collect_tables(args, tables, report):
     inputs = []
     input_path = args.acpi or args.dsdt
@@ -390,7 +477,9 @@ def collect_tables(args, tables, report):
             for index, path in enumerate(inputs):
                 try:
                     if table_signature(path) not in ('DSDT', 'SSDT'):
-                        report['excluded_tables'].append({'file': path.name, 'reason': 'Only DSDT and SSDT are needed for this workflow'})
+                        report['excluded_tables'].append(
+                            {'file': path.name, 'reason': 'Only DSDT and SSDT are needed for this workflow'}
+                        )
                         continue
                     shutil.copy2(path, tables / f'{index:03d}-{path.name}')
                 except OSError as error:
@@ -401,7 +490,9 @@ def collect_tables(args, tables, report):
     elif platform.system() == 'Windows':
         try:
             inputs = windows_tables(tables)
-            report['windows_acpi_limit'] = 'Registry tables supplement the firmware API, which returns only the first table for duplicate SSDT signatures. A complete dump is still needed if tables are missing.'
+            report['windows_acpi_limit'] = (
+                'Registry tables supplement the firmware API, which returns only the first table for duplicate SSDT signatures. A complete dump is still needed if tables are missing.'
+            )
         except OSError as error:
             report['errors'].append({'stage': 'firmware_dump', 'reason': str(error)})
     elif platform.system() == 'Linux':
@@ -416,6 +507,9 @@ def collect_tables(args, tables, report):
     return inputs
 
 
+# Resolve iasl when needed and try one cross-table disassembly. Firmware often ships SSDTs that define the same
+# names for different configurations, which stops -da; each table is then disassembled with the others loaded as
+# external references (-e), and alone only when that fails too. Errors stay in the report.
 def disassemble_tables(args, binaries, tables, report):
     iasl = None
     if binaries or args.compile:
@@ -426,16 +520,34 @@ def disassemble_tables(args, binaries, tables, report):
                 result = run([iasl, '-da', *binaries], cwd=tables)
                 report['disassembly'] = result
                 if result['status']:
-                    fallback = [run([iasl, '-d', path], cwd=tables) for path in binaries]
+                    fallback = []
+                    for path in binaries:
+                        others = [other.name for other in binaries if other != path]
+                        item = run([iasl, '-e', *others, '-d', path.name], cwd=tables) if others else {'status': 1}
+                        item['external_references'] = item['status'] == 0
+                        if item['status']:
+                            item = run([iasl, '-d', path.name], cwd=tables)
+                            item['external_references'] = False
+                        fallback.append(item)
                     report['disassembly']['individual_tables'] = fallback
-                    report['disassembly']['cross_table_resolution'] = 'failed; individual disassembly does not resolve every external reference'
+                    resolved = sum(item['external_references'] for item in fallback)
+                    report['disassembly']['cross_table_resolution'] = (
+                        f'combined disassembly failed; {resolved} of {len(fallback)} tables resolved against the others'
+                    )
                     if any(item['status'] for item in fallback):
-                        report['errors'].append({'stage': 'disassembly', 'reason': 'Some tables failed individual disassembly; inspect the retained compiler results'})
+                        report['errors'].append(
+                            {
+                                'stage': 'disassembly',
+                                'reason': 'Some tables failed individual disassembly; inspect the retained compiler results',
+                            }
+                        )
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             report['errors'].append({'stage': 'compiler', 'reason': str(error)})
     return iasl
 
 
+# Record AML header/checksum evidence and bounded DSL declaration analysis.
+# The combined DSL limit is 16 MiB; return sources, combined text and valid DSDT hashes.
 def analyze_tables(binaries, tables, report):
     aml_hashes = []
     for path in binaries:
@@ -453,36 +565,46 @@ def analyze_tables(binaries, tables, report):
         combined_size += len(source.encode('utf-8')) + 1
         if combined_size > MAX_DSL_BYTES:
             raise ValueError('Combined DSL input exceeds 16 MiB')
-        report['acpi'].append({'file': path.name, 'normalized_sha256': normalized_hash(source), 'declarations': scan(source)})
+        report['acpi'].append(
+            {'file': path.name, 'normalized_sha256': normalized_hash(source), 'declarations': scan(source)}
+        )
         combined_parts.append(source)
     combined = '\n'.join(combined_parts)
     return sources, combined, aml_hashes
 
 
-def select_bridge_profile(combined, sources, aml_hashes):
+# Try combined declaration evidence first, then each source independently.
+# Return None when no source yields a unique reviewed profile.
+def select_bridge_profile(combined, sources):
     candidates = profiles()
     try:
-        profile = match_profile(combined, candidates, aml_hashes)
-        # Hashes of individual DSL inputs must also work with a full table bundle.
+        profile = match_profile(combined, candidates)
     except ValueError:
         profile = None
         for path in sources:
             try:
-                profile = match_profile(read_dsl(path), candidates, aml_hashes)
+                profile = match_profile(read_dsl(path), candidates)
                 break
             except ValueError:
                 pass
     return profile
 
 
+# Write matched read-only DSL and optionally compile it with iasl.
+# Record compilation failures; successful source export alone is not compiled AML.
 def export_bridge(args, profile, output, iasl, report):
     if not profile:
         return iasl
     label = re.sub(r'[^A-Za-z0-9]+', '-', args.model or profile['id']).strip('-')[:32] or 'device'
     bridge = output / f'SSDT-ReYoga-{label}.dsl'
     bridge.write_text(render(profile), encoding='utf-8')
-    report['generation'] = {'status': 'generated', 'profile': profile['id'], 'source': bridge.name,
-                            'validation': profile['validation'], 'fan_writes': profile.get('verified_writes') == 1}
+    report['generation'] = {
+        'status': 'generated',
+        'profile': profile['id'],
+        'source': bridge.name,
+        'validation': profile['validation'],
+        'read_only': True,
+    }
     if not args.source_only and not iasl:
         try:
             iasl = args.iasl.resolve() if args.iasl else compiler(args.offline)
@@ -497,15 +619,113 @@ def export_bridge(args, profile, output, iasl, report):
     return iasl
 
 
+# Count collected and failed Windows WMI work; access denials are errors, unsupported methods are not.
+def windows_results(report):
+    windows = report.get('inventory', {}).get('windows') or {}
+    probes = windows.get('probes') or []
+    instances = windows.get('instances') or []
+
+    def tally(items):
+        collected = sum(item.get('status') == 'collected' for item in items)
+        denied = sum('denied' in str(item.get('reason', '')).lower() for item in items)
+        return {'collected': collected, 'failed': len(items) - collected, 'denied': denied, 'total': len(items)}
+
+    return {
+        'classes': len(windows.get('classes') or []),
+        'instances': tally(instances),
+        'getters': tally(probes),
+        'computer': windows.get('computer') or {},
+        'bios': windows.get('bios') or {},
+    }
+
+
+# One line per collected area, for the console and device-support.md.
+def summary_lines(report):
+    lines = []
+    inventory = report.get('inventory', {})
+    if inventory.get('platform') == 'Windows':
+        result = windows_results(report)
+        computer, bios = result['computer'], result['bios']
+        lines.append(
+            'Model: {} {}, BIOS {}, EC firmware {}.{}'.format(
+                computer.get('Manufacturer', '?'),
+                computer.get('Model', '?'),
+                bios.get('SMBIOSBIOSVersion', '?'),
+                bios.get('EmbeddedControllerMajorVersion', '?'),
+                bios.get('EmbeddedControllerMinorVersion', '?'),
+            )
+        )
+        privileges = inventory.get('privileges', {})
+        lines.append(
+            'Administrator: {}, PawnIO installed: {}'.format(
+                'yes' if privileges.get('administrator') else 'no', 'yes' if privileges.get('pawnio_installed') else 'no'
+            )
+        )
+        lines.append(
+            'WMI: {} classes, {}/{} instances read, {}/{} getter calls answered'.format(
+                result['classes'],
+                result['instances']['collected'],
+                result['instances']['total'],
+                result['getters']['collected'],
+                result['getters']['total'],
+            )
+        )
+    elif inventory.get('platform') == 'Darwin':
+        probes = inventory.get('probes', {})
+        version = re.search(r'ProductVersion:\s*(\S+)', probes.get('os', {}).get('stdout', ''))
+        model = re.search(r'hw\.model:\s*(\S+)', probes.get('hardware', {}).get('stdout', ''))
+        lines.append(
+            'macOS {}, model {}'.format(version.group(1) if version else '?', model.group(1) if model else '?')
+        )
+        kexts = re.findall(r'([A-Za-z][\w.-]+)\s+\(([^)\s]+)\)', probes.get('loaded_kexts', {}).get('stdout', ''))
+        lines.append('Loaded: ' + (', '.join(f'{name} {version}' for name, version in kexts) or 'no Lilu, VirtualSMC or ReYogaSMC'))
+        services = sorted(
+            {
+                service['class']
+                for service in inventory.get('services', [])
+                if service.get('query') == 'ReYogaBaseService'
+            }
+        )
+        lines.append('ReYogaSMC services: ' + (', '.join(services) or 'none'))
+    else:
+        lines.append('Platform: {} {}'.format(inventory.get('platform', '?'), inventory.get('release', '')))
+    disassembly = report.get('disassembly', {})
+    lines.append(
+        'ACPI tables: {} ({})'.format(
+            report.get('coverage', {}).get('table_count', 0),
+            disassembly.get('cross_table_resolution', 'combined disassembly succeeded')
+            if disassembly
+            else 'not disassembled',
+        )
+    )
+    ec = report.get('ec', {})
+    lines.append('EC snapshot: ' + ec.get('status', 'not_requested') + (': ' + ec['reason'] if ec.get('reason') else ''))
+    lines.append('Bridge SSDT: ' + report['generation']['status'])
+    return lines
+
+
+# Write JSON/Markdown evidence and ZIP the completed export directory.
+# Return nonzero when report contains errors; generated AML still needs user review.
 def write_report(output, report):
     (output / 'report.json').write_text(json.dumps(report, indent=2, default=str) + '\n', encoding='utf-8')
-    summary = '# ReYoga device support\n\n' + \
-        'Generation: ' + report['generation']['status'] + '\n\n' + \
-        'Attach report.json and the ACPI tables after checking them for private data.\n\n' + \
-        '## Observed behavior\n\nModel / BIOS:\nmacOS / bootloader:\nFeature / expected / actual:\nSteps to reproduce:\nSleep and AC/battery behavior:\n\n' + \
-        '## Review needed\n\n' + '\n'.join('* ' + x for x in report['coverage']['requires_review']) + '\n'
+    summary = (
+        '# ReYoga device support\n\n'
+        + 'Generation: '
+        + report['generation']['status']
+        + '\n\n'
+        + 'Attach report.json and the ACPI tables after checking them for private data.\n\n'
+        + '## Collected\n\n'
+        + '\n'.join('* ' + line for line in summary_lines(report))
+        + '\n\n'
+        + '## Observed behavior\n\nModel / BIOS:\nmacOS / bootloader:\nFeature / expected / actual:\nSteps to reproduce:\nSleep and AC/battery behavior:\n\n'
+        + '## Review needed\n\n'
+        + '\n'.join('* ' + x for x in report['coverage']['requires_review'])
+        + '\n'
+    )
     (output / 'device-support.md').write_text(summary, encoding='utf-8')
     shutil.make_archive(str(output), 'zip', root_dir=output)
+    for line in summary_lines(report):
+        print(line)
     print('Report: ' + str(output / 'report.json'))
     print('Export: ' + str(output) + '.zip')
     if report['generation']['status'] == 'generated':
@@ -519,8 +739,11 @@ def write_report(output, report):
     return 1 if report['errors'] else 0
 
 
+# Create a fresh export directory, collect evidence and optionally produce a read-only bridge.
+# Existing directories/ZIPs are rejected; live EC and Windows getter probes require explicit flags.
 def main(argv=None):
     import ec_reader
+
     args = parse_arguments(argv)
     output = args.output.resolve()
     # Keep exports isolated so source files and prior reports cannot be overwritten.
@@ -529,35 +752,84 @@ def main(argv=None):
     output.mkdir(parents=True, exist_ok=False)
     tables = output / 'tables'
     tables.mkdir()
-    report = {'schema_version': 1, 'tool': 'ReYoga', 'errors': [], 'excluded_tables': [], 'acpi': [], 'generation': {'status': 'unmatched'}}
+    report = {
+        'schema_version': 1,
+        'tool': 'ReYoga',
+        'errors': [],
+        'excluded_tables': [],
+        'acpi': [],
+        'generation': {'status': 'unmatched'},
+    }
     try:
         report['inventory'] = inventory(args.windows_live)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         report['errors'].append({'stage': 'inventory', 'reason': str(error)})
+    privileges = report.get('inventory', {}).get('privileges', {})
+    if (args.windows_live or args.ec_read) and privileges and not privileges.get('administrator'):
+        report['errors'].append(
+            {
+                'stage': 'privileges',
+                'reason': 'Not running as administrator, so Windows denies WMI getter calls and EC reads. Run Scripts\\ReYoga.cmd, which asks for administrator rights',
+            }
+        )
+    if args.ec_read and privileges and not privileges.get('pawnio_installed'):
+        report['errors'].append(
+            {'stage': 'pawnio', 'reason': 'PawnIO is not installed, so the EC snapshot is skipped. Install it from https://pawnio.eu'}
+        )
+    if args.windows_live and 'windows' in report.get('inventory', {}):
+        denied = windows_results(report)['getters']['denied']
+        if denied:
+            report['errors'].append(
+                {'stage': 'windows_probes', 'reason': f'Windows denied {denied} WMI getter calls; see inventory.windows.probes'}
+            )
     if args.windows_report:
         try:
             imported = json.loads(args.windows_report.read_text(encoding='utf-8-sig'))
-            report['windows_evidence'] = {'source_sha256': hashlib.sha256(args.windows_report.read_bytes()).hexdigest(),
-                'data': imported, 'live_wmi_present': bool(imported.get('live_wmi_results') or imported.get('probes')),
-                'live_ec_present': bool(imported.get('live_ec_dump'))}
+            report['windows_evidence'] = {
+                'source_sha256': hashlib.sha256(args.windows_report.read_bytes()).hexdigest(),
+                'data': imported,
+                'live_wmi_present': bool(imported.get('live_wmi_results') or imported.get('probes')),
+                'live_ec_present': bool(imported.get('live_ec_dump')),
+            }
         except (OSError, ValueError) as error:
             report['errors'].append({'stage': 'windows_report', 'reason': str(error)})
     inputs = collect_tables(args, tables, report)
     binaries = [path for path in inputs if path.suffix.lower() != '.dsl']
     iasl = disassemble_tables(args, binaries, tables, report)
-    sources, combined, aml_hashes = analyze_tables(binaries, tables, report)
-    profile = select_bridge_profile(combined, sources, aml_hashes)
+    sources, combined, _ = analyze_tables(binaries, tables, report)
+    profile = select_bridge_profile(combined, sources)
     iasl = export_bridge(args, profile, output, iasl, report)
     report['ec'] = ec_reader.collect(output, combined, args.ec_read, args.offline)
     if args.ec_read and report['ec']['status'] in ('unavailable', 'partial'):
-        report['errors'].append({'stage': 'ec', 'reason': report['ec'].get('reason', 'Snapshot stopped after an EC transaction failure; inspect the per-byte failures')})
+        report['errors'].append(
+            {
+                'stage': 'ec',
+                'reason': report['ec'].get(
+                    'reason', 'Snapshot stopped after an EC transaction failure; inspect the per-byte failures'
+                ),
+            }
+        )
     report['coverage'] = {
-        'table_count': len(inputs), 'source_count': len(sources),
+        'table_count': len(inputs),
+        'source_count': len(sources),
         'profile_matched': profile is not None,
         'compiler_available': iasl is not None,
-        'collected': ['ACPI source declarations', 'table fingerprints', 'OS inventory', 'available runtime capabilities', 'requested Windows getter results and EC snapshot status'],
-        'requires_review': ['EC field meaning and units', 'WMI method payloads', 'USB HID protocol', 'hotkey mapping', 'fan-write safety'],
-        'reason': 'ACPI does not describe every firmware interface. No register writes or firmware-method calls are performed. EC snapshots cover only the declared standard address space.'}
+        'collected': [
+            'ACPI source declarations',
+            'table fingerprints',
+            'OS inventory',
+            'available runtime capabilities',
+            'requested Windows getter results and EC snapshot status',
+        ],
+        'requires_review': [
+            'EC field meaning and units',
+            'WMI method payloads',
+            'USB HID protocol',
+            'hotkey mapping',
+            'fan-write safety',
+        ],
+        'reason': 'ACPI does not describe every firmware interface. No register writes or firmware-method calls are performed. EC snapshots cover only the declared standard address space.',
+    }
     return write_report(output, report)
 
 

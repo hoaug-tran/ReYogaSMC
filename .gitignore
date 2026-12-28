@@ -21,7 +21,7 @@ build/
 # Local task notes
 /_problem/
 
-# Local AI assistant settings
+# Local development tools
 AGENTS.md
 CLAUDE.md
 GEMINI.md
@@ -44,3 +44,8 @@ GEMINI.md
 /.github/instructions/
 /.github/agents/
 /.github/prompts/
+/.kiro/
+/.memory/
+/MEMORY.md
+/AGENTS.md.*.bak
+/CLAUDE.md.*.bak

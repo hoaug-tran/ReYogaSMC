@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/// Hardware-operation feedback delivered to presentation code without importing UI frameworks.
 enum HardwareFeedback {
     case fanMinimumNotReached(label: String, targetRPM: Int, actualRPM: Int)
     case powerProfile(Int)
@@ -10,7 +12,7 @@ enum HardwareFeedback {
     case rgbStopped(String)
     case rgbUnavailable(String)
     case rgbResult(title: String, failure: String?)
-    case hotkeysEnabled(Bool)
     case fanAccessFailed(Int32)
     case invalidFanLevel
+    case driverRelease(DriverRelease.Compatibility)
 }

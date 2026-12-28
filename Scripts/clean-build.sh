@@ -1,9 +1,11 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
 # Remove ReYogaSMC build products and Xcode intermediates without requiring root.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
 if [ "${EUID:-$(id -u)}" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
+    # Cleanup is limited to named build products; links are removed as links, never followed into another checkout.
     if [ -L "$root/build" ]; then
         chown -h "$SUDO_USER" "$root/build" 2>/dev/null || true
     elif [ -d "$root/build" ]; then
@@ -20,9 +22,9 @@ elif [ -d "$root/build" ]; then
         exit 1
     fi
     for item in "$root/build"/Debug "$root/build"/Release "$root/build"/DerivedData \
-                "$root/build"/Intermediates "$root/build"/packages "$root/build"/ReYogaUIReview \
-                "$root/build"/SupportTests "$root/build"/HardwareProfiles \
-                "$root/build"/release-plan.json "$root/build"/release-notes.md; do
+        "$root/build"/Intermediates "$root/build"/packages "$root/build"/ReYogaUIReview \
+        "$root/build"/SupportTests "$root/build"/HardwareProfiles \
+        "$root/build"/release-plan.json "$root/build"/release-notes.md; do
         if [ -L "$item" ]; then
             rm -f "$item" 2>/dev/null || rm -rf "$item"
         elif [ -e "$item" ]; then

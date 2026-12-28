@@ -1,60 +1,65 @@
-name: Device Support Request
-description: Request hardware support, sensor mapping, or profile inclusion for a new Lenovo model.
+name: Device support
+description: Ask for sensors, controls or a hardware profile on a Lenovo or HP laptop that is not covered yet.
 title: "[Device]: "
-labels: ["device-support"]
+labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Use this template to request native sensor mapping, battery control profiles, or hotkey support for an unlisted Lenovo laptop.
+        Support is added from firmware evidence, not from model names. A request can only move forward with an ACPI dump and a diagnostic export from the laptop itself.
 
-        Before submitting, please ensure you have exported your hardware diagnostic files using ReYogaSMCApp -> Diagnostics -> Export diagnostics.
+        If ReYogaSMC loads, use **Diagnostics > Export diagnostics**. If it does not, run the [hardware report tool](https://github.com/hoaug-tran/ReYogaSMC/blob/main/Docs/hardware-tool.md) from macOS or Windows.
   - type: input
     id: model
     attributes:
-      label: Exact Laptop Model & Marketing Name
-      placeholder: e.g. Lenovo Legion Pro 5 16ARX8 / ThinkPad X1 Extreme Gen 4
+      label: Laptop model
+      placeholder: Legion Pro 5 16ARX8, ThinkPad X1 Carbon Gen 7
     validations:
       required: true
   - type: input
     id: machine-type
     attributes:
-      label: Machine Type (4-character code)
-      description: Available on the laptop bottom sticker, BIOS, or via System Information.
-      placeholder: e.g. 82WM, 20Y5, 82N6
+      label: Machine type
+      description: Four characters from the bottom label, BIOS or Diagnostics.
+      placeholder: 82WM
     validations:
       required: true
   - type: input
     id: bios
     attributes:
-      label: BIOS Family & Version
-      placeholder: e.g. LPCN49WW (Family: LPCN)
+      label: BIOS version
+      placeholder: LPCN49WW
     validations:
       required: true
   - type: input
-    id: pci-id
+    id: subsystem
     attributes:
-      label: Lenovo PCI Subsystem ID
-      description: e.g. 17aa:3a58 (from Hackintool, IORegistry subsystem-id, or Linux lspci -nn).
-      placeholder: e.g. 17aa:3801
-    validations:
-      required: false
+      label: PCI subsystem ID
+      description: Optional. From IORegistry `subsystem-id`, Hackintool or `lspci -nn` on Linux.
+      placeholder: 17aa:3801
   - type: checkboxes
-    id: working-status
+    id: working
     attributes:
-      label: Current Working Status on macOS
+      label: What already works with the current release
       options:
-        - label: Battery Conservation Mode works
-        - label: Rapid Charge works
-        - label: Fan RPM is reported in App
-        - label: CPU/GPU Temperatures are reported
-        - label: DYTC Power Mode switching works (Fn+Q)
-        - label: Fn hotkeys and Fn Lock work
-        - label: Keyboard backlight control works
+        - label: The driver loads and the app shows it as connected
+        - label: Fan RPM
+        - label: CPU and GPU temperatures
+        - label: Power profile switching
+        - label: Battery conservation, rapid charge or charge thresholds
+        - label: Hotkeys and Fn Lock
+        - label: Keyboard backlight
   - type: textarea
-    id: acpi-evidence
+    id: wanted
     attributes:
-      label: ACPI / DSDT Dump & Diagnostics
-      description: Attach your exported DSDT or the zip archive from Diagnostics -> Export diagnostics.
+      label: What is missing
+      description: The sensors or controls you need, and what the laptop does on Windows or Linux if you know.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Firmware evidence
+      description: Attach the diagnostic ZIP or the hardware report archive. Both include the ACPI tables. The hardware report tool does not redact anything, so check it for serial numbers before uploading.
     validations:
       required: true

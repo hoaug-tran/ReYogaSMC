@@ -1,0 +1,20 @@
+# SwiftFormat 0.64.8. Layout only; preserve declarations, imports and expressions.
+--swift-version 5.0
+--wrap-single-line-enum-cases true
+--rules braces,elseOnSameLine,emptyBraces,wrapClosureBodies
+--rules wrapDoBodies,wrapEnumCases,wrapCaseBodies,blankLineAfterImports
+--rules blankLinesAroundMark,blankLinesAtEndOfScope,blankLinesAtStartOfScope,blankLinesBetweenScopes
+--rules consecutiveBlankLines,consecutiveSpaces,indent,linebreakAtEndOfFile
+--rules linebreaks,semicolons,spaceAroundBraces,spaceAroundBrackets
+--rules spaceAroundGenerics,spaceAroundOperators,spaceAroundParens,spaceInsideBraces
+--rules spaceInsideBrackets,spaceInsideGenerics,spaceInsideParens,trailingSpace
+--rules wrap,wrapArguments,wrapFunctionBodies,wrapGuardStatementBodies
+--rules wrapIfStatementBodies,wrapLoopBodies,wrapPropertyBodies
+--indent 4
+--max-width 120
+--linebreaks lf
+--semicolons never
+--wrap-arguments before-first
+--wrap-parameters before-first
+--wrap-collections before-first
+--commas inline

@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Manual repair only for firmware proven to omit Return from this WQBI proxy.
+ * Confirm exact method scope, argument count and serialization before renaming;
+ * patching every WQBI occurrence can corrupt a different thermal method.
+ */
 /*
  * Sample SSDT to fix sensor return
  *
