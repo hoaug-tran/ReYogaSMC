@@ -6,7 +6,6 @@ Changes since 2.2.1. The pre-release sections below keep their original notes.
 
 > [!IMPORTANT]
 >
-> - This is a damn big update compared to 2.2.1. A lot has changed, a lot has been added, and some things have been rebuilt from the ground up. Fan control, CPU power management, and AI mode with a Balanced profile are now available (Lenovo Gen 6+, but Fan control and CPU power currently limited to my own device for safety reasons). These are just a few of the cool things in this update, so feel free to explore and see what else is new! ReYogaSMC has come a long way, and i'm really excited to finally share what i've been working on. Hope you guys enjoy it as much as i've enjoyed building it!
 > - Install the kext and the app from the same release. A kext more than two releases away, or older than 2.2.2, keeps firmware controls off.
 > - The Device page is gone. Its controls moved to Overview, Battery and Keyboard & Lighting.
 > - Manual fan levels and custom fan curves ask for confirmation. Saved fan RPM overrides and CPU power limits are not reapplied after the driver reconnects.
