@@ -29,7 +29,7 @@ body:
     attributes:
       label: macOS, OpenCore and ReYogaSMC versions
       description: Diagnostics shows the app and driver versions. They should come from the same release.
-      placeholder: macOS 15.4, OpenCore 1.0.4, ReYogaSMC 2.2.2
+      placeholder: macOS 15.4, OpenCore 1.0.4, ReYogaSMC 2.2.3
     validations:
       required: true
   - type: dropdown
