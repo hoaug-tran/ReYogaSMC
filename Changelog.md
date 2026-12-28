@@ -1,5 +1,12 @@
 # Releases
 
+## 2.2.3
+
+### Fixed
+
+- Save and restore hardware settings, the fan mode and Custom Curve on models without a hardware profile when a Mac SMBIOS hides the Lenovo machine type, for example the ThinkPad T490. These settings were not kept across restarts. On those models settings are tied to the driver and the DSDT OEM table ID, which stay the same across BIOS updates. A setting that still cannot be saved is recorded in diagnostics as `preference_save_skipped`.
+- Poll at the full rate while a Custom Curve waits to resume, so a launch at login does not miss the fresh CPU temperature the resume needs.
+
 ## 2.2.2
 
 Changes since 2.2.1. The pre-release sections below keep their original notes.
