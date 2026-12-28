@@ -6,8 +6,8 @@ ReYogaSMC separates release checks from installation. Nothing downloads or insta
 
 **Settings > Updates** shows the installed app build, the loaded driver version, and the last successful check time.
 
-- **Automatically check for updates** checks GitHub Releases at most once every 24 hours (1-hour retry floor) by numeric repository ID over HTTPS (`api.github.com` / `github.com`), capped at 1 MiB.
-- **Update channel** picks what a check offers. **Releases** reads GitHub's latest release, which is never a pre-release. **Pre-releases** reads the 20 most recent releases and offers the newest one, beta or stable, for example `2.2.2-beta.5` over `2.2.2-beta.4`, then `2.2.2` once it is published. Pre-release builds start on **Pre-releases**; other builds start on **Releases**.
+- **Automatically check for updates** checks GitHub Releases over HTTPS at most once every 24 hours (1-hour retry floor).
+- **Update channel** picks what a check offers. **Releases** reads the tag that `github.com/<owner>/<repository>/releases/latest` redirects to. That page is never a pre-release and does not count against GitHub's API limit of 60 requests an hour, which every Mac behind one public address shares. **Pre-releases** reads the 20 most recent releases from `api.github.com` by numeric repository ID, capped at 1 MiB, and offers the newest one, beta or stable, for example `2.2.2-beta.5` over `2.2.2-beta.4`, then `2.2.2` once it is published. Pre-release builds start on **Pre-releases**; other builds start on **Releases**.
 - **Check now** runs immediately and shows **View release…** when a newer tag is available.
 
 Manual updates work on every build, including OpenCore Vault setups and builds without a release verification key:
@@ -55,7 +55,7 @@ The update keeps running while you open other pages or close the window; reopen 
 
 | Stage | Status shown | Checks and limits |
 | --- | --- | --- |
-| Release | Checking the latest release... | Latest stable release by repository ID over HTTPS. Metadata capped at 1 MiB, 25 seconds per request. Assets must come from `github.com`. |
+| Release | Checking the latest release... | `update.json` and `update.sig` of the latest stable release from `github.com`, 25 seconds per request. The package comes from the tag the signed manifest names. |
 | Manifest | Checking the latest release... | Ed25519 signature of `update.json` against the key built into the app. The version must be newer than the installed app. |
 | Space | | The temporary folder needs three times the package size: the download, its staged copy and the extracted payload. |
 | Download | Downloading 2.2.3 (3 MB)... | Size, speed and time left. A transfer that receives nothing for 60 seconds counts as interrupted. Idle sleep is held off during the download. |
