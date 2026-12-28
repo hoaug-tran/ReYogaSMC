@@ -1059,6 +1059,7 @@
 "The driver update identity is invalid." = "The driver update identity is invalid.";
 "The installer selection does not match this package." = "The installer selection does not match this package.";
 "The update is not newer than the installed application." = "The update is not newer than the installed application.";
+"The installation was not confirmed." = "The installation was not confirmed.";
 "Invalid installer operation." = "Invalid installer operation.";
 "Invalid recovery driver path." = "Invalid recovery driver path.";
 "The recovery configuration no longer matches the backup." = "The recovery configuration no longer matches the backup.";

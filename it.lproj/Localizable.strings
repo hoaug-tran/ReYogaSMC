@@ -1054,6 +1054,7 @@
 "The driver update identity is invalid." = "L'identità di aggiornamento del driver non è valida.";
 "The installer selection does not match this package." = "La selezione del programma di installazione non corrisponde a questo pacchetto.";
 "The update is not newer than the installed application." = "L'aggiornamento non è più recente dell'applicazione installata.";
+"The installation was not confirmed." = "L'installazione non è stata confermata.";
 "Invalid installer operation." = "Operazione del programma di installazione non valida.";
 "Invalid recovery driver path." = "Percorso driver di ripristino non valido.";
 "The recovery configuration no longer matches the backup." = "La configurazione di ripristino non corrisponde più al backup.";

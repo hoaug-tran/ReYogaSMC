@@ -173,6 +173,23 @@ func team(_ app: URL) throws -> String? {
 /// Revalidate the BSD partition name and UUID, then mount EFI privately unless diskutil reports it unwritable.
 /// Return its EFI/OC URL and transfer unmount responsibility to the caller.
 /// Post-mount verification failures request cleanup of the private mount without replacing the original error.
+/// A stable release replaces its own pre-releases, which share its numeric version; nothing else goes back or sideways.
+func packageReplaces(
+    version: String,
+    prerelease: String,
+    installedVersion: String,
+    installedPrerelease: String
+) -> Bool {
+    switch version.compare(installedVersion, options: .numeric) {
+    case .orderedDescending:
+        return true
+    case .orderedSame:
+        return prerelease.isEmpty && !installedPrerelease.isEmpty
+    case .orderedAscending:
+        return false
+    }
+}
+
 func target(_ device: String, uuid: String) throws -> URL {
     // Accept diskNsM partition names with one to three digits per component; never whole disks.
     guard device.range(of: "^disk[0-9]{1,3}s[0-9]{1,3}$", options: .regularExpression) != nil,
@@ -432,19 +449,25 @@ do {
         let script = "display dialog " + quoted(prompt) + " with title \"ReYogaSMC\" buttons {" + quoted(cancel) +
             ", " +
             quoted(yes) + "} default button 2 cancel button 1 with icon caution"
-        _ = try run(
-            "/bin/launchctl",
-            [
-                "asuser",
-                String(console.st_uid),
-                "/usr/bin/sudo",
-                "-u",
-                "#" + String(console.st_uid),
-                "/usr/bin/osascript",
-                "-e",
-                script
-            ]
-        )
+        // Cancel makes osascript exit nonzero; the user gets 10 minutes to answer.
+        do {
+            _ = try run(
+                "/bin/launchctl",
+                [
+                    "asuser",
+                    String(console.st_uid),
+                    "/usr/bin/sudo",
+                    "-u",
+                    "#" + String(console.st_uid),
+                    "/usr/bin/osascript",
+                    "-e",
+                    script
+                ],
+                timeout: 600
+            )
+        } catch {
+            try fail("The installation was not confirmed.")
+        }
         let oc = try target(device, uuid: uuid)
         defer { _ = try? run("/usr/sbin/diskutil", ["unmount", device]) }
         let driver = try checkedDriver(oc, restoring: true)
@@ -520,16 +543,20 @@ do {
             try fail("The driver update identity is invalid.")
         }
 
-        let currentVersion = Bundle(url: app)?
-            .object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let installed = Bundle(url: app)
+        let currentVersion = installed?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
 
         guard request["version"] == payload.version,
               request["action"] == "install" else {
             try fail("The installer selection does not match this package.")
         }
 
-        guard payload.version.compare(currentVersion, options: .numeric) == .orderedDescending
-        else {
+        guard packageReplaces(
+            version: payload.version,
+            prerelease: Bundle(url: incoming)?.object(forInfoDictionaryKey: "ReYogaPrereleaseTag") as? String ?? "",
+            installedVersion: currentVersion,
+            installedPrerelease: installed?.object(forInfoDictionaryKey: "ReYogaPrereleaseTag") as? String ?? ""
+        ) else {
             try fail("The update is not newer than the installed application.")
         }
 

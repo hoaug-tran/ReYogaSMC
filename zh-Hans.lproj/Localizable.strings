@@ -998,6 +998,7 @@
 "The driver update identity is invalid." = "驱动更新标识无效。";
 "The installer selection does not match this package." = "安装程序选择与此安装包不匹配。";
 "The update is not newer than the installed application." = "更新版本不高于已安装的应用版本。";
+"The installation was not confirmed." = "安装未获确认。";
 "Invalid installer operation." = "安装程序操作无效。";
 "Invalid recovery driver path." = "恢复驱动路径无效。";
 "The recovery configuration no longer matches the backup." = "恢复配置不再与备份匹配。";

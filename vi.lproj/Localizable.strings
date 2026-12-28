@@ -1061,6 +1061,7 @@
 "The driver update identity is invalid." = "Định danh driver cập nhật không hợp lệ.";
 "The installer selection does not match this package." = "Lựa chọn cài đặt không khớp gói này.";
 "The update is not newer than the installed application." = "Bản cập nhật không mới hơn ứng dụng đã cài.";
+"The installation was not confirmed." = "Bản cài đặt chưa được xác nhận.";
 "Invalid installer operation." = "Thao tác cài đặt không hợp lệ.";
 "Invalid recovery driver path." = "Đường dẫn phục hồi driver không hợp lệ.";
 "The recovery configuration no longer matches the backup." = "Cấu hình phục hồi không còn khớp bản sao.";
