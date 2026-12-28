@@ -360,11 +360,12 @@ class AppSafetyTests(unittest.TestCase):
     def test_yoga_wake_disables_top_case_again_in_tablet_postures(self):
         source = read('ReYogaSMC/WMI/IdeaWMIYoga.cpp')
         power = function(source, 'IOReturn IdeaWMIYoga::setPowerState(')
-        sleep, wake = power.split('} else {', 1)
-        self.assertLess(sleep.index('setTopCase(true);'), sleep.index('topCaseEnabledForSleep = true;'))
-        self.assertIn('updateYogaMode() && self->topCaseEnabledForSleep && self->YogaMode != kYogaMode_laptop', wake)
         # Posture events run on commandGate, so the sleep and wake decision runs there too.
-        self.assertLess(power.index('commandGate->runAction('), power.index('setTopCase(true);'))
+        self.assertLess(power.index('commandGate->runAction('), power.index('->setPowerStateGated('))
+        gated = function(source, 'void IdeaWMIYoga::setPowerStateGated(')
+        sleep, wake = gated.split('} else {', 1)
+        self.assertLess(sleep.index('setTopCase(true);'), sleep.index('topCaseEnabledForSleep = true;'))
+        self.assertIn('updateYogaMode() && topCaseEnabledForSleep && YogaMode != kYogaMode_laptop', wake)
         self.assertLess(wake.index('updateYogaMode()'), wake.index('setTopCase(false);'))
         update = function(source, 'bool IdeaWMIYoga::updateYogaMode(')
         self.assertNotIn('return;', update)

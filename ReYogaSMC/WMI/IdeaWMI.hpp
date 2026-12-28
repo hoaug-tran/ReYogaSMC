@@ -236,6 +236,8 @@ class IdeaWMIYoga : public ReYogaWMI {
      * posture was read.
      */
     bool updateYogaMode();
+    /* Sleep and wake top-case handling; runs on commandGate, where posture events update YogaMode. */
+    void setPowerStateGated(unsigned long powerStateOrdinal);
 
     /* Discover this personality interfaces and publish only validated capability state. */
     void processWMI() APPLE_KEXT_OVERRIDE;

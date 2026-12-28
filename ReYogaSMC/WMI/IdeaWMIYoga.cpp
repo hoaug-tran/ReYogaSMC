@@ -118,29 +118,31 @@ IOReturn IdeaWMIYoga::setPowerState(unsigned long powerStateOrdinal, IOService *
     // Posture events update YogaMode on commandGate, so sleep and wake decide on the same gate.
     commandGate->runAction(
         [](OSObject *owner, void *ordinal, void *, void *, void *) -> IOReturn {
-            auto self = static_cast<IdeaWMIYoga *>(owner);
-
-            if (self->stopping)
-                return kIOReturnSuccess;
-
-            if (*static_cast<unsigned long *>(ordinal) == 0) {
-                if (self->YogaMode != kYogaMode_laptop) {
-                    DebugLog("Re-enabling top case");
-                    self->setTopCase(true);
-                    self->topCaseEnabledForSleep = true;
-                }
-            } else {
-                // An unchanged tablet-like posture reads as in sync after sleep enabled the top case, so
-                // updateYogaMode leaves it on. Only a posture read now turns it off again; after a failed read
-                // the keyboard stays on.
-                if (self->updateYogaMode() && self->topCaseEnabledForSleep && self->YogaMode != kYogaMode_laptop)
-                    self->setTopCase(false);
-                self->topCaseEnabledForSleep = false;
-            }
+            static_cast<IdeaWMIYoga *>(owner)->setPowerStateGated(*static_cast<unsigned long *>(ordinal));
 
             return kIOReturnSuccess;
         },
         &powerStateOrdinal);
 
     return kIOPMAckImplied;
+}
+
+void IdeaWMIYoga::setPowerStateGated(unsigned long powerStateOrdinal) {
+    if (stopping)
+        return;
+
+    if (powerStateOrdinal == 0) {
+        if (YogaMode != kYogaMode_laptop) {
+            DebugLog("Re-enabling top case");
+            setTopCase(true);
+            topCaseEnabledForSleep = true;
+        }
+    } else {
+        // An unchanged tablet-like posture reads as in sync after sleep enabled the top case, so
+        // updateYogaMode leaves it on. Only a posture read now turns it off again; after a failed read
+        // the keyboard stays on.
+        if (updateYogaMode() && topCaseEnabledForSleep && YogaMode != kYogaMode_laptop)
+            setTopCase(false);
+        topCaseEnabledForSleep = false;
+    }
 }
