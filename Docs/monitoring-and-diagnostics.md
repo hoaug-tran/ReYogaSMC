@@ -40,7 +40,7 @@ OpenCore replaces the firmware product name with a Mac model, so the app may onl
 2. Add `0x08` to the current value. The OpenCore default `0x06` becomes `0x0E`. Editors that show plain numbers, such as ProperTree, display this as `6` and `14`. Leave the value unchanged if it already includes `0x08` (`0x08` to `0x0F`, or `8` to `15`).
 3. Save, restart, and check that the full model name appears on Overview.
 
-Bit `0x08` makes OpenCore publish the original vendor, product and board names as NVRAM variables (`oem-vendor`, `oem-product`, `oem-board`). It does not change the Mac model or serial number that macOS uses, and it does not enable any hardware control.
+Bit `0x08` makes OpenCore publish the original vendor, product and board names as NVRAM variables (`oem-vendor`, `oem-product`, `oem-board`). It does not change the Mac model or serial number that macOS uses, and it does not enable any hardware control. Saved settings do not need it: they are tied to the driver and the DSDT OEM table ID.
 
 ## Diagnostics export and live log
 

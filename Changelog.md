@@ -2,6 +2,10 @@
 
 ## 2.2.3
 
+### Added
+
+- Add a warning on Overview when the driver reports nothing that identifies the laptop, so settings cannot be kept after a restart.
+
 ### Fixed
 
 - Fix settings, the fan mode and Custom Curve resetting after every restart on models without a hardware profile, such as the ThinkPad T490: a Mac SMBIOS hides the machine type, so no settings identity existed. Settings are now tied to the driver and the DSDT OEM table ID, which stays the same across BIOS updates.
@@ -13,6 +17,17 @@
 - Fix a fan level that IdeaPad, Yoga and Legion firmware accepted being reported as a failure when the fan speed cannot be read.
 - Fix **Restore previous version...** not appearing after an in-app update: only root could read the update record.
 - Fix every later in-app update failing after the administrator prompt once the kext or app was replaced by hand or OpenCore moved to another EFI partition.
+- Fix IdeaPad, Yoga and Legion settings switching to a second saved copy when the Lenovo WMI fan interface attached after the first restore: the fan interface was part of the settings identity. Settings saved under the earlier identity are carried over.
+- Fix a Custom Curve resumed after sleep using the default points when no settings identity existed: the app read the running curve only from saved settings.
+- Fix switching power profiles saving the fallback curve as that profile's draft, which hid later firmware curves for it.
+- Fix a fan card titled **Both fans** on Legion models whose WMI Other Mode curve drives fan 1 only. Fan 2 now shows its speed and that the firmware offers no control for it.
+- Fix the fan ramp written to EC RAM on Legion models staying after shutdown when restoring it had failed once.
+- Fix ThinkPad fan queries reaching the EC after the driver handed the fans back to firmware for sleep or shutdown.
+- Fix Yoga keyboard and touchpad handling at sleep and wake racing a posture change: it did not run on the driver's command gate.
+- Fix the legacy `ReadEC` driver property sending VPC write commands.
+- Fix a stable release not installing over its own pre-release, such as 2.2.3 over 2.2.3-beta.1: the installer compared the version number only.
+- Fix cancelling the in-app update confirmation showing a command error, and the confirmation closing by itself after 60 seconds.
+- Fix diagnostics showing the account name in `/Users/` paths.
 
 ## 2.2.2
 
