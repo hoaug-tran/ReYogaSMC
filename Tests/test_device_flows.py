@@ -33,6 +33,7 @@ class DeviceFlowTests(unittest.TestCase):
             'private func acceptFanAndThermalSnapshot(',
             'private func acceptControlReadback(',
             'private func acceptTelemetryStatus(',
+            'private var curveTemperatureFresh: Bool {',
             'private func publishThinkFans(',
             'private func acceptThinkFanSnapshot(',
             'private func loadHardwareSettings(',

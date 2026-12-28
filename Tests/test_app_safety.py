@@ -349,12 +349,17 @@ class AppSafetyTests(unittest.TestCase):
 
     def test_curve_profile_switch_and_resume_order(self):
         manager = (ROOT / 'ReYogaSMCApp/Hardware/HardwareManager.swift').read_text(encoding='utf-8')
-        loop = manager[manager.index('let thermalFresh = self.thinkFanCurveSupported') :]
+        loop = manager[manager.index('let thermalFresh = self.curveTemperatureFresh') :]
         loop = loop[: loop.index('fan.stopCurve(reason: .capabilityOrTemperatureLost)')]
         # Points before the switch, a fresh sample before any curve write, expiry before a resume.
         self.assertLess(loop.index('fan.acceptFirmwareCurve('), loop.index('fan.switchPowerProfile('))
         self.assertIn('thermalFresh &&', loop[: loop.index('fan.switchPowerProfile(')])
         self.assertLess(loop.index('fan.checkResumeTimeout()'), loop.index('fan.pendingCurveResume'))
+        fresh = manager[manager.index('private var curveTemperatureFresh: Bool {') :]
+        self.assertIn('ThinkFanCurvePolicy.temperatureTimeout', fresh[: fresh.index('}')])
+        # A profile read back from a control result restarts a curve only from a fresh temperature.
+        readback = function(manager, 'private func acceptControlReadback(')
+        self.assertIn('curveTemperatureFresh {', readback[: readback.index('switchPowerProfile(')])
         helper = (ROOT / 'ReYogaSMCApp/Hardware/Fans/ThinkFanHelper.swift').read_text(encoding='utf-8')
         switch = function(helper, 'func switchPowerProfile(')
         self.assertIn('rowTableEntries = []', switch)

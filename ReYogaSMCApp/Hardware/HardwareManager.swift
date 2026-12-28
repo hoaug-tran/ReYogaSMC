@@ -760,8 +760,7 @@ extension HardwareManager {
                     self.cpuSampleTime = cpuSampleTime
                     self.accept(snapshot)
 
-                    let thermalFresh = self.thinkFanCurveSupported && cpuSampleTime > 0 && ProcessInfo.processInfo
-                        .systemUptime - cpuSampleTime <= ThinkFanCurvePolicy.temperatureTimeout
+                    let thermalFresh = self.curveTemperatureFresh
 
                     for (index, fan) in [self.fanHelper, self.fanHelper2].enumerated() {
                         guard let fan = fan else {
@@ -1101,7 +1100,9 @@ extension HardwareManager {
                 }
             }
 
-            if PowerProfileID.hasOwnFanCurve(mode) {
+            // A switch restarts a running curve, so it waits for a temperature the curve may use; without
+            // one, the next telemetry snapshot switches once a fresh sample arrives.
+            if PowerProfileID.hasOwnFanCurve(mode) && curveTemperatureFresh {
                 for fan in [fanHelper, fanHelper2] {
                     fan?.switchPowerProfile(mode, temperature: cpuTemp, supported: thinkFanCurveSupported)
                 }
@@ -1482,6 +1483,12 @@ extension HardwareManager {
 
             fan.startCurve(temperature: self.cpuTemp, supported: self.thinkFanCurveSupported, saveDraft: !resuming)
         }
+    }
+
+    /// Whether the last CPU temperature is recent enough for a fan curve to start or restart from it.
+    private var curveTemperatureFresh: Bool {
+        thinkFanCurveSupported && cpuSampleTime > 0 &&
+            ProcessInfo.processInfo.systemUptime - cpuSampleTime <= ThinkFanCurvePolicy.temperatureTimeout
     }
 
     private func publishThinkFans(_ main: ThinkFanReading, _ secondary: ThinkFanReading) {

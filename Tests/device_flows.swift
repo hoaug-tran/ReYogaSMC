@@ -297,6 +297,7 @@ final class HardwareManager {
     var pendingFanChecks: [Int: (target: Int, deadline: Date)] = [:]
     var lastSampleSequence = -1, lastSampleDate = Date.distantPast
     var lastThinkFanSampleTime: TimeInterval = 0, lastThinkFanCommandTime: TimeInterval = 0
+    var cpuSampleTime: TimeInterval = 0
     var featurePollingSupported = false, thinkFanTelemetrySupported = false
     var cpuUsesSMC = false, gpuUsesSMC = false
     var detectedIdentity = LaptopIdentity(name: "Unknown Laptop", source: "Fixture")
