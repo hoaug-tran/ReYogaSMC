@@ -5,6 +5,23 @@ import Foundation
 /// Missing, Boolean-as-number and out-of-range measurements stay unavailable.
 struct HardwareSnapshot {
     static func preferenceIdentity(_ properties: NSDictionary) -> String {
+        // IdeaVPC publishes ThinkFanProtocolVersion only once a fan backend attaches, which can follow the first
+        // settings restore, so its identity always names version 1 and keeps one key for the whole session.
+        let fanProtocol = properties["IOClass"] as? String == "IdeaVPC" ? 1 : integer(properties["ThinkFanProtocolVersion"])
+        return preferenceIdentity(properties, fanProtocol: fanProtocol ?? 0)
+    }
+
+    /// The identity IdeaVPC settings were saved under while no fan backend was attached, before 2.2.3.
+    static func earlierPreferenceIdentity(_ properties: NSDictionary) -> String? {
+        guard properties["IOClass"] as? String == "IdeaVPC" else {
+            return nil
+        }
+
+        let identity = preferenceIdentity(properties, fanProtocol: 0)
+        return identity.isEmpty ? nil : identity
+    }
+
+    private static func preferenceIdentity(_ properties: NSDictionary, fanProtocol: Int) -> String {
         guard properties["FirmwareIdentityConflict"] as? Bool != true,
               let provider = properties["IOClass"] as? String, !provider.isEmpty else {
             return ""
@@ -31,7 +48,7 @@ struct HardwareSnapshot {
 
         return (["v2"] + components + [
             String(integer(properties["ControlProtocolVersion"]) ?? 0),
-            String(integer(properties["ThinkFanProtocolVersion"]) ?? 0)
+            String(fanProtocol)
         ])
         .joined(separator: "|")
     }

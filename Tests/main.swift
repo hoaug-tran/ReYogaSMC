@@ -1587,6 +1587,44 @@ func testHardwarePreferenceIdentity() {
     require(HardwareSnapshot.preferenceIdentity(props as NSDictionary) != spoofed, "Another platform shared settings")
     props["FirmwareDSDTOEMTableID"] = ""
     require(HardwareSnapshot.preferenceIdentity(props as NSDictionary).isEmpty, "Identity without machine or OEM ID")
+    require(HardwareSnapshot.earlierPreferenceIdentity(props as NSDictionary) == nil, "ThinkPad got an earlier identity")
+
+    // IdeaVPC publishes its fan protocol only once a fan backend attaches, sometimes after the first restore.
+    var idea: [String: Any] = ["IOClass": "IdeaVPC", "FirmwareDSDTOEMTableID": "CB-01", "ControlProtocolVersion": 1]
+    let ideaIdentity = HardwareSnapshot.preferenceIdentity(idea as NSDictionary)
+    let earlier = HardwareSnapshot.earlierPreferenceIdentity(idea as NSDictionary)
+    idea["ThinkFanProtocolVersion"] = 1
+    require(
+        !ideaIdentity.isEmpty && HardwareSnapshot.preferenceIdentity(idea as NSDictionary) == ideaIdentity,
+        "A late IdeaVPC fan backend changed the settings identity"
+    )
+    require(earlier != nil && earlier != ideaIdentity, "IdeaVPC lost its earlier identity")
+
+    let suite = "ReYogaSMC.IdentityMigrationTest"
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.removePersistentDomain(forName: suite)
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var old = SavedHardwareSettings(identity: earlier!)
+    old.record("BacklightLevel", value: SavedControlValue(value: 2, boolean: false))
+    defaults.set(try! JSONEncoder().encode(old), forKey: SavedHardwareSettings.storageKey(earlier!))
+    defaults.set(Data("old".utf8), forKey: SavedHardwareSettings.storageKey(earlier!) + ".ThinkFanCurve.0")
+    defaults.set(Data("new".utf8), forKey: SavedHardwareSettings.storageKey(ideaIdentity) + ".ThinkFanCurve.1")
+    defaults.set(Data("old".utf8), forKey: SavedHardwareSettings.storageKey(earlier!) + ".ThinkFanCurve.1")
+    SavedHardwareSettings.adoptEarlierSettings(from: earlier!, to: ideaIdentity, defaults: defaults)
+    let moved = defaults.data(forKey: SavedHardwareSettings.storageKey(ideaIdentity))
+        .flatMap { try? JSONDecoder().decode(SavedHardwareSettings.self, from: $0) }
+    require(
+        moved?.identity == ideaIdentity && moved?.values["BacklightLevel"]?.value == 2,
+        "IdeaVPC settings were not carried to the stable identity"
+    )
+    require(
+        defaults.data(forKey: SavedHardwareSettings.storageKey(ideaIdentity) + ".ThinkFanCurve.0") == Data("old".utf8),
+        "An earlier fan curve was not carried over"
+    )
+    require(
+        defaults.data(forKey: SavedHardwareSettings.storageKey(ideaIdentity) + ".ThinkFanCurve.1") == Data("new".utf8),
+        "An earlier fan curve replaced a newer one"
+    )
 }
 
 func testSpecialKeyCustomization() {
