@@ -194,10 +194,9 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
 
     func prepare() {
         guard !busy, configured,
-              let repository = Bundle.main.object(forInfoDictionaryKey: "ReYogaRepositoryID") as? String,
-              // Signed installation accepts stable releases only; the installer's version contract has no
-              // prerelease label.
-              let request = ReleaseService.request(repository: repository, channel: .stable),
+              let repository = ReleaseService.repositoryPage(
+                  Bundle.main.object(forInfoDictionaryKey: "ReYogaRepositoryURL") as? String
+              ),
               let keyText = Bundle.main.object(forInfoDictionaryKey: "ReYogaUpdatePublicKey") as? String,
               let key = Data(base64Encoded: keyText) else {
             return
@@ -229,32 +228,24 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
             do {
                 self.removeAbandonedStages()
                 try cancellation.check()
-                let metadata = try self.fetchRetrying(request.url!, limit: 1048576, cancellation: cancellation)
 
-                guard let release = try JSONSerialization.jsonObject(with: metadata) as? [String: Any],
-                      release["draft"] as? Bool == false, release["prerelease"] as? Bool == false,
-                      let assets = release["assets"] as? [[String: Any]],
-                      assets.count <= 128 else {
-                    throw SupportError.message("Invalid release response from GitHub.")
-                }
-
-                func asset(_ name: String) throws -> URL {
-                    let matches = assets.filter { $0["name"] as? String == name }
-
-                    guard matches.count == 1, let link = matches[0]["browser_download_url"] as? String,
-                          let url = URL(string: link), self.allowed(url), url.host == "github.com" else {
+                // Signed installation accepts stable releases only: GitHub's latest release is never a draft or
+                // a prerelease, and the installer's version contract has no prerelease label. These github.com
+                // downloads do not count against the API limit shared by everyone behind one public address.
+                func signedFile(_ name: String, limit: Int) throws -> Data {
+                    do {
+                        return try self.fetchRetrying(
+                            repository.appendingPathComponent("releases/latest/download/" + name),
+                            limit: limit,
+                            cancellation: cancellation
+                        )
+                    } catch let status as HTTPStatusError where status.code == 404 {
                         throw SupportError.message("This release has no signed installer.")
                     }
-
-                    return url
                 }
 
-                let data = try self.fetchRetrying(
-                    asset("update.json"),
-                    limit: UpdateManifest.maximumManifestBytes,
-                    cancellation: cancellation
-                )
-                let signature = try self.fetchRetrying(asset("update.sig"), limit: 64, cancellation: cancellation)
+                let data = try signedFile("update.json", limit: UpdateManifest.maximumManifestBytes)
+                let signature = try signedFile("update.sig", limit: 64)
                 let manifest = try UpdateManifest.verified(data, signature: signature, publicKey: key)
                 let current = ReleaseService.installedVersion() ?? "0"
 
@@ -263,7 +254,10 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
                     throw SupportError.message("No newer signed installer is available.")
                 }
 
-                let source = try asset(manifest.package)
+                // The tag of the release the verified manifest belongs to, so a later release cannot replace it.
+                let source = repository.appendingPathComponent(
+                    "releases/download/v" + manifest.version + "/" + manifest.package
+                )
                 let temporary = FileManager.default.temporaryDirectory
                 try UpdateTransaction.requireFreeSpace([(temporary, Int64(manifest.bytes) * Policy.packageCopies)])
                 let folder = temporary.appendingPathComponent(Policy.stagePrefix + UUID().uuidString)
@@ -792,7 +786,7 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
 
     private func allowed(_ url: URL) -> Bool {
         url.scheme == "https" && url.user == nil && url.password == nil && url.port == nil &&
-            ["api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+            ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
             .contains(url.host ?? "")
     }
 
@@ -1162,7 +1156,6 @@ private final class UpdateResponse: NSObject, URLSessionDataDelegate {
         completionHandler(
             url?.scheme == "https" && url?.user == nil && url?.password == nil && url?.port == nil &&
                 [
-                    "api.github.com",
                     "github.com",
                     "release-assets.githubusercontent.com",
                     "objects.githubusercontent.com"

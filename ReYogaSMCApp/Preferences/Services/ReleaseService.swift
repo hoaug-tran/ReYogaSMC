@@ -27,7 +27,8 @@ enum ReleaseCheckResult {
 }
 
 /// Which published releases an update check considers. Stable reads GitHub's latest release, which never is a
-/// prerelease. Prerelease reads the recent release list and offers the newest stable or prerelease build.
+/// prerelease, from the redirect of its github.com page. Prerelease reads the recent release list from the GitHub
+/// API and offers the newest stable or prerelease build.
 enum UpdateChannel: String, CaseIterable {
     case stable
     case prerelease
@@ -48,6 +49,8 @@ enum ReleaseService {
         private let completion: (ReleaseCheckResult) -> Void
         private var body = Data()
         private var rejected = false
+        /// The latest release page response; its URL names the tag, so the page itself is not downloaded.
+        private var latestPage: URLResponse?
 
         init(version: String, channel: UpdateChannel, completion: @escaping (ReleaseCheckResult) -> Void) {
             self.version = version
@@ -63,8 +66,9 @@ enum ReleaseService {
             completionHandler: @escaping (URLRequest?) -> Void
         ) {
             let url = request.url
+            let host = channel == .stable ? "github.com" : "api.github.com"
             completionHandler(
-                url?.scheme == "https" && url?.host == "api.github.com" &&
+                url?.scheme == "https" && url?.host == host &&
                     url?.port == nil && url?.user == nil && url?.password == nil ? request : nil
             )
         }
@@ -75,6 +79,13 @@ enum ReleaseService {
             didReceive response: URLResponse,
             completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
         ) {
+            if channel == .stable {
+                latestPage = response
+                completionHandler(.cancel)
+
+                return
+            }
+
             rejected = response.expectedContentLength > Int64(maximumResponseBytes)
             completionHandler(rejected ? .cancel : .allow)
         }
@@ -96,14 +107,42 @@ enum ReleaseService {
 
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
             session.finishTasksAndInvalidate()
-            completion(rejected ? .invalidResponse : parse(
+
+            if channel == .stable {
+                // Cancelling the page body ends the task with an error once its response has arrived.
+                completion(parseLatest(
+                    response: latestPage,
+                    error: latestPage == nil ? error : nil,
+                    currentVersion: version
+                ))
+
+                return
+            }
+
+            completion(rejected ? .invalidResponse : parseList(
                 data: body,
                 response: task.response,
                 error: error,
-                currentVersion: version,
-                channel: channel
+                currentVersion: version
             ))
         }
+    }
+
+    /// The configured repository page, accepted only as https://github.com/<owner>/<name>.
+    static func repositoryPage(_ text: String?) -> URL? {
+        guard let text = text, let url = URL(string: text), url.scheme == "https", url.host == "github.com",
+              url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil else {
+            return nil
+        }
+
+        let path = url.path.split(separator: "/", omittingEmptySubsequences: false)
+
+        guard path.count == 3, path[0].isEmpty,
+              !path.dropFirst().contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else {
+            return nil
+        }
+
+        return url
     }
 
     /// GitHub answers 429, or 403 with no requests left, when an address exceeds its anonymous API limit.
@@ -157,27 +196,36 @@ enum ReleaseService {
         return candidate.isNewer(than: current)
     }
 
-    static func request(repository: String?, channel: UpdateChannel) -> URLRequest? {
-        let path: String
+    /// The request for one update check. Stable asks github.com for the latest release page, which does not count
+    /// against the API limit that GitHub shares between everyone behind one public address. Prerelease reads the
+    /// API release list by repository ID, which survives GitHub renames.
+    static func request(repositoryID: String?, repositoryURL: String?, channel: UpdateChannel) -> URLRequest? {
+        let url: URL?
 
         switch channel {
         case .stable:
-            path = "releases/latest"
+            url = repositoryPage(repositoryURL)?.appendingPathComponent("releases/latest")
         case .prerelease:
-            path = "releases?per_page=\(releaseListLimit)"
+            guard let repository = repositoryID, !repository.isEmpty,
+                  repository.allSatisfy({ $0 >= "0" && $0 <= "9" }), let identity = UInt64(repository), identity > 0
+            else {
+                return nil
+            }
+
+            url = URL(string: "https://api.github.com/repositories/\(repository)/releases?per_page=\(releaseListLimit)")
         }
 
-        guard let repository = repository, !repository.isEmpty,
-              repository.allSatisfy({ $0 >= "0" && $0 <= "9" }), let identity = UInt64(repository), identity > 0,
-              let url = URL(string: "https://api.github.com/repositories/\(repository)/\(path)")
-        else {
+        guard let url = url else {
             return nil
         }
-        // Repository IDs survive GitHub renames.
+
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("ReYogaSMC", forHTTPHeaderField: "User-Agent")
+
+        if channel == .prerelease {
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        }
 
         return request
     }
@@ -199,12 +247,64 @@ enum ReleaseService {
         return task
     }
 
-    static func parse(
+    /// Read the tag from the page github.com redirected the latest release to. A repository without releases
+    /// redirects to its release list instead.
+    static func parseLatest(response: URLResponse?, error: Error?, currentVersion: String) -> ReleaseCheckResult {
+        if let error = error {
+            return .transportFailure(error.localizedDescription)
+        }
+
+        guard let response = response as? HTTPURLResponse, let page = response.url, page.scheme == "https",
+              page.host == "github.com", page.user == nil, page.password == nil, page.port == nil,
+              page.query == nil, page.fragment == nil else {
+            return .invalidResponse
+        }
+
+        let code = response.statusCode
+
+        if code == 404 {
+            return .noPublicRelease
+        }
+
+        if isRateLimited(response) {
+            return .rateLimited(rateLimitReset(response))
+        }
+
+        guard code == 200 else {
+            return .httpFailure(code)
+        }
+
+        let path = page.path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+
+        guard path.count >= 4, path[0].isEmpty, !path[1].isEmpty, !path[2].isEmpty, path[3] == "releases",
+              !path.contains("."), !path.contains("..") else {
+            return .invalidResponse
+        }
+
+        if path.count == 4 {
+            return .noPublicRelease
+        }
+
+        guard path.count == 6, path[4] == "tag", !path[5].isEmpty else {
+            return .invalidResponse
+        }
+
+        let tag = path[5]
+        let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+
+        guard DriverRelease(version) != nil else {
+            return .unversioned(tag: tag, url: page)
+        }
+
+        return isNewerVersion(version, than: currentVersion) ? .available(tag: tag, url: page) : .upToDate
+    }
+
+    /// Read the API release list and pick the newest published identity.
+    static func parseList(
         data: Data?,
         response: URLResponse?,
         error: Error?,
-        currentVersion: String,
-        channel: UpdateChannel
+        currentVersion: String
     ) -> ReleaseCheckResult {
         if let error = error {
             return .transportFailure(error.localizedDescription)
@@ -235,23 +335,12 @@ enum ReleaseService {
             return .invalidResponse
         }
 
-        let entries: [[String: Any]]
-
-        switch channel {
-        case .stable:
-            guard let release = json as? [String: Any] else {
-                return .invalidResponse
-            }
-
-            entries = [release]
-        case .prerelease:
-            guard let list = json as? [[String: Any]], list.count <= releaseListLimit else {
-                return .invalidResponse
-            }
-
-            // Drafts are not public; GitHub lists them only to maintainers.
-            entries = list.filter { $0["draft"] as? Bool != true }
+        guard let list = json as? [[String: Any]], list.count <= releaseListLimit else {
+            return .invalidResponse
         }
+
+        // Drafts are not public; GitHub lists them only to maintainers.
+        let entries = list.filter { $0["draft"] as? Bool != true }
 
         var releases: [PublishedRelease] = []
 

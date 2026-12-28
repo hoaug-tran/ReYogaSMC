@@ -30,10 +30,20 @@ let session = URLSession(configuration: .ephemeral)
 defer { session.invalidateAndCancel() }
 let task = session.dataTask(with: URL(string: "https://api.github.com")!)
 private let response = UpdateResponse(limit: 4)
-for url in ["http://github.com/file", "https://evil.invalid/file", "https://user@github.com/file", "https://github.com:443/file"] {
-    response.urlSession(session, task: task, willPerformHTTPRedirection: HTTPURLResponse(url: URL(string: "https://github.com")!, statusCode: 302, httpVersion: nil, headerFields: nil)!, newRequest: URLRequest(url: URL(string: url)!)) { request in
+let redirect = HTTPURLResponse(url: URL(string: "https://github.com")!, statusCode: 302, httpVersion: nil, headerFields: nil)!
+for url in ["http://github.com/file", "https://evil.invalid/file", "https://user@github.com/file", "https://github.com:443/file",
+            "https://api.github.com/file"] {
+    response.urlSession(session, task: task, willPerformHTTPRedirection: redirect, newRequest: URLRequest(url: URL(string: url)!)) { request in
         precondition(request == nil, "Untrusted redirect accepted")
     }
+}
+for url in ["https://github.com/example/project/releases/download/v2.2.2/update.json",
+            "https://release-assets.githubusercontent.com/asset", "https://objects.githubusercontent.com/asset"] {
+    var followed = false
+    response.urlSession(session, task: task, willPerformHTTPRedirection: redirect, newRequest: URLRequest(url: URL(string: url)!)) { request in
+        followed = request != nil
+    }
+    precondition(followed, "Release download redirect refused")
 }
 var allowed = false
 let header = HTTPURLResponse(url: URL(string: "https://api.github.com")!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Length": "4"])!

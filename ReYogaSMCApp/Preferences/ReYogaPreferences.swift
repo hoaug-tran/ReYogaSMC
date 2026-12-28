@@ -193,7 +193,8 @@ final class ReYogaPreferences: ObservableObject {
 
         guard let request = ReleaseService
             .request(
-                repository: Bundle.main.object(forInfoDictionaryKey: "ReYogaRepositoryID") as? String,
+                repositoryID: Bundle.main.object(forInfoDictionaryKey: "ReYogaRepositoryID") as? String,
+                repositoryURL: Bundle.main.object(forInfoDictionaryKey: "ReYogaRepositoryURL") as? String,
                 channel: updateChannel
             ) else {
             updateStatus = "The release repository is not configured in this app build."

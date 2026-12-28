@@ -67,7 +67,7 @@ enum UpdateCoordinator {static func rateLimitMessage(_ reset:Date?)->String{"rat
 enum ReleaseService {
     static var completions:[(ReleaseCheckResult)->Void]=[]
     static func installedVersion()->String?{"0"}
-    static func request(repository:String?,channel:UpdateChannel)->URLRequest?{URLRequest(url:URL(string:"https://fixture.invalid")!)}
+    static func request(repositoryID:String?,repositoryURL:String?,channel:UpdateChannel)->URLRequest?{URLRequest(url:URL(string:"https://fixture.invalid")!)}
     static func check(request:URLRequest,currentVersion:String,channel:UpdateChannel,completion:@escaping(ReleaseCheckResult)->Void)->FakeTask{
         completions.append(completion);return FakeTask()
     }
@@ -133,22 +133,30 @@ import FoundationNetworking
 #endif
 
 for repository: String? in [nil, "", "invalid", "-1", "0", "+1", "18446744073709551616"] {
-    for channel in UpdateChannel.allCases { assert(ReleaseService.request(repository: repository, channel: channel) == nil) }
+    assert(ReleaseService.request(repositoryID: repository, repositoryURL: nil, channel: .prerelease) == nil)
 }
-let request = ReleaseService.request(repository: "123", channel: .stable)!
-assert(request.url!.absoluteString == "https://api.github.com/repositories/123/releases/latest")
-let listRequest = ReleaseService.request(repository: "123", channel: .prerelease)!
+for page: String? in [nil, "", "not a URL", "http://github.com/example/project", "https://github.com/example",
+                      "https://github.com/example/project/releases", "https://github.com.evil.test/example/project",
+                      "https://api.github.com/example/project", "https://user@github.com/example/project",
+                      "https://github.com:444/example/project", "https://github.com/example/project?tab=1",
+                      "https://github.com/example/project#top", "https://github.com/../project", "https://github.com/example/."] {
+    assert(ReleaseService.request(repositoryID: "123", repositoryURL: page, channel: .stable) == nil)
+}
+// Stable reads the github.com page that redirects to the latest release; it ignores the repository ID.
+let request = ReleaseService.request(repositoryID: nil, repositoryURL: "https://github.com/example/project", channel: .stable)!
+assert(request.url!.absoluteString == "https://github.com/example/project/releases/latest")
+assert(request.value(forHTTPHeaderField: "Accept") == nil)
+let listRequest = ReleaseService.request(repositoryID: "123", repositoryURL: nil, channel: .prerelease)!
 assert(listRequest.url!.absoluteString == "https://api.github.com/repositories/123/releases?per_page=20")
-assert(request.timeoutInterval == 20)
-assert(request.value(forHTTPHeaderField: "Accept") == "application/vnd.github+json")
+assert(listRequest.value(forHTTPHeaderField: "Accept") == "application/vnd.github+json")
+for request in [request, listRequest] {
+    assert(request.timeoutInterval == 20 && request.value(forHTTPHeaderField: "User-Agent") == "ReYogaSMC")
+}
 
-func result(status: Int = 200, tag: String = "v2.2.0",
-            link: String? = nil,
-            error: Error? = nil, apiLink: String = "https://api.github.com/repos/example/project/releases/42") -> ReleaseCheckResult {
-    let data = try! JSONSerialization.data(withJSONObject: ["tag_name": tag, "url": apiLink,
-        "html_url": link ?? "https://github.com/example/project/releases/tag/\(tag)"])
-    let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
-    return ReleaseService.parse(data: data, response: response, error: error, currentVersion: "2.1.1", channel: .stable)
+func latest(_ page: String = "https://github.com/example/project/releases/tag/v2.2.0", status: Int = 200,
+            headers: [String: String]? = nil, error: Error? = nil, current: String = "2.1.1") -> ReleaseCheckResult {
+    let response = HTTPURLResponse(url: URL(string: page)!, statusCode: status, httpVersion: nil, headerFields: headers)!
+    return ReleaseService.parseLatest(response: error == nil ? response : nil, error: error, currentVersion: current)
 }
 func release(_ tag: String, id: Int, repository: String = "example/project", draft: Bool = false) -> [String: Any] {
     ["tag_name": tag, "draft": draft, "url": "https://api.github.com/repos/\(repository)/releases/\(id)",
@@ -157,7 +165,7 @@ func release(_ tag: String, id: Int, repository: String = "example/project", dra
 func list(_ releases: [[String: Any]], current: String) -> ReleaseCheckResult {
     let data = try! JSONSerialization.data(withJSONObject: releases)
     let response = HTTPURLResponse(url: listRequest.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-    return ReleaseService.parse(data: data, response: response, error: nil, currentVersion: current, channel: .prerelease)
+    return ReleaseService.parseList(data: data, response: response, error: nil, currentVersion: current)
 }
 // The prerelease channel offers the newest identity in the list, stable or not, regardless of list order.
 let betas = [release("v2.2.2-beta.4", id: 4), release("v2.2.2-beta.5", id: 5), release("v2.2.1", id: 1)]
@@ -181,17 +189,21 @@ guard case .invalidResponse = list([release("v2.2.2-beta.5", id: 5), release("v9
     current: "2.2.2-beta.4") else { fatalError("release from another repository accepted") }
 guard case .unversioned = list([release("nightly", id: 3)], current: "2.2.2") else { fatalError("unversioned list hidden") }
 let objectResponse = HTTPURLResponse(url: listRequest.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-guard case .invalidResponse = ReleaseService.parse(data: try! JSONSerialization.data(withJSONObject: release("v3.0.0", id: 3)),
-    response: objectResponse, error: nil, currentVersion: "2.2.2", channel: .prerelease) else { fatalError("object accepted as list") }
+guard case .invalidResponse = ReleaseService.parseList(data: try! JSONSerialization.data(withJSONObject: release("v3.0.0", id: 3)),
+    response: objectResponse, error: nil, currentVersion: "2.2.2") else { fatalError("object accepted as list") }
 guard case .invalidResponse = list((1...21).map { release("v2.2.\($0)", id: $0) }, current: "2.2.2") else {
     fatalError("oversized release list accepted")
 }
-if case .available(let tag, _) = result() { assert(tag == "v2.2.0") } else { fatalError("new release lost") }
+if case .available(let tag, let page) = latest() {
+    assert(tag == "v2.2.0" && page.absoluteString == "https://github.com/example/project/releases/tag/v2.2.0")
+} else { fatalError("new release lost") }
 for tag in ["v2.1.1", "2.0.9"] {
-    guard case .upToDate = result(tag: tag) else { fatalError("older release offered") }
+    guard case .upToDate = latest("https://github.com/example/project/releases/tag/\(tag)") else { fatalError("older release offered") }
 }
-guard case .available = result(tag: "2.10.0") else { fatalError("numeric ordering lost") }
-guard case .unversioned = result(tag: "v2.2.0-beta") else { fatalError("prerelease policy changed") }
+guard case .available = latest("https://github.com/example/project/releases/tag/2.10.0") else { fatalError("numeric ordering lost") }
+guard case .unversioned = latest("https://github.com/example/project/releases/tag/v2.2.0-beta") else {
+    fatalError("prerelease policy changed")
+}
 assert(ReleaseService.formatVersion("2.2.2", prerelease: nil) == "2.2.2")
 assert(ReleaseService.formatVersion("2.2.2", prerelease: "") == "2.2.2")
 assert(ReleaseService.formatVersion("2.2.2", prerelease: "beta.1") == "2.2.2-beta.1")
@@ -209,48 +221,54 @@ assert(!ReleaseService.isNewerVersion("2.2.2-beta.1", than: "2.2.2"))
 assert(ReleaseService.isNewerVersion("2.2.3-alpha.1", than: "2.2.2"))
 assert(ReleaseService.isNewerVersion("2.2.2", than: "0"))
 assert(!ReleaseService.isNewerVersion("2.2", than: "0"))
-let stableResponse = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-let stable222 = try! JSONSerialization.data(withJSONObject: ["tag_name": "v2.2.2",
-    "url": "https://api.github.com/repos/example/project/releases/44",
-    "html_url": "https://github.com/example/project/releases/tag/v2.2.2"])
-guard case .available(let stableTag, _) = ReleaseService.parse(data: stable222, response: stableResponse, error: nil, currentVersion: "2.2.2-beta.1", channel: .stable),
+guard case .available(let stableTag, _) = latest("https://github.com/example/project/releases/tag/v2.2.2", current: "2.2.2-beta.1"),
       stableTag == "v2.2.2" else { fatalError("beta did not upgrade to stable release") }
-let older221 = try! JSONSerialization.data(withJSONObject: ["tag_name": "v2.2.1",
-    "url": "https://api.github.com/repos/example/project/releases/41",
-    "html_url": "https://github.com/example/project/releases/tag/v2.2.1"])
-guard case .upToDate = ReleaseService.parse(data: older221, response: stableResponse, error: nil, currentVersion: "2.2.2-beta.1",
-    channel: .stable) else {
+guard case .upToDate = latest("https://github.com/example/project/releases/tag/v2.2.1", current: "2.2.2-beta.1") else {
     fatalError("beta offered older stable downgrade")
 }
-guard case .noPublicRelease = result(status: 404) else { fatalError("404 policy lost") }
-guard case .httpFailure(503) = result(status: 503) else { fatalError("HTTP error hidden") }
-guard case .transportFailure = result(error: URLError(.timedOut)) else { fatalError("transport failure hidden") }
-guard case .available = result(link: "https://github.com/renamed/new-project/releases/tag/v2.2.0",
-    apiLink: "https://api.github.com/repos/renamed/new-project/releases/43") else { fatalError("repository rename rejected") }
+// A repository without releases redirects to its release list; a missing repository answers 404.
+guard case .noPublicRelease = latest("https://github.com/example/project/releases") else { fatalError("empty release list hidden") }
+guard case .noPublicRelease = latest(status: 404) else { fatalError("404 policy lost") }
+guard case .httpFailure(503) = latest(status: 503) else { fatalError("HTTP error hidden") }
+guard case .rateLimited(let reset?) = latest(status: 429, headers: ["Retry-After": "60"]),
+      abs(reset.timeIntervalSinceNow - 60) < 5 else { fatalError("web rate limit hidden") }
+guard case .transportFailure = latest(error: URLError(.timedOut)) else { fatalError("transport failure hidden") }
+guard case .invalidResponse = ReleaseService.parseLatest(response: nil, error: nil, currentVersion: "2.1.1") else {
+    fatalError("missing response accepted")
+}
+guard case .available = latest("https://github.com/renamed/new-project/releases/tag/v2.2.0") else { fatalError("repository rename rejected") }
+for page in ["http://github.com/example/project/releases/tag/v3", "https://github.com.evil.test/a/b/releases/tag/v3",
+             "https://api.github.com/example/project/releases/tag/v3", "https://github.com/example/project/issues/1",
+             "https://github.com/example/project/releases/download/v2.2.0", "https://github.com/example/project/releases/tag",
+             "https://github.com/example/project/releases/tag/v2.2.0/extra",
+             "https://user@github.com/example/project/releases/tag/v2.2.0",
+             "https://github.com:444/example/project/releases/tag/v2.2.0",
+             "https://github.com/example/project/releases/tag/v2.2.0?other=true",
+             "https://github.com/example/project/releases/tag/v2.2.0#notes"] {
+    guard case .invalidResponse = latest(page) else { fatalError("untrusted release page accepted: \(page)") }
+}
+let response = HTTPURLResponse(url: listRequest.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+for data: Data? in [nil, Data("not JSON".utf8), Data("{}".utf8)] {
+    guard case .invalidResponse = ReleaseService.parseList(data: data, response: response, error: nil,
+        currentVersion: "2.1.1") else { fatalError("invalid response accepted") }
+}
+let large = try! JSONSerialization.data(withJSONObject: [["tag_name": "v3", "html_url": "https://github.com/example/project/releases/tag/v3",
+    "body": String(repeating: "a", count: 1024 * 1024)]])
+guard case .invalidResponse = ReleaseService.parseList(data: large, response: response, error: nil,
+    currentVersion: "2.1.1") else { fatalError("oversized metadata accepted") }
 for apiLink in ["https://api.github.com/repos/other/project/releases/42",
                 "https://api.github.com/repos/example/project/issues/42", "https://evil.test/repos/example/project/releases/42",
                 "http://api.github.com/repos/example/project/releases/42", "https://api.github.com/repos/example/project/releases/0",
-                "https://user@api.github.com/repos/example/project/releases/42", "https://api.github.com/repos/example/project/releases/42?next=1"] {
-    guard case .invalidResponse = result(apiLink: apiLink) else { fatalError("unrelated release identity accepted") }
+                "https://user@api.github.com/repos/example/project/releases/42",
+                "https://api.github.com/repos/example/project/releases/42?next=1"] {
+    let entry: [String: Any] = ["tag_name": "v2.2.0", "url": apiLink, "html_url": "https://github.com/example/project/releases/tag/v2.2.0"]
+    guard case .invalidResponse = list([entry], current: "2.1.1") else { fatalError("unrelated release identity accepted") }
 }
-for link in ["http://github.com/example/project/releases/tag/v3", "https://github.com.evil.test/a/b/releases/tag/v3",
-             "https://github.com/example/project/issues/1", "not a URL",
-             "https://github.com/example/project/releases/download/v2.2.0",
-             "https://github.com/example/project/releases/tag/v9.0.0",
-             "https://user@github.com/example/project/releases/tag/v2.2.0",
-             "https://github.com:444/example/project/releases/tag/v2.2.0",
-             "https://github.com/example/project/releases/tag/v2.2.0?other=true"] {
-    guard case .invalidResponse = result(link: link) else { fatalError("untrusted release URL accepted") }
+for link in ["http://github.com/example/project/releases/tag/v2.2.0", "https://github.com/example/project/issues/1",
+             "https://github.com/example/project/releases/tag/v9.0.0", "https://github.com:444/example/project/releases/tag/v2.2.0"] {
+    let entry: [String: Any] = ["tag_name": "v2.2.0", "url": "https://api.github.com/repos/example/project/releases/42", "html_url": link]
+    guard case .invalidResponse = list([entry], current: "2.1.1") else { fatalError("untrusted release URL accepted") }
 }
-let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-for data: Data? in [nil, Data("not JSON".utf8), Data("{}".utf8)] {
-    guard case .invalidResponse = ReleaseService.parse(data: data, response: response, error: nil,
-        currentVersion: "2.1.1", channel: .stable) else { fatalError("invalid response accepted") }
-}
-let large = try! JSONSerialization.data(withJSONObject: ["tag_name": "v3", "html_url": "https://github.com/example/project/releases/tag/v3",
-    "body": String(repeating: "a", count: 1024 * 1024)])
-guard case .invalidResponse = ReleaseService.parse(data: large, response: response, error: nil,
-    currentVersion: "2.1.1", channel: .stable) else { fatalError("oversized metadata accepted") }
 print("PASS release request, versions, failures and URL boundaries")
 '''
         with tempfile.TemporaryDirectory() as directory:
