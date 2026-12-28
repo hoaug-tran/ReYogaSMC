@@ -301,9 +301,8 @@
 "Current %d W - Range %d-%d W - Step %d W" = "Hiện tại %d W - Khoảng %d-%d W - Bước %d W";
 "Cycle count" = "Số chu kỳ sạc";
 "DSDT OEM vendor is not LENOVO; generic interfaces remain available" = "Nhà sản xuất OEM trong DSDT không phải LENOVO; các giao diện chung vẫn khả dụng";
-"DSDT checksum is invalid" = "Checksum DSDT không hợp lệ";
 "DSDT header or length is invalid" = "Header hoặc độ dài DSDT không hợp lệ";
-"DSDT length or checksum is invalid" = "Độ dài hoặc checksum DSDT không hợp lệ";
+"DSDT length is invalid" = "Độ dài DSDT không hợp lệ";
 "DSDT source exceeds the supported size" = "Mã nguồn DSDT vượt quá kích thước hỗ trợ";
 "DSDT unavailable (0x%08x)" = "DSDT không khả dụng (0x%08x)";
 "DSDT unavailable or outside the validated size range" = "DSDT không khả dụng hoặc vượt giới hạn kích thước đã xác minh";
@@ -718,7 +717,7 @@
 "ACPI scope nesting exceeds the analysis limit" = "Độ lồng Scope ACPI vượt giới hạn phân tích";
 "ACPI source exceeds 16 MiB" = "Mã nguồn ACPI vượt 16 MiB";
 "ACPI table capture is empty or exceeds the analysis limit" = "Không có bảng ACPI được thu thập hoặc dữ liệu vượt giới hạn phân tích";
-"ACPI table length or checksum is invalid" = "Độ dài hoặc checksum của bảng ACPI không hợp lệ";
+"ACPI table length is invalid" = "Độ dài bảng ACPI không hợp lệ";
 "ACPI token count exceeds the analysis limit" = "Số token ACPI vượt giới hạn phân tích";
 "All ThinkPad helpers already exist; no SSDT is needed. Export diagnostics if fan access still fails." = "Đã có đủ helper ThinkPad; không cần thêm SSDT. Xuất diagnostics nếu vẫn không truy cập được quạt.";
 "Combined ACPI source exceeds the analysis limit" = "Tổng mã nguồn ACPI vượt giới hạn phân tích";

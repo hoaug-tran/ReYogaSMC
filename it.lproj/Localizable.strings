@@ -299,9 +299,8 @@
 "Current %d W - Range %d-%d W - Step %d W" = "Attuale %d W - Intervallo %d-%d W - Incremento %d W";
 "Cycle count" = "Conteggio cicli";
 "DSDT OEM vendor is not LENOVO; generic interfaces remain available" = "Il produttore OEM del DSDT non è LENOVO; restano disponibili le interfacce generiche";
-"DSDT checksum is invalid" = "Il checksum del DSDT non è valido";
 "DSDT header or length is invalid" = "L'intestazione o la lunghezza del DSDT non è valida";
-"DSDT length or checksum is invalid" = "La lunghezza o il checksum del DSDT non è valido";
+"DSDT length is invalid" = "La lunghezza del DSDT non è valida";
 "DSDT source exceeds the supported size" = "Il sorgente DSDT supera la dimensione supportata";
 "DSDT unavailable (0x%08x)" = "DSDT non disponibile (0x%08x)";
 "DSDT unavailable or outside the validated size range" = "DSDT non disponibile o fuori dall'intervallo di dimensioni validato";
@@ -713,7 +712,7 @@
 "ACPI scope nesting exceeds the analysis limit" = "L'annidamento dello scope ACPI supera il limite di analisi";
 "ACPI source exceeds 16 MiB" = "Il sorgente ACPI supera 16 MiB";
 "ACPI table capture is empty or exceeds the analysis limit" = "L'acquisizione della tabella ACPI è vuota o supera il limite di analisi";
-"ACPI table length or checksum is invalid" = "La lunghezza o il checksum della tabella ACPI non è valido";
+"ACPI table length is invalid" = "La lunghezza della tabella ACPI non è valida";
 "ACPI token count exceeds the analysis limit" = "Il conteggio dei token ACPI supera il limite di analisi";
 "All ThinkPad helpers already exist; no SSDT is needed. Export diagnostics if fan access still fails." = "Tutti gli helper ThinkPad esistono già; non è necessario alcun SSDT. Esporta la diagnostica se l'accesso alle ventole continua a non funzionare.";
 "Combined ACPI source exceeds the analysis limit" = "Il sorgente ACPI combinato supera il limite di analisi";

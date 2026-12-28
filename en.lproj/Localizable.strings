@@ -299,9 +299,8 @@
 "Current %d W - Range %d-%d W - Step %d W" = "Current %d W - Range %d-%d W - Step %d W";
 "Cycle count" = "Cycle count";
 "DSDT OEM vendor is not LENOVO; generic interfaces remain available" = "DSDT OEM vendor is not LENOVO; generic interfaces remain available";
-"DSDT checksum is invalid" = "DSDT checksum is invalid";
 "DSDT header or length is invalid" = "DSDT header or length is invalid";
-"DSDT length or checksum is invalid" = "DSDT length or checksum is invalid";
+"DSDT length is invalid" = "DSDT length is invalid";
 "DSDT source exceeds the supported size" = "DSDT source exceeds the supported size";
 "DSDT unavailable (0x%08x)" = "DSDT unavailable (0x%08x)";
 "DSDT unavailable or outside the validated size range" = "DSDT unavailable or outside the validated size range";
@@ -716,7 +715,7 @@
 "ACPI scope nesting exceeds the analysis limit" = "ACPI scope nesting exceeds the analysis limit";
 "ACPI source exceeds 16 MiB" = "ACPI source exceeds 16 MiB";
 "ACPI table capture is empty or exceeds the analysis limit" = "ACPI table capture is empty or exceeds the analysis limit";
-"ACPI table length or checksum is invalid" = "ACPI table length or checksum is invalid";
+"ACPI table length is invalid" = "ACPI table length is invalid";
 "ACPI token count exceeds the analysis limit" = "ACPI token count exceeds the analysis limit";
 "All ThinkPad helpers already exist; no SSDT is needed. Export diagnostics if fan access still fails." = "All ThinkPad helpers already exist; no SSDT is needed. Export diagnostics if fan access still fails.";
 "Combined ACPI source exceeds the analysis limit" = "Combined ACPI source exceeds the analysis limit";

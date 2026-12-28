@@ -85,6 +85,21 @@ class BootSafetyTests(unittest.TestCase):
         self.assertLess(retry.index('if (!self->profileRetriesLeft)'), retry.index('self->updateTelemetry()'))
         self.assertIn('setProperty("ProfileMatchPending", false)', retry)
 
+    def test_firmware_identity_never_depends_on_dsdt_checksum_or_hash(self):
+        # BIOS updates and patched tables change the checksum and any hash; identity and matching must not.
+        identity = source('ReYogaSMC/Platform/IdeaVPCIdentity.cpp')
+        profile = function(identity, 'void IdeaVPC::initNativeProfile(')
+        vpc = source('ReYogaSMC/ReYogaVPC.cpp')
+        collect = function(vpc, 'bool ReYogaVPC::collectFirmwareIdentity(')
+        for name, body in (('initNativeProfile', profile), ('collectFirmwareIdentity', collect)):
+            with self.subTest(function=name):
+                self.assertIn('setProperty("FirmwareDSDTOEMTableID", oemTableID)', body)
+                for banned in ('checksum +=', 'checksum == 0', 'if (checksum)', 'SHA256', 'FirmwareDSDTChecksum'):
+                    self.assertNotIn(banned, body)
+        for path in ('ReYogaSMCApp/Hardware/ACPI/ThinkPadACPI.swift', 'ReYogaSMCApp/Hardware/Profiles/HardwareProfiles.swift'):
+            with self.subTest(path=path):
+                self.assertNotIn('reduce(UInt8(0), { $0 &+ $1 }) == 0', source(path))
+
     def test_fan_curve_activity_is_released_when_monitoring_stops(self):
         manager = source('ReYogaSMCApp/Hardware/HardwareManager.swift')
         hold = function(manager, 'private func holdCurveActivity(')
@@ -201,10 +216,10 @@ class BootSafetyTests(unittest.TestCase):
             'ProfileMatchOEMMatches',
             'FirmwareDSDTOEMTableID',
             'FirmwareDSDTLength',
-            'FirmwareDSDTChecksum',
         ):
             self.assertIn(property_name, text)
         self.assertNotIn('FirmwareDSDTSHA256', text)
+        self.assertNotIn('FirmwareDSDTChecksum', text)
         self.assertIn('unsupported firmware is likely', text)
 
         telemetry = source('ReYogaSMC/Platform/IdeaVPCTelemetry.cpp')

@@ -717,12 +717,9 @@ bool ReYogaVPC::collectFirmwareIdentity(ReYogaFirmware::Identity &identity, bool
     if (table && ReYogaFirmware::validACPITableLength(table->getLength())) {
         const auto bytes = static_cast<const UInt8 *>(table->getBytesNoCopy());
         const UInt32 length = bytes[4] | UInt32(bytes[5]) << 8 | UInt32(bytes[6]) << 16 | UInt32(bytes[7]) << 24;
-        UInt8 checksum = 0;
 
-        for (unsigned i = 0; i < table->getLength(); ++i)
-            checksum += bytes[i];
-
-        if (!memcmp(bytes, "DSDT", 4) && length == table->getLength() && checksum == 0) {
+        // The checksum is not required: BIOS updates and patched tables change it, and identity must not.
+        if (!memcmp(bytes, "DSDT", 4) && length == table->getLength()) {
             validDSDT = true;
             ReYogaFirmware::readDSDT(bytes, length, identity);
 
@@ -733,7 +730,6 @@ bool ReYogaVPC::collectFirmwareIdentity(ReYogaFirmware::Identity &identity, bool
                 for (int i = 7; i >= 0 && (oemTableID[i] == ' ' || oemTableID[i] == 0); --i)
                     oemTableID[i] = 0;
                 setProperty("FirmwareDSDTLength", length, 32);
-                setProperty("FirmwareDSDTChecksum", bytes[9], 32);
                 setProperty("FirmwareDSDTOEMTableID", oemTableID);
             }
         }

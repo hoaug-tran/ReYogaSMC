@@ -205,21 +205,8 @@ void IdeaVPC::initNativeProfile() {
         return;
     }
 
-    UInt8 checksum = 0;
-
-    for (UInt32 i = 0; i < length; ++i)
-        checksum += bytes[i];
+    // Nothing here depends on the DSDT checksum or a hash: BIOS updates and patched tables change them.
     setProperty("FirmwareDSDTLength", length, 32);
-    setProperty("FirmwareDSDTChecksum", bytes[9], 32);
-
-    if (checksum) {
-        setProperty("ProfileMatchStage", "dsdt_checksum_invalid");
-        setProperty("ProfileMatchReason", "DSDT checksum is invalid");
-        AlwaysLog("Profile match failed: DSDT checksum invalid (0x%02x)", checksum);
-
-        return;
-    }
-
     char oemTableID[9] = {};
     memcpy(oemTableID, bytes + 16, 8);
 
@@ -227,7 +214,7 @@ void IdeaVPC::initNativeProfile() {
         oemTableID[i] = 0;
     setProperty("FirmwareDSDTOEMTableID", oemTableID);
     setProperty("ProfileMatchStage", "identity_collected");
-    AlwaysLog("Profile match evidence: DSDT length=%u checksum=0x%02x oem_table_id=%s", length, bytes[9], oemTableID);
+    AlwaysLog("Profile match evidence: DSDT length=%u oem_table_id=%s", length, oemTableID);
 
     ReYogaFirmware::Identity identity;
     collectFirmwareIdentity(identity, true, false);

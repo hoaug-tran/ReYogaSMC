@@ -281,9 +281,8 @@
 "Current %d W - Range %d-%d W - Step %d W" = "当前 %d W - 范围 %d-%d W - 步进 %d W";
 "Cycle count" = "循环次数";
 "DSDT OEM vendor is not LENOVO; generic interfaces remain available" = "DSDT OEM 厂商不是 LENOVO，通用接口仍可用";
-"DSDT checksum is invalid" = "DSDT 校验和无效";
 "DSDT header or length is invalid" = "DSDT 头部或长度无效";
-"DSDT length or checksum is invalid" = "DSDT 长度或校验和无效";
+"DSDT length is invalid" = "DSDT 长度无效";
 "DSDT source exceeds the supported size" = "DSDT 源文件超过支持的大小";
 "DSDT unavailable (0x%08x)" = "DSDT 不可用（0x%08x）";
 "DSDT unavailable or outside the validated size range" = "DSDT 不可用或超出已验证的大小范围";
@@ -670,7 +669,7 @@
 "ACPI scope nesting exceeds the analysis limit" = "ACPI 作用域嵌套超过分析上限";
 "ACPI source exceeds 16 MiB" = "ACPI 源文件超过 16 MiB";
 "ACPI table capture is empty or exceeds the analysis limit" = "ACPI 表采集为空或超过分析上限";
-"ACPI table length or checksum is invalid" = "ACPI 表长度或校验和无效";
+"ACPI table length is invalid" = "ACPI 表长度无效";
 "ACPI token count exceeds the analysis limit" = "ACPI 词法单元数量超过分析上限";
 "All ThinkPad helpers already exist; no SSDT is needed. Export diagnostics if fan access still fails." = "所有 ThinkPad 辅助方法均已存在，无需 SSDT。如果风扇访问仍失败，请导出诊断。";
 "Combined ACPI source exceeds the analysis limit" = "合并的 ACPI 源文件超过分析上限";

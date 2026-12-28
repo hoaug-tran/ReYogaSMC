@@ -8,14 +8,9 @@ import re
 import subprocess
 
 
-# Require a complete ACPI table header, DSDT/SSDT signature, exact length and byte checksum.
+# Require a complete ACPI table header, DSDT/SSDT signature and exact length; the checksum is not required.
 def table_valid(data):
-    return (
-        len(data) >= 36
-        and data[:4] in (b'DSDT', b'SSDT')
-        and int.from_bytes(data[4:8], 'little') == len(data)
-        and sum(data) % 256 == 0
-    )
+    return len(data) >= 36 and data[:4] in (b'DSDT', b'SSDT') and int.from_bytes(data[4:8], 'little') == len(data)
 
 
 # Export unique valid ACPI tables from HKLM/HARDWARE/ACPI without installing a driver.

@@ -141,7 +141,6 @@ enum HardwareDiagnosticsExporter {
                 "ProfileMatchOEMMatches",
                 "FirmwareDSDTOEMTableID",
                 "FirmwareDSDTLength",
-                "FirmwareDSDTChecksum",
                 "FirmwareMachineType",
                 "FirmwareBIOSFamily",
                 "FirmwareIdentityConflict",

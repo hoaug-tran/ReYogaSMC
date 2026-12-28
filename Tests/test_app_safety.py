@@ -101,7 +101,8 @@ class AppSafetyTests(unittest.TestCase):
         self.assertIn('collectFirmwareIdentity(', body)
         collect_body = function(kernel_sources('ReYogaVPC'), 'bool ReYogaVPC::collectFirmwareIdentity(')
         self.assertIn('FirmwareIdentityConflict', collect_body)
-        self.assertTrue('if (checksum)' in body)
+        self.assertNotIn('checksum +=', body)
+        self.assertNotIn('if (checksum)', body)
         self.assertTrue('if (!candidate)' in body)
 
     def test_native_telemetry_evaluates_leaf_before_full_path(self):

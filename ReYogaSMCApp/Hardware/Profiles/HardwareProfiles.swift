@@ -192,8 +192,9 @@ struct HardwareProfiles {
         let bytes = [UInt8](data)
         let length = (0 ..< 4).reduce(UInt32(0)) { $0 | UInt32(bytes[4 + $1]) << (8 * $1) }
 
-        guard Int(length) == data.count, bytes.reduce(UInt8(0), { $0 &+ $1 }) == 0 else {
-            throw SupportError.message("DSDT length or checksum is invalid")
+        // Matching never depends on the DSDT checksum, which BIOS updates and patches change.
+        guard Int(length) == data.count else {
+            throw SupportError.message("DSDT length is invalid")
         }
 
         let oemTableID = String(bytes: bytes[16 ..< 24], encoding: .ascii)?
