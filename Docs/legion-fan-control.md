@@ -30,6 +30,9 @@ The driver picks the first backend that passes its checks and reports it in Diag
 - Legion Gen 7 firmware (`82RD`, `82TD`, `82TF`) implements only the setter. The driver then reads the EC fields `F9F0` to `F9F9` that `Fan_Set_Table` writes; the `82WM` getter returns the same fields.
 - An all-zero table is one nothing has written yet, and counts as levels 1 to 10, the table the `82TF` DSDT loads in that case.
 - Most firmware applies the table only in the Custom power profile. After a power profile change the driver writes a held level once more, 2 seconds later, because the EC can return to its own table although the written one still reads back ([LenovoLegionLinux issue #625](https://github.com/johnfanv2/LenovoLegionLinux/issues/625)).
+- In Extreme, `Fan_Get_Table` on `83F5` and `83RU` returns a fixed table while `Fan_Set_Table` still writes the EC fields. The driver reads the fields there, so Auto restores the right table.
+- If macOS crashes or loses power while the table is raised, the driver cannot know the firmware's own table at the next start and takes the raised one as the base. The fans then run faster than needed until firmware loads its table again.
+- `FanTableLevels` in diagnostic exports holds the firmware's table and, while the driver raises it, the written one.
 - Each table entry is raised to at least `ceil(level * 10 / 7)`.
 - Both fans share one table.
 
@@ -46,11 +49,11 @@ The driver picks the first backend that passes its checks and reports it in Diag
 
 ### Rules shared by every backend
 
-- A level only raises the table the firmware loaded. It never lowers a speed below the firmware curve.
-- The firmware table is captured before the first write. A table whose speeds differ from the last write was loaded by firmware and becomes the new base. A power mode change alone does not replace the base: the Legion 7 16ACHg6 EC changes `SPMO` and keeps the table the driver wrote, so the driver records the new mode and keeps the captured table. About 1.2 to 1.5 seconds later firmware loads the new mode's own table if it differs from the one in EC RAM, and that table becomes the base. Without a curve, the driver takes the table in EC RAM as the base once two telemetry reads agree. A restore that is still pending writes the captured table back instead of taking the current one as a base, unless the point count changed.
+- On the two tables, a level only raises what the firmware loaded and never lowers a speed below the firmware curve. An RPM target replaces the firmware curve.
+- The firmware table is captured before the first write. A table whose speeds differ from the last write was loaded by firmware and becomes the new base. A power mode change alone does not replace the base: the Legion 7 16ACHg6 EC changes `SPMO` and keeps the table the driver wrote, so the driver records the new mode and keeps the captured table. About 1.2 to 1.5 seconds later firmware loads the new mode's own table if it differs from the one in EC RAM, and that table becomes the base. Without a curve, the driver takes the table in EC RAM as the base once two telemetry reads agree. A restore that is still pending writes the captured table back instead of taking the current one as a base, unless the EC table has another point count or firmware loaded another WMI table for a new power profile.
 - Every table write is read back, and each row is written so that it stays in order after every byte: an interrupted write leaves a table the next read accepts. A failed write restores the captured table. If that also fails, or the table cannot be read, for example while the EC locks it, only restoration is accepted and the watchdog retries it every second while the machine is awake, until the read-back matches.
 - The app renews the curve every few seconds. Without renewal the watchdog restores firmware control after 6 seconds. Sleep, closing the app and driver unload restore it too.
-- The watchdog runs while the driver holds fan control: a curve, a manual level on the EC table or a pending restore. If it cannot be armed, firmware gets the fans back at once.
+- The watchdog runs while the driver holds fan control: a curve, a manual level on the EC table, or a pending restore of a table or manual RPM target. If it cannot be armed, a curve or level is returned to firmware at once.
 - Manual fan target RPM and the curve cannot run at the same time.
 - Every rejected table, failed write and failed restore is logged with its cause, for example a locked fan controller, a table that changed while it was read, or a readback that differs from the write.
 
@@ -62,7 +65,7 @@ A table backend tops out at the table's highest speed, which is the firmware cur
 - Firmware can accept the command and ignore it. A request that reads back off is turned off again and reported, and the curve does not send it again in that thermal mode.
 - When the EC drops full speed, for example after leaving the thermal mode that allowed it, the curve sees it by readback on the next update.
 - The curve turns full speed off when it lowers the level, returns to Auto, sleeps or stops. A failed turn-off is retried on every later update. When a return to firmware control cannot turn it off, the curve keeps tracking full speed, and the next return to firmware control sends the off request again. Full speed the user turned on with the switch is left alone.
-- A profile can list the thermal modes in which its firmware runs Full Speed (`fan_full_speed` in [hardware profiles](../HardwareProfiles/README.md)). In other modes the app hides the switch and the Full Speed choices, and the curve's last point runs at the table top, shown as level 7. Profiles without the list try every mode and rely on readback.
+- A profile can list the thermal modes in which its firmware runs Full Speed (`fan_full_speed` in [hardware profiles](../HardwareProfiles/README.md)). In other modes the app locks the switch and hides the Full Speed choices, and the curve's last point runs at the table top, shown as level 7. Profiles without the list try every mode and rely on readback.
 
 ## Curves per power profile
 
@@ -74,18 +77,22 @@ The graph shows the whole range from 30 to 95 °C with the curve as lines betwee
 
 This is independent of the firmware's own fan tables. Tools such as Legion Fan Control on Windows edit one table per power mode. ReYogaSMC does not write a table of its own: the levels only raise the table the firmware loaded. ThinkPad firmware has a single fan level register and no per-mode table, so its curves per profile are app-side only.
 
-## Fan interface by generation
+## Fan and CPU interfaces by generation
 
-Read from DSDTs published by [hhd-dev/hwinfo](https://github.com/hhd-dev/hwinfo), [lenovo-linux-drivers](https://github.com/sergiomelas/lenovo-linux-drivers), [lenovo-acpi-dump](https://github.com/marco-giunta/lenovo-acpi-dump) and diagnostic exports. The driver checks the running firmware, not this table.
+Read from DSDTs published by [hhd-dev/hwinfo](https://github.com/hhd-dev/hwinfo), [lenovo-linux-drivers](https://github.com/sergiomelas/lenovo-linux-drivers), [lenovo-acpi-dump](https://github.com/marco-giunta/lenovo-acpi-dump) and OpenCore configurations, and from diagnostic exports. The driver checks the running firmware, not this table. The [README](../README.md#legion-and-loq) lists the controls each generation gets.
 
-| Generation | Examples | Fan methods | Fan modes |
+| Generation | Examples | Fan methods (`92549549`) | CPU limits |
 | --- | --- | --- | --- |
-| Up to 2020 | `81FW`, `81T0`, `81SY`, `81Y4`, `82B1` | none | Full Speed where Game Zone reports it |
-| Gen 6 | `82N6`, `82JS`, `82JW`, `82JF`, `82K8` | Full Speed | Minimum speed and Custom Curve on the EC fan table |
-| Gen 7 | `82RD`, `82TD`, `82TF` | Full Speed, table setter | Minimum speed and Custom Curve |
-| Gen 8 and 9 | `82WM`, `82WQ`, `82Y5`, `83DF` | table getter and setter | Minimum speed and Custom Curve |
-| Gen 10 and 11 | `83F5`, `83RU`, `83V9` | table getter and setter, RPM targets | Manual, Minimum speed and Custom Curve |
-| Yoga Pro and Yoga 9 | `83KF`, `83LC` | RPM targets | Manual and Custom Curve |
+| Up to 2020 | `81FW`, `81T0`, `81SY`, `82B1`, `82NL` | none | none |
+| Gen 6 | `82N6`, `82JS`, `82JW`, `82JF`, `82K8` | Full Speed | `LENOVO_CPU_METHOD`: boost, sustained |
+| Gen 7 | `82RD` | Full Speed, `Fan_Set_Table` | `LENOVO_CPU_METHOD`: boost, sustained, peak, cross-load, temperature |
+| Gen 7 | `82TD` | Full Speed, `Fan_Set_Table` | `LENOVO_CPU_METHOD`: boost, sustained, cross-load, temperature |
+| Gen 7 | `82TF` | Full Speed, `Fan_Set_Table` | `LENOVO_CPU_METHOD`: boost, sustained, temperature |
+| Gen 8 and 9 | `82WM`, `82WQ`, `82Y5`, `83DF` | `Fan_Get_Table`, `Fan_Set_Table` | `CapData01`: boost, sustained, cross-load, temperature; peak on `82WM` and `82Y5` |
+| Gen 10 and 11 | `83F5`, `83RU`, `83V9` | `Fan_Get_Table`, `Fan_Set_Table`; RPM targets in Other Mode | `CapData01`: boost, sustained, temperature; cross-load on `83F5` and `83RU`; peak on `83RU` and `83V9` |
+| Yoga | `83KF`, `83LC` | none; RPM targets in Other Mode | `CapData01` |
+
+None of these DSDTs has a working APU power limit. `82TF` answers its getter with a fixed 50 W and has no setter, so the driver asks `LENOVO_CPU_METHOD` for that limit only on AMD processors.
 
 ## WMI fan table methods
 
@@ -159,6 +166,8 @@ Profiles that declare the layout:
 | `legion7-gen7-arh` | 82UH | K9CN | false |
 
 LenovoLegionLinux drives the fan table of all of these through the same register map (`ec_register_offsets_v0`, EC chip 0x8227, RAM window 0xFE00D400). The `82RD` DSDT declares `ERAX` at 0xFE0B0400, so its profile has no EC table and uses the WMI fan table. LegionFanControl 2.05, whose pinned write the driver follows, lists GKCN, HHCN, H1CN and J2CN as compatible; K9CN and KFCN are newer than its last release. It lists E9CN, HACN and H3CN as incompatible, and EUCN uses LenovoLegionLinux's v1 register map, so the 2020 profiles that mix those BIOS lines declare no EC table. The driver also checks that the DSDT declares `ERAX` at the profile's base before it maps anything. Without a firmware table in the profile, a pinned table left by a crash cannot be written back; the driver then leaves the fans alone and asks for a power-mode switch, which makes firmware reload its own table.
+
+Other Gen 6 models stay locked, while Gen 7 and later do not, because their firmware differs. Gen 7 and later declare `Fan_Set_Table`, and the EC takes the table itself. Gen 6 firmware has no such method, so the driver writes the EC's working memory at addresses that only reverse engineering describes, and must keep the EC on one point while it does. Before the pinned table, such writes powered off a Legion 7 16ACHg6; see [pinned table](#pinned-table).
 
 While `verified_writes` is false, the backend needs `-reyecfan`. Test it on AC and battery power, in every power mode and while switching modes, across sleep and wake, after a cold boot and a restart, and under sustained load. Check that a raised level changes the fan RPM and that Auto returns the fans to the firmware curve, then report the result in an issue with a diagnostic export. Remove `-reyecfan` if anything misbehaves; Diagnostics shows the backend, the captured table and the last fan status.
 

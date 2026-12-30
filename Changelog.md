@@ -9,6 +9,7 @@
 - Add minimum speed and Custom Curve on Legion models whose firmware can set its fan table but has no method to read it, including the Legion 5 15ARH7H (`82RD`). Not yet tested on hardware.
 - Add **Minimum speed** next to **Manual** on models whose firmware has both a fan table and RPM targets.
 - Add the CPU limit readings and their firmware interface to the diagnostic export (#28).
+- Add the WMI fan table to the diagnostic export.
 
 ### Changed
 
@@ -26,6 +27,7 @@
 - Fix a running Custom Curve reported as a manual fan speed on models that use WMI Other Mode.
 - Fix fan control missing on models whose fan table is still empty at startup.
 - Fix a minimum speed that stopped after a power profile change on models that use the WMI fan table.
+- Fix a manual fan RPM that stayed set when firmware refused the first return to BIOS Auto.
 - Fix the wrong EC fan table address in the Legion 5 15ARH7 profile.
 - Fix the fan speed and the fan mode reading as one value on Tuning.
 - Fix the reason Custom Fan Curve is unavailable missing from Diagnostics.

@@ -123,11 +123,28 @@ IdeaPads without an ACPI brightness-key event can poll the VPC event register wi
 | Lighting | Y-logo and rear port lights, ITE `048d:c968` USB RGB keyboards | Game Zone lighting capability; the USB HID profile |
 | Keyboard and display | Hotkeys, Fn Lock, touchpad lock, keyboard backlight, Display Overdrive | Game Zone capability bits |
 
+The controls depend on the firmware generation:
+
+| Models | Manual | Minimum speed | Custom Curve | CPU limits |
+| --- | :-: | :-: | :-: | --- |
+| Legion up to 2020 | No | No | No | None |
+| Legion Gen 6 (2021) | No | On `82N6` | On `82N6` | Boost, sustained |
+| Legion Gen 7 (2022) | No | Yes | Yes | Boost, sustained, temperature; peak or cross-load on some models |
+| Legion Gen 8 and 9 (2023, 2024) | No | Yes | Yes | Boost, sustained, cross-load, temperature; peak on AMD models |
+| Legion Gen 10 and 11 (2025 and later) | Yes | Yes | Yes | Boost, sustained, temperature; peak or cross-load on some models |
+| Yoga Pro 7 `83KF`, Yoga 9 `83LC` | Yes | No | Yes | Those the firmware lists |
+
+- **Manual** holds the fans at the RPM you set.
+- **Minimum speed** keeps the fans at or above a level. Firmware still speeds them up when the laptop gets hot. On most Gen 7 and later models it applies only in the Custom power profile.
+- **Custom Curve** sets the level from the CPU temperature.
+
+The table comes from published DSDTs, not from tests on each model, and Tuning shows only what your own firmware reports. [Fan and CPU interfaces by generation](Docs/legion-fan-control.md#fan-and-cpu-interfaces-by-generation) lists the machine types.
+
 Fan writes, boost and sustained CPU limits and AI Engine are verified on the Lenovo Legion 7 16ACHg6 (82N6, BIOS `GKCN65WW`) and need no boot arguments there:
 
 - Fan levels follow the table the firmware runs in the current power profile: level 7 is 4500 RPM in Performance and in Balanced with AI Engine, 3800 RPM in Balanced and 3500 RPM in Quiet.
 - A manual level or curve keeps running after a power profile change; the driver pins the new profile's table about two seconds after the EC loads it.
-- Firmware runs Full Speed (about 6000 RPM) only in the Custom power profile, so the switch is hidden in the others.
+- Firmware runs Full Speed (about 6000 RPM) only in the Custom power profile, so the switch is locked in the others.
 
 The peak power, cross-load power and temperature limits are verified on the Legion 5 15ARH7H (82RD, BIOS `JUCN68WW`); see the [hardware results](Docs/compatibility.md#hardware-results).
 
