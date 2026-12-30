@@ -677,7 +677,7 @@ void IdeaVPC::updateFeatureStatus() {
     }
 
     auto ranges = OSDictionary::withCapacity(2);
-    bool powerSupported[2] = {false, false};
+    bool powerSupported[kBasePowerLimitCount] = {false, false};
     nativePowerLimitActive = false;
     nativePowerLimitMask[0] = false;
     nativePowerLimitMask[1] = false;
@@ -685,22 +685,26 @@ void IdeaVPC::updateFeatureStatus() {
     auto activePowerProfile = OSDynamicCast(OSNumber, getProperty(smartFanPrompt));
     UInt32 activeThermalMode = 0;
     // Profile 0 denotes global CapData01 attributes saved before Game Zone discovery.
-    const bool globalPowerLimits = powerLimitsSaved && powerLimitsUseNative && powerLimitsGlobal;
+    const bool basePowerLimitsSaved = hasModifiedPowerLimit(0, kBasePowerLimitCount);
+    const bool globalPowerLimits = basePowerLimitsSaved && powerLimitsUseNative && powerLimitsGlobal;
     const bool thermalModeKnown = globalPowerLimits || !wmig || wmig->getThermalMode(&activeThermalMode);
     const bool legacyProfileMatches =
         !powerLimitsSaved ||
         (activePowerProfile != nullptr && activePowerProfile->unsigned32BitValue() == powerLimitsProfile);
     const bool nativeProfileMatches =
         !powerLimitsSaved || (thermalModeKnown && activeThermalMode == powerLimitsProfile);
-    auto publishRange = [&](const char *key, const UInt32 range[4]) {
+    auto publishRange = [&](const char *key, const UInt32 range[4], bool hasDefault = false, UInt32 defVal = 0) {
         if (!ranges || !range[1] || range[2] >= range[3])
             return;
-        auto item = OSDictionary::withCapacity(3);
+        auto item = OSDictionary::withCapacity(hasDefault ? 4 : 3);
 
         if (item) {
             ReYogaProperty::setNumber(item, "Step", range[1], 32);
             ReYogaProperty::setNumber(item, "Min", range[2], 32);
             ReYogaProperty::setNumber(item, "Max", range[3], 32);
+
+            if (hasDefault)
+                ReYogaProperty::setNumber(item, "Default", defVal, 32);
             ranges->setObject(key, item);
             item->release();
         }
@@ -709,9 +713,9 @@ void IdeaVPC::updateFeatureStatus() {
     // CapData01 describes its own writability, so it is preferred over the legacy CPU method,
     // whose getters also initialize firmware SystemMemory fields. A saved journal stays bound
     // to the transport that modified it until the limits are restored.
-    for (unsigned i = 0; i < 2; ++i) {
-        const bool legacyBound = powerLimitsSaved && !powerLimitsUseNative;
-        const bool nativeBound = powerLimitsSaved && powerLimitsUseNative && powerLimitModified[i];
+    for (unsigned i = 0; i < kBasePowerLimitCount; ++i) {
+        const bool legacyBound = basePowerLimitsSaved && !powerLimitsUseNative;
+        const bool nativeBound = basePowerLimitsSaved && powerLimitsUseNative && powerLimitModified[i];
         UInt32 nativeRange[4] = {};
         bool nativeWritable = false;
         bool customModeOnly = false;
@@ -734,7 +738,7 @@ void IdeaVPC::updateFeatureStatus() {
 
         if (hasLegacy) {
             powerSupported[i] = true;
-            const bool legacyEditsAllowed = legacyProfileMatches && (!powerLimitsSaved || !powerLimitsUseNative);
+            const bool legacyEditsAllowed = legacyProfileMatches && (!basePowerLimitsSaved || !powerLimitsUseNative);
             add(powerKeys[i], legacyEditsAllowed,
                 !legacyEditsAllowed
                     ? "Return to the modified power profile and reset its limits before making further edits"
@@ -751,7 +755,7 @@ void IdeaVPC::updateFeatureStatus() {
             nativePowerLimitMask[i] = nativeWritable;
             nativePowerLimitActive = nativePowerLimitActive || nativeWritable;
             powerSupported[i] = nativeWritable;
-            const bool nativeEditsAllowed = nativeProfileMatches && (!powerLimitsSaved || powerLimitsUseNative);
+            const bool nativeEditsAllowed = nativeProfileMatches && (!basePowerLimitsSaved || powerLimitsUseNative);
             const auto nativeState = !nativeEditsAllowed && nativeWritable
                                          ? ReYogaControl::CapabilityState::temporarilyUnavailable
                                      : nativeWritable ? ReYogaControl::CapabilityState::readWrite
@@ -774,26 +778,6 @@ void IdeaVPC::updateFeatureStatus() {
         removeProperty(powerKeys[i]);
     }
 
-    const bool nativeMode = powerLimitsSaved ? powerLimitsUseNative : nativePowerLimitActive;
-    const bool powerProfileMatches = nativeMode ? nativeProfileMatches : legacyProfileMatches;
-    const bool resetAvailable = powerLimitsSaved && powerProfileMatches &&
-                                (!powerLimitModified[0] || powerSupported[0]) &&
-                                (!powerLimitModified[1] || powerSupported[1]);
-    add("CPUPowerReset", resetAvailable,
-        !powerProfileMatches ? "Return to the modified power profile before resetting its limits"
-        : resetAvailable     ? ""
-                             : "CPU profile reset interface unavailable",
-        nativeMode ? "WMI CapData01" : "WMI CPU",
-        !powerProfileMatches ? ReYogaControl::CapabilityState::temporarilyUnavailable
-                             : ReYogaControl::CapabilityState::unsupported);
-    setProperty("CPUPowerModified", powerLimitsSaved);
-
-    if (powerLimitsSaved)
-        setProperty("CPUPowerPendingProfile", powerLimitsProfile, 32);
-    else
-        removeProperty("CPUPowerPendingProfile");
-    setProperty("CPUPowerReset", static_cast<UInt64>(0), 32);
-
     if (!wmig) {
         cpuLimitDiagValid = false;
         cpuLimitDiagHasTransientError = false;
@@ -814,7 +798,7 @@ void IdeaVPC::updateFeatureStatus() {
                 bool hasDefault = false;
                 OSData *raw = nullptr;
                 LegionCustomLimits::ReadStatus status = LegionCustomLimits::ReadStatus::unsupported;
-                const bool ok = wmig->getCPULimitDiagnostic(desc.getMethod, values, &hasDefault, &raw, &status);
+                const bool ok = wmig->getCPULimit(desc.getMethod, values, &hasDefault, &raw, &status);
 
                 if (!ok && status == LegionCustomLimits::ReadStatus::transientError)
                     anyTransient = true;
@@ -877,6 +861,112 @@ void IdeaVPC::updateFeatureStatus() {
         }
     }
 
+    // Publish extended Gen 7+ WMB3 CPU limits (CPUPeakPower, CPUTempLimit, CPUCrossLoadPower).
+    // Descriptors with setMethod == 0 (such as APUsPPTPower) remain strictly read-only.
+    bool cpuLimitSupported[LegionCustomLimits::kCount]{};
+    {
+        const bool cpuWritesVerified = nativeProfile && nativeProfile->cpuLimitWritesVerified;
+        const bool inCustomMode = thermalModeKnown && activeThermalMode == kGameZoneThermalModeCustom;
+        const bool cpuProfileMatches = nativeProfileMatches && !powerLimitsGlobal;
+        auto cachedDiag = OSDynamicCast(OSDictionary, getProperty("CPUPowerLimitDiagnostics"));
+
+        for (unsigned i = 0; i < LegionCustomLimits::kCount; ++i) {
+            const auto &desc = LegionCustomLimits::kDescriptors[i];
+            auto entry = cachedDiag ? OSDynamicCast(OSDictionary, cachedDiag->getObject(desc.key)) : nullptr;
+            auto statusStr = entry ? OSDynamicCast(OSString, entry->getObject("Status")) : nullptr;
+            const bool ok = statusStr && statusStr->isEqualTo("ok");
+            const bool transient = statusStr && statusStr->isEqualTo("temporarily_unavailable");
+
+            if (desc.setMethod == 0 || !ok) {
+                if (!ok)
+                    removeProperty(desc.key);
+
+                if (desc.setMethod == 0 && ok)
+                    add(desc.key, false, "Read-only diagnostic; limit not supported for writes", "WMI CPU",
+                        ReYogaControl::CapabilityState::readOnly);
+                else if (transient)
+                    add(desc.key, false, "CPU limit temporarily unavailable", "WMI CPU",
+                        ReYogaControl::CapabilityState::temporarilyUnavailable);
+                else
+                    add(desc.key, false,
+                        desc.setMethod == 0 ? "Read-only diagnostic; limit not supported for writes"
+                                            : "Limit not reported by this firmware",
+                        "WMI CPU", ReYogaControl::CapabilityState::unsupported);
+                continue;
+            }
+
+            auto curNum = OSDynamicCast(OSNumber, entry->getObject("Current"));
+            auto minNum = OSDynamicCast(OSNumber, entry->getObject("Min"));
+            auto maxNum = OSDynamicCast(OSNumber, entry->getObject("Max"));
+            auto stepNum = OSDynamicCast(OSNumber, entry->getObject("Step"));
+            auto defNum = OSDynamicCast(OSNumber, entry->getObject("Default"));
+
+            if (curNum)
+                setProperty(desc.key, curNum->unsigned32BitValue(), 32);
+
+            if (minNum && maxNum && stepNum) {
+                const UInt32 limitRange[4] = {curNum ? curNum->unsigned32BitValue() : 0, stepNum->unsigned32BitValue(),
+                                              minNum->unsigned32BitValue(), maxNum->unsigned32BitValue()};
+                publishRange(desc.key, limitRange, defNum != nullptr, defNum ? defNum->unsigned32BitValue() : 0);
+            }
+
+            cpuLimitSupported[i] = cpuWritesVerified;
+
+            if (!cpuWritesVerified) {
+                add(desc.key, false, "CPU limit writes are not verified for this hardware profile", "WMI CPU",
+                    ReYogaControl::CapabilityState::readOnly);
+            } else if (!inCustomMode) {
+                add(desc.key, false, "Available only in Custom thermal mode (0xFF)", "WMI CPU",
+                    ReYogaControl::CapabilityState::temporarilyUnavailable);
+            } else if (!cpuProfileMatches) {
+                add(desc.key, false,
+                    "Return to the modified power profile and reset its limits before making further edits", "WMI CPU",
+                    ReYogaControl::CapabilityState::temporarilyUnavailable);
+            } else {
+                add(desc.key, true, "", "WMI CPU", ReYogaControl::CapabilityState::readWrite);
+            }
+        }
+    }
+
+    bool customCPULimitsSaved = false;
+    bool customCPULimitsSupported = true;
+
+    for (unsigned i = 0; i < LegionCustomLimits::kCount; ++i) {
+        if (powerLimitModified[kBasePowerLimitCount + i]) {
+            customCPULimitsSaved = true;
+
+            if (!cpuLimitSupported[i])
+                customCPULimitsSupported = false;
+        }
+    }
+
+    const bool nativeMode = basePowerLimitsSaved ? powerLimitsUseNative : nativePowerLimitActive;
+    const bool powerProfileMatches =
+        (!basePowerLimitsSaved || (powerLimitsUseNative ? nativeProfileMatches : legacyProfileMatches)) &&
+        (!customCPULimitsSaved || nativeProfileMatches);
+    const bool resetAvailable = powerLimitsSaved && powerProfileMatches &&
+                                (!powerLimitModified[0] || powerSupported[0]) &&
+                                (!powerLimitModified[1] || powerSupported[1]) && customCPULimitsSupported;
+    add("CPUPowerReset", resetAvailable,
+        !powerProfileMatches ? "Return to the modified power profile before resetting its limits"
+        : resetAvailable     ? ""
+                             : "CPU profile reset interface unavailable",
+        nativeMode ? "WMI CapData01" : "WMI CPU",
+        !powerProfileMatches ? ReYogaControl::CapabilityState::temporarilyUnavailable
+                             : ReYogaControl::CapabilityState::unsupported);
+    setProperty("CPUPowerModified", powerLimitsSaved);
+
+    if (powerLimitsSaved)
+        setProperty("CPUPowerPendingProfile", powerLimitsProfile, 32);
+    else
+        removeProperty("CPUPowerPendingProfile");
+    setProperty("CPUPowerReset", static_cast<UInt64>(0), 32);
+
+    if (ranges) {
+        setProperty("PowerLimitRanges", ranges);
+        ranges->release();
+    }
+
     if (fanCurveBackend == FanCurveBackend::none)
         add("CustomFanCurve", false, fanCurveReason ? fanCurveReason : kUnsupportedManualFanReason,
             fanCurveBackendName(fanCurveBackend));
@@ -889,11 +979,6 @@ void IdeaVPC::updateFeatureStatus() {
     } else {
         add(fanRampPrompt, false, "Fan ramp needs the EC fan table backend", fanCurveBackendName(fanCurveBackend));
         removeProperty(fanRampPrompt);
-    }
-
-    if (ranges) {
-        setProperty("PowerLimitRanges", ranges);
-        ranges->release();
     }
 
     setProperty("FeatureStatus", features);

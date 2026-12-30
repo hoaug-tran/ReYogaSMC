@@ -59,7 +59,7 @@ On Legion Game Zone WMI firmware:
 - Adapter power comes from `IsACFitForOC` (`0x3E`) and `GetPowerChargeMode` (`0x2F`); both report 1 only on a full-power adapter, as Lenovo Legion Toolkit reads them (`ACAdapterFullPower`). Without one, GKCN `SetSmartFanMode` runs Performance and Custom as Balanced while `GetSmartFanMode` still reports the requested mode, so on battery the app locks both and says why. Firmware without these queries keeps every profile.
 - The app can select a saved profile when the adapter is connected or removed. It acts only on the change, so a profile picked by hand holds until the next one, and the setting is saved per device.
 - The AI Engine switch appears when `GetLearningProfileCount` (`0x3D`) reports at least two sub-modes. It writes `SetIntelligentSubMode` (`0x39`) as 1 (on) or 0 (off) only in Balanced, reads `GetIntelligentSubMode` (`0x3A`) back, and reports a value firmware did not keep as a failure. On the Legion 7 16ACHg6 the on sub-mode makes the EC and AMD ALIB use the firmware's higher power table in Balanced, including the Performance fan table, and the EC clears it on any thermal mode change. The app saves the switch and turns AI Engine back on each time Balanced runs, also after a change made by the adapter setting; turning it off in Balanced keeps it off. Lenovo's Windows software also picks workload tiers (sub-modes 2 and above); ReYogaSMC does not. `0x39` returns no value on `GKCN`, so only the transport status and the readback are checked. The on sub-mode also notifies the NVIDIA platform controller (`NPCF`, `0xC0`) for Dynamic Boost, which no macOS driver handles; see [shutdowns during testing](legion-fan-control.md#hardware-results).
-- CPU power limits come from native `CapData01` + `OtherMode` when present, otherwise from the legacy `LENOVO_CPU_METHOD` (`14AFD777`). Some legacy firmware initializes its cached limits inside the getters, as it does under Windows. Writes stay within the reported range and step and are read back. Saved limits stay bound to the edited power profile.
+- CPU power limits come from native `CapData01` + `OtherMode` when present, otherwise from the legacy `LENOVO_CPU_METHOD` (`14AFD777`). Some legacy firmware initializes its cached limits inside the getters, as it does under Windows. Writes stay within the reported range and step and are read back. Saved limits stay bound to the edited power profile. On Gen 7+ profiles with `cpu_limit_writes.verified_writes: true`, the extended `LENOVO_CPU_METHOD` limits (`CPUPeakPower`, `CPUTempLimit`, `CPUCrossLoadPower`) are writable in Custom (`0xFF`) mode using the same saved/restore journal; `APUsPPTPower` (`0x0C`) remains strictly read-only.
 - Shared cooling loops, offline dGPUs, and EC policies vary by model and BIOS; an offline GPU sensor never changes thermal policy or unlocks writes.
 
 Manual fan levels and Custom Curve use WMI Other Mode fan targets, the WMI fan table (`Fan_Set_Table`) or, on Legion Gen 6, the EC fan table, in that order. Levels only raise the firmware's own table, every write is read back, and firmware control returns when the app stops renewing the curve, on sleep, on quit and on unload.
@@ -118,3 +118,26 @@ Add only what your setup needs under `NVRAM > Add > 7C436110-AB2A-4BBB-A880-FE41
 Remove `-reytrace` after collecting logs. A user-space timeout cannot abort an ACPI method stuck inside firmware.
 
 WMI manual fan target responses confirm command acceptance, not the physical fan speed. The firmware interface does not expose target readback; the driver reports measured RPM separately. A failed response can follow an applied command, so pending Auto recovery stays bound to the original provider until the Auto command succeeds. CPU power-limit restoration tracks only modified attributes, retries failed restorations, and never moves a saved limit to another provider.
+
+## Hardware results
+
+### Legion 5 15ARH7H (`82RD`, BIOS `JUCN68WW`)
+
+Diagnostic exports (tracked in issue #29) report the following `LENOVO_CPU_METHOD` (`WMB3`) ranges in both Balanced (`2`) and Custom (`0xFF`):
+
+| Property            | Get/Set ID | Current | Default | Min | Max | Step | Notes                                        |
+| ------------------- | ---------- | ------- | ------- | --- | --- | ---- | -------------------------------------------- |
+| `CPUPeakPower`      | `8` / `9`  | `90` W  | `65` W  | `35`| `95`| `1`  | 20-byte `GCC3` buffer                        |
+| `CPUTempLimit`      | `10` / `11`| `90` °C | `90` °C | `85`| `100`| `1` | 5-byte `CGTB` buffer                         |
+| `CPUCrossLoadPower` | `16` / `17`| `55` W  | `45` W  | `15`| `55`| `1`  | 20-byte `CGBB` buffer                        |
+| `APUsPPTPower`      | `12` / —   | —       | —       | —   | —   | —    | `unsupported` (also absent in Windows LLT)   |
+
+DSDT details stay in issue #29.
+
+Write tests on `82RD` (`JUCN68WW`), all passed:
+
+- Min, max, step, and out-of-range values work for `CPUPeakPower`, `CPUTempLimit`, and `CPUCrossLoadPower`; `APUsPPTPower` stays read-only/unsupported.
+- Changing one limit enables reset and restores the previous value.
+- Switching out of Custom from the app restores modified limits; switching with `Fn+Q` restores them after returning to Custom.
+- Unplugging AC switches to Quiet and restores modified limits; Custom writes also work and restore on battery.
+- Sleep/wake and shutdown restore modified limits to their previous values.

@@ -411,7 +411,13 @@ struct OSDictionary : OSObject {
     bool isLeaf{false};
     bool available{true};
     std::map<std::string, OSObject *> objects;
+    unsigned getCount() const { return static_cast<unsigned>(objects.size()); }
     static OSDictionary *withCapacity(unsigned) { return new OSDictionary; }
+    static OSDictionary *withDictionary(const OSDictionary *src) {
+        auto *copy = new OSDictionary;
+        if (src) copy->objects = src->objects;
+        return copy;
+    }
     void setObject(const char *key, OSObject *value) { objects[key] = value; }
     void release() {}
     OSObject *getObject(const char *key) const {
@@ -441,6 +447,7 @@ struct OSString : OSObject {
     explicit OSString(std::string v) : value(std::move(v)) {}
     static OSString *withCString(const char *s) { return new OSString(s ? s : ""); }
     const char *getCStringNoCopy() const { return value.c_str(); }
+    bool isEqualTo(const char *other) const { return other && value == other; }
     void release() {}
 };
 
@@ -475,9 +482,24 @@ struct LenovoFanRange {
 struct IdeaWMIGameZone {
     bool hasFanMethod{false};
     bool diagTransientError{false};
+    bool cpuLimitWriteFails{false};
+    bool cpuLimitFullSupport{false};
     unsigned diagQueries{0};
-    bool getCPULimitDiagnostic(UInt32 methodId, UInt32 out[5], bool *hasDefault = nullptr, OSData **rawOut = nullptr,
-                               LegionCustomLimits::ReadStatus *status = nullptr) {
+    unsigned cpuLimitWrites{0};
+    UInt32 cpuLimitValues[3]{90, 92, 55}; // Peak, TempLimit, CrossLoad
+    bool setCPULimit(const LegionCustomLimits::Descriptor &desc, UInt32 value) {
+        if (desc.setMethod == 0)
+            return false;
+        ++cpuLimitWrites;
+        if (desc.getMethod == 8) cpuLimitValues[0] = value;
+        else if (desc.getMethod == 10) cpuLimitValues[1] = value;
+        else if (desc.getMethod == 16) cpuLimitValues[2] = value;
+        else return false;
+        // Transport/readback failure may happen after firmware accepted the write.
+        return !cpuLimitWriteFails;
+    }
+    bool getCPULimit(UInt32 methodId, UInt32 out[5], bool *hasDefault = nullptr, OSData **rawOut = nullptr,
+                     LegionCustomLimits::ReadStatus *status = nullptr) {
         ++diagQueries;
         if (rawOut) *rawOut = nullptr;
         if (diagTransientError) {
@@ -485,9 +507,21 @@ struct IdeaWMIGameZone {
             return false;
         }
         if (methodId == 10) {
-            const UInt8 raw[5] = {92, 90, 1, 85, 100};
+            const UInt8 raw[5] = {static_cast<UInt8>(cpuLimitValues[1]), 90, 1, 85, 100};
             if (rawOut) *rawOut = OSData::withBytes(raw, sizeof(raw));
-            out[0] = 92; out[1] = 1; out[2] = 85; out[3] = 100; out[4] = 90;
+            out[0] = cpuLimitValues[1]; out[1] = 1; out[2] = 85; out[3] = 100; out[4] = 90;
+            if (hasDefault) *hasDefault = true;
+            if (status) *status = LegionCustomLimits::ReadStatus::ok;
+            return true;
+        }
+        if (cpuLimitFullSupport && methodId == 8) {
+            out[0] = cpuLimitValues[0]; out[1] = 1; out[2] = 35; out[3] = 95; out[4] = 65;
+            if (hasDefault) *hasDefault = true;
+            if (status) *status = LegionCustomLimits::ReadStatus::ok;
+            return true;
+        }
+        if (cpuLimitFullSupport && methodId == 16) {
+            out[0] = cpuLimitValues[2]; out[1] = 1; out[2] = 15; out[3] = 55; out[4] = 45;
             if (hasDefault) *hasDefault = true;
             if (status) *status = LegionCustomLimits::ReadStatus::ok;
             return true;
@@ -679,13 +713,22 @@ public:
     const ReYogaNativeProfile *nativeProfile{nullptr};
     bool safeMode{false};
     bool legionBridge{true};
+    static constexpr unsigned kBasePowerLimitCount = 2;
+    static constexpr unsigned kPowerLimitCount = kBasePowerLimitCount + LegionCustomLimits::kCount;
     bool powerLimitsSaved{false};
     bool powerLimitsUseNative{false};
     bool powerLimitsGlobal{false};
-    bool powerLimitModified[2]{false, false};
-    bool powerLimitUsesWMIO[2]{false, false};
+    bool powerLimitModified[kPowerLimitCount]{};
+    bool powerLimitUsesWMIO[kBasePowerLimitCount]{false, false};
     UInt32 powerLimitsProfile{0};
-    UInt32 originalPowerLimits[2]{0, 0};
+    UInt32 originalPowerLimits[kPowerLimitCount]{};
+    bool hasModifiedPowerLimit(unsigned first, unsigned end) const {
+        for (unsigned i = first; i < end; ++i) {
+            if (powerLimitModified[i])
+                return true;
+        }
+        return false;
+    }
     bool cpuLimitDiagValid{false};
     bool cpuLimitDiagHasTransientError{false};
     UInt32 cpuLimitDiagMode{0};
@@ -1847,6 +1890,126 @@ int main() {
     dev.cpuLimitDiagValid = false;
     dev.updatePowerStatus();
     assert(dev.mockWMI.diagQueries == 16);
+
+    // Real compiled tests for unified Gen 7+ WMB3 CPU limits journal, PowerLimitRanges,
+    // transient errors, failed readback, mode changes (app & external Fn+Q), and mixed native edits.
+    {
+        ReYogaNativeProfile verifiedProfile{};
+        verifiedProfile.cpuLimitWritesVerified = true;
+        ReYogaNativeProfile unverifiedProfile{};
+        unverifiedProfile.cpuLimitWritesVerified = false;
+
+        IdeaVPC cpu;
+        cpu.gzSmartFanCap = cpu.gzCustomThermalCap = true;
+        cpu.nativeProfile = &unverifiedProfile;
+        cpu.mockWMI.thermalMode = 0xFF;
+        cpu.mockWMI.thermalReadable = true;
+        cpu.mockWMI.cpuLimitFullSupport = true;
+        cpu.mockWMI.powerPresent[0] = true; // native CPUBoostPower alongside WMB3 limits
+
+        // 1. PowerLimitRanges includes Peak, TempLimit, CrossLoad alongside boost without overwrite.
+        cpu.updatePowerStatus();
+        auto *pubRanges = OSDynamicCast(OSDictionary, cpu.properties["PowerLimitRanges"]);
+        assert(pubRanges != nullptr);
+        assert(pubRanges->getObject("CPUBoostPower") != nullptr);
+        assert(pubRanges->getObject("CPUPeakPower") != nullptr);
+        assert(pubRanges->getObject("CPUTempLimit") != nullptr);
+        assert(pubRanges->getObject("CPUCrossLoadPower") != nullptr);
+        auto *peakRangeDict = OSDynamicCast(OSDictionary, pubRanges->getObject("CPUPeakPower"));
+        assert(OSDynamicCast(OSNumber, peakRangeDict->getObject("Min"))->value == 35);
+        assert(OSDynamicCast(OSNumber, peakRangeDict->getObject("Max"))->value == 95);
+        assert(OSDynamicCast(OSNumber, peakRangeDict->getObject("Step"))->value == 1);
+        assert(OSDynamicCast(OSNumber, peakRangeDict->getObject("Default"))->value == 65);
+
+        // 2. Unverified profile blocks writes while keeping ranges published.
+        OSNumber temp95(95), temp80(80), temp90(90), peak80(80), cross40(40), watts75(75);
+        assert(!cpu.available("CPUTempLimit"));
+        assert(cpu.setControl("CPUTempLimit", &temp95) == kIOReturnUnsupported);
+        assert(cpu.setControl("APUsPPTPower", &temp95) == kIOReturnUnsupported);
+
+        // 3. Verified profile outside Custom (0xFF) marks unavailable and rejects writes.
+        cpu.nativeProfile = &verifiedProfile;
+        cpu.mockWMI.thermalMode = 2;
+        cpu.updatePowerStatus();
+        assert(!cpu.available("CPUTempLimit"));
+        assert(cpu.setControl("CPUTempLimit", &temp95) == kIOReturnUnsupported);
+
+        // Runtime guard also rejects if external Fn+Q leaves Custom before setControl runs.
+        cpu.mockWMI.thermalMode = 0xFF;
+        cpu.updatePowerStatus();
+        assert(cpu.available("CPUTempLimit") && cpu.available("CPUPeakPower") && cpu.available("CPUCrossLoadPower"));
+        assert(!cpu.available("APUsPPTPower"));
+        cpu.mockWMI.thermalMode = 2;
+        assert(cpu.setControl("CPUTempLimit", &temp95) == kIOReturnNotReady);
+        cpu.mockWMI.thermalMode = 0xFF;
+
+        // 4. Changing ONLY one new limit enables CPUPowerReset, sets CPUPowerModified & pending profile.
+        cpu.updatePowerStatus();
+        // Out-of-range rejected
+        assert(cpu.setControl("CPUTempLimit", &temp80) == kIOReturnBadArgument);
+        assert(!cpu.powerLimitsSaved);
+        // Valid write on ONLY CPUTempLimit (baseline 92 -> 95)
+        assert(cpu.setControl("CPUTempLimit", &temp95) == kIOReturnSuccess);
+        assert(cpu.mockWMI.cpuLimitValues[1] == 95);
+        assert(cpu.powerLimitsSaved);
+        cpu.updatePowerStatus();
+        assert(cpu.boolProperties["CPUPowerModified"]);
+        assert(cpu.numberProperties["CPUPowerPendingProfile"] == 0xFF);
+        assert(cpu.available("CPUPowerReset"));
+        assert(cpu.setControl("CPUPowerReset", &zero) == kIOReturnSuccess);
+        assert(cpu.mockWMI.cpuLimitValues[1] == 92 && !cpu.powerLimitsSaved);
+        cpu.updatePowerStatus();
+        assert(!cpu.boolProperties["CPUPowerModified"]);
+        assert(cpu.numberProperties.count("CPUPowerPendingProfile") == 0);
+
+        // 5. Failed readback preserves baseline so restorePowerLimits() recovers it.
+        cpu.mockWMI.cpuLimitWriteFails = true;
+        assert(cpu.setControl("CPUTempLimit", &temp95) == kIOReturnIOError);
+        assert(cpu.powerLimitsSaved && cpu.mockWMI.cpuLimitValues[1] == 95);
+        cpu.mockWMI.cpuLimitWriteFails = false;
+        assert(cpu.restorePowerLimits() && !cpu.powerLimitsSaved && cpu.mockWMI.cpuLimitValues[1] == 92);
+
+        // 6. Mode change via app (0xFF -> Balanced 2) restores before switching.
+        assert(cpu.setControl("CPUPeakPower", &peak80) == kIOReturnSuccess);
+        assert(cpu.mockWMI.cpuLimitValues[0] == 80 && cpu.powerLimitsSaved);
+        OSNumber balMode(2), perfMode(3), customMode(0xFF);
+        assert(cpu.setControl("SmartFanMode", &balMode) == kIOReturnSuccess);
+        assert(cpu.mockWMI.thermalMode == 2 && cpu.mockWMI.cpuLimitValues[0] == 90 && !cpu.powerLimitsSaved);
+
+        // 7. External Fn+Q leaves Custom while a new limit is modified: switching to Performance is blocked,
+        //    reset is unavailable in Balanced, and returning to Custom restores the original value.
+        cpu.mockWMI.thermalMode = 0xFF;
+        cpu.updatePowerStatus();
+        assert(cpu.setControl("CPUCrossLoadPower", &cross40) == kIOReturnSuccess);
+        assert(cpu.mockWMI.cpuLimitValues[2] == 40 && cpu.powerLimitsSaved);
+        cpu.mockWMI.thermalMode = 2; // Simulated external Fn+Q
+        cpu.updatePowerStatus();
+        assert(!cpu.available("CPUPowerReset"));
+        assert(cpu.setControl("SmartFanMode", &perfMode) == kIOReturnNotReady);
+        assert(cpu.setControl("SmartFanMode", &customMode) == kIOReturnSuccess);
+        assert(cpu.mockWMI.thermalMode == 0xFF && cpu.mockWMI.cpuLimitValues[2] == 55 && !cpu.powerLimitsSaved);
+
+        // 8. Mixed native CPUBoostPower + WMB3 CPUTempLimit in Custom share one journal cleanly.
+        cpu.updatePowerStatus();
+        assert(cpu.setControl("CPUTempLimit", &temp90) == kIOReturnSuccess);
+        assert(!cpu.powerLimitsUseNative && cpu.powerLimitsSaved);
+        cpu.updatePowerStatus();
+        assert(cpu.available("CPUBoostPower"));
+        assert(cpu.setControl("CPUBoostPower", &watts75) == kIOReturnSuccess);
+        assert(cpu.powerLimitsUseNative && cpu.powerLimitsSaved);
+        cpu.updatePowerStatus();
+        assert(cpu.available("CPUPowerReset"));
+        assert(cpu.setControl("CPUPowerReset", &zero) == kIOReturnSuccess);
+        assert(!cpu.powerLimitsSaved && cpu.mockWMI.cpuLimitValues[1] == 92 && cpu.mockWMI.powerValue[0] == 60);
+
+        // 9. Transient read error removes stale value property instead of reporting unsupported.
+        cpu.numberProperties["CPUTempLimit"] = 99;
+        cpu.mockWMI.diagTransientError = true;
+        cpu.cpuLimitDiagValid = false;
+        cpu.updatePowerStatus();
+        assert(cpu.numberProperties.count("CPUTempLimit") == 0);
+        assert(!cpu.available("CPUTempLimit"));
+    }
 
     dev.safeMode = true;
     assert(dev.readPlatformFanRPM(0, rpm, &ctrl) == kIOReturnUnsupported);

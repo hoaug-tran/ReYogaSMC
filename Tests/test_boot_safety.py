@@ -134,7 +134,9 @@ class BootSafetyTests(unittest.TestCase):
         self.assertIn('range[1] > 0 && range[2] <= range[0] && range[0] <= range[3] && range[2] < range[3]', getter)
         setter = function(impl, 'bool IdeaWMIGameZone::setPowerLimit(')
         self.assertIn('(query != kCPUMethodSetBoost && query != kCPUMethodSetSustained)', setter)
-        self.assertLess(setter.index('evaluateMethod('), setter.index('getPowerLimit(query - 1, readback)'))
+        writer = function(impl, 'bool IdeaWMIGameZone::setCPUMethodData(')
+        self.assertIn('evaluateMethod(LENOVO_CPU_METHOD,', writer)
+        self.assertLess(setter.index('setCPUMethodData('), setter.index('getPowerLimit(query - 1, readback)'))
         self.assertIn('readback[0] == watts', setter)
 
     def test_feature_refresh_prefers_capdata_and_probes_legacy_once(self):

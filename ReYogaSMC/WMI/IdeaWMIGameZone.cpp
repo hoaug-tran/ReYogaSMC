@@ -658,27 +658,34 @@ bool IdeaWMIGameZone::getPowerLimit(UInt32 query, UInt32 range[4]) {
     return valid;
 }
 
-bool IdeaWMIGameZone::setPowerLimit(UInt32 query, UInt32 watts) {
-    if ((query != kCPUMethodSetBoost && query != kCPUMethodSetSustained) || !YWMI->hasMethod(LENOVO_CPU_METHOD))
+bool IdeaWMIGameZone::setCPUMethodData(UInt32 methodId, UInt32 value) {
+    if (!YWMI || !YWMI->hasMethod(LENOVO_CPU_METHOD))
         return false;
     OSObject *result = nullptr;
-    auto input = OSNumber::withNumber(watts, 32);
+    auto input = OSNumber::withNumber(static_cast<UInt64>(value), 32);
 
     if (input == nullptr)
         return false;
-    IOReturn ret = YWMI->evaluateMethod(LENOVO_CPU_METHOD, 0, query, &result, input, true);
+    const IOReturn ret = YWMI->evaluateMethod(LENOVO_CPU_METHOD, 0, methodId, &result, input, true);
     input->release();
     OSSafeReleaseNULL(result);
 
-    if (ret != kIOReturnSuccess)
+    return ret == kIOReturnSuccess;
+}
+
+bool IdeaWMIGameZone::setPowerLimit(UInt32 query, UInt32 watts) {
+    if (query != kCPUMethodSetBoost && query != kCPUMethodSetSustained)
+        return false;
+
+    if (!setCPUMethodData(query, watts))
         return false;
     UInt32 readback[4] = {};
 
     return getPowerLimit(query - 1, readback) && readback[0] == watts;
 }
 
-bool IdeaWMIGameZone::getCPULimitDiagnostic(UInt32 methodId, UInt32 out[5], bool *hasDefault, OSData **rawOut,
-                                            LegionCustomLimits::ReadStatus *status) {
+bool IdeaWMIGameZone::getCPULimit(UInt32 methodId, UInt32 out[5], bool *hasDefault, OSData **rawOut,
+                                  LegionCustomLimits::ReadStatus *status) {
     if (rawOut)
         *rawOut = nullptr;
 
@@ -727,4 +734,12 @@ bool IdeaWMIGameZone::getCPULimitDiagnostic(UInt32 methodId, UInt32 out[5], bool
         *status = valid ? LegionCustomLimits::ReadStatus::ok : LegionCustomLimits::ReadStatus::unsupported;
 
     return valid;
+}
+
+bool IdeaWMIGameZone::setCPULimit(const LegionCustomLimits::Descriptor &desc, UInt32 value) {
+    if (desc.setMethod == 0 || !setCPUMethodData(desc.setMethod, value))
+        return false;
+
+    UInt32 readback[5] = {};
+    return getCPULimit(desc.getMethod, readback) && readback[0] == value;
 }

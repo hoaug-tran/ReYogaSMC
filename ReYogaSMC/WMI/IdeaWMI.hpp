@@ -383,6 +383,9 @@ class IdeaWMIGameZone : public ReYogaWMI {
     // Fan discovery read Game Zone 8/9 because method 7 and Other Mode failed.
     bool gameZoneFanSpeed{false};
 
+    /* Write value to a LENOVO_CPU_METHOD setter; caller validates methodId and performs readback. */
+    bool setCPUMethodData(UInt32 methodId, UInt32 value);
+
 public:
     bool hasFanMethod{false};
     UInt32 fanCount{0};
@@ -456,12 +459,18 @@ public:
     /* Send a legacy CPU method setter (kCPUMethodSet*) and confirm the paired getter reads back watts. */
     bool setPowerLimit(UInt32 query, UInt32 watts);
 
-    /* Read-only diagnostic query for extended Gen 7+ CPU limits (WMB3 getters 8, 10, 12, 16).
+    /* Query extended Gen 7+ CPU limits (WMB3 getters 8, 10, 12, 16).
      * When rawOut is non-null and firmware returned an OSData buffer, *rawOut receives a retained copy
      * even when the buffer fails range validation so diagnostics exports preserve raw firmware bytes.
      */
-    bool getCPULimitDiagnostic(UInt32 methodId, UInt32 out[5], bool *hasDefault = nullptr, OSData **rawOut = nullptr,
-                               LegionCustomLimits::ReadStatus *status = nullptr);
+    bool getCPULimit(UInt32 methodId, UInt32 out[5], bool *hasDefault = nullptr, OSData **rawOut = nullptr,
+                     LegionCustomLimits::ReadStatus *status = nullptr);
+
+    /* Write a Gen 7+ extended CPU limit described by desc and verify the paired getter reads back value.
+     * Read-only descriptors (desc.setMethod == 0, such as APUsPPTPower) are rejected. Callers must enforce
+     * hardware-profile and Custom-mode (0xFF) gating.
+     */
+    bool setCPULimit(const LegionCustomLimits::Descriptor &desc, UInt32 value);
 
     /* Query a CapData01 CPU feature (kOtherModeFeatureCPU*) into [current, step, min, max] watts and its
      * thermal mode write policy. */

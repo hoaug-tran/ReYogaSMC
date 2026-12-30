@@ -256,15 +256,27 @@ private:
     // Retry PCI matching (~60 s at 500 ms ticks) if dGPU was published late
     UInt32 profileRetriesLeft{120};
 
-    // Gate-owned recovery journal for two CPU limits (PL1/PL2): original values,
-    // modified flags and chosen native/WMIO transport survive partial failures.
+    // Gate-owned recovery journal for CPU power/temperature limits:
+    // indices 0..1 are CPUBoostPower/CPUSustainedPower (native CapData01 or legacy WMB3);
+    // indices 2..kPowerLimitCount-1 correspond to LegionCustomLimits::kDescriptors (WMB3 in Custom 0xFF).
+    // powerLimitsUseNative applies only to indices 0..1.
+    static constexpr unsigned kBasePowerLimitCount = 2;
+    static constexpr unsigned kPowerLimitCount = kBasePowerLimitCount + LegionCustomLimits::kCount;
     bool powerLimitsSaved{false};
     bool powerLimitsUseNative{false};
     bool powerLimitsGlobal{false};
-    bool powerLimitModified[2]{false, false};
-    bool powerLimitUsesWMIO[2]{false, false};
-    UInt32 originalPowerLimits[2]{0, 0};
+    bool powerLimitModified[kPowerLimitCount]{};
+    bool powerLimitUsesWMIO[kBasePowerLimitCount]{false, false};
+    UInt32 originalPowerLimits[kPowerLimitCount]{};
     UInt32 powerLimitsProfile{0};
+
+    bool hasModifiedPowerLimit(unsigned first, unsigned end) const {
+        for (unsigned i = first; i < end; ++i) {
+            if (powerLimitModified[i])
+                return true;
+        }
+        return false;
+    }
 
     // Cached read-only CPU limit diagnostics: refreshed only at start, after wake,
     // on thermal-mode change, or after a transient WMI read error.

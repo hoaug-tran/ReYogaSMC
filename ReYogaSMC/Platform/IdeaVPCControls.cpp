@@ -465,18 +465,75 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         return restorePowerLimits() ? kIOReturnSuccess : kIOReturnIOError;
     }
 
+    const int cpuLimitIdx = LegionCustomLimits::cpuLimitIndexForKey(key);
+
+    if (cpuLimitIdx >= 0) {
+        if (number == nullptr || !wmig)
+            return kIOReturnBadArgument;
+
+        if (!nativeProfile || !nativeProfile->cpuLimitWritesVerified)
+            return kIOReturnUnsupported;
+
+        UInt32 currentProfile = 0;
+
+        if (!wmig->getThermalMode(&currentProfile))
+            return kIOReturnIOError;
+
+        if (currentProfile != kGameZoneThermalModeCustom)
+            return kIOReturnNotReady;
+
+        if (powerLimitsSaved && (powerLimitsGlobal || currentProfile != powerLimitsProfile))
+            return kIOReturnNotReady;
+
+        const auto &desc = LegionCustomLimits::kDescriptors[cpuLimitIdx];
+        UInt32 range[5] = {};
+
+        if (!wmig->getCPULimit(desc.getMethod, range))
+            return kIOReturnUnsupported;
+
+        if (!LegionCustomLimits::isValidTarget(target, range))
+            return kIOReturnBadArgument;
+
+        const unsigned slot = kBasePowerLimitCount + static_cast<unsigned>(cpuLimitIdx);
+
+        if (!powerLimitModified[slot]) {
+            if (!LegionCustomLimits::isValidTarget(range[0], range))
+                return kIOReturnNotReady;
+            // Save before calling WMI SET: firmware may apply the value even if readback fails.
+            originalPowerLimits[slot] = range[0];
+            powerLimitModified[slot] = true;
+
+            if (!powerLimitsSaved) {
+                powerLimitsProfile = currentProfile;
+                powerLimitsUseNative = false;
+                powerLimitsGlobal = false;
+                powerLimitsSaved = true;
+            }
+        }
+
+        const bool ok = wmig->setCPULimit(desc, target);
+        cpuLimitDiagValid = false;
+
+        if (ok)
+            setProperty(desc.key, target, 32);
+
+        return ok ? kIOReturnSuccess : kIOReturnIOError;
+    }
+
     if (!strcmp(key, "CPUBoostPower") || !strcmp(key, "CPUSustainedPower")) {
         if (number == nullptr || (!wmig && !wmio))
             return kIOReturnBadArgument;
         unsigned index = !strcmp(key, "CPUSustainedPower") ? 1 : 0;
+        const bool basePowerLimitsSaved = hasModifiedPowerLimit(0, kBasePowerLimitCount);
 
-        if (nativePowerLimitMask[index] || (powerLimitsSaved && powerLimitsUseNative)) {
+        if (nativePowerLimitMask[index] || (basePowerLimitsSaved && powerLimitsUseNative)) {
             UInt32 activeThermalMode = 0;
 
-            if (wmig && !(powerLimitsSaved && powerLimitsGlobal) && !wmig->getThermalMode(&activeThermalMode))
+            if (wmig && !(basePowerLimitsSaved && powerLimitsGlobal) && !wmig->getThermalMode(&activeThermalMode))
                 return kIOReturnIOError;
 
-            if (powerLimitsSaved && (!powerLimitsUseNative || activeThermalMode != powerLimitsProfile))
+            if ((basePowerLimitsSaved && !powerLimitsUseNative) ||
+                (powerLimitsSaved && activeThermalMode != powerLimitsProfile))
                 return kIOReturnNotReady;
             const UInt8 featureId = otherModeCPUPowerFeature(index);
             UInt32 range[4] = {};
@@ -503,10 +560,10 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
                 originalPowerLimits[index] = range[0];
                 powerLimitUsesWMIO[index] = useWMIO;
                 powerLimitModified[index] = true;
+                powerLimitsUseNative = true;
 
                 if (!powerLimitsSaved) {
                     powerLimitsProfile = activeThermalMode;
-                    powerLimitsUseNative = true;
                     powerLimitsGlobal = !wmig;
                     powerLimitsSaved = true;
                 }
@@ -521,14 +578,14 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         if (!wmig)
             return kIOReturnBadArgument;
 
-        if (powerLimitsSaved && powerLimitsUseNative)
+        if (basePowerLimitsSaved && powerLimitsUseNative)
             return kIOReturnNotReady;
         UInt32 currentProfile = 0;
 
         if (!wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &currentProfile))
             return kIOReturnIOError;
 
-        if (powerLimitsSaved && (powerLimitsUseNative || currentProfile != powerLimitsProfile))
+        if (powerLimitsSaved && (powerLimitsGlobal || currentProfile != powerLimitsProfile))
             return kIOReturnNotReady;
         UInt32 range[4] = {};
 
@@ -544,10 +601,13 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
                 return kIOReturnNotReady;
             originalPowerLimits[index] = range[0];
             powerLimitModified[index] = true;
-            powerLimitsProfile = currentProfile;
             powerLimitsUseNative = false;
-            powerLimitsGlobal = false;
-            powerLimitsSaved = true;
+
+            if (!powerLimitsSaved) {
+                powerLimitsProfile = currentProfile;
+                powerLimitsGlobal = false;
+                powerLimitsSaved = true;
+            }
         }
 
         return wmig->setPowerLimit(cpuPowerSetter(index), target) ? kIOReturnSuccess : kIOReturnIOError;
@@ -632,10 +692,12 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         auto currentFullFan = getProperty(fullFanPrompt);
         const bool keepFullFan = currentFullFan == kOSBooleanTrue;
         UInt32 currentProfile = 0;
+        const bool basePowerLimitsSaved = hasModifiedPowerLimit(0, kBasePowerLimitCount);
+        const bool queryThermalMode = !basePowerLimitsSaved || powerLimitsUseNative;
 
         if (powerLimitsSaved && !powerLimitsGlobal && wmig &&
-            (powerLimitsUseNative ? wmig->getThermalMode(&currentProfile)
-                                  : wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &currentProfile)) &&
+            (queryThermalMode ? wmig->getThermalMode(&currentProfile)
+                              : wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &currentProfile)) &&
             currentProfile != powerLimitsProfile) {
             if (target != powerLimitsProfile)
                 return kIOReturnNotReady;
@@ -1007,14 +1069,17 @@ void IdeaVPC::controlRequest(OSDictionary *request) {
 bool IdeaVPC::restorePowerLimits() {
     if (!powerLimitsSaved)
         return true;
+    const bool baseModified = hasModifiedPowerLimit(0, kBasePowerLimitCount);
+    const bool customModified = hasModifiedPowerLimit(kBasePowerLimitCount, kPowerLimitCount);
     UInt32 profile = 0;
 
-    if (powerLimitsUseNative) {
+    if (baseModified && powerLimitsUseNative) {
         if ((!wmig && !wmio) || (wmig && !powerLimitsGlobal && !wmig->getThermalMode(&profile)))
             return false;
-    } else if (!wmig || !wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &profile))
-
+    } else if (!wmig || !(customModified ? wmig->getThermalMode(&profile)
+                                         : wmig->getGameZoneData(GAME_ZONE_WMI_GET_SMARTFAN_MODE, &profile))) {
         return false;
+    }
 
     if (profile != powerLimitsProfile) {
         setProperty("CPUPowerRestoreReason", "Return to the modified power profile before restoring its saved limits");
@@ -1022,7 +1087,7 @@ bool IdeaVPC::restorePowerLimits() {
         return false;
     }
 
-    for (unsigned i = 0; i < 2; ++i) {
+    for (unsigned i = 0; i < kBasePowerLimitCount; ++i) {
         if (!powerLimitModified[i])
             continue;
         bool confirmed = false;
@@ -1051,13 +1116,37 @@ bool IdeaVPC::restorePowerLimits() {
             AlwaysLog("CPU power-limit restoration failed attribute=%u native=%d", i, powerLimitsUseNative);
     }
 
-    powerLimitsSaved = powerLimitModified[0] || powerLimitModified[1];
+    if (customModified) {
+        for (unsigned i = 0; i < LegionCustomLimits::kCount; ++i) {
+            const unsigned slot = kBasePowerLimitCount + i;
 
-    if (!powerLimitsSaved) {
+            if (!powerLimitModified[slot])
+                continue;
+            const auto &desc = LegionCustomLimits::kDescriptors[i];
+            const bool confirmed = desc.setMethod != 0 && wmig && wmig->setCPULimit(desc, originalPowerLimits[slot]);
+
+            if (confirmed) {
+                powerLimitModified[slot] = false;
+                setProperty(desc.key, originalPowerLimits[slot], 32);
+            } else {
+                AlwaysLog("CPU limit restoration failed key=%s", desc.key);
+            }
+        }
+
+        cpuLimitDiagValid = false;
+    }
+
+    const bool anyBaseRemaining = hasModifiedPowerLimit(0, kBasePowerLimitCount);
+    const bool anyCustomRemaining = hasModifiedPowerLimit(kBasePowerLimitCount, kPowerLimitCount);
+    powerLimitsSaved = anyBaseRemaining || anyCustomRemaining;
+
+    if (!anyBaseRemaining) {
         powerLimitsUseNative = false;
         powerLimitsGlobal = false;
-        removeProperty("CPUPowerRestoreReason");
     }
+
+    if (!powerLimitsSaved)
+        removeProperty("CPUPowerRestoreReason");
 
     return !powerLimitsSaved;
 }
