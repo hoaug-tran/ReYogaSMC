@@ -719,7 +719,8 @@ legacyDriver.receive(Fixture.snapshot)
 legacyDriver.drain()
 check(Fixture.references == 0, "Blocked driver leaked service")
 check(legacyDriver.driverRelease.blocksControls, "Driver without a release was accepted")
-check(legacyDriver.featureStatus.values.allSatisfy { !$0.available && $0.state == .firmwareBlocked },
+check(legacyDriver.featureStatus.values.allSatisfy { !$0.available } &&
+      legacyDriver.featureStatus["FnlockMode"]?.state == .firmwareBlocked,
       "Driver without a release kept controls")
 Fixture.reset(baseline)
 Fixture.reply = .pending

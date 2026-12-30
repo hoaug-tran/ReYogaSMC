@@ -622,6 +622,10 @@ void IdeaVPC::updateFeatureStatus() {
             wmiFanTargets[fan] = wmio->getFanTarget(fan);
             wmio->getFanRange(fan, &wmiFanRanges[fan]);
         }
+
+        // A target the curve set is not a manual minimum.
+        if (fanCurveBackend == FanCurveBackend::otherModeTarget && fanCurveLevel[fan])
+            wmiFanTargets[fan] = 0;
     }
 
     const bool anyWMIFanTarget = wmiFanTargetCap[0] || wmiFanTargetCap[1];
@@ -965,7 +969,8 @@ void IdeaVPC::updateFeatureStatus() {
 
     if (fanCurveBackend == FanCurveBackend::none)
         add("CustomFanCurve", false, fanCurveReason ? fanCurveReason : kUnsupportedManualFanReason,
-            fanCurveBackendName(fanCurveBackend));
+            fanCurveBackendName(fanCurveBackend),
+            fanCurveReason ? ReYogaControl::CapabilityState::readOnly : ReYogaControl::CapabilityState::unsupported);
     else
         add("CustomFanCurve", true, "", fanCurveBackendName(fanCurveBackend));
 

@@ -2398,16 +2398,25 @@ extension HardwareManager {
                 hasRGBHardware = HardwareProfiles.hasRGBHardware(profileID: profile)
             }
 
-            // ThinkPad fixtures review one card per fan; IdeaVPC table backends review the shared card, and a
-            // WMI Other Mode target reviews fan 1 with fan 2 read-only.
+            // Fixtures review one card per fan. IdeaVPC table backends review the shared card, and
+            // MainFanControlOnly reviews fan 1 with fan 2 read-only.
             let mainFanOnly = review["MainFanControlOnly"] as? Bool == true
 
-            if providerClass == "ThinkVPC" || fanCurveCoversAllFans || mainFanOnly {
+            if providerClass == "ThinkVPC" || thinkFanCurveSupported {
                 let main = ThinkFanHelper(connection: 0, isMainFan: true)
                 let secondary = ThinkFanHelper(connection: 0, isMainFan: false)
                 let curve = review["ThinkCurve"] as? Bool == true
-                main.loadUIReview(rpm: fan1RPM, curve: curve, powerProfile: powerProfile)
-                secondary.loadUIReview(rpm: fan2RPM, curve: curve, powerProfile: powerProfile)
+
+                for (fan, rpm) in [(main, fan1RPM), (secondary, fan2RPM)] {
+                    fan.loadUIReview(
+                        rpm: rpm,
+                        curve: curve,
+                        powerProfile: powerProfile,
+                        level: review["FanLevel"] as? Int,
+                        stopReason: review["FanCurveStopReason"] as? String ?? ""
+                    )
+                }
+
                 let perFanCards = hasDualFan && !fanCurveCoversAllFans && !mainFanOnly
                 installFanHelpers(main, secondary: perFanCards ? secondary : nil)
             }

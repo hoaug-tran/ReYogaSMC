@@ -293,8 +293,8 @@
 "Could not open %@: %@" = "Impossibile aprire %@: %@";
 "Could not open ReYogaSMC" = "Impossibile aprire ReYogaSMC";
 "Could not package diagnostics. Open Logs to inspect the local files." = "Impossibile creare il pacchetto diagnostico. Apri i registri per esaminare i file locali.";
+"Current %@ - Range %@" = "Attuale %@ - Intervallo %@";
 "Current %@ - Range %@ - Step %@" = "Attuale %@ - Intervallo %@ - Incremento %@";
-"Current %@ - Range %@ - Step %@ - Default %@" = "Attuale %@ - Intervallo %@ - Incremento %@ - Predefinito %@";
 "Cycle count" = "Conteggio cicli";
 "DSDT OEM vendor is not LENOVO; generic interfaces remain available" = "Il produttore OEM del DSDT non è LENOVO; restano disponibili le interfacce generiche";
 "DSDT header or length is invalid" = "L'intestazione o la lunghezza del DSDT non è valida";
@@ -459,7 +459,6 @@
 "No compatible hardware profile matches. Export diagnostics for firmware review." = "Nessun profilo hardware compatibile corrisponde. Esporta la diagnostica per la revisione del firmware.";
 "No reviewed RGB USB profile matched" = "Nessun profilo RGB USB verificato corrispondente";
 "No unique compatible hardware profile matches. Export diagnostics for firmware review." = "Nessun profilo hardware compatibile univoco corrisponde. Esporta la diagnostica per la revisione del firmware.";
-"No verified CPU power interface" = "Nessuna interfaccia potenza CPU verificata";
 "No verified interface on this device" = "Nessuna interfaccia verificata su questo dispositivo";
 "No verified manual fan interface" = "Nessuna interfaccia manuale ventole verificata";
 "Not charging" = "Non in carica";

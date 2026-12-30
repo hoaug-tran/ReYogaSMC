@@ -275,8 +275,8 @@
 "Could not open %@: %@" = "无法打开 %@：%@";
 "Could not open ReYogaSMC" = "无法打开 ReYogaSMC";
 "Could not package diagnostics. Open Logs to inspect the local files." = "无法打包诊断。请打开日志查看本地文件。";
+"Current %@ - Range %@" = "当前 %@ - 范围 %@";
 "Current %@ - Range %@ - Step %@" = "当前 %@ - 范围 %@ - 步进 %@";
-"Current %@ - Range %@ - Step %@ - Default %@" = "当前 %@ - 范围 %@ - 步进 %@ - 默认 %@";
 "Cycle count" = "循环次数";
 "DSDT OEM vendor is not LENOVO; generic interfaces remain available" = "DSDT OEM 厂商不是 LENOVO，通用接口仍可用";
 "DSDT header or length is invalid" = "DSDT 头部或长度无效";
@@ -441,7 +441,6 @@
 "No compatible hardware profile matches. Export diagnostics for firmware review." = "未匹配到兼容的硬件配置。请导出诊断以供固件审核。";
 "No reviewed RGB USB profile matched" = "未匹配到经审核的 RGB USB 配置";
 "No unique compatible hardware profile matches. Export diagnostics for firmware review." = "未匹配到唯一兼容的硬件配置。请导出诊断以供固件审核。";
-"No verified CPU power interface" = "无已验证的 CPU 功耗接口";
 "No verified interface on this device" = "此设备无已验证的接口";
 "No verified manual fan interface" = "无已验证的手动风扇接口";
 "Not charging" = "未充电";

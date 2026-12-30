@@ -32,7 +32,11 @@ public struct HardwareControlsView: View {
     @State private var showsApplyingStatus = false
     private static let applyingStatusDelay: TimeInterval = 0.4
     private var page: ControlsPage {
-        get { (ControlsPage(rawValue: ReYogaConstants.isRendering ? reviewPage : savedPage) ?? .overview).destination }
+        get {
+            let saved = ControlsPage(rawValue: ReYogaConstants.isRendering ? reviewPage : savedPage) ?? .overview
+
+            return saved == .cooling && !manager.showsCoolingPage ? .overview : saved.destination
+        }
         nonmutating set {
             if ReYogaConstants.isRendering {
                 reviewPage = newValue.rawValue
@@ -72,6 +76,10 @@ public struct HardwareControlsView: View {
     /// Window x of the page title while the sidebar is collapsed.
     static let collapsedPageTitleX = collapsedSidebarWidth + sidebarDividerWidth + headerPadding
 
+    private var sidebarPages: [ControlsPage] {
+        ControlsPage.sidebar.filter { $0 != .cooling || manager.showsCoolingPage }
+    }
+
     private var sidebar: some View {
         VStack(alignment: sidebarCollapsed ? .center : .leading, spacing: 4) {
             HStack(spacing: 8) {
@@ -83,7 +91,7 @@ public struct HardwareControlsView: View {
                 }
             }.padding(.horizontal, sidebarCollapsed ? 0 : 6).padding(.bottom, 14).padding(.top, 2)
 
-            ForEach(ControlsPage.sidebar, id: \.self) { destination in
+            ForEach(sidebarPages, id: \.self) { destination in
                 sidebarRow(destination)
             }
 

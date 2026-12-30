@@ -372,7 +372,7 @@ private:
     static const char *fanCurveBackendName(FanCurveBackend backend);
     // True when each fan takes its own level; table backends drive both fans from fan 1's level.
     bool fanCurveDualFan{false};
-    // Static reason published while no backend is available.
+    // Static reason a curve interface is locked; null while a backend runs or firmware has none.
     const char *fanCurveReason{nullptr};
     /* Owned workloop timer. It runs while the driver holds fan control firmware must get back: it
      * restores firmware control when the app stops renewing a curve, steps a pinned EC table and
@@ -491,7 +491,7 @@ private:
     // 0 is not a Game Zone thermal mode, so it means none.
     UInt32 curveFullSpeedRejectedMode{0};
 
-    /* Return the first usable backend; reason receives a static explanation otherwise. */
+    /* Return the first usable backend; reason receives a static explanation when one exists but is locked. */
     FanCurveBackend selectFanCurveBackend(const char **reason);
 
     /* Map the generated profile's EC window after checking the DSDT declares its region. */

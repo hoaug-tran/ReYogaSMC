@@ -71,11 +71,11 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 - Signed app and kext updates with download progress, automatic retry and resume, free-space checks, verified backups and rollback.
 
 > [!NOTE]
-> Recognizing a laptop model or reading a sensor never enables firmware writes. Each control needs a supported firmware interface and valid values, and checks readback where the firmware allows it. When a control is unavailable, Fans & CPU or Diagnostics shows the reason.
+> Recognizing a laptop model or reading a sensor never enables firmware writes. Each control needs a supported firmware interface and valid values, and checks readback where the firmware allows it. When a control is unavailable, Diagnostics shows the reason.
 
 ## Supported laptops
 
-ReYogaSMC talks to the firmware interface a laptop exposes, not to a list of model names. Each control appears only when the firmware reports it, and Fans & CPU or Diagnostics shows the reason when it does not. [Compatibility](Docs/compatibility.md) lists the firmware requirements, power profile encodings and every boot argument.
+ReYogaSMC talks to the firmware interface a laptop exposes, not to a list of model names. Each control appears only when the firmware reports it, and Diagnostics shows the reason when it does not. [Compatibility](Docs/compatibility.md) lists the firmware requirements, power profile encodings and every boot argument.
 
 | Family | Driver | Firmware interface |
 | --- | --- | --- |
@@ -285,7 +285,7 @@ Diagnostics shows which source each sensor uses. When firmware does not report C
 <details>
 <summary>Fan controls are locked</summary>
 
-Fans & CPU and Diagnostics show the exact reason. On ThinkPad, check that EC read/write helpers are loaded and that `-reysafe` is not set. On Legion, manual fan target RPM appears only when firmware provides WMI Other Mode, `CapData00` with `VALID`, `GET` and `SET`, and `FanTestData` RPM limits. Custom Curve also accepts a working WMI fan table, or the Legion Gen 6 EC fan table, which needs `-reyecfan` on models other than the Legion 7 16ACHg6.
+Diagnostics shows the exact reason. Fans & CPU also shows it for controls the firmware has but keeps locked. On ThinkPad, check that EC read/write helpers are loaded and that `-reysafe` is not set. On Legion, manual fan target RPM appears only when firmware provides WMI Other Mode, `CapData00` with `VALID`, `GET` and `SET`, and `FanTestData` RPM limits. Custom Curve also accepts a working WMI fan table, or the Legion Gen 6 EC fan table, which needs `-reyecfan` on models other than the Legion 7 16ACHg6.
 
 </details>
 

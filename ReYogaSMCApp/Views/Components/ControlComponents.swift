@@ -187,9 +187,11 @@ struct ControlSection<Content: View>: View {
 struct NumberField: View {
     let label: String
     @Binding var text: String
+    /// Dimmed value shown while the field is empty.
+    var placeholder = ""
 
     var body: some View {
-        TextField("", text: $text)
+        TextField(placeholder, text: $text)
             .textFieldStyle(PlainTextFieldStyle())
             .multilineTextAlignment(.trailing)
             .padding(.horizontal, 6).padding(.vertical, 4)

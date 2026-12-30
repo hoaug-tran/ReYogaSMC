@@ -295,8 +295,8 @@
 "Could not open %@: %@" = "Không mở được %@: %@";
 "Could not open ReYogaSMC" = "Không mở được ReYogaSMC";
 "Could not package diagnostics. Open Logs to inspect the local files." = "Không đóng gói được chẩn đoán. Mở Nhật ký để kiểm tra các tệp cục bộ.";
+"Current %@ - Range %@" = "Hiện tại %@ - Khoảng %@";
 "Current %@ - Range %@ - Step %@" = "Hiện tại %@ - Khoảng %@ - Bước %@";
-"Current %@ - Range %@ - Step %@ - Default %@" = "Hiện tại %@ - Khoảng %@ - Bước %@ - Mặc định %@";
 "Cycle count" = "Số chu kỳ sạc";
 "DSDT OEM vendor is not LENOVO; generic interfaces remain available" = "Nhà sản xuất OEM trong DSDT không phải LENOVO; các giao diện chung vẫn khả dụng";
 "DSDT header or length is invalid" = "Header hoặc độ dài DSDT không hợp lệ";
@@ -461,7 +461,6 @@
 "No compatible hardware profile matches. Export diagnostics for firmware review." = "Không khớp cấu hình phần cứng tương thích. Xuất chẩn đoán để xem xét firmware.";
 "No reviewed RGB USB profile matched" = "Không khớp hồ sơ USB RGB đã kiểm tra";
 "No unique compatible hardware profile matches. Export diagnostics for firmware review." = "Không khớp duy nhất một cấu hình phần cứng tương thích. Xuất chẩn đoán để xem xét firmware.";
-"No verified CPU power interface" = "Không có giao diện công suất CPU đã xác minh";
 "No verified interface on this device" = "Không có giao diện đã xác minh trên thiết bị này";
 "No verified manual fan interface" = "Không có giao diện quạt thủ công đã xác minh";
 "Not charging" = "Không sạc";

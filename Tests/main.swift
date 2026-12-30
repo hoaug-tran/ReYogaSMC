@@ -626,6 +626,14 @@ func testHardwareSnapshot() {
         ["FnlockMode": HardwareFeatureStatus(available: true, reason: "Ready", backend: "IdeaVPC")],
         compatibility: .incompatible(app: "2.2.2", driver: nil)
     )
+    let unsupportedRelease = DriverRelease.gate(
+        ["PortLighting": HardwareFeatureStatus(available: false, reason: "None", backend: "Unavailable")],
+        compatibility: .incompatible(app: "2.2.2", driver: nil)
+    )
+    require(
+        unsupportedRelease["PortLighting"]?.state == .unsupported,
+        "Release gate turned an unsupported control into a locked one"
+    )
     let keptRelease = DriverRelease.gate(
         ["FnlockMode": HardwareFeatureStatus(available: true, reason: "Ready", backend: "IdeaVPC")],
         compatibility: .mismatched(app: "2.2.2", driver: "2.2.2-rc.1")
@@ -1732,13 +1740,13 @@ func testControlValueLabels() {
         CPULimit.temperature.rangeDescription(
             current: 92,
             range: ["Min": 85, "Max": 100, "Step": 1, "Default": 90]
-        ) == "Current 92 °C - Range 85-100 °C - Step 1 °C - Default 90 °C",
-        "Temperature limit range lost its units or default"
+        ) == "Current 92 °C - Range 85-100 °C",
+        "Temperature limit range lost its units"
     )
     require(
-        CPULimit.boost.rangeDescription(current: 80, range: ["Min": 10, "Max": 88, "Step": 1]) ==
-            "Current 80 W - Range 10-88 W - Step 1 W",
-        "A missing firmware default was invented"
+        CPULimit.boost.rangeDescription(current: 80, range: ["Min": 10, "Max": 90, "Step": 5]) ==
+            "Current 80 W - Range 10-90 W - Step 5 W",
+        "A step above one unit was hidden"
     )
 
     for key in ["ConservationMode", "RapidChargeMode", "FnLock"] {
@@ -1747,6 +1755,85 @@ func testControlValueLabels() {
             "Boolean control label changed"
         )
     }
+}
+
+func testCoolingSections() {
+    func status(_ state: HardwareFeatureStatus.State) -> HardwareFeatureStatus {
+        HardwareFeatureStatus(available: state == .readWrite, reason: state.rawValue, backend: "WMI", state: state)
+    }
+
+    func sections(
+        _ states: [String: HardwareFeatureStatus.State],
+        panel: Bool = false,
+        covers: Bool = false,
+        minimumActive: Bool = false
+    ) -> CoolingSections {
+        CoolingSections(
+            features: states.mapValues(status),
+            ranges: ["CPUBoostPower": ["Min": 10, "Max": 88, "Step": 1]],
+            hasCurvePanel: panel,
+            curveCoversFans: covers,
+            minimumActive: minimumActive
+        )
+    }
+
+    let targets: [String: HardwareFeatureStatus.State] = ["Fan1TargetRPM": .readWrite, "Fan2TargetRPM": .readWrite]
+    require(sections([:]).isEmpty, "Firmware that reports nothing gained a section")
+    require(
+        sections([
+            "CustomFanCurve": .unsupported, "CPUBoostPower": .unsupported, "Fan1TargetRPM": .unsupported,
+            "FanFullSpeed": .unsupported
+        ]).isEmpty,
+        "Unsupported controls were shown"
+    )
+    let unverified = HardwareCapabilities(
+        [
+            "IOClass": "IdeaVPC",
+            "ControlProtocolVersion": 1,
+            "FeatureStatus": [
+                "CustomFanCurve": ["Available": false, "State": "read_only", "Reason": "Not verified", "Backend": "None"]
+            ]
+        ],
+        rgbStatus: HardwareFeatureStatus(available: false, reason: "", backend: ""),
+        rgbMode: "Factory",
+        sampleIsStale: false
+    )
+    require(
+        CoolingSections(
+            features: unverified.features,
+            ranges: unverified.powerRanges,
+            hasCurvePanel: false,
+            curveCoversFans: false,
+            minimumActive: false
+        ).lockedCurveReason == "Not verified",
+        "The reason for an unverified curve was lost"
+    )
+    require(
+        sections(["CustomFanCurve": .readOnly], panel: true).lockedCurveReason == nil,
+        "The curve panel and its locked card were both shown"
+    )
+    require(
+        !sections(targets, panel: true, covers: true).showsFanMinimum,
+        "The curve and the manual minimum were both offered for the same fans"
+    )
+    require(
+        sections(targets, panel: true, covers: true, minimumActive: true).showsFanMinimum,
+        "An active minimum could not be returned to Auto"
+    )
+    require(
+        sections(targets, panel: true).showsFanMinimum && sections(targets).showsFanMinimum,
+        "The minimum was hidden although the curve cannot set every fan"
+    )
+    require(
+        sections(["CPUBoostPower": .readOnly]).lockedCPUReason == "read_only" &&
+            sections(["CPUBoostPower": .firmwareBlocked]).lockedCPUReason == "firmware_blocked",
+        "Locked CPU limits were hidden"
+    )
+    require(
+        sections(["CPUBoostPower": .temporarilyUnavailable]).cpuLimits == [.boost] &&
+            sections(["CPUBoostPower": .temporarilyUnavailable]).lockedCPUReason == nil,
+        "CPU limits waiting for another profile lost their rows"
+    )
 }
 
 func testPowerDraftMigration() throws {
@@ -2163,6 +2250,7 @@ try testRGBReports()
 testPowerInputAndRGBEffects()
 testSMCTemperatureDecoding()
 testPowerSourceProfiles()
+testCoolingSections()
 try testSavedSettingsAndRGBBounds()
 testRGBLightingOwnership()
 testBatteryAndPanelPlacement()

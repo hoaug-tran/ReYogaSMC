@@ -71,11 +71,9 @@ IdeaVPC::FanCurveBackend IdeaVPC::selectFanCurveBackend(const char **reason) {
         return FanCurveBackend::firmwareTable;
     }
 
-    if (!nativeProfile || nativeProfile->ecFanCurveLayout != 1) {
-        *reason = kUnsupportedManualFanReason;
-
+    // No reason is set: this firmware has no fan curve interface at all.
+    if (!nativeProfile || nativeProfile->ecFanCurveLayout != 1)
         return FanCurveBackend::none;
-    }
     int bootArgument = 0;
 
     if (!nativeProfile->ecFanCurveVerified && !PE_parse_boot_argn("-reyecfan", &bootArgument, sizeof(bootArgument))) {

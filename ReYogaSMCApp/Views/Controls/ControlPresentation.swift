@@ -143,28 +143,64 @@ extension CPULimit {
         }
     }
 
-    /// Current value, range and step, with the default when firmware reports one.
+    /// Current value and range, with the step when it is more than one unit.
     func rangeDescription(current: Int, range: [String: Int]) -> String {
         let low = range["Min"] ?? 0
         let high = range["Max"] ?? 0
         let step = range["Step"] ?? 0
 
-        guard let standard = range["Default"] else {
-            return localizedMessage(
-                "Current %@ - Range %@ - Step %@",
-                "\(current) \(unit)",
-                "\(low)-\(high) \(unit)",
-                "\(step) \(unit)"
-            )
+        guard step > 1 else {
+            return localizedMessage("Current %@ - Range %@", "\(current) \(unit)", "\(low)-\(high) \(unit)")
         }
 
         return localizedMessage(
-            "Current %@ - Range %@ - Step %@ - Default %@",
+            "Current %@ - Range %@ - Step %@",
             "\(current) \(unit)",
             "\(low)-\(high) \(unit)",
-            "\(step) \(unit)",
-            "\(standard) \(unit)"
+            "\(step) \(unit)"
         )
+    }
+}
+
+/// Sections of Fans & CPU for the running firmware. A control firmware has but does not accept yet is locked
+/// with its reason; one firmware does not have is left out and listed in Diagnostics only.
+struct CoolingSections: Equatable {
+    let showsFullSpeed: Bool
+    let showsFanCurve: Bool
+    let showsFanMinimum: Bool
+    let cpuLimits: [CPULimit]
+    let lockedCurveReason: String?
+    let lockedCPUReason: String?
+
+    /// `curveCoversFans` means the curve can set every fan that also takes a manual minimum.
+    init(
+        features: [String: HardwareFeatureStatus],
+        ranges: [String: [String: Int]],
+        hasCurvePanel: Bool,
+        curveCoversFans: Bool,
+        minimumActive: Bool
+    ) {
+        func exists(_ key: String) -> Bool {
+            features[key].map { $0.available || ($0.state != .unsupported && $0.state != .unknown) } ?? false
+        }
+
+        func lockedReason(_ key: String) -> String? {
+            exists(key) ? features[key]?.reason : nil
+        }
+
+        showsFullSpeed = exists("FanFullSpeed")
+        showsFanCurve = hasCurvePanel
+        // Both write the same firmware fan targets, so the minimum stays only until an active one is returned.
+        showsFanMinimum = (exists("Fan1TargetRPM") || exists("Fan2TargetRPM")) && (!curveCoversFans || minimumActive)
+        cpuLimits = CPULimit.displayed(features: features, ranges: ranges)
+        lockedCurveReason = hasCurvePanel ? nil : lockedReason("CustomFanCurve")
+        lockedCPUReason = cpuLimits.isEmpty
+            ? lockedReason(CPULimit.boost.rawValue) ?? lockedReason(CPULimit.sustained.rawValue) : nil
+    }
+
+    var isEmpty: Bool {
+        !showsFullSpeed && !showsFanCurve && !showsFanMinimum && cpuLimits.isEmpty && lockedCurveReason == nil &&
+            lockedCPUReason == nil
     }
 }
 

@@ -293,8 +293,8 @@
 "Could not open %@: %@" = "Could not open %@: %@";
 "Could not open ReYogaSMC" = "Could not open ReYogaSMC";
 "Could not package diagnostics. Open Logs to inspect the local files." = "Could not package diagnostics. Open Logs to inspect the local files.";
+"Current %@ - Range %@" = "Current %@ - Range %@";
 "Current %@ - Range %@ - Step %@" = "Current %@ - Range %@ - Step %@";
-"Current %@ - Range %@ - Step %@ - Default %@" = "Current %@ - Range %@ - Step %@ - Default %@";
 "Cycle count" = "Cycle count";
 "DSDT OEM vendor is not LENOVO; generic interfaces remain available" = "DSDT OEM vendor is not LENOVO; generic interfaces remain available";
 "DSDT header or length is invalid" = "DSDT header or length is invalid";
@@ -459,7 +459,6 @@
 "No compatible hardware profile matches. Export diagnostics for firmware review." = "No compatible hardware profile matches. Export diagnostics for firmware review.";
 "No reviewed RGB USB profile matched" = "No reviewed RGB USB profile matched";
 "No unique compatible hardware profile matches. Export diagnostics for firmware review." = "No unique compatible hardware profile matches. Export diagnostics for firmware review.";
-"No verified CPU power interface" = "No verified CPU power interface";
 "No verified interface on this device" = "No verified interface on this device";
 "No verified manual fan interface" = "No verified manual fan interface";
 "Not charging" = "Not charging";

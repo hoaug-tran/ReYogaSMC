@@ -149,7 +149,7 @@ struct DriverRelease: Equatable {
                 available: false,
                 reason: blockedReason,
                 backend: status.backend,
-                state: .firmwareBlocked
+                state: status.state == .unsupported ? .unsupported : .firmwareBlocked
             )
         }
     }

@@ -490,7 +490,7 @@ class ThinkFanHelper: ObservableObject {
     }
 
     #if DEBUG
-        func loadUIReview(rpm: Int, curve: Bool, powerProfile: Int) {
+        func loadUIReview(rpm: Int, curve: Bool, powerProfile: Int, level: Int?, stopReason: String) {
             guard CommandLine.arguments.contains("--render-ui"), connect == 0 else {
                 return
             }
@@ -499,7 +499,9 @@ class ThinkFanHelper: ObservableObject {
             currentPowerProfile = PowerProfileID.hasOwnFanCurve(powerProfile) ? powerProfile : 0
             enable = true
             curveEnabled = curve
-            savedLevel = curve ? 5 : Self.automaticLevel
+            savedLevel = level.flatMap { UInt8(exactly: $0) } ?? (curve ? 5 : Self.automaticLevel)
+            self.level = level.map { $0 & 7 } ?? self.level
+            curveStopReason = stopReason
             curveStatus = curve ? String(format: localizedMessage("Level %d"), 5) : "BIOS Auto"
         }
     #endif

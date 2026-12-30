@@ -166,6 +166,17 @@ class IdeaVPCFanCurveStaticTests(unittest.TestCase):
         telemetry_src = (ROOT / 'ReYogaSMC/Platform/IdeaVPCTelemetry.cpp').read_text(encoding='utf-8')
         status_fn = function(telemetry_src, 'void IdeaVPC::updateFeatureStatus(')
         self.assertIn('add("CustomFanCurve", true, "", fanCurveBackendName(fanCurveBackend))', status_fn)
+        # Only an interface that exists but is locked carries a reason, so the app can hide the rest.
+        self.assertIn(
+            normalized_code('fanCurveReason ? ReYogaControl::CapabilityState::readOnly : ReYogaControl::CapabilityState::unsupported'),
+            normalized_code(status_fn),
+        )
+        self.assertNotIn('kUnsupportedManualFanReason', function(fan_src, 'IdeaVPC::FanCurveBackend IdeaVPC::selectFanCurveBackend('))
+        # A target the curve set must not be published as a manual minimum.
+        self.assertIn(
+            normalized_code('if (fanCurveBackend == FanCurveBackend::otherModeTarget && fanCurveLevel[fan]) wmiFanTargets[fan] = 0;'),
+            normalized_code(status_fn),
+        )
         names = function(fan_src, 'const char *IdeaVPC::fanCurveBackendName(')
         for backend in ('WMI Other Mode', 'WMI Fan Table', 'EC Fan Table', 'Unavailable'):
             self.assertIn(f'"{backend}"', names)
