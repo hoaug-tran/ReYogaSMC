@@ -66,7 +66,7 @@ class DeviceFlowTests(unittest.TestCase):
             'public func setFanTarget(',
             'func setFanLevel(',
             'func setFansAutomatic(',
-            'private func forgetFanTargets(',
+            'func forgetFanTargets(',
             'func performThinkFanCommand(',
             'public func restoreAutomaticFans(',
             'public func setDetailedLogging(',

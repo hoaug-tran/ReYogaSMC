@@ -312,6 +312,7 @@ final class HardwareManager {
     var aiEngineCheckedInBalanced = false
     var cpuLimitGuard: CPULimitGuard? = Fixture.limitGuard
     static let cpuLimitSettleTime: TimeInterval = 0.2
+    static let cpuLimitMissingTime: TimeInterval = 30
     var powerProfileStarted: TimeInterval = 0
     var cpuLimitsChecked = false
     var lastControlSnapshot: NSDictionary = [:]
@@ -886,7 +887,14 @@ check(restoredTargets() == 0, "A fan speed came back over a curve")
 speeds.setFanTarget(rpm: 3300)
 speeds.drain()
 speeds.setFanLevel(ThinkFanHelper(connection: 0, isMainFan: true), level: 4)
-check(restoredTargets() == 0, "A fan speed came back over a minimum speed")
+check(restoredTargets() == 2, "A minimum speed that never ran dropped the saved fan speed")
+let minimumFan = ThinkFanHelper(connection: 1, isMainFan: true)
+speeds.fanHelper = minimumFan
+Fixture.fanStatus = 0
+minimumFan.update()
+speeds.setFanLevel(minimumFan, level: 4)
+check(minimumFan.savedLevel == 4 && restoredTargets() == 0, "A fan speed came back over a minimum speed")
+speeds.fanHelper = nil
 var older = speeds.saved()
 older.record("Fan1TargetRPM", value: SavedControlValue(value: 4000, boolean: false, powerProfile: speeds.powerProfile))
 speeds.store(older)
@@ -1108,6 +1116,59 @@ let laterBoot = launch()
 check(limitWrites().isEmpty && laterBoot.cpuLimitsStopped, "The stop was forgotten at the next boot")
 laterBoot.setKeepsCPULimits(true)
 check(laterBoot.keepsCPULimits && !laterBoot.cpuLimitsStopped, "Keep limits could not be turned on again")
+
+// A limit this driver no longer has, or a value outside its range, is left out and the others still run.
+laterBoot.setPowerLimit("CPUPeakPower", value: 80)
+laterBoot.drain()
+var partial = laterBoot.saved()
+partial.cpuLimits?[laterBoot.powerProfile]?["APUsPPTPower"] = 40
+partial.cpuLimits?[laterBoot.powerProfile]?["CPUTempLimit"] = 999
+partial.cpuLimits?[laterBoot.powerProfile]?["CPUCrossLoadPower"] = 40
+laterBoot.store(partial)
+firmwareRestart()
+// The read of this one keeps failing, so the driver reports it as temporarily unavailable without a range.
+let completeSnapshot = Fixture.snapshot
+var failingStatus = Fixture.snapshot["FeatureStatus"] as! [String: Any]
+failingStatus["CPUCrossLoadPower"] = [
+    "Available": false, "State": "temporarily_unavailable", "Backend": "WMI CPU",
+    "Reason": "CPU limit temporarily unavailable"
+]
+var failingRanges = Fixture.snapshot["PowerLimitRanges"] as! [String: Any]
+failingRanges["CPUCrossLoadPower"] = nil
+Fixture.snapshot["FeatureStatus"] = failingStatus
+Fixture.snapshot["PowerLimitRanges"] = failingRanges
+let waiting = launch()
+check(limitWrites().isEmpty, "A limit that may still appear was given up at once")
+waiting.powerProfileStarted -= HardwareManager.cpuLimitMissingTime
+settle(waiting)
+Fixture.snapshot["FeatureStatus"] = completeSnapshot["FeatureStatus"]
+Fixture.snapshot["PowerLimitRanges"] = completeSnapshot["PowerLimitRanges"]
+check(limitWrites() == ["CPUPeakPower"], "One lost limit blocked the others: \(limitWrites())")
+Fixture.limitGuard.disarm()
+partial.cpuLimits?[laterBoot.powerProfile]?["CPUPeakPower"] = 999
+partial.cpuLimits?[laterBoot.powerProfile]?["CPUCrossLoadPower"] = nil
+laterBoot.store(partial)
+firmwareRestart()
+let invalidOnly = launch()
+invalidOnly.powerProfileStarted -= HardwareManager.cpuLimitMissingTime
+settle(invalidOnly)
+check(
+    limitWrites().isEmpty && !FileManager.default.fileExists(atPath: Fixture.limitMarker.path),
+    "Marker was set with no limit to apply"
+)
+partial.cpuLimits = nil
+laterBoot.store(partial)
+
+// Turned on while a limit is still being written, Keep limits marks it.
+firmwareRestart()
+let pendingWrite = launch()
+pendingWrite.setKeepsCPULimits(false)
+pendingWrite.setPowerLimit("CPUPeakPower", value: 80)
+pendingWrite.setKeepsCPULimits(true)
+check(FileManager.default.fileExists(atPath: Fixture.limitMarker.path), "A limit being written was not marked")
+pendingWrite.drain()
+pendingWrite.resetPowerLimits()
+pendingWrite.drain()
 
 // Reset forgets the kept set of its profile, and a rejected limit stops the rest of the set.
 laterBoot.setPowerLimit("CPUPeakPower", value: 80)

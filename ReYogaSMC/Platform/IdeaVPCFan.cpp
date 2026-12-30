@@ -106,13 +106,26 @@ IdeaVPC::FanCurveBackend IdeaVPC::runningFanBackend() const {
     return fanMinimumActive ? FanCurveBackend::firmwareTable : fanCurveBackend;
 }
 
+UInt32 IdeaVPC::currentFanTableMode() const {
+    UInt32 mode = 0;
+
+    return wmig && wmig->getThermalMode(&mode) ? mode : fanTableMode;
+}
+
 bool IdeaVPC::readFanTable(LegionFan::LevelTable &table) {
     if (!wmig || !wmig->hasFanMethod)
         return false;
+    // In Extreme, Fan_Get_Table on Legion Gen 10 (83F5, 83RU) returns a fixed table while Fan_Set_Table still
+    // writes the EC fields, so there the fields come first.
+    const bool fieldsFirst = currentFanTableMode() == kGameZoneThermalModeExtreme;
 
-    if (wmig->getFanTable(table))
+    if (fieldsFirst && readFanTableFields(table))
         return true;
 
+    return wmig->getFanTable(table) || (!fieldsFirst && readFanTableFields(table));
+}
+
+bool IdeaVPC::readFanTableFields(LegionFan::LevelTable &table) {
     for (unsigned i = 0; i < LegionFan::kTablePoints; ++i) {
         UInt32 level = 0;
 
@@ -133,6 +146,26 @@ bool IdeaVPC::writeFanTable(const LegionFan::LevelTable &table) {
     return wmig && wmig->setFanTable(table) && readFanTable(readback) && LegionFan::sameLevelTable(readback, table);
 }
 
+void IdeaVPC::publishFanTable() {
+    char text[96];
+    size_t length = 0;
+    text[0] = '\0';
+
+    auto append = [&](const char *label, const LegionFan::LevelTable &table) {
+        for (unsigned i = 0; i < LegionFan::kTablePoints && length < sizeof(text); ++i) {
+            const int written =
+                snprintf(text + length, sizeof(text) - length, "%s%u", i ? "," : label, table.level[i]);
+            length = written > 0 ? length + static_cast<size_t>(written) : sizeof(text);
+        }
+    };
+
+    append("firmware=", fanTableBase);
+
+    if (fanTableModified)
+        append(" written=", fanTableWritten);
+    setProperty("FanTableLevels", text);
+}
+
 void IdeaVPC::rewriteFanTableAfterModeChange(UInt32 mode) {
     if (mode != fanTableMode) {
         fanTableMode = mode;
@@ -144,7 +177,7 @@ void IdeaVPC::rewriteFanTableAfterModeChange(UInt32 mode) {
     if (!fanTableRewriteSamples || --fanTableRewriteSamples)
         return;
 
-    // A running curve renews its table every second, and in Extreme Fan_Get_Table returns a fixed table.
+    // A running curve renews its table every second, and Extreme runs a table of its own.
     if (runningFanBackend() != FanCurveBackend::firmwareTable || !fanCurveLevel[0] || fanCurveLease.active() ||
         fanCurveRestorePending || mode == kGameZoneThermalModeExtreme)
         return;
@@ -564,6 +597,9 @@ bool IdeaVPC::commitFanCurve(UInt8 level) {
     if (tableBackend && !syncCurveFullSpeed(committed ? level : 0))
         return false;
 
+    if (backend == FanCurveBackend::firmwareTable)
+        publishFanTable();
+
     if (!level && committed && fanCurveReturned())
         fanMinimumActive = false;
 
@@ -699,9 +735,17 @@ bool IdeaVPC::commitFanCurveTable(UInt8 level) {
         }
 
         // A table that differs from the last write was reloaded by firmware, for example
-        // after a thermal-mode change, and becomes the new base.
-        if (!fanCurveRestorePending && (!fanTableModified || !LegionFan::sameLevelTable(current, fanTableWritten))) {
+        // after a thermal-mode change, and becomes the new base. A pending restore may have left a
+        // partial write, so there the thermal mode must have changed too.
+        const UInt32 mode = currentFanTableMode();
+        const bool foreign = !LegionFan::sameLevelTable(current, fanTableWritten);
+        const bool reloaded = fanCurveRestorePending ? foreign && mode != fanTableBaseMode &&
+                                                           !LegionFan::sameLevelTable(current, fanTableBase)
+                                                     : foreign;
+
+        if (!fanTableModified || reloaded) {
             fanTableBase = current;
+            fanTableBaseMode = mode;
             fanTableModified = false;
         }
 
@@ -719,7 +763,9 @@ bool IdeaVPC::commitFanCurveTable(UInt8 level) {
 
             return false;
         }
-        fanTableWritten = next;
+
+        if (!restoring)
+            fanTableWritten = next;
         fanTableModified = true;
 
         if (writeFanTable(next)) {
@@ -735,8 +781,14 @@ bool IdeaVPC::commitFanCurveTable(UInt8 level) {
         fanTableModified = fanCurveRestorePending;
         fanCurveLevel[0] = 0;
 
-        if (fanCurveRestorePending)
+        if (fanCurveRestorePending) {
             AlwaysLog("WMI fan table restore was not accepted");
+            LegionFan::LevelTable left{};
+
+            // What the failed writes left there, so a later firmware load can be told apart from it.
+            if (readFanTable(left))
+                fanTableWritten = left;
+        }
 
         return false;
     }
@@ -1103,7 +1155,7 @@ bool IdeaVPC::restoreFanCurve() {
 }
 
 bool IdeaVPC::superviseFanCurve() {
-    const bool needed = fanCurveLease.active() || fanCurveRestorePending ||
+    const bool needed = fanCurveLease.active() || fanCurveRestorePending || fanTargetRestorePending ||
                         (fanCurveBackend == FanCurveBackend::ecTable && ecCurveModified);
 
     if (!needed || fanCurveWatchdogArmed || stopping)
@@ -1294,6 +1346,9 @@ void IdeaVPC::expireFanCurve(OSObject *, IOTimerEventSource *) {
             }
         }
 
+        if (fanTargetRestorePending && restoreFanTargets())
+            AlwaysLog("Manual fan target recovery confirmed on retry");
+
         stepPinnedECTable();
     }
 
@@ -1375,6 +1430,9 @@ void IdeaVPC::restorePlatformFans() {
 }
 
 bool IdeaVPC::restoreFanTargets() {
+    const bool retry = fanTargetRestorePending;
+    fanTargetRestorePending = false;
+
     if (!wmiFanRestoreMask)
         return true;
 
@@ -1399,5 +1457,13 @@ bool IdeaVPC::restoreFanTargets() {
     wmiFanManualModified = wmiFanRestoreMask != 0;
     setProperty("FanControlMode", static_cast<UInt32>(wmiFanManualModified ? 1 : 0), 32);
 
-    return !wmiFanManualModified;
+    if (!wmiFanManualModified)
+        return true;
+
+    if (!retry)
+        AlwaysLog("Manual fan target restore was not accepted; retrying");
+    fanTargetRestorePending = true;
+    superviseFanCurve();
+
+    return false;
 }

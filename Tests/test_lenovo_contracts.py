@@ -513,6 +513,11 @@ struct ReYogaWMI {{
     virtual void ACPIEvent(UInt32) {{ ++superEventCount; }}
 }};
 
+bool amdProcessor = true;
+bool isAMDProcessor() {{
+    return amdProcessor;
+}}
+
 struct IdeaWMIGameZone {{
     WMI *YWMI{{nullptr}};
     LenovoOtherModeCache otherModeCache;
@@ -769,6 +774,16 @@ int main() {{
     assert(!gen7.getCPULimit(peak, 0xFFU, limit, nullptr, nullptr, &limitStatus));
     assert(limitStatus == ReadStatus::transientError);
     assert(!gen7.setCPULimit(peak, 90) && both.attrValues[0x0103FF00U] == 130);
+
+    // The Intel 82TF answers the AMD sPPT getter with a fixed value and has no setter.
+    WMI legacy;
+    legacy.cpuMethod = {{{{12, {{50, 50, 1, 10, 200}}}}}};
+    IdeaWMIGameZone sppt;
+    sppt.YWMI = &legacy;
+    assert(sppt.getCPULimit(apu, 0xFFU, limit) && limit[0] == 50);
+    amdProcessor = false;
+    assert(!sppt.getCPULimit(apu, 0xFFU, limit, nullptr, nullptr, &limitStatus) &&
+           limitStatus == ReadStatus::unsupported);
 
     // Super Hotkey 4-byte LE OSData input with 4-byte LE OSData return, and OSNumber fallback.
     WMI hkBuf;

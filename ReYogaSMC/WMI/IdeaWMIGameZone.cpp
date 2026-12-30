@@ -3,8 +3,17 @@
 #include "IdeaWMI.hpp"
 #include "../ControlValidation.hpp"
 #include "../Platform/LegionFanCurve.hpp"
+#include <i386/cpuid.h>
 
 OSDefineMetaClassAndStructors(IdeaWMIGameZone, ReYogaWMI);
+
+static bool isAMDProcessor() {
+    uint32_t registers[4] = {};
+    do_cpuid(0, registers);
+
+    // The first four letters of "AuthenticAMD".
+    return registers[ebx] == 0x68747541;
+}
 
 const char *IdeaWMIGameZone::registerEvent(OSString *guid, UInt32 id) {
     if (guid->isEqualTo(GAME_ZONE_TEMP_WMI_EVENT))
@@ -685,6 +694,10 @@ LegionCustomLimits::ReadStatus IdeaWMIGameZone::readCPUMethodLimit(const LegionC
     using LegionCustomLimits::ReadStatus;
 
     if (!YWMI || !YWMI->hasMethod(LENOVO_CPU_METHOD))
+        return ReadStatus::unsupported;
+
+    // sPPT is an AMD limit. The Intel 82TF DSDT answers this getter with a fixed 50 W and has no setter.
+    if (desc.getMethod == LegionCustomLimits::kCPUMethodGetAPUsPPT && !isAMDProcessor())
         return ReadStatus::unsupported;
     OSObject *result = nullptr;
     auto input = OSNumber::withNumber(0ULL, 32);

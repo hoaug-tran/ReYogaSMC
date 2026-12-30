@@ -183,6 +183,8 @@ public final class HardwareManager: ObservableObject {
     private let cpuLimitGuard = CPULimitGuard.current()
     /// Firmware loads its own limits shortly after a power profile starts, so kept limits wait this long, in seconds.
     private static let cpuLimitSettleTime: TimeInterval = 2
+    /// A failed read can recover, so a kept limit without a range is given up only after this long, in seconds.
+    private static let cpuLimitMissingTime: TimeInterval = 30
     /// Uptime at which the running power profile started or this connection first saw it.
     private var powerProfileStarted: TimeInterval = 0
     /// Set once the kept CPU limits were checked for the current stay in a power profile.
@@ -1178,26 +1180,51 @@ extension HardwareManager {
     /// Applies the limits kept for the running power profile once per stay in it, and again after wake.
     private func reapplyKeptCPULimits() {
         guard keepsCPULimits, !cpuLimitsChecked, initialized, controlsRestoreAttempted, restoringControls.isEmpty,
-              !isApplying, isProfileAvailable(powerProfile),
-              ProcessInfo.processInfo.systemUptime - powerProfileStarted >= Self.cpuLimitSettleTime else {
+              !isApplying, isProfileAvailable(powerProfile) else {
             return
         }
 
-        let kept = loadHardwareSettings().cpuLimits?[powerProfile] ?? [:]
+        let elapsed = ProcessInfo.processInfo.systemUptime - powerProfileStarted
 
-        guard !kept.isEmpty else {
-            cpuLimitsChecked = true
-            cpuLimitGuard?.disarm()
-
+        guard elapsed >= Self.cpuLimitSettleTime else {
             return
         }
+
+        let saved = loadHardwareSettings().cpuLimits?[powerProfile] ?? [:]
+        // An older driver or a BIOS update may not have every saved limit.
+        let kept = elapsed < Self.cpuLimitMissingTime
+            ? saved
+            : saved.filter { powerRanges[$0.key] != nil }
 
         // Availability can follow the profile by a few samples, and edits pending in another profile block these.
         guard kept.keys.allSatisfy({ featureStatus[$0]?.available == true }) else {
             return
         }
 
+        let limits = CPULimit.allCases.compactMap { limit -> (String, SavedControlValue)? in
+            guard let value = kept[limit.rawValue], let range = powerRanges[limit.rawValue],
+                  PowerLimitInput.isValid(String(value), range: range) else {
+                return nil
+            }
+
+            return (limit.rawValue, SavedControlValue(value: value, boolean: false, powerProfile: powerProfile))
+        }
+
         cpuLimitsChecked = true
+
+        if limits.count < saved.count {
+            let applied = Set(limits.map(\.0))
+            ReYogaDiagnostics.shared.record(
+                "cpu_limits_reapply_skipped",
+                ["profile": powerProfile, "limits": saved.filter { !applied.contains($0.key) }]
+            )
+        }
+
+        guard !limits.isEmpty else {
+            cpuLimitGuard?.disarm()
+
+            return
+        }
 
         guard cpuLimitGuard?.arm() == true else {
             ReYogaDiagnostics.shared.record(
@@ -1208,15 +1235,8 @@ extension HardwareManager {
             return
         }
 
-        ReYogaDiagnostics.shared.record("cpu_limits_reapplied", ["profile": powerProfile, "limits": kept])
-        restoringControls = CPULimit.allCases.compactMap { limit in
-            guard let value = kept[limit.rawValue], let range = powerRanges[limit.rawValue],
-                  PowerLimitInput.isValid(String(value), range: range) else {
-                return nil
-            }
-
-            return (limit.rawValue, SavedControlValue(value: value, boolean: false, powerProfile: powerProfile))
-        }
+        ReYogaDiagnostics.shared.record("cpu_limits_reapply", ["profile": powerProfile, "limits": limits.map(\.0)])
+        restoringControls = limits
         let generation = connectionGeneration
         DispatchQueue.main.async { [weak self] in
             guard let self = self, generation == self.connectionGeneration else {
@@ -1615,7 +1635,6 @@ extension HardwareManager {
             return
         }
 
-        forgetFanTargets()
         performThinkFanCommand(fan) {
             if let points = points {
                 fan.stopCurve()
@@ -1632,10 +1651,13 @@ extension HardwareManager {
             return
         }
 
-        forgetFanTargets()
         performThinkFanCommand(fan) {
             fan.stopCurve()
             fan.setManualLevel(level)
+        }
+
+        if Int(fan.savedLevel) == level {
+            forgetFanTargets()
         }
     }
 
@@ -1650,7 +1672,7 @@ extension HardwareManager {
     }
 
     /// The driver drops an RPM target when a level or curve starts, so it must not come back at the next start either.
-    private func forgetFanTargets() {
+    func forgetFanTargets() {
         var saved = loadHardwareSettings()
 
         guard saved.values.keys.contains(where: { $0.contains("TargetRPM") }) else {
@@ -2133,15 +2155,18 @@ extension HardwareManager {
 
     /// Starts from the edits active now, so limits from an earlier session never come back by surprise.
     public func setKeepsCPULimits(_ keeps: Bool) {
-        guard canKeepCPULimits, !keeps || !cpuPowerModified || cpuLimitGuard?.arm() == true else {
+        // A limit still being written counts as active: it is saved once firmware confirms it.
+        let active = cpuPowerModified || pendingControlTargets.keys.contains { CPULimit(rawValue: $0) != nil }
+
+        guard canKeepCPULimits, !keeps || !active || cpuLimitGuard?.arm() == true else {
             return
         }
 
         var saved = loadHardwareSettings()
 
         if keeps {
-            let active = saved.cpuLimits?[powerProfile]?.filter { cpuLimitValues[$0.key] == $0.value } ?? [:]
-            saved.cpuLimits = active.isEmpty ? nil : [powerProfile: active]
+            let limits = saved.cpuLimits?[powerProfile]?.filter { cpuLimitValues[$0.key] == $0.value } ?? [:]
+            saved.cpuLimits = limits.isEmpty ? nil : [powerProfile: limits]
             cpuLimitsChecked = true
         } else {
             cpuLimitGuard?.disarm()

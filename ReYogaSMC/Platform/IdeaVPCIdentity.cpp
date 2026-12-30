@@ -338,7 +338,18 @@ void IdeaVPC::syncLegionFanCapability() {
                       reason ? reason : "");
         fanCurveReason = reason;
         LegionFan::LevelTable table{};
-        fanMinimumSupported = fanCurveBackend == FanCurveBackend::otherModeTarget && readFanTable(table);
+        const bool hasFanTable = (fanCurveBackend == FanCurveBackend::otherModeTarget ||
+                                  fanCurveBackend == FanCurveBackend::firmwareTable) &&
+                                 readFanTable(table);
+        fanMinimumSupported = hasFanTable && fanCurveBackend == FanCurveBackend::otherModeTarget;
+
+        if (hasFanTable) {
+            fanTableBase = table;
+            fanTableBaseMode = currentFanTableMode();
+            publishFanTable();
+        } else {
+            removeProperty("FanTableLevels");
+        }
 
         if (fanCurveBackend != FanCurveBackend::ecTable)
             unmapECFanWindow();

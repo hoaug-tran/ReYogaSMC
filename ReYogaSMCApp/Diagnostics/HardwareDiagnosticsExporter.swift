@@ -152,6 +152,7 @@ enum HardwareDiagnosticsExporter {
                 "ThinkFanAuthorizationVersion",
                 "ThinkFanStatus",
                 "ThinkFanAccessFailed",
+                "FanTableLevels",
                 "FanCurveFirmwareTable",
                 "FanCurveECTable",
                 "FanCurveECState",

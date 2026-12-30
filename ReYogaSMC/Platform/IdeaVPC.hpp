@@ -396,8 +396,15 @@ private:
     LegionFan::LevelTable fanTableBase{};
     LegionFan::LevelTable fanTableWritten{};
     bool fanTableModified{false};
+    // Thermal mode fanTableBase was read in.
+    UInt32 fanTableBaseMode{0};
     /* Reads the firmware fan table with Fan_Get_Table, or from its EC fields where firmware has only the setter. */
     bool readFanTable(LegionFan::LevelTable &table);
+    bool readFanTableFields(LegionFan::LevelTable &table);
+    /* Thermal mode firmware reports now; fanTableMode can be one telemetry sample behind it. */
+    UInt32 currentFanTableMode() const;
+    /* Diagnostics: the firmware's table levels and, while the driver raises them, the written ones. */
+    void publishFanTable();
     /* Writes the firmware fan table and confirms it with a read. */
     bool writeFanTable(const LegionFan::LevelTable &table);
     // Telemetry samples between a thermal mode change and the rewrite, 2 s at the 500 ms period: the EC
@@ -633,6 +640,8 @@ private:
 
     // Per-fan pending restoration bits; failure keeps ownership for another attempt.
     UInt8 wmiFanRestoreMask{0};
+    // Firmware did not take a target back; the watchdog retries it.
+    bool fanTargetRestorePending{false};
     bool wmiFanUsesWMIO[2]{false, false};
     bool gzCustomThermalCap{false};
     bool gzSmartFanCap{false};

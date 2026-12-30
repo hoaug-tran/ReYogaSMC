@@ -656,8 +656,8 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         if (!hasRange || (target != 0 && (target < range.minRPM || target > range.maxRPM || (target % 100U) != 0)))
             return kIOReturnBadArgument;
 
-        // The Custom Curve owns the fan targets until it returns them to firmware control.
-        if (target != 0 && (fanCurveLevel[0] || fanCurveLevel[1]))
+        // A level or curve owns the fans until firmware control is confirmed.
+        if (target != 0 && !fanCurveReturned())
             return kIOReturnBusy;
 
         wmiFanUsesWMIO[fan] = useWMIO;
@@ -670,8 +670,11 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
             return kIOReturnIOError;
         setProperty(key, target, 32);
 
+        // An accepted target replaces the pending return to firmware.
         if (target == 0)
             wmiFanRestoreMask &= static_cast<UInt8>(~(1U << fan));
+        else
+            fanTargetRestorePending = false;
         wmiFanManualModified = wmiFanRestoreMask != 0;
         setProperty("FanControlMode", static_cast<UInt32>(wmiFanManualModified ? 1 : 0), 32);
 

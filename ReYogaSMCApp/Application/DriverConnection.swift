@@ -563,7 +563,12 @@ final class DriverConnection: NSObject {
                     defaults.set(Int(mode), forKey: key)
                 }
             },
-            saveCurveMode: { [defaults] enabled in
+            saveCurveMode: { [defaults, weak manager] enabled in
+                // The first confirmed curve write replaces a saved fan RPM.
+                if enabled {
+                    manager?.forgetFanTargets()
+                }
+
                 if let curveKey = curveKey {
                     defaults.set(enabled, forKey: curveKey)
                 }
