@@ -274,6 +274,7 @@ bool IdeaVPC::exitVPC() {
     cpuLimitDiagValid = false;
     cpuLimitDiagHasTransientError = false;
     restorePlatformFans();
+    restoreExtCPULimits();
     restorePowerLimits();
     wmig = nullptr;
     wmio = nullptr;
@@ -708,6 +709,7 @@ void IdeaVPC::prepareForShutdownGated() {
             AlwaysLog("Full speed off before shutdown failed");
     }
 
+    restoreExtCPULimits();
     restorePowerLimits();
 }
 
@@ -721,6 +723,7 @@ IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
     if (state == 0) {
         telemetryAwake = false;
         restorePlatformFans();
+        restoreExtCPULimits();
         restorePowerLimits();
 
         if (telemetryPoller)

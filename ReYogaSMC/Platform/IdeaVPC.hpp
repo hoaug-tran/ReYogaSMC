@@ -272,6 +272,21 @@ private:
     bool cpuLimitDiagHasTransientError{false};
     UInt32 cpuLimitDiagMode{0};
 
+    // Gate-owned recovery journal for verified Gen 7+ WMB3 CPU limits
+    // (CPUPeakPower, CPUTempLimit, CPUCrossLoadPower) inside Custom mode (0xFF).
+    bool extCPULimitsSaved{false};
+    bool extCPULimitModified[LegionCustomLimits::kWritableCount]{false, false, false};
+    UInt32 originalExtCPULimits[LegionCustomLimits::kWritableCount]{0, 0, 0};
+    UInt32 extCPULimitsProfile{0};
+
+    /* True when the matched HardwareProfile marks cpu_limit_writes.verified_writes=true
+     * or when the user opted in via boot argument -reycpulim.
+     */
+    bool cpuLimitWritesAllowed() const;
+
+    /* Restore only modified Gen 7+ CPU limits in their original profile (0xFF). */
+    bool restoreExtCPULimits();
+
     /* Stop/restart eligible telemetry and restore modified controls across Off/On. */
     IOReturn setPowerStateGated(unsigned long state, IOService *device);
 

@@ -4,9 +4,9 @@
 
 #include <stdint.h>
 
-/* Read-only diagnostics contract for Lenovo Gen 7+ extended CPU power/temperature limits
- * queried via LENOVO_CPU_METHOD (WMB3). Zero writes are performed through this interface.
- * Header-only and free of IOKit types so host unit tests exercise the exact kernel parser.
+/* Diagnostics and profile-gated write contract for Lenovo Gen 7+ extended CPU power/temperature
+ * limits accessed via LENOVO_CPU_METHOD (WMB3). APUsPPTPower (0x0C) remains strictly read-only.
+ * Header-only and free of IOKit types so host unit tests exercise the exact kernel parser/policy.
  */
 namespace LegionCustomLimits {
 
@@ -22,16 +22,22 @@ struct Descriptor {
 };
 
 static constexpr unsigned kCount = 4;
+static constexpr unsigned kWritableCount = 3;
 
-// WMB3 (LENOVO_CPU_METHOD) getter method IDs observed in 82RD JUCN68WW DSDT:
-//   8   GCC3 (20B): CPU Peak Power (pPPT / PL3)
-//   10  CGTB (5B):  CPU Temperature Limit (ALIB 0x0C, SMUF=0x03)
-//   12  (optional): APU sPPT Power
-//   16  CGBB (20B): CPU Cross-Load Power (ALIB 0x0C, SMUF=0x05 when DBFS=1)
+// WMB3 (LENOVO_CPU_METHOD) getter/setter method IDs observed in 82RD JUCN68WW DSDT:
+//   8/9   GCC3 (20B): CPU Peak Power (pPPT / PL3)
+//   10/11 CGTB (5B):  CPU Temperature Limit (ALIB 0x0C, SMUF=0x03)
+//   12    (optional): APU sPPT Power (read-only)
+//   16/17 CGBB (20B): CPU Cross-Load Power (ALIB 0x0C, SMUF=0x05 when DBFS=1)
 static constexpr uint32_t kCPUMethodGetPeak = 8;
+static constexpr uint32_t kCPUMethodSetPeak = 9;
 static constexpr uint32_t kCPUMethodGetTempLimit = 10;
+static constexpr uint32_t kCPUMethodSetTempLimit = 11;
 static constexpr uint32_t kCPUMethodGetAPUsPPT = 12;
 static constexpr uint32_t kCPUMethodGetCrossLoad = 16;
+static constexpr uint32_t kCPUMethodSetCrossLoad = 17;
+
+static constexpr uint32_t kCustomThermalMode = 0xFF;
 
 static constexpr Descriptor kDescriptors[kCount] = {
     {"CPUPeakPower", kCPUMethodGetPeak},
@@ -39,6 +45,52 @@ static constexpr Descriptor kDescriptors[kCount] = {
     {"APUsPPTPower", kCPUMethodGetAPUsPPT},
     {"CPUCrossLoadPower", kCPUMethodGetCrossLoad},
 };
+
+struct WritableDescriptor {
+    const char *key;
+    uint32_t getMethod;
+    uint32_t setMethod;
+};
+
+static constexpr WritableDescriptor kWritableDescriptors[kWritableCount] = {
+    {"CPUPeakPower", kCPUMethodGetPeak, kCPUMethodSetPeak},
+    {"CPUTempLimit", kCPUMethodGetTempLimit, kCPUMethodSetTempLimit},
+    {"CPUCrossLoadPower", kCPUMethodGetCrossLoad, kCPUMethodSetCrossLoad},
+};
+
+inline bool isWritableValueValid(uint32_t target, const uint32_t range[5]) {
+    if (!range)
+        return false;
+
+    const uint32_t step = range[1];
+    const uint32_t minVal = range[2];
+    const uint32_t maxVal = range[3];
+
+    if (step == 0 || minVal >= maxVal)
+        return false;
+
+    return target >= minVal && target <= maxVal && (target - minVal) % step == 0;
+}
+
+inline int writableIndexForKey(const char *key) {
+    if (!key)
+        return -1;
+
+    for (unsigned i = 0; i < kWritableCount; ++i) {
+        const char *a = key;
+        const char *b = kWritableDescriptors[i].key;
+
+        while (*a && *a == *b) {
+            ++a;
+            ++b;
+        }
+
+        if (*a == '\0' && *b == '\0')
+            return static_cast<int>(i);
+    }
+
+    return -1;
+}
 
 inline bool validNormalizedRange(const uint32_t out[5], bool hasDefault, bool allowZeroCurrent) {
     const uint32_t cur = out[0];

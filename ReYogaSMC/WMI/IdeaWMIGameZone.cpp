@@ -728,3 +728,31 @@ bool IdeaWMIGameZone::getCPULimitDiagnostic(UInt32 methodId, UInt32 out[5], bool
 
     return valid;
 }
+
+bool IdeaWMIGameZone::setCPULimit(UInt32 getMethod, UInt32 setMethod, UInt32 value) {
+    bool allowedPair = (getMethod == LegionCustomLimits::kCPUMethodGetPeak &&
+                        setMethod == LegionCustomLimits::kCPUMethodSetPeak) ||
+                       (getMethod == LegionCustomLimits::kCPUMethodGetTempLimit &&
+                        setMethod == LegionCustomLimits::kCPUMethodSetTempLimit) ||
+                       (getMethod == LegionCustomLimits::kCPUMethodGetCrossLoad &&
+                        setMethod == LegionCustomLimits::kCPUMethodSetCrossLoad);
+
+    if (!allowedPair || !YWMI || !YWMI->hasMethod(LENOVO_CPU_METHOD))
+        return false;
+
+    OSObject *result = nullptr;
+    auto input = OSNumber::withNumber(static_cast<UInt64>(value), 32);
+
+    if (input == nullptr)
+        return false;
+
+    const IOReturn ret = YWMI->evaluateMethod(LENOVO_CPU_METHOD, 0, setMethod, &result, input, true);
+    input->release();
+    OSSafeReleaseNULL(result);
+
+    if (ret != kIOReturnSuccess)
+        return false;
+
+    UInt32 readback[5] = {};
+    return getCPULimitDiagnostic(getMethod, readback) && readback[0] == value;
+}

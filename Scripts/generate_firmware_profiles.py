@@ -112,6 +112,23 @@ _EC_FAN_CURVE_OPTIONAL = {"firmware_speeds", "firmware_cpu_celsius", "firmware_p
 
 # Validate the optional EC fan-curve declaration: a known layout, the ERAX SystemMemory base
 # and an explicit verified_writes flag. Unverified layouts stay behind the -reyecfan boot argument.
+# Validate the optional CPU limit write declaration (CPUPeakPower, CPUTempLimit, CPUCrossLoadPower).
+# Writes require verified_writes: true backed by a #hardware-results doc, or the -reycpulim boot argument.
+def _validate_cpu_limit_writes(profile_id, cpu_writes):
+    if cpu_writes is None:
+        return
+    required = {"verified_writes", "sources"}
+    if not isinstance(cpu_writes, dict) or set(cpu_writes) != required:
+        raise ValueError(f"{profile_id}: cpu_limit_writes needs verified_writes and sources")
+    if type(cpu_writes["verified_writes"]) is not bool:
+        raise ValueError(f"{profile_id}: cpu_limit_writes verified_writes must be true or false")
+    sources = cpu_writes["sources"]
+    if not isinstance(sources, list) or not sources or not all(isinstance(item, str) and item for item in sources):
+        raise ValueError(f"{profile_id}: cpu_limit_writes sources must list the evidence")
+    if cpu_writes["verified_writes"] and not any(_is_hardware_result(item) for item in sources):
+        raise ValueError(f"{profile_id}: cpu_limit_writes verified_writes needs a {_HARDWARE_RESULTS_ANCHOR} source")
+
+
 def _validate_ec_fan_curve(profile_id, curve):
     if curve is None:
         return
@@ -277,6 +294,7 @@ def _validate_profiles(profiles):
             if retired_key in profile:
                 raise ValueError(f"{profile_id}: retired raw-MMIO/write key '{retired_key}' is not allowed")
         _validate_ec_fan_curve(profile_id, profile.get("ec_fan_curve"))
+        _validate_cpu_limit_writes(profile_id, profile.get("cpu_limit_writes"))
         _validate_fan_full_speed(profile_id, profile.get("fan_full_speed"))
         sensors = profile.get("native_telemetry")
         if sensors is None:
@@ -308,6 +326,8 @@ def render(profiles):
         layout = _EC_FAN_CURVE_LAYOUTS[curve["layout"]] if curve else 0
         ram_base = curve["ram_base"] if curve else "0x00000000"
         verified = "true" if curve and curve["verified_writes"] else "false"
+        cpu_writes = profile.get("cpu_limit_writes")
+        cpu_writes_verified = "true" if cpu_writes and cpu_writes["verified_writes"] else "false"
         full_speed_modes = f"0x{_full_speed_mode_mask(profile):02X}"
         for machine in machine_types:
             for bios in bios_families:
@@ -315,7 +335,8 @@ def render(profiles):
                     f'    {{"{profile_id}", {json.dumps(profile["name"])}, '
                     f'{json.dumps(oem_id)}, {json.dumps(machine)}, {json.dumps(bios)}, '
                     f'{{{fields}}}, {{{scales}}}, {json.dumps("|".join(profile.get("pci_subsystem_ids", [])))}, '
-                    f'{layout}, {ram_base}, {verified}, {full_speed_modes}, {_firmware_table(profile)}}},'
+                    f'{layout}, {ram_base}, {verified}, {full_speed_modes}, {_firmware_table(profile)}, '
+                    f'{cpu_writes_verified}}},'
                 )
     if not rows:
         raise ValueError("No native telemetry profiles found")
@@ -349,6 +370,7 @@ struct ReYogaNativeProfile {
     uint8_t ecFirmwareSpeeds[2][10];   // Firmware EC fan table per fan, 100 RPM units, read before any write.
     uint8_t ecFirmwareCPUCelsius[2][10]; // CPU upper then lower thresholds of that table, Celsius.
     uint16_t ecFirmwarePointCounts;    // Bit N set: the EC loads that table at N points (LegionFan::firmwareTableAt).
+    bool cpuLimitWritesVerified;// Gen 7+ WMB3 CPU limit writes confirmed on the target hardware.
 };
 
 // fullSpeedModeMask bits, one per Game Zone thermal mode.

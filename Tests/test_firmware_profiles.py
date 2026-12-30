@@ -108,12 +108,12 @@ class FirmwareProfilesTests(unittest.TestCase):
         for token in ("verifiedWrites", "ecBase", "ecSize", "curvePointsMax"):
             self.assertNotIn(token, rendered)
         self.assertIn('"17aa:3a58", 1, 0xFE00D400, true, 0x10, 10, {{0, 17, 19, 22, 23, 26, 29, 35, 38, 45}, {0, 19, 20, 21, 24, 27, 30, 35, 38, 45}}, '
-                      '{{48, 54, 58, 62, 71, 76, 81, 90, 95, 127}, {0, 45, 51, 55, 59, 68, 72, 78, 87, 91}}, 0x0700},', rendered)
+                      '{{48, 54, 58, 62, 71, 76, 81, 90, 95, 127}, {0, 45, 51, 55, 59, 68, 72, 78, 87, 91}}, 0x0700, false},', rendered)
 
     def test_ec_fan_curve_is_optional_and_verified_only_with_hardware_evidence(self):
         plain = copy.deepcopy(self.profile)
         plain.pop("ec_fan_curve")
-        self.assertIn('"17aa:3a58", 0, 0x00000000, false, 0x10, 0, {{0}, {0}}, {{0}, {0}}, 0x0000},', generator.render([plain]))
+        self.assertIn('"17aa:3a58", 0, 0x00000000, false, 0x10, 0, {{0}, {0}}, {{0}, {0}}, 0x0000, false},', generator.render([plain]))
         curve = self.profile["ec_fan_curve"]
         self.assertTrue(curve["verified_writes"])
         self.assertIn("Docs/legion-fan-control.md#hardware-results", curve["sources"])

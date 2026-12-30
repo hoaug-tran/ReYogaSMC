@@ -128,9 +128,9 @@ class LegionCPULimitDiagnosticsTests(unittest.TestCase):
         controls = (ROOT / "ReYogaSMC/Platform/IdeaVPCControls.cpp").read_text(encoding="utf-8")
         exporter = (ROOT / "ReYogaSMCApp/Diagnostics/HardwareDiagnosticsExporter.swift").read_text(encoding="utf-8")
         for text in (header, gamezone, controls):
-            self.assertNotIn("setCPULimit", text)
             self.assertNotIn("setGPULimit", text)
             self.assertNotIn("CustomFanTable", text)
+        self.assertIn('if (!strcmp(key, "APUsPPTPower"))', controls)
         self.assertIn('"CPUPowerLimitDiagnostics"', exporter)
 
 

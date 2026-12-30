@@ -411,7 +411,13 @@ struct OSDictionary : OSObject {
     bool isLeaf{false};
     bool available{true};
     std::map<std::string, OSObject *> objects;
+    unsigned getCount() const { return static_cast<unsigned>(objects.size()); }
     static OSDictionary *withCapacity(unsigned) { return new OSDictionary; }
+    static OSDictionary *withDictionary(const OSDictionary *src) {
+        auto *copy = new OSDictionary;
+        if (src) copy->objects = src->objects;
+        return copy;
+    }
     void setObject(const char *key, OSObject *value) { objects[key] = value; }
     void release() {}
     OSObject *getObject(const char *key) const {
@@ -441,6 +447,7 @@ struct OSString : OSObject {
     explicit OSString(std::string v) : value(std::move(v)) {}
     static OSString *withCString(const char *s) { return new OSString(s ? s : ""); }
     const char *getCStringNoCopy() const { return value.c_str(); }
+    bool isEqualTo(const char *other) const { return other && value == other; }
     void release() {}
 };
 
@@ -476,6 +483,7 @@ struct IdeaWMIGameZone {
     bool hasFanMethod{false};
     bool diagTransientError{false};
     unsigned diagQueries{0};
+    bool setCPULimit(UInt32, UInt32, UInt32) { return true; }
     bool getCPULimitDiagnostic(UInt32 methodId, UInt32 out[5], bool *hasDefault = nullptr, OSData **rawOut = nullptr,
                                LegionCustomLimits::ReadStatus *status = nullptr) {
         ++diagQueries;
@@ -689,6 +697,12 @@ public:
     bool cpuLimitDiagValid{false};
     bool cpuLimitDiagHasTransientError{false};
     UInt32 cpuLimitDiagMode{0};
+    bool extCPULimitsSaved{false};
+    bool extCPULimitModified[LegionCustomLimits::kWritableCount]{false, false, false};
+    UInt32 originalExtCPULimits[LegionCustomLimits::kWritableCount]{0, 0, 0};
+    UInt32 extCPULimitsProfile{0};
+    bool cpuLimitWritesAllowed() const { return false; }
+    bool restoreExtCPULimits() { return true; }
     bool conservationMode{false};
     bool rapidChargeMode{false};
     bool touchpadCap{false};

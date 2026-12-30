@@ -877,6 +877,69 @@ void IdeaVPC::updateFeatureStatus() {
         }
     }
 
+    // Publish extended Gen 7+ WMB3 CPU limits (CPUPeakPower, CPUTempLimit, CPUCrossLoadPower).
+    // APUsPPTPower (0x0C) stays strictly read-only.
+    {
+        const bool extWritesAllowed = cpuLimitWritesAllowed();
+        const bool inCustomMode =
+            thermalModeKnown && activeThermalMode == LegionCustomLimits::kCustomThermalMode;
+        auto existingRanges = OSDynamicCast(OSDictionary, getProperty("PowerLimitRanges"));
+        OSDictionary *mergedRanges =
+            existingRanges ? OSDictionary::withDictionary(existingRanges) : OSDictionary::withCapacity(4);
+        auto cachedDiag = OSDynamicCast(OSDictionary, getProperty("CPUPowerLimitDiagnostics"));
+
+        for (unsigned i = 0; i < LegionCustomLimits::kWritableCount; ++i) {
+            const auto &desc = LegionCustomLimits::kWritableDescriptors[i];
+            auto entry = cachedDiag ? OSDynamicCast(OSDictionary, cachedDiag->getObject(desc.key)) : nullptr;
+            auto statusStr = entry ? OSDynamicCast(OSString, entry->getObject("Status")) : nullptr;
+            const bool ok = statusStr && statusStr->isEqualTo("ok");
+
+            if (!ok) {
+                add(desc.key, false, "Limit not reported by this firmware", "WMI CPU");
+                continue;
+            }
+
+            auto curNum = OSDynamicCast(OSNumber, entry->getObject("Current"));
+            auto minNum = OSDynamicCast(OSNumber, entry->getObject("Min"));
+            auto maxNum = OSDynamicCast(OSNumber, entry->getObject("Max"));
+            auto stepNum = OSDynamicCast(OSNumber, entry->getObject("Step"));
+
+            if (curNum)
+                setProperty(desc.key, curNum->unsigned32BitValue(), 32);
+
+            if (mergedRanges && minNum && maxNum && stepNum) {
+                if (auto rangeDict = OSDictionary::withCapacity(4)) {
+                    rangeDict->setObject("Min", minNum);
+                    rangeDict->setObject("Max", maxNum);
+                    rangeDict->setObject("Step", stepNum);
+
+                    if (auto defNum = entry->getObject("Default"))
+                        rangeDict->setObject("Default", defNum);
+                    mergedRanges->setObject(desc.key, rangeDict);
+                    rangeDict->release();
+                }
+            }
+
+            if (!extWritesAllowed) {
+                add(desc.key, false, "CPU limit writes are not yet verified on this model; boot with -reycpulim to test",
+                    "WMI CPU", ReYogaControl::CapabilityState::readOnly);
+            } else if (!inCustomMode) {
+                add(desc.key, false, "Available only in Custom thermal mode (0xFF)", "WMI CPU",
+                    ReYogaControl::CapabilityState::temporarilyUnavailable);
+            } else {
+                add(desc.key, true, "", "WMI CPU");
+            }
+        }
+
+        add("APUsPPTPower", false, "Read-only diagnostic; limit not supported for writes", "WMI CPU");
+
+        if (mergedRanges) {
+            if (mergedRanges->getCount() > 0)
+                setProperty("PowerLimitRanges", mergedRanges);
+            mergedRanges->release();
+        }
+    }
+
     if (fanCurveBackend == FanCurveBackend::none)
         add("CustomFanCurve", false, fanCurveReason ? fanCurveReason : kUnsupportedManualFanReason,
             fanCurveBackendName(fanCurveBackend));
