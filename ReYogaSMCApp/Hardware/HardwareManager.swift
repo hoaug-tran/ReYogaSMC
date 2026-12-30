@@ -1060,10 +1060,10 @@ extension HardwareManager {
                     String(describing: fan + 1)
                 )
                 ReYogaDiagnostics.shared.record(
-                    "fan_minimum_not_reached",
+                    "fan_target_not_reached",
                     ["fan": fan, "target": check.target, "actualRPM": rpm]
                 )
-                feedback(.fanMinimumNotReached(label: label, targetRPM: check.target, actualRPM: rpm))
+                feedback(.fanTargetNotReached(label: label, targetRPM: check.target, actualRPM: rpm))
             }
         }
     }
@@ -1365,6 +1365,13 @@ extension HardwareManager {
             ]
             restoringControls = order.compactMap { key in saved.values[key].map { (key, $0) } }
 
+            if UserDefaults.standard.bool(forKey: "SaveFanLevel") {
+                // Releases up to 2.2.3 saved targets with a power profile and never restored them.
+                restoringControls += ["Fan1TargetRPM", "Fan2TargetRPM"].compactMap { key in
+                    saved.values[key].flatMap { $0.powerProfile == nil ? (key, $0) : nil }
+                }
+            }
+
             // Without a saved Conservation value (first run, or removed preferences) the driver's
             // reading is kept, so an EC reset that clears it later gets it back.
             if saved.values["ConservationMode"] == nil, let conservation = props["ConservationMode"] as? Bool {
@@ -1608,6 +1615,7 @@ extension HardwareManager {
             return
         }
 
+        forgetFanTargets()
         performThinkFanCommand(fan) {
             if let points = points {
                 fan.stopCurve()
@@ -1616,6 +1624,28 @@ extension HardwareManager {
 
             fan.startCurve(temperature: self.cpuTemp, supported: self.thinkFanCurveSupported, saveDraft: !resuming)
         }
+    }
+
+    /// Returns the fans to firmware from any mode. Levels and the curve go through the fan helper, an RPM target
+    /// through the driver control.
+    func setFansAutomatic(_ fan: ThinkFanHelper) {
+        performThinkFanCommand(fan) { fan.setAutomatic() }
+
+        if manualFanMode || pendingControlTargets.keys.contains(where: { $0.contains("TargetRPM") }) {
+            restoreAutomaticFans()
+        }
+    }
+
+    /// The driver drops an RPM target when a curve starts, so it must not come back at the next start either.
+    private func forgetFanTargets() {
+        var saved = loadHardwareSettings()
+
+        guard saved.values.keys.contains(where: { $0.contains("TargetRPM") }) else {
+            return
+        }
+
+        saved.record("FanControlMode", value: SavedControlValue(value: 0, boolean: false))
+        storeHardwareSettings(saved)
     }
 
     /// Whether the last CPU temperature is recent enough for a fan curve to start or restart from it.
@@ -1697,8 +1727,7 @@ extension HardwareManager {
         let value = SavedControlValue(
             value: target,
             boolean: boolean,
-            powerProfile: CPULimit(rawValue: key) != nil || key == "CPUPowerReset" || key.contains("TargetRPM")
-                ? powerProfile : nil
+            powerProfile: CPULimit(rawValue: key) != nil || key == "CPUPowerReset" ? powerProfile : nil
         )
 
         guard !preferenceIdentity.isEmpty else {
@@ -2053,14 +2082,18 @@ extension HardwareManager {
         apply("AlwaysOnUSBState", state, title: "USB Charging")
     }
 
-    /// Sets every fan that takes a target; both follow one minimum.
-    func setFanMinimum(rpm: Int) {
+    /// Runs every fan that takes a target at one speed. The driver refuses a target while a level or curve runs.
+    func setFanTarget(rpm: Int) {
+        if thinkFanCurveSupported, let fan = fanHelper {
+            performThinkFanCommand(fan) { fan.setAutomatic() }
+        }
+
         for (fan, key) in ["Fan1TargetRPM", "Fan2TargetRPM"].enumerated() where featureStatus[key]?.available == true {
-            setFanMinimum(fan, rpm: rpm)
+            setFanTarget(fan, rpm: rpm)
         }
     }
 
-    public func setFanMinimum(_ fan: Int, rpm: Int) {
+    public func setFanTarget(_ fan: Int, rpm: Int) {
         guard fanLabels.indices.contains(fan), fanStepsRPM.indices.contains(fan), rpm >= 0 else {
             return
         }
@@ -2125,7 +2158,7 @@ extension HardwareManager {
 
     public func restoreAutomaticFans() {
         pendingFanChecks.removeAll()
-        apply("FanControlMode", 0, title: "Manual Fan Minimum")
+        apply("FanControlMode", 0, title: "Manual Fan Speed")
     }
 
     public func toggleConservation() {

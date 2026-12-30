@@ -588,6 +588,8 @@ private:
 
     /* Restore only fans marked modified, using the provider that applied control. */
     void restorePlatformFans() APPLE_KEXT_OVERRIDE;
+    /* Gate-only: return manual RPM targets to firmware Auto; false while one is still pending. */
+    bool restoreFanTargets();
     /* Returns fans, Full Speed and CPU power limits to firmware before shutdown or restart. */
     void prepareForShutdownGated() APPLE_KEXT_OVERRIDE;
 

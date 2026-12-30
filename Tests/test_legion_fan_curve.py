@@ -278,6 +278,7 @@ class IdeaVPCFanCurveCompiledTests(unittest.TestCase):
                 function(production, 'IOReturn IdeaVPC::readPlatformFanRPM('),
                 function(production, 'bool IdeaVPC::evaluateProfileField('),
                 function(production, 'void IdeaVPC::restorePlatformFans('),
+                function(production, 'bool IdeaVPC::restoreFanTargets('),
                 function(production, 'bool IdeaVPC::gameZoneFullSpeedRoute('),
                 function(production, 'bool IdeaVPC::applyFanFullSpeed('),
                 function(production, 'bool IdeaVPC::readFanFullSpeed('),
@@ -887,6 +888,7 @@ public:
     IOReturn accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3]);
     IOReturn readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control);
     void restorePlatformFans();
+    bool restoreFanTargets();
     bool gameZoneFullSpeedRoute(bool &gameZoneCooling);
     bool applyFanFullSpeed(bool enable);
     bool readFanFullSpeed(bool &enabled);
@@ -963,10 +965,18 @@ int main() {
     assert(target.accessFanCurveGated(0, 0, out) == kIOReturnNotPermitted);
     assert(target.accessFanCurveGated(0, 0x84, out) == kIOReturnSuccess);
     assert(target.mockWMI.fanTarget[0] == 0 && out[2] == 0x80 && target.fanCurveLevel[0] == 0);
-    // Manual RPM control owns the targets until it returns them to Auto.
+    // A level takes over from manual RPM only once firmware took the targets back.
     assert(target.setControl("Fan1TargetRPM", &validRPM) == kIOReturnSuccess);
-    assert(target.accessFanCurveGated(0, 4, out) == kIOReturnBusy && target.mockWMI.fanTarget[0] == 2400);
-    assert(target.setControl("FanControlMode", &zero) == kIOReturnSuccess);
+    assert(target.accessFanCurveGated(0, ReYogaControl::kThinkFanQueryRPM, out) == kIOReturnSuccess);
+    assert(target.accessFanCurveGated(0, 0, out) == kIOReturnNotPermitted);
+    assert(target.accessFanCurveGated(0, 0x80, out) == kIOReturnSuccess && target.mockWMI.fanTarget[0] == 2400);
+    target.mockWMI.fanWriteFails[0] = true;
+    assert(target.accessFanCurveGated(0, 4, out) == kIOReturnBusy && target.fanCurveLevel[0] == 0);
+    assert(target.wmiFanRestoreMask == 1 && target.mockWMI.fanTarget[0] == 2400);
+    target.mockWMI.fanWriteFails[0] = false;
+    assert(target.accessFanCurveGated(0, 4, out) == kIOReturnSuccess && target.mockWMI.fanTarget[0] == 3400);
+    assert(target.wmiFanRestoreMask == 0 && !target.wmiFanManualModified);
+    assert(target.accessFanCurveGated(0, 0x80, out) == kIOReturnSuccess && target.fanCurveReturned());
     // A failed write keeps the earlier level pending until restoration succeeds.
     assert(target.accessFanCurveGated(0, 4, out) == kIOReturnSuccess);
     target.mockWMI.fanWriteFails[0] = true;

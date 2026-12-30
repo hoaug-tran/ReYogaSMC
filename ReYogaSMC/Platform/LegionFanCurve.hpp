@@ -8,7 +8,7 @@
 /* Portable policy for the IdeaVPC Custom Curve backends.
  *
  * The app sends curve levels 1-7 or full speed (0x47). Every backend turns a level
- * into a minimum fan speed. The firmware-table and EC-table backends only raise the
+ * into a fan speed. The firmware-table and EC-table backends only raise the
  * speeds of the table the firmware loaded, so a request never lowers cooling below
  * the firmware's own curve.
  */

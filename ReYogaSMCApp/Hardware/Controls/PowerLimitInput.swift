@@ -36,8 +36,6 @@ struct PowerLimitInput {
 
 // Persisted fan drafts can contain Auto (0), old ranges, or non-finite values.
 enum ManualFanInput {
-    private static let highestLevel = 7
-
     static func rpm(_ value: Double) -> Int? {
         guard value.isFinite, value >= 0, value < Double(Int.max) else {
             return nil
@@ -65,18 +63,5 @@ enum ManualFanInput {
         }
 
         return Double(lower) ... Double(upper)
-    }
-
-    /// Target the driver sets for a manual level; same formula as LegionFan::targetRPM.
-    static func rpm(level: Int, minimum: Int, maximum: Int, step: Int) -> Int? {
-        guard (1 ... highestLevel).contains(level),
-              let range = sliderRange(minimum: minimum, maximum: maximum, step: step) else {
-            return nil
-        }
-
-        let raw = minimum + (maximum - minimum) * (level - 1) / (highestLevel - 1)
-        let aligned = (raw + step - 1) / step * step
-
-        return min(Int(range.upperBound), max(Int(range.lowerBound), aligned))
     }
 }

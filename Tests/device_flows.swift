@@ -336,6 +336,7 @@ final class HardwareManager {
         feedbackEvents.append(event)
     }
 
+    func refreshMetrics() {}
     func refreshPermissions() {} // OS permission discovery is a separate native check.
     func receive(_ properties: [String: Any]) {
         accept(properties as NSDictionary)
@@ -347,6 +348,14 @@ final class HardwareManager {
 
     func saved() -> SavedHardwareSettings {
         loadHardwareSettings()
+    }
+
+    func forgetTargets() {
+        forgetFanTargets()
+    }
+
+    func store(_ settings: SavedHardwareSettings) {
+        storeHardwareSettings(settings)
     }
 
     func savedLimits() -> [String: Int] {
@@ -814,7 +823,7 @@ for watts in [-1, 9, 11, 51, Int.max] {
 }
 
 bounded.setPowerLimit("UnsupportedProperty", value: 20)
-bounded.setFanMinimum(-1, rpm: 1000)
+bounded.setFanTarget(-1, rpm: 1000)
 bounded.drain()
 check(Fixture.requests.isEmpty, "Invalid draft reached firmware transport")
 bounded.setPowerLimit("CPUBoostPower", value: 25)
@@ -823,6 +832,62 @@ check(
     Fixture.requests.count == 1 && bounded.savedLimits()["CPUBoostPower"] == 25 && bounded.cpuLimitValues["CPUBoostPower"] == 25,
     "Valid power draft did not complete"
 )
+
+// One RPM target drives both fans and follows the startup choice, whatever power profile runs.
+var targets = baseline
+targets["IOClass"] = "IdeaVPC"
+targets["ManualFanProtocolVersion"] = 1
+targets["FanControlMode"] = 0
+var targetFeatures = targets["FeatureStatus"] as! [String: [String: Any]]
+targetFeatures["FanControlMode"] = ["Available": true, "Backend": "WMI Other Mode"]
+
+for fan in ["Fan1", "Fan2"] {
+    targets[fan + "TargetRPM"] = 0
+    targets[fan + "TargetRPMStep"] = 100
+    targets[fan + "MinRPM"] = 1600
+    targets[fan + "MaxRPM"] = 5200
+    targetFeatures[fan + "TargetRPM"] = ["Available": true, "Backend": "WMI Other Mode"]
+}
+
+targets["FeatureStatus"] = targetFeatures
+Fixture.reset(targets)
+let speeds = HardwareManager()
+speeds.receive(targets)
+speeds.setFanTarget(rpm: 3250)
+speeds.drain()
+check(Fixture.requests.isEmpty, "A speed between two firmware steps was sent")
+speeds.setFanTarget(rpm: 3300)
+speeds.drain()
+check(
+    speeds.fan1TargetRPM == 3300 && speeds.fan2TargetRPM == 3300 && Fixture.requests.count == 2,
+    "One speed did not drive both fans"
+)
+
+func restoredTargets() -> Int {
+    Fixture.snapshot["Fan1TargetRPM"] = 0
+    Fixture.snapshot["Fan2TargetRPM"] = 0
+    let before = Fixture.requests.count
+    speeds.restoredPreferenceIdentity = nil
+    speeds.restartRestore()
+
+    return Fixture.requests.dropFirst(before).filter { ($0["Property"] as? String)?.contains("TargetRPM") == true }.count
+}
+
+check(restoredTargets() == 0, "A fan speed came back although startup restore is off")
+Fixture.defaults.set(true, forKey: "SaveFanLevel")
+check(restoredTargets() == 2 && speeds.fan1TargetRPM == 3300, "The saved fan speed was not restored")
+speeds.restoreAutomaticFans()
+speeds.drain()
+check(restoredTargets() == 0, "A fan speed came back after Auto")
+speeds.setFanTarget(rpm: 3300)
+speeds.drain()
+speeds.forgetTargets()
+check(restoredTargets() == 0, "A fan speed came back over a curve")
+var older = speeds.saved()
+older.record("Fan1TargetRPM", value: SavedControlValue(value: 4000, boolean: false, powerProfile: speeds.powerProfile))
+speeds.store(older)
+check(restoredTargets() == 0, "A target an older release never restored came back")
+Fixture.defaults.removeObject(forKey: "SaveFanLevel")
 
 // Reset clears only confirmed CPU edits; firmware rejection preserves recovery information.
 var resetPower = power

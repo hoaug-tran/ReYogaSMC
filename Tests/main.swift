@@ -912,16 +912,6 @@ func testPowerInputAndRGBEffects() {
     }
 
     require(ManualFanInput.rpm(0) == 0, "BIOS Auto draft changed")
-    require(
-        (1 ... 7).map { ManualFanInput.rpm(level: $0, minimum: 1650, maximum: 5250, step: 100) ?? 0 } ==
-            [1700, 2300, 2900, 3500, 4100, 4700, 5200],
-        "The shown minimum speed differs from the target the driver sets"
-    )
-    require(
-        ManualFanInput.rpm(level: 0, minimum: 1650, maximum: 5250, step: 100) == nil &&
-            ManualFanInput.rpm(level: 4, minimum: 0, maximum: 0, step: 0) == nil,
-        "A level without a target got a speed"
-    )
     require(PowerLimitInput.digits("a-65.5 W") == "655", "Numeric editor allowed non-digits")
     let wattRange = ["Min": 10, "Max": 70, "Step": 5]
     require(PowerLimitInput.isValid("65", range: wattRange), "Valid watt value rejected")
@@ -1300,12 +1290,12 @@ func testLocalization() {
             "English message fallback changed"
         )
         let sample = renderLocalizedMessage(
-            "%@: requested %@ RPM, measured %@. The minimum has not been reached.",
+            "%@: requested %@ RPM, measured %@. The fan has not reached that speed.",
             arguments: ["Quạt 1", "3200", "2900"],
             bundle: vietnamese
         )
         require(
-            sample.contains("3200") && sample.contains("2900") && sample.contains("Chưa đạt"),
+            sample.contains("3200") && sample.contains("2900") && sample.contains("chưa đạt"),
             "Localized telemetry message lost its runtime values"
         )
         let transport = renderLocalizedMessage(
@@ -1736,8 +1726,8 @@ func testControlValueLabels() {
 
     for key in ["Fan1TargetRPM", "Fan2TargetRPM"] {
         require(
-            controlValueLabel(key, target: 3200) == localizedMessage("%@ RPM minimum", "3200"),
-            "Fan target lost RPM minimum units"
+            controlValueLabel(key, target: 3200) == localizedMessage("%@ RPM", "3200"),
+            "Fan target lost its RPM unit"
         )
     }
 
@@ -1775,15 +1765,13 @@ func testCoolingSections() {
     func sections(
         _ states: [String: HardwareFeatureStatus.State],
         panel: Bool = false,
-        covers: Bool = false,
-        minimumActive: Bool = false
+        ready: Bool = false
     ) -> CoolingSections {
         CoolingSections(
             features: states.mapValues(status),
             ranges: ["CPUBoostPower": ["Min": 10, "Max": 88, "Step": 1]],
             hasCurvePanel: panel,
-            curveCoversFans: covers,
-            minimumActive: minimumActive
+            curvePanelReady: ready
         )
     }
 
@@ -1813,8 +1801,7 @@ func testCoolingSections() {
             features: unverified.features,
             ranges: unverified.powerRanges,
             hasCurvePanel: false,
-            curveCoversFans: false,
-            minimumActive: false
+            curvePanelReady: false
         ).lockedCurveReason == "Not verified",
         "The reason for an unverified curve was lost"
     )
@@ -1823,19 +1810,19 @@ func testCoolingSections() {
         "The curve panel and its locked card were both shown"
     )
     require(
-        !sections(targets, panel: true, covers: true).showsFanMinimum,
-        "The curve and the manual minimum were both offered for the same fans"
+        !sections(targets, panel: true, ready: true).showsFanTarget &&
+            sections(targets, panel: true, ready: true).showsFanCurve,
+        "The fan panel and a second manual speed were both offered for the same fans"
     )
     require(
-        sections(targets, panel: true, covers: true, minimumActive: true).showsFanMinimum &&
-            !sections(targets, panel: true, covers: true, minimumActive: true).showsFanCurve &&
-            sections(targets, panel: true, covers: true).showsFanCurve,
-        "An active minimum could not be returned to Auto"
+        sections(targets, panel: true).showsFanTarget && sections(targets, panel: true).showsFanCurve &&
+            sections(targets).showsFanTarget && !sections(targets).showsFanCurve,
+        "The manual speed was lost while the fan panel cannot drive the fans"
     )
     require(
-        sections(targets, panel: true).showsFanMinimum && sections(targets, panel: true).showsFanCurve &&
-            sections(targets).showsFanMinimum,
-        "The minimum was hidden although the curve cannot set every fan"
+        sections(["CustomFanCurve": .readWrite], panel: true, ready: true).showsFanCurve &&
+            !sections(["CustomFanCurve": .readWrite], panel: true, ready: true).showsFanTarget,
+        "Firmware without an RPM target was offered one"
     )
     require(
         sections(["CPUBoostPower": .readOnly]).lockedCPUReason == "read_only" &&

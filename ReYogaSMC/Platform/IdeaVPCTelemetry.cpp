@@ -623,7 +623,7 @@ void IdeaVPC::updateFeatureStatus() {
             wmio->getFanRange(fan, &wmiFanRanges[fan]);
         }
 
-        // A target the curve set is not a manual minimum.
+        // A target set by a level or the curve is not a manual one.
         if (fanCurveBackend == FanCurveBackend::otherModeTarget && fanCurveLevel[fan])
             wmiFanTargets[fan] = 0;
     }

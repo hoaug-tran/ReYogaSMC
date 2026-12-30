@@ -167,18 +167,17 @@ extension CPULimit {
 struct CoolingSections: Equatable {
     let showsFullSpeed: Bool
     let showsFanCurve: Bool
-    let showsFanMinimum: Bool
+    let showsFanTarget: Bool
     let cpuLimits: [CPULimit]
     let lockedCurveReason: String?
     let lockedCPUReason: String?
 
-    /// `curveCoversFans` means the curve can set every fan that also takes a manual minimum.
+    /// `curvePanelReady` means the fan panel can drive the fans, now or once authorized.
     init(
         features: [String: HardwareFeatureStatus],
         ranges: [String: [String: Int]],
         hasCurvePanel: Bool,
-        curveCoversFans: Bool,
-        minimumActive: Bool
+        curvePanelReady: Bool
     ) {
         func exists(_ key: String) -> Bool {
             features[key].map { $0.available || ($0.state != .unsupported && $0.state != .unknown) } ?? false
@@ -189,11 +188,10 @@ struct CoolingSections: Equatable {
         }
 
         showsFullSpeed = exists("FanFullSpeed")
-        // Both write the same firmware fan targets, and the curve panel has its own minimum speed. One set
-        // outside the panel is shown alone until it is returned, because firmware takes no curve before that.
-        let hasMinimum = exists("Fan1TargetRPM") || exists("Fan2TargetRPM")
-        showsFanMinimum = hasMinimum && (!curveCoversFans || minimumActive)
-        showsFanCurve = hasCurvePanel && !(showsFanMinimum && curveCoversFans)
+        // The fan panel sets the RPM target as its Manual mode. The target needs no fan authorization, so it
+        // gets its own section only while the panel cannot drive the fans.
+        showsFanTarget = (exists("Fan1TargetRPM") || exists("Fan2TargetRPM")) && !curvePanelReady
+        showsFanCurve = hasCurvePanel
         cpuLimits = CPULimit.displayed(features: features, ranges: ranges)
         lockedCurveReason = hasCurvePanel ? nil : lockedReason("CustomFanCurve")
         lockedCPUReason = cpuLimits.isEmpty
@@ -201,7 +199,7 @@ struct CoolingSections: Equatable {
     }
 
     var isEmpty: Bool {
-        !showsFullSpeed && !showsFanCurve && !showsFanMinimum && cpuLimits.isEmpty && lockedCurveReason == nil &&
+        !showsFullSpeed && !showsFanCurve && !showsFanTarget && cpuLimits.isEmpty && lockedCurveReason == nil &&
             lockedCPUReason == nil
     }
 }
@@ -288,7 +286,7 @@ func controlValueLabel(_ key: String, target: Int) -> String {
     case "CPUPowerReset":
         return "Restored"
     case "Fan1TargetRPM", "Fan2TargetRPM":
-        return localizedMessage("%@ RPM minimum", String(target))
+        return localizedMessage("%@ RPM", String(target))
     default:
         return target == 0 ? "Off" : "On"
     }

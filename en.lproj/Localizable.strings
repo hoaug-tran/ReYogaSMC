@@ -70,9 +70,9 @@
 "DEVICE_USB_AC_ONLY" = "AC power";
 "DEVICE_USB_AC_BATTERY" = "AC + battery";
 
-"COOLING_SECTION_MANUAL_FAN" = "Manual fan minimum";
+"COOLING_SECTION_MANUAL_FAN" = "Manual fan speed";
 "COOLING_SECTION_CPU_POWER" = "CPU limits";
-"COOLING_MANUAL_FAN_DESC" = "The fans never run slower than this speed. Firmware still speeds them up as the laptop gets hotter.";
+"COOLING_MANUAL_FAN_DESC" = "The speed the firmware is asked to run the fans at. BIOS Auto gives control back to it.";
 "COOLING_RETRY" = "Retry";
 "COOLING_RESTORE_AUTO" = "Restore auto";
 "COOLING_APPLY" = "Apply";
@@ -203,7 +203,6 @@
 /* App messages and canonical firmware reasons */
 "%@ RGB" = "%@ RGB";
 "%@ RPM" = "%@ RPM";
-"%@ RPM minimum" = "%@ RPM minimum";
 "%@ degrees Celsius" = "%@ degrees Celsius";
 "%@ h %@ min" = "%@ h %@ min";
 "%@ in degrees Celsius" = "%@ in degrees Celsius";
@@ -213,7 +212,7 @@
 "%@ revolutions per minute" = "%@ revolutions per minute";
 "%@: %@" = "%@: %@";
 "%@: application unavailable" = "%@: application unavailable";
-"%@: requested %@ RPM, measured %@. The minimum has not been reached." = "%@: requested %@ RPM, measured %@. The minimum has not been reached.";
+"%@: requested %@ RPM, measured %@. The fan has not reached that speed." = "%@: requested %@ RPM, measured %@. The fan has not reached that speed.";
 "%@: sent to controller" = "%@: sent to controller";
 "%@; factory-mode restoration also failed: %@" = "%@; factory-mode restoration also failed: %@";
 "-reysafe: ACPI, EC and WMI hardware access disabled" = "-reysafe: ACPI, EC and WMI hardware access disabled";
@@ -239,8 +238,8 @@
 "AppleSMC service is missing" = "AppleSMC service is missing";
 "AppleSMC service is unavailable" = "AppleSMC service is unavailable";
 "Applied colors and effects return when this app opens. Breathing and Spectrum run while it is open." = "Applied colors and effects return when this app opens. Breathing and Spectrum run while it is open.";
-"Applied minimum: %d RPM" = "Applied minimum: %d RPM";
-"Applied minimum: -" = "Applied minimum: -";
+"Applied speed: %d RPM" = "Applied speed: %d RPM";
+"Applied speed: -" = "Applied speed: -";
 "Approve ReYogaSMC in System Settings > Login Items." = "Approve ReYogaSMC in System Settings > Login Items.";
 "Automatic fan restoration failed; inspect firmware and restart" = "Automatic fan restoration failed; inspect firmware and restart";
 "Automatic update checks: %@" = "Automatic update checks: %@";
@@ -278,7 +277,6 @@
 "Cannot open the hardware driver (0x%08x). Check permissions and the driver log." = "Cannot open the hardware driver (0x%08x). Check permissions and the driver log.";
 "Caps Lock" = "Caps lock";
 "Change CPU limits?" = "Change CPU limits?";
-"Change fan minimum?" = "Change fan minimum?";
 "Charge Start" = "Charge start";
 "Charge Stop" = "Charge stop";
 "Charging" = "Charging";
@@ -330,9 +328,9 @@
 "Factory effects are selected with Fn+Space. The app releases RGB control." = "Factory effects are selected with Fn+Space. The app releases RGB control.";
 "Fan %@" = "Fan %@";
 "Fan 1" = "Fan 1";
-"Fan 1 Minimum" = "Fan 1 minimum";
+"Fan 1 Speed" = "Fan 1 speed";
 "Fan 2" = "Fan 2";
-"Fan 2 Minimum" = "Fan 2 minimum";
+"Fan 2 Speed" = "Fan 2 speed";
 "Fan full-speed getter failed or interface missing" = "Fan full-speed getter failed or interface missing";
 "Fan level is invalid; use Auto or a supported level" = "Fan level is invalid; use auto or a supported level";
 "Fan selector restoration failed; further fan access disabled" = "Fan selector restoration failed; further fan access disabled";
@@ -429,9 +427,7 @@
 "Machine type, BIOS family and DSDT OEM table matched" = "Machine type, BIOS family and DSDT OEM table matched";
 "Main fan level" = "Main fan level";
 "Manual Fan Control" = "Manual fan control";
-"Manual Fan Minimum" = "Manual fan minimum";
-"Manual fan minimums have not been validated for this firmware" = "Manual fan minimums have not been validated for this firmware";
-"Manual fan minimums have not been validated for this firmware." = "Manual fan minimums have not been validated for this firmware.";
+"Manual Fan Speed" = "Manual fan speed";
 "Manufacture date" = "Manufacture date";
 "Mapper active. Native firmware/media keys are unchanged." = "Mapper active. Native firmware/media keys are unchanged.";
 "Media keys" = "Media keys";
@@ -582,7 +578,7 @@
 "ThinkPad ACPI" = "ThinkPad ACPI";
 "ThinkPad fan access failed (0x%08x). Retry the driver connection." = "ThinkPad fan access failed (0x%08x). Retry the driver connection.";
 "This driver provider has no compatible control protocol." = "This driver provider has no compatible control protocol.";
-"This raises the minimum over the factory cooling curve; it does not set an unrestricted fixed speed. Higher minima increase fan noise and power use. Restore Auto returns control to the factory curve." = "This raises the minimum over the factory cooling curve; it does not set an unrestricted fixed speed. Higher minima increase fan noise and power use. Restore Auto returns control to the factory curve.";
+"The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter." = "The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter.";
 "Toggle failed" = "Toggle failed";
 "TouchPad Off" = "TouchPad off";
 "TouchPad On" = "TouchPad on";
@@ -1300,7 +1296,7 @@
 "Extreme" = "Extreme";
 "Inhibit Charge" = "Inhibit Charge";
 "Force Discharge" = "Force Discharge";
-"Applied minimum: Auto" = "Applied minimum: Auto";
+"Applied speed: Auto" = "Applied speed: Auto";
 "Inhibit charge not supported by firmware" = "Inhibit charge not supported by firmware";
 "Force discharge not supported by firmware" = "Force discharge not supported by firmware";
 "Firmware does not advertise writable WMI fan target for this fan" = "Firmware does not advertise writable WMI fan target for this fan";

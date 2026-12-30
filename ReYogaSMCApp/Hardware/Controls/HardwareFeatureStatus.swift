@@ -53,7 +53,7 @@ public struct HardwareFeatureStatus: Equatable {
         "BacklightTimeout": "Keyboard idle timeout", "PrivacyGuard": "PrivacyGuard",
         "YLogoStatus": "Logo Lighting", "PortLighting": "Port Lighting", "FanFullSpeed": "Full Speed",
         "FanControlMode": "Manual Fan Control",
-        "Fan1TargetRPM": "Fan 1 Minimum", "Fan2TargetRPM": "Fan 2 Minimum",
+        "Fan1TargetRPM": "Fan 1 Speed", "Fan2TargetRPM": "Fan 2 Speed",
         "CPUBoostPower": "CPU Boost Power Limit", "CPUSustainedPower": "CPU Sustained Power Limit",
         "CPUPeakPower": "CPU Peak Power Limit", "CPUCrossLoadPower": "CPU Cross-Load Power Limit",
         "APUsPPTPower": "APU Power Limit", "CPUTempLimit": "CPU Temperature Limit",

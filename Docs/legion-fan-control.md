@@ -7,7 +7,7 @@
 
 - Read-only fan and thermal telemetry: named ACPI EC fields (`FANS`, `FA2S`, `CPUT`, `GPUT`) scaled by the reviewed `rpm_scale`, the read-only named-field ACPI bridge v1 (`SSDT-ReYoga-readonly.template.dsl`, `0x52590101`), Game Zone WMI getters, or WMI Other Mode (`0x04030001` to `0x04030004`, `0x05040000`, `0x05050000`).
 - Firmware controls: Game Zone thermal profiles (`SmartFanMode`, including Custom `0xFF` and Extreme `0xE0` readback), Full Speed (`FanFullSpeed`, with the Other Mode `0x04020000` fallback), Other Mode manual fan target RPM, CPU power limits from `CapData01` or the legacy CPU method (`14AFD777`), the peak power, cross-load power, APU power and temperature limits firmware reports, and WMI lighting.
-- Custom Curve: the app sends levels 1 to 7 or Full Speed through the same watchdog protocol as ThinkPad. The driver turns each level into a minimum fan speed on one of the backends below.
+- Custom Curve: the app sends levels 1 to 7 or Full Speed through the same watchdog protocol as ThinkPad. The driver turns each level into a fan speed on one of the backends below.
 
 ThinkPad (`ThinkVPC`) fan control keeps its own HKEY/EC protocol.
 
@@ -19,6 +19,7 @@ The driver picks the first backend that passes its checks and reports it in Diag
 
 - Requires `CapData00` with `VALID`, `GET` and `SET`, and `FanTestData` bounds for the fan.
 - Level 1 is the firmware minimum; level 7 and Full Speed are the maximum, in 100 RPM steps.
+- **Manual** sends the target in RPM, within the bounds both fans share and in 100 RPM steps. Firmware reports it as a target, not a minimum.
 - One level drives both fans, each within its own bounds. Without a target for fan 2, that fan stays under firmware control.
 
 ### WMI fan table

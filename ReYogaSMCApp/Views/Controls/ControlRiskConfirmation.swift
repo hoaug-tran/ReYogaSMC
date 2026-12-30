@@ -3,13 +3,6 @@ import AppKit
 
 /// Presents confirmation for manual fan control before handing the action back to its owner.
 enum ControlRiskConfirmation {
-    static func fanMinimum() -> Bool {
-        confirm(
-            "Change fan minimum?",
-            message: "This raises the minimum over the factory cooling curve; it does not set an unrestricted fixed speed. Higher minima increase fan noise and power use. Restore Auto returns control to the factory curve."
-        )
-    }
-
     static func cpuLimits() -> Bool {
         confirm(
             "Change CPU limits?",

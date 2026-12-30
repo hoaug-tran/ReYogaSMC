@@ -78,7 +78,7 @@ class AppSafetyTests(unittest.TestCase):
     def test_fan_index_is_checked_before_label_access(self):
         body = (
             read('ReYogaSMCApp/Hardware/HardwareManager.swift')
-            .split('public func setFanMinimum(', 1)[1]
+            .split('public func setFanTarget(', 1)[1]
             .split('public func resetPowerLimits', 1)[0]
         )
         self.assertLess(body.index('fanLabels.indices.contains(fan)'), body.index('fanLabels[fan]'))

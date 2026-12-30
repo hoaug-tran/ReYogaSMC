@@ -65,7 +65,7 @@ On Legion Game Zone WMI firmware:
 - A limit that makes the laptop power off must not come back at every boot. Before a kept limit is written, the app flushes a marker with the current boot session (`kern.bootsessionuuid`) to `~/Library/Application Support/ReYogaSMC/ActiveCPULimits`, and it applies nothing if that fails. Sleep, a normal quit and **Reset changes** followed by another profile remove the marker. A marker from an earlier boot turns **Keep limits** off, and Tuning says why. A kernel panic or a forced power-off looks the same and also turns it off.
 - Shared cooling loops, offline dGPUs, and EC policies vary by model and BIOS; an offline GPU sensor never changes thermal policy or unlocks writes.
 
-Manual fan levels and Custom Curve use WMI Other Mode fan targets, the WMI fan table (`Fan_Set_Table`) or, on Legion Gen 6, the EC fan table, in that order. Levels only raise the firmware's own table, every write is read back, and firmware control returns when the app stops renewing the curve, on sleep, on quit and on unload.
+Manual fan levels and Custom Curve use WMI Other Mode fan targets, the WMI fan table (`Fan_Set_Table`) or, on Legion Gen 6, the EC fan table, in that order. On the two tables, levels only raise what the firmware already has. Every write is read back, and firmware control returns when the app stops renewing the curve, on sleep, on quit and on unload.
 
 > [!WARNING]
 > The Legion Gen 6 EC fan table is verified only on the Legion 7 16ACHg6 (`GKCN`); other Gen 6 models need `-reyecfan`. It also requires the profile's `ERAX` region in the DSDT and an unlocked, plausible firmware table. See [Legion fan control contracts](legion-fan-control.md).

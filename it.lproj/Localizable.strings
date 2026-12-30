@@ -70,9 +70,9 @@
 "DEVICE_USB_AC_ONLY" = "Alimentazione CA";
 "DEVICE_USB_AC_BATTERY" = "CA + batteria";
 
-"COOLING_SECTION_MANUAL_FAN" = "Velocità minima manuale ventola";
+"COOLING_SECTION_MANUAL_FAN" = "Velocità manuale ventole";
 "COOLING_SECTION_CPU_POWER" = "Limiti CPU";
-"COOLING_MANUAL_FAN_DESC" = "Le ventole non girano mai più lentamente di questa velocità. Il firmware continua ad accelerarle quando il portatile si scalda.";
+"COOLING_MANUAL_FAN_DESC" = "La velocità richiesta al firmware per le ventole. BIOS automatico gli restituisce il controllo.";
 "COOLING_RETRY" = "Riprova";
 "COOLING_RESTORE_AUTO" = "Ripristina automatico";
 "COOLING_APPLY" = "Applica";
@@ -203,7 +203,6 @@
 /* App messages and canonical firmware reasons */
 "%@ RGB" = "%@ RGB";
 "%@ RPM" = "%@ RPM";
-"%@ RPM minimum" = "Minimo %@ RPM";
 "%@ degrees Celsius" = "%@ gradi Celsius";
 "%@ h %@ min" = "%@ h %@ min";
 "%@ in degrees Celsius" = "%@ in gradi Celsius";
@@ -213,7 +212,7 @@
 "%@ revolutions per minute" = "%@ giri al minuto";
 "%@: %@" = "%@: %@";
 "%@: application unavailable" = "%@: applicazione non disponibile";
-"%@: requested %@ RPM, measured %@. The minimum has not been reached." = "%@: richiesti %@ RPM, misurati %@. Il valore minimo non è stato raggiunto.";
+"%@: requested %@ RPM, measured %@. The fan has not reached that speed." = "%@: richiesti %@ RPM, misurati %@. La ventola non ha raggiunto questa velocità.";
 "%@: sent to controller" = "%@: inviato al controller";
 "%@; factory-mode restoration also failed: %@" = "%@; anche il ripristino della modalità predefinita non è riuscito: %@";
 "-reysafe: ACPI, EC and WMI hardware access disabled" = "-reysafe: accesso hardware ACPI, EC e WMI disabilitato";
@@ -239,8 +238,8 @@
 "AppleSMC service is missing" = "Servizio AppleSMC mancante";
 "AppleSMC service is unavailable" = "Servizio AppleSMC non disponibile";
 "Applied colors and effects return when this app opens. Breathing and Spectrum run while it is open." = "I colori e gli effetti applicati tornano attivi all'apertura di questa app. Respiro e Spettro sono attivi mentre l'app è aperta.";
-"Applied minimum: %d RPM" = "Minimo applicato: %d RPM";
-"Applied minimum: -" = "Minimo applicato: -";
+"Applied speed: %d RPM" = "Velocità applicata: %d RPM";
+"Applied speed: -" = "Velocità applicata: -";
 "Approve ReYogaSMC in System Settings > Login Items." = "Approva ReYogaSMC in Impostazioni di Sistema > Elementi login.";
 "Automatic fan restoration failed; inspect firmware and restart" = "Ripristino automatico ventole non riuscito; verifica il firmware e riavvia";
 "Automatic update checks: %@" = "Controllo automatico aggiornamenti: %@";
@@ -278,7 +277,6 @@
 "Cannot open the hardware driver (0x%08x). Check permissions and the driver log." = "Impossibile aprire il driver hardware (0x%08x). Controlla i permessi e il registro del driver.";
 "Caps Lock" = "Blocco maiuscole";
 "Change CPU limits?" = "Modificare i limiti della CPU?";
-"Change fan minimum?" = "Modificare la velocità minima della ventola?";
 "Charge Start" = "Avvio ricarica";
 "Charge Stop" = "Arresto ricarica";
 "Charging" = "In carica";
@@ -330,9 +328,9 @@
 "Factory effects are selected with Fn+Space. The app releases RGB control." = "Gli effetti predefiniti si selezionano con Fn+Spazio. L'app rilascia il controllo RGB.";
 "Fan %@" = "Ventola %@";
 "Fan 1" = "Ventola 1";
-"Fan 1 Minimum" = "Minimo ventola 1";
+"Fan 1 Speed" = "Velocità ventola 1";
 "Fan 2" = "Ventola 2";
-"Fan 2 Minimum" = "Minimo ventola 2";
+"Fan 2 Speed" = "Velocità ventola 2";
 "Fan full-speed getter failed or interface missing" = "Lettura velocità massima ventola non riuscita o interfaccia mancante";
 "Fan level is invalid; use Auto or a supported level" = "Livello ventola non valido; usa Automatico o un livello supportato";
 "Fan selector restoration failed; further fan access disabled" = "Ripristino selettore ventola non riuscito; ulteriore accesso alle ventole disabilitato";
@@ -429,9 +427,7 @@
 "Machine type, BIOS family and DSDT OEM table matched" = "Tipo macchina, famiglia BIOS e tabella OEM DSDT corrispondenti";
 "Main fan level" = "Livello ventola principale";
 "Manual Fan Control" = "Controllo manuale ventole";
-"Manual Fan Minimum" = "Minimo manuale ventola";
-"Manual fan minimums have not been validated for this firmware" = "I valori minimi manuali delle ventole non sono stati validati per questo firmware";
-"Manual fan minimums have not been validated for this firmware." = "I valori minimi manuali delle ventole non sono stati validati per questo firmware.";
+"Manual Fan Speed" = "Velocità manuale ventole";
 "Manufacture date" = "Data di produzione";
 "Mapper active. Native firmware/media keys are unchanged." = "Mappatura attiva. I tasti nativi firmware/multimediali restano invariati.";
 "Media keys" = "Tasti multimediali";
@@ -582,7 +578,7 @@
 "ThinkPad ACPI" = "ThinkPad ACPI";
 "ThinkPad fan access failed (0x%08x). Retry the driver connection." = "Accesso alle ventole ThinkPad non riuscito (0x%08x). Riprova la connessione al driver.";
 "This driver provider has no compatible control protocol." = "Questo provider driver non dispone di un protocollo di controllo compatibile.";
-"This raises the minimum over the factory cooling curve; it does not set an unrestricted fixed speed. Higher minima increase fan noise and power use. Restore Auto returns control to the factory curve." = "Questo aumenta il minimo rispetto alla curva di raffreddamento predefinita; non imposta una velocità fissa illimitata. Valori minimi più alti aumentano la rumorosità delle ventole e il consumo energetico. Ripristina automatico riporta il controllo alla curva predefinita.";
+"The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter." = "Le ventole non girano mai più lentamente di questo livello. Il firmware continua ad accelerarle quando il portatile si scalda.";
 "Toggle failed" = "Commutazione non riuscita";
 "TouchPad Off" = "Trackpad disattivato";
 "TouchPad On" = "Trackpad attivato";
@@ -1289,7 +1285,7 @@
 "Extreme" = "Estremo";
 "Inhibit Charge" = "Inibisci ricarica";
 "Force Discharge" = "Forza scaricamento";
-"Applied minimum: Auto" = "Minimo applicato: Automatico";
+"Applied speed: Auto" = "Velocità applicata: Automatica";
 "Inhibit charge not supported by firmware" = "Inibizione ricarica non supportata dal firmware";
 "Force discharge not supported by firmware" = "Scaricamento forzato non supportato dal firmware";
 "Firmware does not advertise writable WMI fan target for this fan" = "Il firmware non dichiara un obiettivo ventola WMI scrivibile per questa ventola";

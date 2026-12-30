@@ -11,7 +11,9 @@
 ### Changed
 
 - Rename the Cooling page to Tuning.
-- Replace Manual and the separate fan minimum with **Minimum speed** in the fan mode picker on IdeaPad, Legion and LOQ.
+- Rename Manual to **Minimum speed** on models that use a fan table.
+- Merge the manual fan RPM into Manual in the fan mode picker on models that use WMI Other Mode.
+- Include the manual fan RPM in **Restore fan mode at startup**.
 - Remove Full Speed from the fan mode picker on IdeaPad, Legion and LOQ. The Full Speed switch stays.
 - Hide controls the firmware does not have, and show the ones it keeps locked with the reason.
 - Rewrite the fan curve and CPU limit messages in plain words.
@@ -19,7 +21,7 @@
 ### Fixed
 
 - Fix fan levels and Custom Curve driving only fan 1 on models that use WMI Other Mode.
-- Fix a running Custom Curve reported as a manual fan minimum on models that use WMI Other Mode.
+- Fix a running Custom Curve reported as a manual fan speed on models that use WMI Other Mode.
 - Fix the reason Custom Fan Curve is unavailable missing from Diagnostics.
 - Fix the CPU limits help, which said limits set in Custom stay after sleep, quitting the app or restarting.
 - Fix the broken border of the CPU limit fields.

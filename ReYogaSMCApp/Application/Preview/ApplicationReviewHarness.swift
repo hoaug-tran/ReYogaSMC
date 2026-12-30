@@ -162,14 +162,14 @@
                         localizedMessage(
                             "%@: %@",
                             localizedMessage("Fan 1"),
-                            localizedMessage("%@ RPM minimum", "3200")
+                            localizedMessage("%@ RPM", "3200")
                         ),
                         AppTheme.fanSymbol
                     ),
                     (
                         "fan-error",
                         localizedMessage(
-                            "%@: requested %@ RPM, measured %@. The minimum has not been reached.",
+                            "%@: requested %@ RPM, measured %@. The fan has not reached that speed.",
                             localizedMessage("Fan 1"),
                             "3200",
                             "2900"
@@ -263,11 +263,11 @@
                 jobs.append { done in
                     let alert = NSAlert()
                     alert.alertStyle = .warning
-                    alert.messageText = localizedMessage("Change fan minimum?")
+                    alert.messageText = localizedMessage("Override automatic cooling?")
                     alert
                         .informativeText =
                         localizedMessage(
-                            "This raises the minimum over the factory cooling curve; it does not set an unrestricted fixed speed. Higher minima increase fan noise and power use. Restore Auto returns control to the factory curve."
+                            "Manual fan levels and custom curves can reduce cooling and cause overheating or shutdown. Keep temperature monitoring active. Auto returns control to firmware; failed recovery is reported and blocks further curve writes."
                         )
                     alert.addButton(withTitle: localizedMessage("Continue"))
                     alert.addButton(withTitle: localizedMessage("Cancel"))
@@ -291,7 +291,7 @@
 
                             if let data = bitmap.representation(using: .png, properties: [:]) {
                                 try? data
-                                    .write(to: directory.appendingPathComponent("confirm-fan-minimum-\(theme).png"))
+                                    .write(to: directory.appendingPathComponent("confirm-manual-fan-\(theme).png"))
                             }
                         }
                     }

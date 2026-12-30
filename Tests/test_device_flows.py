@@ -62,7 +62,12 @@ class DeviceFlowTests(unittest.TestCase):
             'public func setAlwaysOnUSBState(',
             'public func selectBattery(',
             'public func setPowerLimit(',
-            'public func setFanMinimum(',
+            'func setFanTarget(rpm: Int)',
+            'public func setFanTarget(',
+            'func setFansAutomatic(',
+            'private func forgetFanTargets(',
+            'func performThinkFanCommand(',
+            'public func restoreAutomaticFans(',
             'public func setDetailedLogging(',
         )
         methods = '\n'.join(function(manager, signature) for signature in signatures)

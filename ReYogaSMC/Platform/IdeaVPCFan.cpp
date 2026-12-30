@@ -1080,10 +1080,6 @@ IOReturn IdeaVPC::accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3
     if (request != ReYogaControl::kThinkFanQueryRPM) {
         const bool automatic = ReYogaControl::isThinkFanAutoLevel(request);
 
-        // Manual RPM targets and the curve share firmware fan control; one owner at a time.
-        if (!automatic && wmiFanRestoreMask)
-            return kIOReturnBusy;
-
         const bool rowTable = ReYogaControl::validThinkFanCurveRowTable(request);
 
         // Row tables follow the EC's own temperature points, which only the EC table backend has.
@@ -1092,6 +1088,10 @@ IOReturn IdeaVPC::accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3
 
         if (!automatic && !rowTable && !LegionFan::validLevel(request))
             return kIOReturnNotPermitted;
+
+        // A level and a manual RPM target both set the fans, so a level starts only once the targets are back in Auto.
+        if (!automatic && !restoreFanTargets())
+            return kIOReturnBusy;
         UInt8 level = automatic ? 0 : static_cast<UInt8>(request);
         ecRowTable = rowTable;
 
@@ -1306,9 +1306,12 @@ IOReturn IdeaVPC::readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control) {
 
 void IdeaVPC::restorePlatformFans() {
     restoreFanCurve();
+    restoreFanTargets();
+}
 
+bool IdeaVPC::restoreFanTargets() {
     if (!wmiFanRestoreMask)
-        return;
+        return true;
 
     for (UInt32 fan = 0; fan < 2; ++fan) {
         const UInt8 mask = static_cast<UInt8>(1U << fan);
@@ -1330,4 +1333,6 @@ void IdeaVPC::restorePlatformFans() {
 
     wmiFanManualModified = wmiFanRestoreMask != 0;
     setProperty("FanControlMode", static_cast<UInt32>(wmiFanManualModified ? 1 : 0), 32);
+
+    return !wmiFanManualModified;
 }

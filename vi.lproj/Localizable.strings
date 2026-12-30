@@ -72,9 +72,9 @@
 "DEVICE_USB_AC_ONLY" = "Chỉ dùng nguồn AC";
 "DEVICE_USB_AC_BATTERY" = "Nguồn AC và pin";
 
-"COOLING_SECTION_MANUAL_FAN" = "Tốc độ quạt tối thiểu";
+"COOLING_SECTION_MANUAL_FAN" = "Tốc độ quạt thủ công";
 "COOLING_SECTION_CPU_POWER" = "Giới hạn CPU";
-"COOLING_MANUAL_FAN_DESC" = "Quạt không quay chậm hơn tốc độ này. Firmware vẫn tăng tốc quạt khi máy nóng hơn.";
+"COOLING_MANUAL_FAN_DESC" = "Tốc độ yêu cầu firmware chạy quạt. BIOS tự động trả quyền điều khiển lại cho firmware.";
 "COOLING_RETRY" = "Thử lại";
 "COOLING_RESTORE_AUTO" = "Chuyển về tự động";
 "COOLING_APPLY" = "Áp dụng";
@@ -205,7 +205,6 @@
 /* App messages and canonical firmware reasons */
 "%@ RGB" = "RGB %@";
 "%@ RPM" = "%@ RPM";
-"%@ RPM minimum" = "Tối thiểu %@ RPM";
 "%@ degrees Celsius" = "%@ độ C";
 "%@ h %@ min" = "%@ giờ %@ phút";
 "%@ in degrees Celsius" = "%@ tính bằng độ C";
@@ -215,7 +214,7 @@
 "%@ revolutions per minute" = "%@ vòng mỗi phút";
 "%@: %@" = "%@: %@";
 "%@: application unavailable" = "%@: ứng dụng không khả dụng";
-"%@: requested %@ RPM, measured %@. The minimum has not been reached." = "%@: yêu cầu %@ RPM, đo được %@. Chưa đạt tốc độ tối thiểu.";
+"%@: requested %@ RPM, measured %@. The fan has not reached that speed." = "%@: yêu cầu %@ RPM, đo được %@. Quạt chưa đạt tốc độ đó.";
 "%@: sent to controller" = "%@: đã gửi đến bộ điều khiển";
 "%@; factory-mode restoration also failed: %@" = "%@; khôi phục chế độ mặc định cũng thất bại: %@";
 "-reysafe: ACPI, EC and WMI hardware access disabled" = "-reysafe: đã tắt truy cập phần cứng ACPI, EC và WMI";
@@ -241,8 +240,8 @@
 "AppleSMC service is missing" = "Không tìm thấy dịch vụ AppleSMC";
 "AppleSMC service is unavailable" = "Dịch vụ AppleSMC không khả dụng";
 "Applied colors and effects return when this app opens. Breathing and Spectrum run while it is open." = "Màu và hiệu ứng đã áp dụng sẽ được khôi phục khi mở ứng dụng. Hiệu ứng nhịp thở và quang phổ chạy khi ứng dụng đang mở.";
-"Applied minimum: %d RPM" = "Mức tối thiểu đã áp dụng: %d RPM";
-"Applied minimum: -" = "Mức tối thiểu đã áp dụng: -";
+"Applied speed: %d RPM" = "Tốc độ đang áp dụng: %d RPM";
+"Applied speed: -" = "Tốc độ đang áp dụng: -";
 "Approve ReYogaSMC in System Settings > Login Items." = "Cho phép ReYogaSMC trong Cài đặt hệ thống > Mục đăng nhập.";
 "Automatic fan restoration failed; inspect firmware and restart" = "Khôi phục quạt tự động thất bại; hãy kiểm tra firmware và khởi động lại";
 "Automatic update checks: %@" = "Tự kiểm tra cập nhật: %@";
@@ -280,7 +279,6 @@
 "Cannot open the hardware driver (0x%08x). Check permissions and the driver log." = "Không mở được driver phần cứng (0x%08x). Kiểm tra quyền truy cập và nhật ký driver.";
 "Caps Lock" = "Caps Lock";
 "Change CPU limits?" = "Đổi giới hạn CPU?";
-"Change fan minimum?" = "Đổi tốc độ quạt tối thiểu?";
 "Charge Start" = "Bắt đầu sạc";
 "Charge Stop" = "Dừng sạc";
 "Charging" = "Đang sạc";
@@ -332,9 +330,9 @@
 "Factory effects are selected with Fn+Space. The app releases RGB control." = "Chọn hiệu ứng mặc định bằng Fn+Space. Ứng dụng sẽ nhả quyền điều khiển RGB.";
 "Fan %@" = "Quạt %@";
 "Fan 1" = "Quạt 1";
-"Fan 1 Minimum" = "Mức tối thiểu quạt 1";
+"Fan 1 Speed" = "Tốc độ quạt 1";
 "Fan 2" = "Quạt 2";
-"Fan 2 Minimum" = "Mức tối thiểu quạt 2";
+"Fan 2 Speed" = "Tốc độ quạt 2";
 "Fan full-speed getter failed or interface missing" = "Không đọc được chế độ quạt tối đa hoặc thiếu giao diện";
 "Fan level is invalid; use Auto or a supported level" = "Mức quạt không hợp lệ; chọn Tự động hoặc mức được hỗ trợ";
 "Fan selector restoration failed; further fan access disabled" = "Không khôi phục được thanh ghi chọn quạt; đã tắt truy cập quạt tiếp theo";
@@ -431,9 +429,7 @@
 "Machine type, BIOS family and DSDT OEM table matched" = "Mã dòng máy, họ BIOS và bảng OEM DSDT khớp";
 "Main fan level" = "Mức quạt chính";
 "Manual Fan Control" = "Điều khiển quạt thủ công";
-"Manual Fan Minimum" = "Điều khiển quạt";
-"Manual fan minimums have not been validated for this firmware" = "Chưa xác minh mức quạt tối thiểu cho firmware này";
-"Manual fan minimums have not been validated for this firmware." = "Chưa xác minh mức quạt tối thiểu cho firmware này.";
+"Manual Fan Speed" = "Tốc độ quạt thủ công";
 "Manufacture date" = "Ngày sản xuất";
 "Mapper active. Native firmware/media keys are unchanged." = "Bộ ánh xạ đang hoạt động. Các phím firmware/đa phương tiện gốc được giữ nguyên.";
 "Media keys" = "Phím đa phương tiện";
@@ -584,7 +580,7 @@
 "ThinkPad ACPI" = "ACPI ThinkPad";
 "ThinkPad fan access failed (0x%08x). Retry the driver connection." = "Truy cập quạt ThinkPad thất bại (0x%08x). Thử kết nối lại driver.";
 "This driver provider has no compatible control protocol." = "Driver này không có giao thức điều khiển tương thích.";
-"This raises the minimum over the factory cooling curve; it does not set an unrestricted fixed speed. Higher minima increase fan noise and power use. Restore Auto returns control to the factory curve." = "Thao tác này tăng mức tối thiểu trên đường cong làm mát mặc định, không đặt tốc độ cố định tùy ý. Mức cao hơn tăng tiếng quạt và điện năng. Khôi phục Tự động trả quyền điều khiển về đường cong mặc định.";
+"The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter." = "Quạt không quay chậm hơn mức này. Firmware vẫn tăng tốc quạt khi máy nóng hơn.";
 "Toggle failed" = "Bật/tắt thất bại";
 "TouchPad Off" = "Tắt touchpad";
 "TouchPad On" = "Bật touchpad";
@@ -1302,7 +1298,7 @@
 "Extreme" = "Tối đa";
 "Inhibit Charge" = "Tạm ngưng sạc";
 "Force Discharge" = "Buộc xả pin";
-"Applied minimum: Auto" = "Tối thiểu đang áp dụng: Tự động";
+"Applied speed: Auto" = "Tốc độ đang áp dụng: Tự động";
 "Inhibit charge not supported by firmware" = "Firmware không hỗ trợ tạm ngưng sạc";
 "Force discharge not supported by firmware" = "Firmware không hỗ trợ buộc xả pin";
 "Firmware does not advertise writable WMI fan target for this fan" = "Firmware không cung cấp mục tiêu RPM WMI ghi được cho quạt này";

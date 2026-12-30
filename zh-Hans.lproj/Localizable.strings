@@ -62,9 +62,9 @@
 "DEVICE_ALWAYS_ON_USB" = "关机 USB 供电";
 "DEVICE_USB_AC_ONLY" = "交流电源";
 "DEVICE_USB_AC_BATTERY" = "交流电源与电池";
-"COOLING_SECTION_MANUAL_FAN" = "手动风扇最低转速";
+"COOLING_SECTION_MANUAL_FAN" = "手动风扇转速";
 "COOLING_SECTION_CPU_POWER" = "CPU 限制";
-"COOLING_MANUAL_FAN_DESC" = "风扇转速不会低于此值。笔记本温度升高时，固件仍会提高转速。";
+"COOLING_MANUAL_FAN_DESC" = "请求固件运行风扇的转速。BIOS 自动会将控制权交还固件。";
 "COOLING_RETRY" = "重试";
 "COOLING_RESTORE_AUTO" = "恢复自动模式";
 "COOLING_APPLY" = "应用";
@@ -185,7 +185,6 @@
 "POWER_KEEP_LIMITS" = "保留限制";
 "%@ RGB" = "%@ RGB";
 "%@ RPM" = "%@ RPM";
-"%@ RPM minimum" = "最低 %@ RPM";
 "%@ degrees Celsius" = "%@ 摄氏度";
 "%@ h %@ min" = "%@ 小时 %@ 分钟";
 "%@ in degrees Celsius" = "%@ 摄氏度";
@@ -195,7 +194,7 @@
 "%@ revolutions per minute" = "每分钟 %@ 转";
 "%@: %@" = "%@：%@";
 "%@: application unavailable" = "%@：应用不可用";
-"%@: requested %@ RPM, measured %@. The minimum has not been reached." = "%@：请求 %@ RPM，实测 %@。尚未达到最低转速。";
+"%@: requested %@ RPM, measured %@. The fan has not reached that speed." = "%@：请求 %@ RPM，实测 %@。风扇尚未达到该转速。";
 "%@: sent to controller" = "%@：已发送到控制器";
 "%@; factory-mode restoration also failed: %@" = "%@；恢复出厂模式也失败：%@";
 "-reysafe: ACPI, EC and WMI hardware access disabled" = "-reysafe：已禁用 ACPI、EC 和 WMI 硬件访问";
@@ -221,8 +220,8 @@
 "AppleSMC service is missing" = "缺少 AppleSMC 服务";
 "AppleSMC service is unavailable" = "AppleSMC 服务不可用";
 "Applied colors and effects return when this app opens. Breathing and Spectrum run while it is open." = "重新打开应用时会恢复已应用的颜色和效果。呼吸与光谱效果仅在应用运行时生效。";
-"Applied minimum: %d RPM" = "已应用的最低转速：%d RPM";
-"Applied minimum: -" = "已应用的最低转速：-";
+"Applied speed: %d RPM" = "已应用的转速：%d RPM";
+"Applied speed: -" = "已应用的转速：-";
 "Approve ReYogaSMC in System Settings > Login Items." = "请在系统设置 > 登录项中批准 ReYogaSMC。";
 "Automatic fan restoration failed; inspect firmware and restart" = "恢复自动风扇模式失败，请检查固件并重启";
 "Automatic update checks: %@" = "自动检查更新：%@";
@@ -260,7 +259,6 @@
 "Cannot open the hardware driver (0x%08x). Check permissions and the driver log." = "无法打开硬件驱动（0x%08x）。请检查权限和驱动日志。";
 "Caps Lock" = "大写锁定";
 "Change CPU limits?" = "更改 CPU 限制？";
-"Change fan minimum?" = "更改风扇最低转速？";
 "Charge Start" = "开始充电";
 "Charge Stop" = "停止充电";
 "Charging" = "正在充电";
@@ -312,9 +310,9 @@
 "Factory effects are selected with Fn+Space. The app releases RGB control." = "通过 Fn+Space 选择出厂效果。应用将释放 RGB 控制权。";
 "Fan %@" = "风扇 %@";
 "Fan 1" = "风扇 1";
-"Fan 1 Minimum" = "风扇 1 最低转速";
+"Fan 1 Speed" = "风扇 1 转速";
 "Fan 2" = "风扇 2";
-"Fan 2 Minimum" = "风扇 2 最低转速";
+"Fan 2 Speed" = "风扇 2 转速";
 "Fan full-speed getter failed or interface missing" = "读取风扇全速状态失败或接口缺失";
 "Fan level is invalid; use Auto or a supported level" = "风扇档位无效，请使用自动模式或受支持的档位";
 "Fan selector restoration failed; further fan access disabled" = "恢复风扇选择器失败，已禁用后续风扇访问";
@@ -411,9 +409,7 @@
 "Machine type, BIOS family and DSDT OEM table matched" = "机器类型、BIOS 系列和 DSDT OEM 表匹配";
 "Main fan level" = "主风扇档位";
 "Manual Fan Control" = "手动风扇控制";
-"Manual Fan Minimum" = "手动风扇最低转速";
-"Manual fan minimums have not been validated for this firmware" = "尚未验证此固件的手动风扇最低转速";
-"Manual fan minimums have not been validated for this firmware." = "尚未验证此固件的手动风扇最低转速。";
+"Manual Fan Speed" = "手动风扇转速";
 "Manufacture date" = "生产日期";
 "Mapper active. Native firmware/media keys are unchanged." = "映射已启用。原生固件键与媒体键保持不变。";
 "Media keys" = "媒体键";
@@ -564,7 +560,7 @@
 "ThinkPad ACPI" = "ThinkPad ACPI";
 "ThinkPad fan access failed (0x%08x). Retry the driver connection." = "ThinkPad 风扇访问失败（0x%08x）。请重新连接驱动。";
 "This driver provider has no compatible control protocol." = "此驱动提供方没有兼容的控制协议。";
-"This raises the minimum over the factory cooling curve; it does not set an unrestricted fixed speed. Higher minima increase fan noise and power use. Restore Auto returns control to the factory curve." = "此设置将最低转速提高到出厂散热曲线之上，并非设置不受限制的固定转速。更高的最低转速会增加风扇噪声和功耗。恢复自动模式会将控制权交回出厂曲线。";
+"The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter." = "风扇转速不会低于此档位。笔记本温度升高时，固件仍会提高转速。";
 "Toggle failed" = "切换失败";
 "TouchPad Off" = "触控板关闭";
 "TouchPad On" = "触控板开启";
@@ -1239,7 +1235,7 @@
 "Extreme" = "极速";
 "Inhibit Charge" = "禁止充电";
 "Force Discharge" = "强制放电";
-"Applied minimum: Auto" = "当前最低转速：自动";
+"Applied speed: Auto" = "已应用的转速：自动";
 "Inhibit charge not supported by firmware" = "固件不支持禁止充电";
 "Force discharge not supported by firmware" = "固件不支持强制放电";
 "Firmware does not advertise writable WMI fan target for this fan" = "固件未提供此风扇的可写 WMI 目标转速";
