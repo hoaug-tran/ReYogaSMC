@@ -196,3 +196,16 @@ class FirmwareProfilesTests(unittest.TestCase):
         extra["fan_full_speed"]["verified"] = True
         with self.assertRaisesRegex(ValueError, "fan_full_speed"):
             generator.render([extra])
+
+    def test_generator_rejects_unbacked_cpu_limit_writes(self):
+        with self.assertRaisesRegex(ValueError, "cpu_limit_writes"):
+            generator._validate_cpu_limit_writes(
+                "fake-profile",
+                {"verified_writes": True, "sources": ["https://example.com/not-a-hardware-result"]},
+            )
+        with self.assertRaisesRegex(ValueError, "cpu_limit_writes"):
+            generator._validate_cpu_limit_writes("fake-profile", {"verified_writes": "yes", "sources": ["x"]})
+        generator._validate_cpu_limit_writes(
+            "fake-profile",
+            {"verified_writes": False, "sources": ["https://example.com/ref"]},
+        )

@@ -38,8 +38,6 @@ static constexpr uint32_t kCPUMethodGetAPUsPPT = 12;
 static constexpr uint32_t kCPUMethodGetCrossLoad = 16;
 static constexpr uint32_t kCPUMethodSetCrossLoad = 17;
 
-static constexpr uint32_t kCustomThermalMode = 0xFF;
-
 static constexpr Descriptor kDescriptors[kCount] = {
     {"CPUPeakPower", kCPUMethodGetPeak, kCPUMethodSetPeak},
     {"CPUTempLimit", kCPUMethodGetTempLimit, kCPUMethodSetTempLimit},

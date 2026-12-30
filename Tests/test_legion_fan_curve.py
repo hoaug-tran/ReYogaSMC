@@ -498,8 +498,8 @@ struct IdeaWMIGameZone {
         // Transport/readback failure may happen after firmware accepted the write.
         return !cpuLimitWriteFails;
     }
-    bool getCPULimitDiagnostic(UInt32 methodId, UInt32 out[5], bool *hasDefault = nullptr, OSData **rawOut = nullptr,
-                               LegionCustomLimits::ReadStatus *status = nullptr) {
+    bool getCPULimit(UInt32 methodId, UInt32 out[5], bool *hasDefault = nullptr, OSData **rawOut = nullptr,
+                     LegionCustomLimits::ReadStatus *status = nullptr) {
         ++diagQueries;
         if (rawOut) *rawOut = nullptr;
         if (diagTransientError) {
@@ -713,15 +713,22 @@ public:
     const ReYogaNativeProfile *nativeProfile{nullptr};
     bool safeMode{false};
     bool legionBridge{true};
-    static constexpr unsigned kBaseCPULimitCount = 2;
-    static constexpr unsigned kCPULimitCount = kBaseCPULimitCount + LegionCustomLimits::kCount;
+    static constexpr unsigned kBasePowerLimitCount = 2;
+    static constexpr unsigned kPowerLimitCount = kBasePowerLimitCount + LegionCustomLimits::kCount;
     bool powerLimitsSaved{false};
     bool powerLimitsUseNative{false};
     bool powerLimitsGlobal{false};
-    bool powerLimitModified[kCPULimitCount]{};
-    bool powerLimitUsesWMIO[kBaseCPULimitCount]{false, false};
+    bool powerLimitModified[kPowerLimitCount]{};
+    bool powerLimitUsesWMIO[kBasePowerLimitCount]{false, false};
     UInt32 powerLimitsProfile{0};
-    UInt32 originalPowerLimits[kCPULimitCount]{};
+    UInt32 originalPowerLimits[kPowerLimitCount]{};
+    bool hasModifiedPowerLimit(unsigned first, unsigned end) const {
+        for (unsigned i = first; i < end; ++i) {
+            if (powerLimitModified[i])
+                return true;
+        }
+        return false;
+    }
     bool cpuLimitDiagValid{false};
     bool cpuLimitDiagHasTransientError{false};
     UInt32 cpuLimitDiagMode{0};

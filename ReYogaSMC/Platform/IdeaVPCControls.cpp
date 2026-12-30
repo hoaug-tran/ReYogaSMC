@@ -479,7 +479,7 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         if (!wmig->getThermalMode(&currentProfile))
             return kIOReturnIOError;
 
-        if (currentProfile != LegionCustomLimits::kCustomThermalMode)
+        if (currentProfile != kGameZoneThermalModeCustom)
             return kIOReturnNotReady;
 
         if (powerLimitsSaved && (powerLimitsGlobal || currentProfile != powerLimitsProfile))
@@ -488,13 +488,13 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         const auto &desc = LegionCustomLimits::kDescriptors[cpuLimitIdx];
         UInt32 range[5] = {};
 
-        if (!wmig->getCPULimitDiagnostic(desc.getMethod, range))
+        if (!wmig->getCPULimit(desc.getMethod, range))
             return kIOReturnUnsupported;
 
         if (!LegionCustomLimits::isValidTarget(target, range))
             return kIOReturnBadArgument;
 
-        const unsigned slot = kBaseCPULimitCount + static_cast<unsigned>(cpuLimitIdx);
+        const unsigned slot = kBasePowerLimitCount + static_cast<unsigned>(cpuLimitIdx);
 
         if (!powerLimitModified[slot]) {
             if (!LegionCustomLimits::isValidTarget(range[0], range))
@@ -524,7 +524,7 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         if (number == nullptr || (!wmig && !wmio))
             return kIOReturnBadArgument;
         unsigned index = !strcmp(key, "CPUSustainedPower") ? 1 : 0;
-        const bool basePowerLimitsSaved = powerLimitModified[0] || powerLimitModified[1];
+        const bool basePowerLimitsSaved = hasModifiedPowerLimit(0, kBasePowerLimitCount);
 
         if (nativePowerLimitMask[index] || (basePowerLimitsSaved && powerLimitsUseNative)) {
             UInt32 activeThermalMode = 0;
@@ -692,7 +692,7 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         auto currentFullFan = getProperty(fullFanPrompt);
         const bool keepFullFan = currentFullFan == kOSBooleanTrue;
         UInt32 currentProfile = 0;
-        const bool basePowerLimitsSaved = powerLimitModified[0] || powerLimitModified[1];
+        const bool basePowerLimitsSaved = hasModifiedPowerLimit(0, kBasePowerLimitCount);
         const bool queryThermalMode = !basePowerLimitsSaved || powerLimitsUseNative;
 
         if (powerLimitsSaved && !powerLimitsGlobal && wmig &&
@@ -1069,14 +1069,8 @@ void IdeaVPC::controlRequest(OSDictionary *request) {
 bool IdeaVPC::restorePowerLimits() {
     if (!powerLimitsSaved)
         return true;
-    bool baseModified = false;
-
-    for (unsigned i = 0; i < kBaseCPULimitCount; ++i)
-        baseModified = baseModified || powerLimitModified[i];
-    bool customModified = false;
-
-    for (unsigned i = kBaseCPULimitCount; i < kCPULimitCount; ++i)
-        customModified = customModified || powerLimitModified[i];
+    const bool baseModified = hasModifiedPowerLimit(0, kBasePowerLimitCount);
+    const bool customModified = hasModifiedPowerLimit(kBasePowerLimitCount, kPowerLimitCount);
     UInt32 profile = 0;
 
     if (baseModified && powerLimitsUseNative) {
@@ -1093,7 +1087,7 @@ bool IdeaVPC::restorePowerLimits() {
         return false;
     }
 
-    for (unsigned i = 0; i < kBaseCPULimitCount; ++i) {
+    for (unsigned i = 0; i < kBasePowerLimitCount; ++i) {
         if (!powerLimitModified[i])
             continue;
         bool confirmed = false;
@@ -1124,7 +1118,7 @@ bool IdeaVPC::restorePowerLimits() {
 
     if (customModified) {
         for (unsigned i = 0; i < LegionCustomLimits::kCount; ++i) {
-            const unsigned slot = kBaseCPULimitCount + i;
+            const unsigned slot = kBasePowerLimitCount + i;
 
             if (!powerLimitModified[slot])
                 continue;
@@ -1142,14 +1136,8 @@ bool IdeaVPC::restorePowerLimits() {
         cpuLimitDiagValid = false;
     }
 
-    bool anyBaseRemaining = false;
-
-    for (unsigned i = 0; i < kBaseCPULimitCount; ++i)
-        anyBaseRemaining = anyBaseRemaining || powerLimitModified[i];
-    bool anyCustomRemaining = false;
-
-    for (unsigned i = kBaseCPULimitCount; i < kCPULimitCount; ++i)
-        anyCustomRemaining = anyCustomRemaining || powerLimitModified[i];
+    const bool anyBaseRemaining = hasModifiedPowerLimit(0, kBasePowerLimitCount);
+    const bool anyCustomRemaining = hasModifiedPowerLimit(kBasePowerLimitCount, kPowerLimitCount);
     powerLimitsSaved = anyBaseRemaining || anyCustomRemaining;
 
     if (!anyBaseRemaining) {

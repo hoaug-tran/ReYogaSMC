@@ -82,12 +82,35 @@ int main() {
     put_le32(legacy20 + 16, 65);
     assert(!parseBuffer(legacy20, sizeof(legacy20), out, &hasDefault));
 
-    // 8. Descriptor table holds strictly the 4 requested CPU getters
+    // 8. Descriptor table holds strictly the 4 requested CPU getters and marks APUsPPTPower read-only
     assert(kCount == 4);
-    assert(strcmp(kDescriptors[0].key, "CPUPeakPower") == 0 && kDescriptors[0].getMethod == 8);
-    assert(strcmp(kDescriptors[1].key, "CPUTempLimit") == 0 && kDescriptors[1].getMethod == 10);
-    assert(strcmp(kDescriptors[2].key, "APUsPPTPower") == 0 && kDescriptors[2].getMethod == 12);
-    assert(strcmp(kDescriptors[3].key, "CPUCrossLoadPower") == 0 && kDescriptors[3].getMethod == 16);
+    assert(strcmp(kDescriptors[0].key, "CPUPeakPower") == 0 && kDescriptors[0].getMethod == 8 &&
+           kDescriptors[0].setMethod == 9);
+    assert(strcmp(kDescriptors[1].key, "CPUTempLimit") == 0 && kDescriptors[1].getMethod == 10 &&
+           kDescriptors[1].setMethod == 11);
+    assert(strcmp(kDescriptors[2].key, "APUsPPTPower") == 0 && kDescriptors[2].getMethod == 12 &&
+           kDescriptors[2].setMethod == 0);
+    assert(strcmp(kDescriptors[3].key, "CPUCrossLoadPower") == 0 && kDescriptors[3].getMethod == 16 &&
+           kDescriptors[3].setMethod == 17);
+    assert(cpuLimitIndexForKey("CPUPeakPower") == 0);
+    assert(cpuLimitIndexForKey("CPUTempLimit") == 1);
+    assert(cpuLimitIndexForKey("APUsPPTPower") == -1);
+    assert(cpuLimitIndexForKey("CPUCrossLoadPower") == 3);
+    assert(cpuLimitIndexForKey("GPUPPABPower") == -1);
+    assert(cpuLimitIndexForKey(nullptr) == -1);
+
+    // 9. Target range and step validation
+    const uint32_t peakRange[5] = {90, 1, 35, 95, 65};
+    assert(isValidTarget(35, peakRange));
+    assert(isValidTarget(95, peakRange));
+    assert(!isValidTarget(34, peakRange));
+    assert(!isValidTarget(96, peakRange));
+    const uint32_t steppedRange[5] = {50, 5, 20, 80, 50};
+    assert(isValidTarget(25, steppedRange));
+    assert(!isValidTarget(23, steppedRange));
+    const uint32_t badStep[5] = {50, 0, 20, 80, 50};
+    assert(!isValidTarget(50, badStep));
+    assert(!isValidTarget(50, nullptr));
 
     puts("PASS");
     return 0;

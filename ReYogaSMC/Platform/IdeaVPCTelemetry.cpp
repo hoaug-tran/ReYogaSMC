@@ -677,7 +677,7 @@ void IdeaVPC::updateFeatureStatus() {
     }
 
     auto ranges = OSDictionary::withCapacity(2);
-    bool powerSupported[2] = {false, false};
+    bool powerSupported[kBasePowerLimitCount] = {false, false};
     nativePowerLimitActive = false;
     nativePowerLimitMask[0] = false;
     nativePowerLimitMask[1] = false;
@@ -685,7 +685,7 @@ void IdeaVPC::updateFeatureStatus() {
     auto activePowerProfile = OSDynamicCast(OSNumber, getProperty(smartFanPrompt));
     UInt32 activeThermalMode = 0;
     // Profile 0 denotes global CapData01 attributes saved before Game Zone discovery.
-    const bool basePowerLimitsSaved = powerLimitModified[0] || powerLimitModified[1];
+    const bool basePowerLimitsSaved = hasModifiedPowerLimit(0, kBasePowerLimitCount);
     const bool globalPowerLimits = basePowerLimitsSaved && powerLimitsUseNative && powerLimitsGlobal;
     const bool thermalModeKnown = globalPowerLimits || !wmig || wmig->getThermalMode(&activeThermalMode);
     const bool legacyProfileMatches =
@@ -713,7 +713,7 @@ void IdeaVPC::updateFeatureStatus() {
     // CapData01 describes its own writability, so it is preferred over the legacy CPU method,
     // whose getters also initialize firmware SystemMemory fields. A saved journal stays bound
     // to the transport that modified it until the limits are restored.
-    for (unsigned i = 0; i < 2; ++i) {
+    for (unsigned i = 0; i < kBasePowerLimitCount; ++i) {
         const bool legacyBound = basePowerLimitsSaved && !powerLimitsUseNative;
         const bool nativeBound = basePowerLimitsSaved && powerLimitsUseNative && powerLimitModified[i];
         UInt32 nativeRange[4] = {};
@@ -798,7 +798,7 @@ void IdeaVPC::updateFeatureStatus() {
                 bool hasDefault = false;
                 OSData *raw = nullptr;
                 LegionCustomLimits::ReadStatus status = LegionCustomLimits::ReadStatus::unsupported;
-                const bool ok = wmig->getCPULimitDiagnostic(desc.getMethod, values, &hasDefault, &raw, &status);
+                const bool ok = wmig->getCPULimit(desc.getMethod, values, &hasDefault, &raw, &status);
 
                 if (!ok && status == LegionCustomLimits::ReadStatus::transientError)
                     anyTransient = true;
@@ -866,10 +866,8 @@ void IdeaVPC::updateFeatureStatus() {
     bool cpuLimitSupported[LegionCustomLimits::kCount]{};
     {
         const bool cpuWritesVerified = nativeProfile && nativeProfile->cpuLimitWritesVerified;
-        const bool inCustomMode =
-            thermalModeKnown && activeThermalMode == LegionCustomLimits::kCustomThermalMode;
-        const bool cpuProfileMatches =
-            !powerLimitsSaved || (!powerLimitsGlobal && thermalModeKnown && activeThermalMode == powerLimitsProfile);
+        const bool inCustomMode = thermalModeKnown && activeThermalMode == kGameZoneThermalModeCustom;
+        const bool cpuProfileMatches = nativeProfileMatches && !powerLimitsGlobal;
         auto cachedDiag = OSDynamicCast(OSDictionary, getProperty("CPUPowerLimitDiagnostics"));
 
         for (unsigned i = 0; i < LegionCustomLimits::kCount; ++i) {
@@ -879,32 +877,21 @@ void IdeaVPC::updateFeatureStatus() {
             const bool ok = statusStr && statusStr->isEqualTo("ok");
             const bool transient = statusStr && statusStr->isEqualTo("temporarily_unavailable");
 
-            if (desc.setMethod == 0) {
-                if (ok) {
-                    add(desc.key, false, "Read-only diagnostic; limit not supported for writes", "WMI CPU",
-                        ReYogaControl::CapabilityState::readOnly);
-                } else {
+            if (desc.setMethod == 0 || !ok) {
+                if (!ok)
                     removeProperty(desc.key);
 
-                    if (transient)
-                        add(desc.key, false, "CPU limit temporarily unavailable", "WMI CPU",
-                            ReYogaControl::CapabilityState::temporarilyUnavailable);
-                    else
-                        add(desc.key, false, "Read-only diagnostic; limit not supported for writes", "WMI CPU",
-                            ReYogaControl::CapabilityState::unsupported);
-                }
-                continue;
-            }
-
-            if (!ok) {
-                removeProperty(desc.key);
-
-                if (transient)
+                if (desc.setMethod == 0 && ok)
+                    add(desc.key, false, "Read-only diagnostic; limit not supported for writes", "WMI CPU",
+                        ReYogaControl::CapabilityState::readOnly);
+                else if (transient)
                     add(desc.key, false, "CPU limit temporarily unavailable", "WMI CPU",
                         ReYogaControl::CapabilityState::temporarilyUnavailable);
                 else
-                    add(desc.key, false, "Limit not reported by this firmware", "WMI CPU",
-                        ReYogaControl::CapabilityState::unsupported);
+                    add(desc.key, false,
+                        desc.setMethod == 0 ? "Read-only diagnostic; limit not supported for writes"
+                                            : "Limit not reported by this firmware",
+                        "WMI CPU", ReYogaControl::CapabilityState::unsupported);
                 continue;
             }
 
@@ -945,7 +932,7 @@ void IdeaVPC::updateFeatureStatus() {
     bool customCPULimitsSupported = true;
 
     for (unsigned i = 0; i < LegionCustomLimits::kCount; ++i) {
-        if (powerLimitModified[kBaseCPULimitCount + i]) {
+        if (powerLimitModified[kBasePowerLimitCount + i]) {
             customCPULimitsSaved = true;
 
             if (!cpuLimitSupported[i])

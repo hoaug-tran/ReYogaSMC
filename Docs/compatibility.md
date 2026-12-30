@@ -134,10 +134,10 @@ Diagnostic exports (tracked in issue #29) report the following `LENOVO_CPU_METHO
 
 DSDT details stay in issue #29.
 
-Verified write tests on `82RD` (`JUCN68WW`) using the unified `powerLimitsSaved` / `restorePowerLimits()` journal (all 5 checks passed):
+Write tests on `82RD` (`JUCN68WW`), all passed:
 
-- **Min, max, step, and out-of-range:** `CPUPeakPower` (`35`, `95`, `94`; `34` and `96` rejected as `invalid_request`), `CPUTempLimit` (`85`, `100`, `91`; `84` and `101` rejected), `CPUCrossLoadPower` (`15`, `55`, `54`; `14` and `56` rejected), and `APUsPPTPower` rejected as `unsupported`.
-- **Single-limit edit + reset:** Changing only `CPUTempLimit` (`90 → 95`) set `CPUPowerModified = true`, `CPUPowerPendingProfile = 255`, and enabled `CPUPowerReset`, which restored `90` and cleared the journal.
-- **Mode change (app and hardware `Fn+Q`):** Switching from Custom (`0xFF`) to Balanced (`2`) from the app restored the modified limit before switching. Hardware `Fn+Q` switched firmware to Balanced (`2`) without resetting `CGTB` (`95`); the driver retained `CPUPowerPendingProfile = 255`, rejected switching to Performance (`3`) with `not_ready`, and automatically restored `90` upon returning to Custom (`0xFF`).
-- **AC ↔ battery:** Unplugging AC dropped `ACAdapterFullPower` to `0`, auto-switched to Quiet (`1`), and restored `CPUTempLimit` to `90`. On battery, switching back to Custom (`0xFF`) reported identical ranges, accepted writes, and restored cleanly; reconnecting AC preserved `SmartFanMode = 255` and the active edit/journal.
-- **Sleep/wake and shutdown:** Sleeping with `CPUTempLimit = 95` restored `90` and cleared the journal on wake; shutting down with `CPUPeakPower = 75` restored `90` with `CPUPowerModified = false` on the next boot.
+- Min, max, step, and out-of-range values work for `CPUPeakPower`, `CPUTempLimit`, and `CPUCrossLoadPower`; `APUsPPTPower` stays read-only/unsupported.
+- Changing one limit enables reset and restores the previous value.
+- Switching out of Custom from the app restores modified limits; switching with `Fn+Q` restores them after returning to Custom.
+- Unplugging AC switches to Quiet and restores modified limits; Custom writes also work and restore on battery.
+- Sleep/wake and shutdown restore modified limits to their previous values.
