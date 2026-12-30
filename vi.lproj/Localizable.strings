@@ -1353,6 +1353,9 @@
 "This adapter is below full power, so firmware may run Performance and Custom as Balanced." = "Bộ tiếp hợp nguồn này chưa đủ công suất, nên firmware có thể chạy Hiệu năng và Tuỳ chỉnh như Cân bằng.";
 "Fan ramp" = "Độ tăng tốc quạt";
 "Fan Ramp" = "Độ tăng tốc quạt";
+"Minimum Fan Speed" = "Tốc độ quạt tối thiểu";
+"Most Legion firmware applies fan levels and curves only in the Custom power profile." = "Phần lớn firmware Legion chỉ chạy mức quạt và đường cong trong chế độ nguồn Tuỳ chỉnh.";
+"Firmware has no fan table to raise" = "Firmware không có bảng quạt để nâng mức";
 "Firmware" = "Firmware";
 "Gradual" = "Êm";
 "More gradual" = "Êm hơn";

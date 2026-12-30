@@ -1351,6 +1351,9 @@
 "This adapter is below full power, so firmware may run Performance and Custom as Balanced." = "This adapter is below full power, so firmware may run Performance and Custom as Balanced.";
 "Fan ramp" = "Fan ramp";
 "Fan Ramp" = "Fan Ramp";
+"Minimum Fan Speed" = "Minimum fan speed";
+"Most Legion firmware applies fan levels and curves only in the Custom power profile." = "Most Legion firmware applies fan levels and curves only in the Custom power profile.";
+"Firmware has no fan table to raise" = "Firmware has no fan table to raise";
 "Firmware" = "Firmware";
 "Gradual" = "Gradual";
 "More gradual" = "More gradual";

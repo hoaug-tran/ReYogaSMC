@@ -367,6 +367,12 @@ private:
         ecTable
     };
     FanCurveBackend fanCurveBackend{FanCurveBackend::none};
+    // Set where firmware takes RPM targets and has a fan table: the curve sets targets, and a level on its
+    // own raises the table as a minimum. Active while that level holds the table or its restore is pending.
+    bool fanMinimumSupported{false};
+    bool fanMinimumActive{false};
+    /* Interface the running level uses: the fan table for a minimum, otherwise the selected backend. */
+    FanCurveBackend runningFanBackend() const;
 
     /* Status label published in FeatureStatus and logs; none maps to "Unavailable". */
     static const char *fanCurveBackendName(FanCurveBackend backend);
@@ -390,6 +396,19 @@ private:
     LegionFan::LevelTable fanTableBase{};
     LegionFan::LevelTable fanTableWritten{};
     bool fanTableModified{false};
+    /* Reads the firmware fan table with Fan_Get_Table, or from its EC fields where firmware has only the setter. */
+    bool readFanTable(LegionFan::LevelTable &table);
+    /* Writes the firmware fan table and confirms it with a read. */
+    bool writeFanTable(const LegionFan::LevelTable &table);
+    // Telemetry samples between a thermal mode change and the rewrite, 2 s at the 500 ms period: the EC
+    // handles the change about 1 s later.
+    static constexpr UInt8 kFanTableRewriteSamples = 4;
+    UInt32 fanTableMode{0};
+    UInt8 fanTableRewriteSamples{0};
+    /* Writes a held level again after a thermal mode change. A Legion 7 16IRX9 runs the mode's own table
+     * on return to Custom although the written one still reads back (LenovoLegionLinux issue #625).
+     */
+    void rewriteFanTableAfterModeChange(UInt32 mode);
     // Owned mapping of the profile's EC RAM window; the map retains its descriptor.
     IOMemoryMap *ecFanMap{nullptr};
     volatile UInt8 *ecFanWindow{nullptr};
@@ -544,8 +563,8 @@ private:
      */
     bool fanCurveReturned() const;
 
-    /* Gate-only fan request: RPM query, Auto, or a curve level. */
-    IOReturn accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3]);
+    /* Gate-only fan request: RPM query, Auto, a level on its own, or a level of the running curve. */
+    IOReturn accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3], bool fromCurve = false);
 
     /* Watchdog action: restore firmware control for fans whose lease expired, retry a pending
      * restore and step a pinned EC table; skipped while firmware is asleep.

@@ -204,6 +204,21 @@ struct CoolingSections: Equatable {
     }
 }
 
+/// Fan modes of the picker. Manual holds the speed; Minimum only raises the firmware's fan table.
+enum FanMode: Hashable {
+    case automatic, manual, minimum, curve, fullSpeed
+
+    /// ThinkPad levels hold the fan and include Full Speed. On IdeaVPC, Manual needs an RPM target and Minimum
+    /// a fan table, and firmware with both offers both.
+    static func offered(thinkPad: Bool, takesTarget: Bool, levelsAreMinimum: Bool) -> [FanMode] {
+        guard !thinkPad else {
+            return [.automatic, .manual, .curve, .fullSpeed]
+        }
+
+        return [.automatic] + (takesTarget ? [.manual] : []) + (levelsAreMinimum ? [.minimum] : []) + [.curve]
+    }
+}
+
 func powerDraftStorageKey(
     _ controlKey: String,
     titleKey: LocalizedKey,

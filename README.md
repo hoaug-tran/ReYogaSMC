@@ -48,7 +48,7 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 - A power profile to switch to when the adapter is connected or removed. On Legion firmware that runs Performance and Custom as Balanced on battery, those two stay locked until the adapter is back.
 - AI Engine in Balanced on Legion and LOQ firmware that reports it. Firmware turns it off on every profile change; the app turns it back on when Balanced runs again.
 - ThinkPad manual fan levels, Full Speed and an editable fan curve backed by a kernel watchdog.
-- Legion and LOQ fan control through Lenovo WMI or, on Legion Gen 6, the EC fan table: manual levels 1 to 7, a Custom Curve per power profile, fan ramp and Full Speed, within the limits the firmware reports.
+- Legion and LOQ fan control through Lenovo WMI or, on Legion Gen 6, the EC fan table: a manual RPM, a minimum speed, a Custom Curve per power profile, fan ramp and Full Speed, within the limits the firmware reports.
 - CPU boost and sustained power limits on Lenovo models that publish them, plus peak power, cross-load power, APU power and temperature limits in the Custom profile where firmware reports them. **Keep limits** applies them again after sleep, a restart or a profile change, and turns itself off if the laptop loses power while they are active.
 
 **Battery**
@@ -116,7 +116,7 @@ IdeaPads without an ACPI brightness-key event can poll the VPC event register wi
 | Power profiles | Quiet, Balanced, Performance, Custom; Extreme as read-only readback | Game Zone WMI; Custom on Smart Fan version 4 or later |
 | AI Engine | Turned back on each time Balanced runs | `GetLearningProfileCount` reports two or more sub-modes |
 | Adapter | Profile switch when the adapter is connected or removed; Performance and Custom locked on battery where firmware runs them as Balanced | `IsACFitForOC` and `GetPowerChargeMode` |
-| Fans | RPM, manual levels 1 to 7, Custom Curve per power profile, fan ramp, Full Speed | WMI Other Mode fan targets, the WMI fan table or, on Legion Gen 6, the EC fan table |
+| Fans | RPM, manual RPM, minimum speed, Custom Curve per power profile, fan ramp, Full Speed | WMI Other Mode fan targets, the WMI fan table or, on Legion Gen 6, the EC fan table |
 | CPU power | Boost (`SPPT`) and sustained (`SPL`) limits per power profile | `CapData01` or `LENOVO_CPU_METHOD` with valid ranges |
 | Extended CPU limits | Peak power, cross-load power, APU power and temperature limits in Custom | `LENOVO_CPU_METHOD` or `CapData01` with valid ranges |
 | Battery | Conservation mode, rapid charge, Always-On USB | Standard IdeaPad ACPI methods |

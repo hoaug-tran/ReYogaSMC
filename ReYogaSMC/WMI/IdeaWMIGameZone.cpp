@@ -144,11 +144,7 @@ bool IdeaWMIGameZone::setFanTable(const LegionFan::LevelTable &table) {
     input->release();
     OSSafeReleaseNULL(result);
 
-    if (ret != kIOReturnSuccess)
-        return false;
-    LegionFan::LevelTable readback{};
-
-    return getFanTable(readback) && LegionFan::sameLevelTable(readback, table);
+    return ret == kIOReturnSuccess;
 }
 
 bool IdeaWMIGameZone::getSensorTemperature(UInt32 sensorId, UInt32 *result) {

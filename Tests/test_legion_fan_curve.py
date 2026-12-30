@@ -57,8 +57,8 @@ class IdeaVPCFanCurveStaticTests(unittest.TestCase):
         self.assertIn('!nativeProfile->ecFanCurveVerified', select)
         self.assertIn('PE_parse_boot_argn("-reyecfan"', select)
         self.assertLess(select.index('ecFanCurveVerified'), select.index('mapECFanWindow('))
-        self.assertLess(select.index('supportsFanTarget(0)'), select.index('getFanTable(table)'))
-        self.assertLess(select.index('getFanTable(table)'), select.index('mapECFanWindow('))
+        self.assertLess(select.index('supportsFanTarget(0)'), select.index('readFanTable(table)'))
+        self.assertLess(select.index('readFanTable(table)'), select.index('mapECFanWindow('))
         mapping = function(fan_src, 'bool IdeaVPC::mapECFanWindow(')
         self.assertIn('declaresSystemMemoryRegion(', mapping)
         self.assertIn('"ERAX", nativeProfile->ecRAMBase', mapping)
@@ -267,6 +267,10 @@ class IdeaVPCFanCurveCompiledTests(unittest.TestCase):
                 function(production, 'void IdeaVPC::publishFanCurveTable('),
                 function(production, 'void IdeaVPC::recordFirmwareTable('),
                 function(production, 'void IdeaVPC::captureFirmwareTable('),
+                function(production, 'IdeaVPC::FanCurveBackend IdeaVPC::runningFanBackend('),
+                function(production, 'bool IdeaVPC::readFanTable('),
+                function(production, 'bool IdeaVPC::writeFanTable('),
+                function(production, 'void IdeaVPC::rewriteFanTableAfterModeChange('),
                 function(production, 'bool IdeaVPC::commitFanCurve('),
                 function(production, 'bool IdeaVPC::syncCurveFullSpeed('),
                 function(production, 'bool IdeaVPC::commitFanCurveTable('),
@@ -387,6 +391,7 @@ static const char *overDrivePrompt = "DisplayOverDrive";
 static const char *aiEnginePrompt = "AIEngine";
 // GAME_ZONE_CONSTANTS
 static const char *fanRampPrompt = "FanCurveRamp";
+static const char *fanMinimumPrompt = "FanMinimumLevel";
 static const char *touchpadLockPrompt = "TouchpadLock";
 static const char *yLogoPrompt = "YLogoStatus";
 static const char *portLightingPrompt = "PortLighting";
@@ -479,12 +484,14 @@ struct MockACPI {
     UInt32 ryf0{2400};
     UInt32 ryf1{2600};
     UInt32 fansRaw{31};
+    const LegionFan::LevelTable *tableFields{nullptr};
     bool hasRYF{true};
     IOReturn evaluateInteger(const char *name, UInt32 *out) {
         if (!out) return kIOReturnBadArgument;
         if (hasRYF && !strcmp(name, "RYF0")) { *out = ryf0; return kIOReturnSuccess; }
         if (hasRYF && !strcmp(name, "RYF1")) { *out = ryf1; return kIOReturnSuccess; }
         if (!strcmp(name, "FANS")) { *out = fansRaw; return kIOReturnSuccess; }
+        if (tableFields && !strncmp(name, "F9F", 3)) { *out = tableFields->level[name[3] - '0']; return kIOReturnSuccess; }
         return kIOReturnUnsupported;
     }
 };
@@ -535,12 +542,13 @@ struct IdeaWMIGameZone {
         return true;
     }
     bool tablePresent{false};
+    bool tableSetOnly{false};
     bool tableWriteFails{false};
     bool tableIgnoresWrites{false};
     unsigned tableWrites{0};
     LegionFan::LevelTable fanTable{{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}};
     bool getFanTable(LegionFan::LevelTable &table) {
-        if (!tablePresent) return false;
+        if (!tablePresent || tableSetOnly) return false;
         table = fanTable;
         return true;
     }
@@ -548,7 +556,7 @@ struct IdeaWMIGameZone {
         ++tableWrites;
         if (!tablePresent || tableWriteFails) return false;
         if (!tableIgnoresWrites) fanTable = table;
-        return LegionFan::sameLevelTable(fanTable, table);
+        return true;
     }
     bool legacyPresent[2]{false, false};
     UInt32 fanCount{2};
@@ -755,6 +763,15 @@ public:
     bool wmiFanUsesWMIO[2]{false, false};
     enum class FanCurveBackend : UInt8 { none, otherModeTarget, firmwareTable, ecTable };
     FanCurveBackend fanCurveBackend{FanCurveBackend::none};
+    bool fanMinimumSupported{false};
+    bool fanMinimumActive{false};
+    FanCurveBackend runningFanBackend() const;
+    static constexpr UInt8 kFanTableRewriteSamples = 4;
+    UInt32 fanTableMode{0};
+    UInt8 fanTableRewriteSamples{0};
+    bool readFanTable(LegionFan::LevelTable &table);
+    bool writeFanTable(const LegionFan::LevelTable &table);
+    void rewriteFanTableAfterModeChange(UInt32 mode);
     IOTimerEventSource watchdog;
     IOTimerEventSource *fanCurveWatchdog{&watchdog};
     bool fanCurveWatchdogArmed{false};
@@ -885,7 +902,7 @@ public:
     bool restoreFanCurve();
     bool superviseFanCurve();
     void expireFanCurve(OSObject *owner, IOTimerEventSource *timer);
-    IOReturn accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3]);
+    IOReturn accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3], bool fromCurve = false);
     IOReturn readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control);
     void restorePlatformFans();
     bool restoreFanTargets();
@@ -1024,7 +1041,7 @@ int main() {
 
     // Firmware fan table: levels only raise the base table and Auto writes the base back.
     IdeaVPC firmware;
-    firmware.mockWMI.tablePresent = true;
+    firmware.mockWMI.hasFanMethod = firmware.mockWMI.tablePresent = true;
     firmware.fanCurveBackend = IdeaVPC::FanCurveBackend::firmwareTable;
     const LegionFan::LevelTable factoryTable{{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}};
     assert(firmware.accessFanCurveGated(1, 4, out) == kIOReturnUnsupported);
@@ -1054,6 +1071,62 @@ int main() {
     assert(firmware.accessFanCurveGated(0, 4, out) == kIOReturnIOError && firmware.mockWMI.tableWrites == writesBefore);
     firmware.restorePlatformFans();
     assert(!firmware.fanCurveRestorePending && LegionFan::sameLevelTable(firmware.mockWMI.fanTable, reloaded));
+
+    // Gen 7 firmware (82RD) has Fan_Set_Table without the getter; the table reads back from its EC fields,
+    // which stay empty until the first write.
+    IdeaVPC setOnly;
+    LegionFan::LevelTable probe{};
+    setOnly.mockWMI.hasFanMethod = setOnly.mockWMI.tablePresent = setOnly.mockWMI.tableSetOnly = true;
+    assert(!setOnly.readFanTable(probe));
+    setOnly.mockEC.tableFields = &setOnly.mockWMI.fanTable;
+    setOnly.mockWMI.fanTable = {};
+    assert(setOnly.readFanTable(probe) && LegionFan::sameLevelTable(probe, factoryTable));
+    setOnly.mockWMI.fanTable = {{1, 2, 3, 4, 5, 6, 7, 8, 9, 11}};
+    assert(!setOnly.readFanTable(probe));
+    setOnly.mockWMI.fanTable = {};
+    setOnly.fanCurveBackend = IdeaVPC::FanCurveBackend::firmwareTable;
+    assert(setOnly.accessFanCurveGated(0, 4, out) == kIOReturnSuccess && out[2] == 4);
+    const LegionFan::LevelTable raised{{6, 6, 6, 6, 6, 6, 7, 8, 9, 10}};
+    assert(LegionFan::sameLevelTable(setOnly.mockWMI.fanTable, raised));
+    // A held level is written once more after a thermal mode change, when the EC has handled it.
+    setOnly.fanTableMode = kGameZoneThermalModeBalanced;
+    const unsigned held = setOnly.mockWMI.tableWrites;
+    for (unsigned i = 0; i < 4; ++i)
+        setOnly.rewriteFanTableAfterModeChange(kGameZoneThermalModeCustom);
+    assert(setOnly.mockWMI.tableWrites == held);
+    for (unsigned i = 0; i < 8; ++i)
+        setOnly.rewriteFanTableAfterModeChange(kGameZoneThermalModeCustom);
+    assert(setOnly.mockWMI.tableWrites == held + 1 && LegionFan::sameLevelTable(setOnly.mockWMI.fanTable, raised));
+    assert(setOnly.accessFanCurveGated(0, 0x80, out) == kIOReturnSuccess && setOnly.fanCurveReturned());
+    assert(LegionFan::sameLevelTable(setOnly.mockWMI.fanTable, factoryTable));
+    const unsigned idle = setOnly.mockWMI.tableWrites;
+    for (unsigned i = 0; i < 8; ++i)
+        setOnly.rewriteFanTableAfterModeChange(kGameZoneThermalModeQuiet);
+    assert(setOnly.mockWMI.tableWrites == idle);
+
+    // Gen 10 firmware takes RPM targets and has a fan table: a level on its own is a minimum in the table,
+    // the curve and Manual set targets, and one ends before the next starts.
+    IdeaVPC both;
+    both.mockWMI.hasFanMethod = both.mockWMI.tablePresent = both.fanMinimumSupported = true;
+    both.mockWMI.fanTargetSupported[0] = both.mockWMI.fanTargetSupported[1] = true;
+    both.fanCurveBackend = IdeaVPC::FanCurveBackend::otherModeTarget;
+    assert(both.setControl("Fan1TargetRPM", &validRPM) == kIOReturnSuccess && both.mockWMI.fanTarget[0] == 2400);
+    assert(both.accessFanCurveGated(0, 4, out) == kIOReturnSuccess && out[2] == 4);
+    assert(both.mockWMI.fanTarget[0] == 0 && both.mockWMI.fanTarget[1] == 0);
+    assert(both.fanMinimumActive && LegionFan::sameLevelTable(both.mockWMI.fanTable, raised));
+    assert(both.setControl("Fan1TargetRPM", &validRPM) == kIOReturnBusy && both.mockWMI.fanTarget[0] == 0);
+    assert(both.accessFanCurveGated(0, 4, out, true) == kIOReturnSuccess && both.mockWMI.fanTarget[0] == 3400);
+    assert(!both.fanMinimumActive && LegionFan::sameLevelTable(both.mockWMI.fanTable, factoryTable));
+    assert(both.accessFanCurveGated(0, 2, out) == kIOReturnSuccess && both.fanMinimumActive);
+    assert(both.mockWMI.fanTarget[0] == 0 && both.mockWMI.fanTarget[1] == 0);
+    // A minimum that cannot be taken back keeps the curve from starting and stays pending until Auto succeeds.
+    both.mockWMI.tableWriteFails = true;
+    assert(both.accessFanCurveGated(0, 5, out, true) == kIOReturnBusy && both.mockWMI.fanTarget[0] == 0);
+    assert(both.fanMinimumActive && both.fanCurveRestorePending);
+    both.mockWMI.tableWriteFails = false;
+    both.restorePlatformFans();
+    assert(both.fanCurveReturned() && !both.fanMinimumActive);
+    assert(LegionFan::sameLevelTable(both.mockWMI.fanTable, factoryTable));
 
     // Gen 6 EC table: per-fan speed floors over the firmware curve, written pinned as LegionFanControl
     // does and restored byte for byte.

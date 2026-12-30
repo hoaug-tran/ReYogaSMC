@@ -64,6 +64,7 @@ class DeviceFlowTests(unittest.TestCase):
             'public func setPowerLimit(',
             'func setFanTarget(rpm: Int)',
             'public func setFanTarget(',
+            'func setFanLevel(',
             'func setFansAutomatic(',
             'private func forgetFanTargets(',
             'func performThinkFanCommand(',

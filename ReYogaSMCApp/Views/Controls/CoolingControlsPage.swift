@@ -65,6 +65,16 @@ extension HardwareManager {
         )
     }
 
+    /// Adds the power profile limit to the help of a control that uses the WMI fan table.
+    fileprivate func fanTableHelp(_ message: String, control: String) -> String {
+        guard featureStatus[control]?.backend == ThinkFanCurvePolicy.firmwareTableBackend else {
+            return message
+        }
+
+        return [message, "Most Legion firmware applies fan levels and curves only in the Custom power profile."]
+            .map { localizedMessage($0) }.joined(separator: " ")
+    }
+
     /// Tuning is left out once a connected driver reports nothing for it.
     var showsCoolingPage: Bool {
         driverState != .ready || featureStatus.isEmpty || !coolingSections.isEmpty
@@ -142,7 +152,10 @@ private struct ThinkPadFanPanel: View {
     var body: some View {
         ControlSection(
             localizedMessage("Fan Control"),
-            help: "Each power profile has its own curve. The active profile's curve runs and switches with the profile. Edit curve for only picks which curve you edit."
+            help: manager.fanTableHelp(
+                "Each power profile has its own curve. The active profile's curve runs and switches with the profile. Edit curve for only picks which curve you edit.",
+                control: "CustomFanCurve"
+            )
         ) {
             HStack(spacing: 4) {
                 Toggle(localizedMessage("Restore fan mode at startup"), isOn: $saveFanLevel)
@@ -203,10 +216,10 @@ private struct ThinkPadFanControl: View {
     @ObservedObject var manager: HardwareManager
     @ObservedObject var fan: ThinkFanHelper
     @State private var level: Double = 4
-    @State private var selectedMode = 0
+    @State private var selectedMode = FanMode.automatic
     @State private var curveDraft = ThinkFanCurvePolicy.defaults
     @State private var syncedCurvePoints = ThinkFanCurvePolicy.defaults
-    @State private var lastCalculatedMode = 0
+    @State private var lastCalculatedMode = FanMode.automatic
     @State private var selectedPointIndex = 0
     @State private var draftProfile = 0
     @State private var cpuSmoothing = TemperatureSmoothing()
@@ -234,10 +247,10 @@ private struct ThinkPadFanControl: View {
         manager.featureStatus["CustomFanCurve"]?.backend == ThinkFanCurvePolicy.otherModeTargetBackend
     }
 
-    /// Levels raise the firmware's own fan table on the table backends. A ThinkPad level and an RPM target
-    /// replace the firmware's choice instead.
+    /// Levels raise the firmware's own fan table on the table backends, and next to an RPM target where
+    /// firmware has both. A ThinkPad level and an RPM target replace the firmware's choice instead.
     private var levelsAreMinimum: Bool {
-        !hasFullSpeedMode && !usesFanTarget
+        !hasFullSpeedMode && (!usesFanTarget || manager.featureStatus["FanMinimumLevel"]?.available == true)
     }
 
     /// The RPM set in Manual, where firmware takes one.
@@ -257,13 +270,28 @@ private struct ThinkPadFanControl: View {
         return fullSpeed ? loc(.fanFullSpeed) : String(format: loc(.fanLevelFormat), CurveLimits.maximumManualLevel)
     }
 
-    private func modeLabel(_ mode: Int) -> String {
+    private func modeLabel(_ mode: FanMode) -> String {
         switch mode {
-        case 0: return localizedMessage("BIOS Auto")
-        case 1: return localizedMessage(levelsAreMinimum ? "Minimum Speed" : "Manual")
-        case 2: return localizedMessage("Custom Curve")
-        default: return loc(.fanFullSpeed)
+        case .automatic: return localizedMessage("BIOS Auto")
+        case .manual: return localizedMessage("Manual")
+        case .minimum: return localizedMessage("Minimum Speed")
+        case .curve: return localizedMessage("Custom Curve")
+        case .fullSpeed: return loc(.fanFullSpeed)
         }
+    }
+
+    /// The mode that runs now, with its RPM or level.
+    private var modeText: String {
+        if let target = appliedTarget {
+            return localizedMessage("%@: %@", modeLabel(.manual), localizedMessage("%@ RPM", String(target)))
+        }
+
+        guard !fan.isAutomatic else {
+            return modeLabel(.automatic)
+        }
+
+        return calculatedMode == .minimum ? localizedMessage("%@: %@", modeLabel(.minimum), currentLevelText)
+            : currentLevelText
     }
 
     private var currentLevelText: String {
@@ -286,16 +314,20 @@ private struct ThinkPadFanControl: View {
         return localizedMessage("%@ RPM", "\(manager.fan1RPM) / \(manager.fan2RPM)")
     }
 
-    private var calculatedMode: Int {
+    private var calculatedMode: FanMode {
         if fan.curveEnabled || fan.pendingCurveResume {
-            return 2
+            return .curve
         }
 
         if fan.isAutomatic {
-            return appliedTarget == nil ? 0 : 1
+            return appliedTarget == nil ? .automatic : .manual
         }
 
-        return fan.isFullSpeed && hasFullSpeedMode ? 3 : 1
+        if levelsAreMinimum {
+            return .minimum
+        }
+
+        return fan.isFullSpeed && hasFullSpeedMode ? .fullSpeed : .manual
     }
 
     private func syncLevel(_ value: Int) {
@@ -316,7 +348,7 @@ private struct ThinkPadFanControl: View {
     private func syncModeFromDriver(forceCurveTransition: Bool = false) {
         let mode = calculatedMode
 
-        if forceCurveTransition ? (mode == 2 || selectedMode == 2) :
+        if forceCurveTransition ? (mode == .curve || selectedMode == .curve) :
             (mode != lastCalculatedMode && selectedMode == lastCalculatedMode) {
             selectedMode = mode
         }
@@ -477,7 +509,7 @@ private struct ThinkPadFanControl: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 4) {
+            HStack(spacing: 8) {
                 Text(title).font(.system(size: 12, weight: .medium))
 
                 Spacer()
@@ -489,21 +521,26 @@ private struct ThinkPadFanControl: View {
                         cpuSmoothing.shownCelsius["cpu"] ?? manager.cpuTemp
                     ))
                     .font(.system(size: 11, design: .monospaced)).foregroundColor(.secondary)
+
+                    Divider().frame(height: 11)
                 }
 
                 Text(rpmText)
                     .font(.system(size: 11, design: .monospaced)).foregroundColor(.secondary)
 
                 if fan.enable {
-                    Text(
-                        appliedTarget.map { localizedMessage("%@: %@", modeLabel(1), localizedMessage("%@ RPM", String($0))) }
-                            ?? (fan.isAutomatic ? localizedMessage("BIOS Auto") : currentLevelText)
-                    )
+                    Divider().frame(height: 11)
+
+                    Text(modeText)
                         .font(.system(size: 11)).foregroundColor(.secondary)
                 }
             }
 
-            let modes = hasFullSpeedMode ? [0, 1, 2, 3] : [0, 1, 2]
+            let modes = FanMode.offered(
+                thinkPad: hasFullSpeedMode,
+                takesTarget: usesFanTarget,
+                levelsAreMinimum: levelsAreMinimum
+            )
             EqualSegmentedControl(
                 items: modes,
                 labels: modes.map(modeLabel),
@@ -513,9 +550,9 @@ private struct ThinkPadFanControl: View {
                     set: { value in
                         selectedMode = value
 
-                        if value == 0 {
+                        if value == .automatic {
                             setAutomatic()
-                        } else if value == 3 {
+                        } else if value == .fullSpeed {
                             command { fan.setFullSpeed() }
                         }
                     }
@@ -523,14 +560,14 @@ private struct ThinkPadFanControl: View {
             )
             .frame(maxWidth: .infinity).frame(height: 24)
 
-            if selectedMode == 0 && !fan.enable {
+            if selectedMode == .automatic && !fan.enable {
                 Button(loc(.fanAuto), action: setAutomatic)
                     .disabled(!fan.canRecoverAutomatic)
             }
 
-            if selectedMode == 1, usesFanTarget, let target = FanTarget(manager) {
+            if selectedMode == .manual, usesFanTarget, let target = FanTarget(manager) {
                 FanTargetRow(manager: manager, target: target).disabled(!fan.enable)
-            } else if selectedMode == 1 {
+            } else if selectedMode == .manual || selectedMode == .minimum {
                 HStack {
                     Slider(value: $level, in: Double(fan.minimumLevel) ... 7, step: 1)
                         .disabled(!fan.enable)
@@ -538,25 +575,26 @@ private struct ThinkPadFanControl: View {
                     Text(levelText(Int(level), fullSpeed: false))
                         .font(.caption)
 
-                    if levelsAreMinimum {
+                    if selectedMode == .minimum {
                         ContextHelp(
                             title: "Minimum Speed",
-                            message: "The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter."
+                            message: manager.fanTableHelp(
+                                "The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter.",
+                                control: "FanMinimumLevel"
+                            )
                         )
                     }
 
                     Spacer()
                     ApplyButton {
                         if ControlRiskConfirmation.manualFan() {
-                            command { fan.stopCurve()
-                                fan.setManualLevel(Int(level))
-                            }
+                            manager.setFanLevel(fan, level: Int(level))
                         }
                     }.disabled(!fan.enable)
                 }
             }
 
-            if selectedMode == 2 && manager.thinkFanCurveSupported {
+            if selectedMode == .curve && manager.thinkFanCurveSupported {
                 VStack(alignment: .leading, spacing: 8) {
                     if editsKnownProfile {
                         HStack(spacing: 8) {
@@ -771,7 +809,7 @@ private struct ThinkPadFanControl: View {
                     )
                     .frame(maxWidth: .infinity).frame(height: 24)
                 }
-            } else if selectedMode == 2 {
+            } else if selectedMode == .curve {
                 Text(localizedMessage(manager.thinkFanCurveReason))
                     .font(.caption).foregroundColor(.secondary)
 
@@ -844,7 +882,7 @@ private struct ThinkPadFanControl: View {
                 syncModeFromDriver()
             }
             .onChange(of: fan.level) { newLevel in
-                if selectedMode != 1 {
+                if selectedMode != .manual && selectedMode != .minimum {
                     syncLevel(newLevel)
                 }
             }

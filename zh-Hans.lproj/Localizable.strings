@@ -1290,6 +1290,9 @@
 "This adapter is below full power, so firmware may run Performance and Custom as Balanced." = "此电源适配器功率不足，固件可能会以均衡模式运行性能和自定义模式。";
 "Fan ramp" = "风扇加速度";
 "Fan Ramp" = "风扇加速度";
+"Minimum Fan Speed" = "风扇最低转速";
+"Most Legion firmware applies fan levels and curves only in the Custom power profile." = "大多数 Legion 固件仅在自定义电源模式下应用风扇档位和曲线。";
+"Firmware has no fan table to raise" = "固件没有可提高的风扇表";
 "Firmware" = "固件";
 "Gradual" = "平缓";
 "More gradual" = "更平缓";

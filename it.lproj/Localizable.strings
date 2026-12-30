@@ -1340,6 +1340,9 @@
 "This adapter is below full power, so firmware may run Performance and Custom as Balanced." = "Questo alimentatore non fornisce la piena potenza, quindi il firmware potrebbe eseguire Prestazioni e Personalizzato come Bilanciato.";
 "Fan ramp" = "Rampa ventole";
 "Fan Ramp" = "Rampa ventole";
+"Minimum Fan Speed" = "Velocità minima ventole";
+"Most Legion firmware applies fan levels and curves only in the Custom power profile." = "La maggior parte dei firmware Legion applica livelli e curve delle ventole solo nel profilo energetico Personalizzato.";
+"Firmware has no fan table to raise" = "Il firmware non ha una tabella ventole da aumentare";
 "Firmware" = "Firmware";
 "Gradual" = "Graduale";
 "More gradual" = "Più graduale";

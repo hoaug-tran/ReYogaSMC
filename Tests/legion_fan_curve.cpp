@@ -118,6 +118,12 @@ static void testTableEncoding() {
     assert(!decodeGetTable(outOfRange, sizeof(outOfRange), decoded));
     words[5] = 1;
     assert(!decodeGetTable(words, sizeof(words), decoded));
+    // An all-zero table is one nothing has written yet; a partly empty one is not a table.
+    uint8_t unwritten[4 + kTablePoints] = {10, 0, 0, 0};
+    assert(decodeGetTable(unwritten, sizeof(unwritten), decoded) &&
+           sameLevelTable(decoded, table(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)));
+    unwritten[13] = 10;
+    assert(!decodeGetTable(unwritten, sizeof(unwritten), decoded));
     const uint8_t threeByte[4 + 3 * kTablePoints] = {10, 0, 0, 0};
     assert(!decodeGetTable(threeByte, sizeof(threeByte), decoded));
 }

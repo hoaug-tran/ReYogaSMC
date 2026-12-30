@@ -610,7 +610,8 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         return wmig->setPowerLimit(cpuPowerSetter(index), target) ? kIOReturnSuccess : kIOReturnIOError;
     }
 
-    if (!strcmp(key, "CustomFanCurve"))
+    // Levels and the curve go through the fan userclient.
+    if (!strcmp(key, "CustomFanCurve") || !strcmp(key, fanMinimumPrompt))
         return kIOReturnUnsupported;
 
     if (!strcmp(key, "FanControlMode")) {

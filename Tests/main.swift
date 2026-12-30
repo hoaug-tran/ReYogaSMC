@@ -1757,6 +1757,23 @@ func testControlValueLabels() {
     }
 }
 
+func testFanModes() {
+    func modes(thinkPad: Bool = false, target: Bool = false, minimum: Bool = false) -> [FanMode] {
+        FanMode.offered(thinkPad: thinkPad, takesTarget: target, levelsAreMinimum: minimum)
+    }
+
+    require(
+        modes(thinkPad: true) == [.automatic, .manual, .curve, .fullSpeed],
+        "ThinkPad fan modes changed"
+    )
+    require(modes(minimum: true) == [.automatic, .minimum, .curve], "A fan table alone was offered as Manual")
+    require(modes(target: true) == [.automatic, .manual, .curve], "An RPM target alone was offered as a minimum")
+    require(
+        modes(target: true, minimum: true) == [.automatic, .manual, .minimum, .curve],
+        "Firmware with an RPM target and a fan table lost one of the two modes"
+    )
+}
+
 func testCoolingSections() {
     func status(_ state: HardwareFeatureStatus.State) -> HardwareFeatureStatus {
         HardwareFeatureStatus(available: state == .readWrite, reason: state.rawValue, backend: "WMI", state: state)
@@ -2250,6 +2267,7 @@ try testRGBReports()
 testPowerInputAndRGBEffects()
 testSMCTemperatureDecoding()
 testPowerSourceProfiles()
+testFanModes()
 testCoolingSections()
 try testSavedSettingsAndRGBBounds()
 testRGBLightingOwnership()

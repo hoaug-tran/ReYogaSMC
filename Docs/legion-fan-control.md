@@ -21,10 +21,15 @@ The driver picks the first backend that passes its checks and reports it in Diag
 - Level 1 is the firmware minimum; level 7 and Full Speed are the maximum, in 100 RPM steps.
 - **Manual** sends the target in RPM, within the bounds both fans share and in 100 RPM steps. Firmware reports it as a target, not a minimum.
 - One level drives both fans, each within its own bounds. Without a target for fan 2, that fan stays under firmware control.
+- Where the firmware also has a WMI fan table, **Minimum speed** raises that table while **Manual** and Custom Curve send targets. Only one of them runs at a time: the driver returns the previous one to firmware before it starts the next.
 
 ### WMI fan table
 
-- Requires `Fan_Get_Table` (fan method `92549549`, method 5) to return ten levels from 1 to 10. The reply is the table size and its entries, 1, 2 or 4 bytes wide, or the 88-byte form that appends the sensor table: size and ten 32-bit speeds, then size and ten 32-bit sensor values (the DSDT `LFGT` buffer, LenovoLegionLinux `struct wmi_fan_table_read`).
+- Requires a fan table that reads back, from `Fan_Get_Table` or from the EC fields it returns.
+- `Fan_Get_Table` (fan method `92549549`, method 5) must return ten levels from 1 to 10. The reply is the table size and its entries, 1, 2 or 4 bytes wide, or the 88-byte form that appends the sensor table: size and ten 32-bit speeds, then size and ten 32-bit sensor values (the DSDT `LFGT` buffer, LenovoLegionLinux `struct wmi_fan_table_read`).
+- Legion Gen 7 firmware (`82RD`, `82TD`, `82TF`) implements only the setter. The driver then reads the EC fields `F9F0` to `F9F9` that `Fan_Set_Table` writes; the `82WM` getter returns the same fields.
+- An all-zero table is one nothing has written yet, and counts as levels 1 to 10, the table the `82TF` DSDT loads in that case.
+- Most firmware applies the table only in the Custom power profile. After a power profile change the driver writes a held level once more, 2 seconds later, because the EC can return to its own table although the written one still reads back ([LenovoLegionLinux issue #625](https://github.com/johnfanv2/LenovoLegionLinux/issues/625)).
 - Each table entry is raised to at least `ceil(level * 10 / 7)`.
 - Both fans share one table.
 
@@ -68,6 +73,19 @@ On the EC table backend the app keeps each profile's firmware curve, built from 
 The graph shows the whole range from 30 to 95 °C with the curve as lines between its points, and a dashed line marks the current CPU temperature.
 
 This is independent of the firmware's own fan tables. Tools such as Legion Fan Control on Windows edit one table per power mode. ReYogaSMC does not write a table of its own: the levels only raise the table the firmware loaded. ThinkPad firmware has a single fan level register and no per-mode table, so its curves per profile are app-side only.
+
+## Fan interface by generation
+
+Read from DSDTs published by [hhd-dev/hwinfo](https://github.com/hhd-dev/hwinfo), [lenovo-linux-drivers](https://github.com/sergiomelas/lenovo-linux-drivers), [lenovo-acpi-dump](https://github.com/marco-giunta/lenovo-acpi-dump) and diagnostic exports. The driver checks the running firmware, not this table.
+
+| Generation | Examples | Fan methods | Fan modes |
+| --- | --- | --- | --- |
+| Up to 2020 | `81FW`, `81T0`, `81SY`, `81Y4`, `82B1` | none | Full Speed where Game Zone reports it |
+| Gen 6 | `82N6`, `82JS`, `82JW`, `82JF`, `82K8` | Full Speed | Minimum speed and Custom Curve on the EC fan table |
+| Gen 7 | `82RD`, `82TD`, `82TF` | Full Speed, table setter | Minimum speed and Custom Curve |
+| Gen 8 and 9 | `82WM`, `82WQ`, `82Y5`, `83DF` | table getter and setter | Minimum speed and Custom Curve |
+| Gen 10 and 11 | `83F5`, `83RU`, `83V9` | table getter and setter, RPM targets | Manual, Minimum speed and Custom Curve |
+| Yoga Pro and Yoga 9 | `83KF`, `83LC` | RPM targets | Manual and Custom Curve |
 
 ## WMI fan table methods
 
@@ -138,10 +156,9 @@ Profiles that declare the layout:
 | `legion5pro-gen6-ach` | 82JQ, 82JS | GKCN | false |
 | `legion7-gen6-ith` | 82K6 | H1CN | false |
 | `legion5pro-gen7-iah` | 82RF, 82RG | J2CN, KFCN | false |
-| `legion5-gen7-arh` | 82RE, 82RD | JUCN, K9CN | false |
 | `legion7-gen7-arh` | 82UH | K9CN | false |
 
-LenovoLegionLinux drives the fan table of all of these through the same register map (`ec_register_offsets_v0`, EC chip 0x8227, RAM window 0xFE00D400). LegionFanControl 2.05, whose pinned write the driver follows, lists GKCN, HHCN, H1CN and J2CN as compatible; JUCN, K9CN and KFCN are newer than its last release. It lists E9CN, HACN and H3CN as incompatible, and EUCN uses LenovoLegionLinux's v1 register map, so the 2020 profiles that mix those BIOS lines declare no EC table. The driver also checks that the DSDT declares `ERAX` at the profile's base before it maps anything. Without a firmware table in the profile, a pinned table left by a crash cannot be written back; the driver then leaves the fans alone and asks for a power-mode switch, which makes firmware reload its own table.
+LenovoLegionLinux drives the fan table of all of these through the same register map (`ec_register_offsets_v0`, EC chip 0x8227, RAM window 0xFE00D400). The `82RD` DSDT declares `ERAX` at 0xFE0B0400, so its profile has no EC table and uses the WMI fan table. LegionFanControl 2.05, whose pinned write the driver follows, lists GKCN, HHCN, H1CN and J2CN as compatible; K9CN and KFCN are newer than its last release. It lists E9CN, HACN and H3CN as incompatible, and EUCN uses LenovoLegionLinux's v1 register map, so the 2020 profiles that mix those BIOS lines declare no EC table. The driver also checks that the DSDT declares `ERAX` at the profile's base before it maps anything. Without a firmware table in the profile, a pinned table left by a crash cannot be written back; the driver then leaves the fans alone and asks for a power-mode switch, which makes firmware reload its own table.
 
 While `verified_writes` is false, the backend needs `-reyecfan`. Test it on AC and battery power, in every power mode and while switching modes, across sleep and wake, after a cold boot and a restart, and under sustained load. Check that a raised level changes the fan RPM and that Auto returns the fans to the firmware curve, then report the result in an issue with a diagnostic export. Remove `-reyecfan` if anything misbehaves; Diagnostics shows the backend, the captured table and the last fan status.
 

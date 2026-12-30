@@ -976,6 +976,13 @@ void IdeaVPC::updateFeatureStatus() {
     else
         add("CustomFanCurve", true, "", fanCurveBackendName(fanCurveBackend));
 
+    if (fanMinimumSupported || fanCurveBackend == FanCurveBackend::firmwareTable ||
+        fanCurveBackend == FanCurveBackend::ecTable)
+        add(fanMinimumPrompt, true, "",
+            fanCurveBackendName(fanMinimumSupported ? FanCurveBackend::firmwareTable : fanCurveBackend));
+    else
+        add(fanMinimumPrompt, false, "Firmware has no fan table to raise", "Unavailable");
+
     if (fanCurveBackend == FanCurveBackend::ecTable) {
         add(fanRampPrompt, true, "", fanCurveBackendName(fanCurveBackend));
         setProperty(fanRampPrompt, ecRampTarget, 8);
@@ -1202,6 +1209,8 @@ void IdeaVPC::updateTelemetry() {
         auto previous = OSDynamicCast(OSNumber, getProperty(smartFanPrompt));
         const bool changed = previous == nullptr || previous->unsigned32BitValue() != profile;
         setProperty(smartFanPrompt, profile, 32);
+
+        rewriteFanTableAfterModeChange(profile);
 
         if (changed && sampleSequence % 4 != 0)
             updateFeatureStatus();

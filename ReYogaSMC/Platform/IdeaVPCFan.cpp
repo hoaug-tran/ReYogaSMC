@@ -62,7 +62,7 @@ IdeaVPC::FanCurveBackend IdeaVPC::selectFanCurveBackend(const char **reason) {
 
     LegionFan::LevelTable table{};
 
-    if (wmig && wmig->getFanTable(table))
+    if (readFanTable(table))
         return FanCurveBackend::firmwareTable;
 
     // No reason is set: this firmware has no fan curve interface at all.
@@ -100,6 +100,59 @@ IdeaVPC::FanCurveBackend IdeaVPC::selectFanCurveBackend(const char **reason) {
     }
 
     return FanCurveBackend::ecTable;
+}
+
+IdeaVPC::FanCurveBackend IdeaVPC::runningFanBackend() const {
+    return fanMinimumActive ? FanCurveBackend::firmwareTable : fanCurveBackend;
+}
+
+bool IdeaVPC::readFanTable(LegionFan::LevelTable &table) {
+    if (!wmig || !wmig->hasFanMethod)
+        return false;
+
+    if (wmig->getFanTable(table))
+        return true;
+
+    for (unsigned i = 0; i < LegionFan::kTablePoints; ++i) {
+        UInt32 level = 0;
+
+        if (!ec || ec->evaluateInteger(LegionFan::kTableFields[i], &level) != kIOReturnSuccess ||
+            level > LegionFan::kTableHighestLevel)
+            return false;
+        table.level[i] = static_cast<uint16_t>(level);
+    }
+
+    LegionFan::fillEmptyLevelTable(table);
+
+    return LegionFan::validLevelTable(table);
+}
+
+bool IdeaVPC::writeFanTable(const LegionFan::LevelTable &table) {
+    LegionFan::LevelTable readback{};
+
+    return wmig && wmig->setFanTable(table) && readFanTable(readback) && LegionFan::sameLevelTable(readback, table);
+}
+
+void IdeaVPC::rewriteFanTableAfterModeChange(UInt32 mode) {
+    if (mode != fanTableMode) {
+        fanTableMode = mode;
+        fanTableRewriteSamples = kFanTableRewriteSamples;
+
+        return;
+    }
+
+    if (!fanTableRewriteSamples || --fanTableRewriteSamples)
+        return;
+
+    // A running curve renews its table every second, and in Extreme Fan_Get_Table returns a fixed table.
+    if (runningFanBackend() != FanCurveBackend::firmwareTable || !fanCurveLevel[0] || fanCurveLease.active() ||
+        fanCurveRestorePending || mode == kGameZoneThermalModeExtreme)
+        return;
+
+    if (!commitFanCurve(fanCurveLevel[0])) {
+        setProperty("ThinkFanStatus", "Firmware did not accept the fan level");
+        superviseFanCurve();
+    }
 }
 
 bool IdeaVPC::restoreLeftoverECTable(const LegionFan::ECCurve &current, const char **reason) {
@@ -503,13 +556,16 @@ bool IdeaVPC::commitFanCurve(UInt8 level) {
     // Every return to firmware control commits level 0; the firmware's ramp goes back with its table.
     if (!level)
         restoreECRamp();
+    const FanCurveBackend backend = runningFanBackend();
     const bool committed = commitFanCurveTable(level);
-    const bool tableBackend =
-        fanCurveBackend == FanCurveBackend::firmwareTable || fanCurveBackend == FanCurveBackend::ecTable;
+    const bool tableBackend = backend == FanCurveBackend::firmwareTable || backend == FanCurveBackend::ecTable;
 
     // A failed commit leaves firmware control or a pending restore, never full speed.
     if (tableBackend && !syncCurveFullSpeed(committed ? level : 0))
         return false;
+
+    if (!level && committed && fanCurveReturned())
+        fanMinimumActive = false;
 
     return committed;
 }
@@ -581,7 +637,7 @@ bool IdeaVPC::commitFanCurveTable(UInt8 level) {
     if (fanCurveRestorePending && !restoring)
         return false;
 
-    switch (fanCurveBackend) {
+    switch (runningFanBackend()) {
     case FanCurveBackend::otherModeTarget: {
         bool ok = true;
 
@@ -636,7 +692,7 @@ bool IdeaVPC::commitFanCurveTable(UInt8 level) {
     case FanCurveBackend::firmwareTable: {
         LegionFan::LevelTable current{};
 
-        if (!wmig || !wmig->getFanTable(current)) {
+        if (!readFanTable(current)) {
             AlwaysLog("WMI fan table read failed for level %u", level);
 
             return false;
@@ -666,7 +722,7 @@ bool IdeaVPC::commitFanCurveTable(UInt8 level) {
         fanTableWritten = next;
         fanTableModified = true;
 
-        if (wmig->setFanTable(next)) {
+        if (writeFanTable(next)) {
             fanTableModified = !restoring;
             fanCurveLevel[0] = level;
             fanCurveRestorePending = false;
@@ -675,7 +731,7 @@ bool IdeaVPC::commitFanCurveTable(UInt8 level) {
         }
 
         AlwaysLog("WMI fan table write for level %u was not accepted", level);
-        fanCurveRestorePending = !wmig->setFanTable(fanTableBase);
+        fanCurveRestorePending = !writeFanTable(fanTableBase);
         fanTableModified = fanCurveRestorePending;
         fanCurveLevel[0] = 0;
 
@@ -1072,7 +1128,7 @@ bool IdeaVPC::superviseFanCurve() {
     return false;
 }
 
-IOReturn IdeaVPC::accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3]) {
+IOReturn IdeaVPC::accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3], bool fromCurve) {
     // One level drives both fans, so only fan 1 takes requests.
     if (fanCurveBackend == FanCurveBackend::none || fan)
         return kIOReturnUnsupported;
@@ -1092,6 +1148,15 @@ IOReturn IdeaVPC::accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3
         // A level and a manual RPM target both set the fans, so a level starts only once the targets are back in Auto.
         if (!automatic && !restoreFanTargets())
             return kIOReturnBusy;
+
+        if (!automatic) {
+            const bool minimum = fanMinimumSupported && !fromCurve && request != LegionFan::kFullSpeedLevel;
+
+            // The minimum and the curve use different firmware interfaces, so one ends before the other starts.
+            if (minimum != fanMinimumActive && !fanCurveReturned() && (!commitFanCurve(0) || !fanCurveReturned()))
+                return kIOReturnBusy;
+            fanMinimumActive = minimum;
+        }
         UInt8 level = automatic ? 0 : static_cast<UInt8>(request);
         ecRowTable = rowTable;
 
@@ -1199,7 +1264,7 @@ IOReturn IdeaVPC::accessPlatformFanCurve(UInt32 fan, UInt32 request, UInt8 outpu
             if (!self->superviseFanCurve())
                 return kIOReturnNoResources;
 
-            const IOReturn status = self->accessFanCurveGated(request->fan, request->target, request->output);
+            const IOReturn status = self->accessFanCurveGated(request->fan, request->target, request->output, true);
             self->superviseFanCurve();
 
             return status;

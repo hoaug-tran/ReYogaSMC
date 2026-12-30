@@ -1626,6 +1626,19 @@ extension HardwareManager {
         }
     }
 
+    /// Runs one level: a ThinkPad fan level, or the minimum in the firmware fan table.
+    func setFanLevel(_ fan: ThinkFanHelper, level: Int) {
+        guard !ReYogaConstants.isRendering else {
+            return
+        }
+
+        forgetFanTargets()
+        performThinkFanCommand(fan) {
+            fan.stopCurve()
+            fan.setManualLevel(level)
+        }
+    }
+
     /// Returns the fans to firmware from any mode. Levels and the curve go through the fan helper, an RPM target
     /// through the driver control.
     func setFansAutomatic(_ fan: ThinkFanHelper) {
@@ -1636,7 +1649,7 @@ extension HardwareManager {
         }
     }
 
-    /// The driver drops an RPM target when a curve starts, so it must not come back at the next start either.
+    /// The driver drops an RPM target when a level or curve starts, so it must not come back at the next start either.
     private func forgetFanTargets() {
         var saved = loadHardwareSettings()
 

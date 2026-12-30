@@ -61,6 +61,7 @@ static IOPMPowerState IOPMPowerStates[kIOPMNumberPowerStates] = {
 #define overDrivePrompt "DisplayOverDrive"
 #define adapterFullPowerPrompt "ACAdapterFullPower"
 #define fanRampPrompt "FanCurveRamp"
+#define fanMinimumPrompt "FanMinimumLevel"
 #define aiEnginePrompt "AIEngine"
 #define touchpadLockPrompt "TouchpadLock"
 #define fullFanPrompt "FanFullSpeed"

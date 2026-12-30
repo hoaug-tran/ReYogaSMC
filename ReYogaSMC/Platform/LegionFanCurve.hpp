@@ -119,6 +119,25 @@ inline void encodeSetTable(const LevelTable &table, uint8_t out[kSetTableBytes])
     }
 }
 
+/* The EC holds an all-zero table until something writes one. The 82TF DSDT then loads levels 1 to 10
+ * (method THMC), the table Lenovo Legion Toolkit also starts from, so an empty table stands for it.
+ */
+inline void fillEmptyLevelTable(LevelTable &table) {
+    for (const uint16_t level : table.level) {
+        if (level)
+            return;
+    }
+
+    for (unsigned i = 0; i < kTablePoints; ++i)
+        table.level[i] = static_cast<uint16_t>(i + 1);
+}
+
+/* EC fields behind Fan_Get_Table and Fan_Set_Table, one byte per table entry. Legion Gen 7 DSDTs
+ * (82RD, 82TD, 82TF) declare them and Fan_Set_Table without Fan_Get_Table; the 82WM getter returns them.
+ */
+constexpr const char *kTableFields[kTablePoints] = {"F9F0", "F9F1", "F9F2", "F9F3", "F9F4",
+                                                    "F9F5", "F9F6", "F9F7", "F9F8", "F9F9"};
+
 /* Fan_Get_Table reply that also carries the sensor table: fan size and ten UInt32 speeds,
  * then sensor size and ten UInt32 values (LenovoLegionLinux struct wmi_fan_table_read; the
  * DSDT LFGT buffer is 0x58 bytes with the same DWORD fields).
@@ -157,6 +176,8 @@ inline bool decodeGetTable(const uint8_t *bytes, size_t length, LevelTable &out)
             return false;
         out.level[i] = static_cast<uint16_t>(value);
     }
+
+    fillEmptyLevelTable(out);
 
     return validLevelTable(out);
 }

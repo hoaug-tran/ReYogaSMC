@@ -6,6 +6,8 @@
 
 - Add CPU peak power, cross-load power, APU power and temperature limits on Legion, LOQ and IdeaPad models whose firmware reports them. Firmware accepts them only in the Custom power profile. Tested on the Legion 5 15ARH7H (`82RD`) with BIOS `JUCN68WW`, which has no APU limit (#30).
 - Add **Keep limits**, which applies CPU limits again when their power profile runs, after sleep and when the app opens. It is off by default, and turns itself off if the laptop loses power while the limits are active.
+- Add minimum speed and Custom Curve on Legion models whose firmware can set its fan table but has no method to read it, including the Legion 5 15ARH7H (`82RD`). Not yet tested on hardware.
+- Add **Minimum speed** next to **Manual** on models whose firmware has both a fan table and RPM targets.
 - Add the CPU limit readings and their firmware interface to the diagnostic export (#28).
 
 ### Changed
@@ -22,6 +24,10 @@
 
 - Fix fan levels and Custom Curve driving only fan 1 on models that use WMI Other Mode.
 - Fix a running Custom Curve reported as a manual fan speed on models that use WMI Other Mode.
+- Fix fan control missing on models whose fan table is still empty at startup.
+- Fix a minimum speed that stopped after a power profile change on models that use the WMI fan table.
+- Fix the wrong EC fan table address in the Legion 5 15ARH7 profile.
+- Fix the fan speed and the fan mode reading as one value on Tuning.
 - Fix the reason Custom Fan Curve is unavailable missing from Diagnostics.
 - Fix the CPU limits help, which said limits set in Custom stay after sleep, quitting the app or restarting.
 - Fix the broken border of the CPU limit fields.

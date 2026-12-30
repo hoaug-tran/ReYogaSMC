@@ -449,7 +449,7 @@ public:
      */
     bool getFanTable(LegionFan::LevelTable &table);
 
-    /* Write a valid table through Fan_Set_Table and confirm it with Fan_Get_Table. */
+    /* Send a valid table through Fan_Set_Table; the caller confirms it with a read. */
     bool setFanTable(const LegionFan::LevelTable &table);
 
     /* Query Lenovo fan-method sensor ID (CPU=3, GPU=4); caller validates Celsius range. */

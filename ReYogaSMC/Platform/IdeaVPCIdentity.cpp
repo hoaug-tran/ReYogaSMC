@@ -337,6 +337,8 @@ void IdeaVPC::syncLegionFanCapability() {
             AlwaysLog("Custom fan curve: %s%s%s", fanCurveBackendName(fanCurveBackend), reason ? "; " : "",
                       reason ? reason : "");
         fanCurveReason = reason;
+        LegionFan::LevelTable table{};
+        fanMinimumSupported = fanCurveBackend == FanCurveBackend::otherModeTarget && readFanTable(table);
 
         if (fanCurveBackend != FanCurveBackend::ecTable)
             unmapECFanWindow();

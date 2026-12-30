@@ -49,6 +49,7 @@ public struct HardwareFeatureStatus: Equatable {
         "SmartFanMode": "Power Profile", "ConservationMode": "Conservation", "RapidChargeMode": "Rapid Charge",
         "DisplayOverDrive": "Display Overdrive", "AIEngine": "AI Engine", "TouchpadLock": "Touchpad Lock",
         "CustomFanCurve": "Custom Fan Curve", "FanCurveRamp": "Fan Ramp",
+        "FanMinimumLevel": "Minimum Fan Speed",
         "AlwaysOnUSBState": "Always-On USB", "FnlockMode": "Fn Lock", "BacklightLevel": "Keyboard Backlight",
         "BacklightTimeout": "Keyboard idle timeout", "PrivacyGuard": "PrivacyGuard",
         "YLogoStatus": "Logo Lighting", "PortLighting": "Port Lighting", "FanFullSpeed": "Full Speed",
