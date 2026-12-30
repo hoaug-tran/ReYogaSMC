@@ -66,7 +66,7 @@ inline uint32_t readLE32(const uint8_t *p) {
 /* Strictly parse only the three documented Lenovo limit buffer sizes:
  *   5 bytes  (CGTB):      byte fields {cur, default, step, min, max}
  *   16 bytes (GCC1/GCC2): uint32 LE   {cur, step, min, max}
- *   20 bytes (GCC3/CGBB): uint32 LE   {cur, default, step, min, max} (or legacy {cur, step, min, max, default})
+ *   20 bytes (GCC3/CGBB): uint32 LE   {cur, default, step, min, max}
  * Any other length (e.g. 18 bytes with trailing junk) is rejected.
  * Output layout: out[0]=cur, out[1]=step, out[2]=min, out[3]=max, out[4]=default (0 if !hasDefault).
  */
@@ -115,17 +115,6 @@ inline bool parseBuffer(const uint8_t *bytes, uint32_t length, uint32_t out[5], 
         if (validNormalizedRange(gen7, true, allowZeroCurrent)) {
             for (unsigned i = 0; i < 5; ++i)
                 out[i] = gen7[i];
-
-            if (hasDefault)
-                *hasDefault = true;
-
-            return true;
-        }
-        const uint32_t legacy[5] = {d[0], d[1], d[2], d[3], d[4]};
-
-        if (validNormalizedRange(legacy, true, allowZeroCurrent)) {
-            for (unsigned i = 0; i < 5; ++i)
-                out[i] = legacy[i];
 
             if (hasDefault)
                 *hasDefault = true;

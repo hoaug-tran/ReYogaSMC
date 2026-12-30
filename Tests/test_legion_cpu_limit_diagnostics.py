@@ -71,7 +71,16 @@ int main() {
     put_le32(bad_def20 + 16, 100);
     assert(!parseBuffer(bad_def20, sizeof(bad_def20), out, &hasDefault));
 
-    // 7. Descriptor table holds strictly the 4 requested CPU getters
+    // 7. Reject unverified legacy 20-byte order {cur, step, min, max, default}
+    uint8_t legacy20[20] = {};
+    put_le32(legacy20 + 0, 90);
+    put_le32(legacy20 + 4, 1);
+    put_le32(legacy20 + 8, 35);
+    put_le32(legacy20 + 12, 95);
+    put_le32(legacy20 + 16, 65);
+    assert(!parseBuffer(legacy20, sizeof(legacy20), out, &hasDefault));
+
+    // 8. Descriptor table holds strictly the 4 requested CPU getters
     assert(kCount == 4);
     assert(strcmp(kDescriptors[0].key, "CPUPeakPower") == 0 && kDescriptors[0].getMethod == 8);
     assert(strcmp(kDescriptors[1].key, "CPUTempLimit") == 0 && kDescriptors[1].getMethod == 10);
