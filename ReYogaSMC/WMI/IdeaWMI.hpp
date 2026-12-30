@@ -6,6 +6,7 @@
 
 #include <stdatomic.h>
 #include "ReYogaWMI.hpp"
+#include "../Platform/LegionCustomLimits.hpp"
 
 // Battery string-block instance indices: manufacturer, hardware ID, manufacture
 // date for batteries 0 then 1. These are indices, not battery command selectors.
@@ -454,6 +455,13 @@ public:
 
     /* Send a legacy CPU method setter (kCPUMethodSet*) and confirm the paired getter reads back watts. */
     bool setPowerLimit(UInt32 query, UInt32 watts);
+
+    /* Read-only diagnostic query for extended Gen 7+ CPU limits (WMB3 getters 8, 10, 12, 16).
+     * When rawOut is non-null and firmware returned an OSData buffer, *rawOut receives a retained copy
+     * even when the buffer fails range validation so diagnostics exports preserve raw firmware bytes.
+     */
+    bool getCPULimitDiagnostic(UInt32 methodId, UInt32 out[5], bool *hasDefault = nullptr, OSData **rawOut = nullptr,
+                               LegionCustomLimits::ReadStatus *status = nullptr);
 
     /* Query a CapData01 CPU feature (kOtherModeFeatureCPU*) into [current, step, min, max] watts and its
      * thermal mode write policy. */

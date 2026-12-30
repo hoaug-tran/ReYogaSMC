@@ -7,6 +7,7 @@
 #include "ReYogaVPC.hpp"
 #include "../FirmwareIdentity.hpp"
 #include "LegionFanCurve.hpp"
+#include "LegionCustomLimits.hpp"
 #include <pexpert/pexpert.h>
 
 // Legacy brightness recovery poll delay in milliseconds, not telemetry cadence.
@@ -264,6 +265,12 @@ private:
     bool powerLimitUsesWMIO[2]{false, false};
     UInt32 originalPowerLimits[2]{0, 0};
     UInt32 powerLimitsProfile{0};
+
+    // Cached read-only CPU limit diagnostics: refreshed only at start, after wake,
+    // on thermal-mode change, or after a transient WMI read error.
+    bool cpuLimitDiagValid{false};
+    bool cpuLimitDiagHasTransientError{false};
+    UInt32 cpuLimitDiagMode{0};
 
     /* Stop/restart eligible telemetry and restore modified controls across Off/On. */
     IOReturn setPowerStateGated(unsigned long state, IOService *device);

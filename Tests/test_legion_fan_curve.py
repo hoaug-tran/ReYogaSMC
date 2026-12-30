@@ -291,6 +291,7 @@ class IdeaVPCFanCurveCompiledTests(unittest.TestCase):
 #include "ReYogaSMC/ControlValidation.hpp"
 #include "ReYogaSMC/FirmwareIdentity.hpp"
 #include "ReYogaSMC/Platform/LegionFanCurve.hpp"
+#include "ReYogaSMC/Platform/LegionCustomLimits.hpp"
 #include "ReYogaSMC/SensorDescriptors.hpp"
 #include <cassert>
 #include <algorithm>
@@ -341,6 +342,7 @@ struct ReYogaVPC {
 };
 struct IOMemoryMap;
 inline void OSSafeReleaseNULL(IOMemoryMap *&map) { map = nullptr; }
+template <typename T> inline void OSSafeReleaseNULL(T *&obj) { if (obj) { obj->release(); obj = nullptr; } }
 
 enum {
     GAME_ZONE_WMI_CAP_SMARTFAN = 0x2B,
@@ -421,10 +423,33 @@ struct OSDictionary : OSObject {
     }
 };
 
+struct OSData : OSObject {
+    std::vector<UInt8> storage;
+    OSData() = default;
+    OSData(const void *p, unsigned len) {
+        auto b = static_cast<const UInt8 *>(p);
+        storage.assign(b, b + len);
+    }
+    static OSData *withBytes(const void *p, unsigned len) { return new OSData(p, len); }
+    unsigned getLength() const { return static_cast<unsigned>(storage.size()); }
+    const void *getBytesNoCopy() const { return storage.data(); }
+    void release() {}
+};
+
+struct OSString : OSObject {
+    std::string value;
+    explicit OSString(std::string v) : value(std::move(v)) {}
+    static OSString *withCString(const char *s) { return new OSString(s ? s : ""); }
+    const char *getCStringNoCopy() const { return value.c_str(); }
+    void release() {}
+};
+
 template <typename T> T *OSDynamicCastImpl(OSObject *obj);
 template <> OSNumber *OSDynamicCastImpl<OSNumber>(OSObject *obj) { return dynamic_cast<OSNumber *>(obj); }
+template <> OSData *OSDynamicCastImpl<OSData>(OSObject *obj) { return dynamic_cast<OSData *>(obj); }
 template <> OSBoolean *OSDynamicCastImpl<OSBoolean>(OSObject *obj) { return dynamic_cast<OSBoolean *>(obj); }
 template <> OSDictionary *OSDynamicCastImpl<OSDictionary>(OSObject *obj) { return dynamic_cast<OSDictionary *>(obj); }
+template <> OSString *OSDynamicCastImpl<OSString>(OSObject *obj) { return dynamic_cast<OSString *>(obj); }
 #define OSDynamicCast(Type, obj) OSDynamicCastImpl<Type>(static_cast<OSObject *>(obj))
 
 struct MockACPI {
@@ -449,6 +474,27 @@ struct LenovoFanRange {
 
 struct IdeaWMIGameZone {
     bool hasFanMethod{false};
+    bool diagTransientError{false};
+    unsigned diagQueries{0};
+    bool getCPULimitDiagnostic(UInt32 methodId, UInt32 out[5], bool *hasDefault = nullptr, OSData **rawOut = nullptr,
+                               LegionCustomLimits::ReadStatus *status = nullptr) {
+        ++diagQueries;
+        if (rawOut) *rawOut = nullptr;
+        if (diagTransientError) {
+            if (status) *status = LegionCustomLimits::ReadStatus::transientError;
+            return false;
+        }
+        if (methodId == 10) {
+            const UInt8 raw[5] = {92, 90, 1, 85, 100};
+            if (rawOut) *rawOut = OSData::withBytes(raw, sizeof(raw));
+            out[0] = 92; out[1] = 1; out[2] = 85; out[3] = 100; out[4] = 90;
+            if (hasDefault) *hasDefault = true;
+            if (status) *status = LegionCustomLimits::ReadStatus::ok;
+            return true;
+        }
+        if (status) *status = LegionCustomLimits::ReadStatus::unsupported;
+        return false;
+    }
     bool tablePresent{false};
     bool tableWriteFails{false};
     bool tableIgnoresWrites{false};
@@ -640,6 +686,9 @@ public:
     bool powerLimitUsesWMIO[2]{false, false};
     UInt32 powerLimitsProfile{0};
     UInt32 originalPowerLimits[2]{0, 0};
+    bool cpuLimitDiagValid{false};
+    bool cpuLimitDiagHasTransientError{false};
+    UInt32 cpuLimitDiagMode{0};
     bool conservationMode{false};
     bool rapidChargeMode{false};
     bool touchpadCap{false};
@@ -1748,6 +1797,57 @@ int main() {
     dev.mockEC.ryf0 = 0xFFFF;
     assert(dev.readPlatformFanRPM(0, rpm, &ctrl) == kIOReturnUnderrun && rpm == 0 && ctrl == 0xff);
     assert(dev.readPlatformFanRPM(2, rpm, &ctrl) == kIOReturnBadArgument);
+
+    // Read-only CPUPowerLimitDiagnostics populates parsed values + raw buffer, caches per mode/wake,
+    // and retries cleanly after transient errors.
+    dev.wmig = &dev.mockWMI;
+    dev.mockWMI.thermalMode = 0xFF;
+    dev.mockWMI.thermalReadable = true;
+    dev.mockWMI.diagQueries = 0;
+    dev.cpuLimitDiagValid = false;
+    dev.cpuLimitDiagHasTransientError = false;
+    dev.mockWMI.diagTransientError = true;
+    dev.updatePowerStatus();
+    assert(dev.mockWMI.diagQueries == 4);
+    assert(dev.cpuLimitDiagHasTransientError);
+    auto *diagMap = OSDynamicCast(OSDictionary, dev.properties["CPUPowerLimitDiagnostics"]);
+    assert(diagMap != nullptr);
+    auto *tempErr = OSDynamicCast(OSDictionary, diagMap->getObject("CPUTempLimit"));
+    assert(tempErr != nullptr);
+    auto *errStatus = OSDynamicCast(OSString, tempErr->getObject("Status"));
+    assert(errStatus != nullptr && errStatus->value == "temporarily_unavailable");
+
+    dev.mockWMI.diagTransientError = false;
+    dev.updatePowerStatus();
+    assert(dev.mockWMI.diagQueries == 8);
+    assert(!dev.cpuLimitDiagHasTransientError);
+    diagMap = OSDynamicCast(OSDictionary, dev.properties["CPUPowerLimitDiagnostics"]);
+    auto *tempOk = OSDynamicCast(OSDictionary, diagMap->getObject("CPUTempLimit"));
+    assert(tempOk != nullptr);
+    auto *okStatus = OSDynamicCast(OSString, tempOk->getObject("Status"));
+    assert(okStatus != nullptr && okStatus->value == "ok");
+    auto *rawBuf = OSDynamicCast(OSData, tempOk->getObject("Raw"));
+    assert(rawBuf != nullptr && rawBuf->getLength() == 5);
+    assert(OSDynamicCast(OSNumber, tempOk->getObject("Current"))->value == 92);
+    assert(OSDynamicCast(OSNumber, tempOk->getObject("Default"))->value == 90);
+    assert(OSDynamicCast(OSNumber, tempOk->getObject("Min"))->value == 85);
+    assert(OSDynamicCast(OSNumber, tempOk->getObject("Max"))->value == 100);
+    assert(OSDynamicCast(OSNumber, tempOk->getObject("Step"))->value == 1);
+
+    // Same thermal mode reuses cached diagnostics (zero additional WMI calls).
+    dev.updatePowerStatus();
+    assert(dev.mockWMI.diagQueries == 8);
+
+    // Thermal mode change (e.g. external Fn+Q) refreshes diagnostics.
+    dev.mockWMI.thermalMode = 2;
+    dev.updatePowerStatus();
+    assert(dev.mockWMI.diagQueries == 12);
+
+    // Wake invalidation refreshes diagnostics.
+    dev.cpuLimitDiagValid = false;
+    dev.updatePowerStatus();
+    assert(dev.mockWMI.diagQueries == 16);
+
     dev.safeMode = true;
     assert(dev.readPlatformFanRPM(0, rpm, &ctrl) == kIOReturnUnsupported);
     return 0;

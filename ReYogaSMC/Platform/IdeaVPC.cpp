@@ -271,6 +271,8 @@ void IdeaVPC::brightnessAction(OSObject *owner, IOTimerEventSource *timer) {
 
 bool IdeaVPC::exitVPC() {
     telemetryAwake = false;
+    cpuLimitDiagValid = false;
+    cpuLimitDiagHasTransientError = false;
     restorePlatformFans();
     restorePowerLimits();
     wmig = nullptr;
@@ -746,6 +748,8 @@ IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
 
     if (state != 0) {
         telemetryAwake = true;
+        cpuLimitDiagValid = false;
+        cpuLimitDiagHasTransientError = false;
         auto currentFullFan = getProperty(fullFanPrompt);
 
         if (currentFullFan == kOSBooleanTrue)
