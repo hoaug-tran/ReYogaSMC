@@ -676,3 +676,55 @@ bool IdeaWMIGameZone::setPowerLimit(UInt32 query, UInt32 watts) {
 
     return getPowerLimit(query - 1, readback) && readback[0] == watts;
 }
+
+bool IdeaWMIGameZone::getCPULimitDiagnostic(UInt32 methodId, UInt32 out[5], bool *hasDefault, OSData **rawOut,
+                                            LegionCustomLimits::ReadStatus *status) {
+    if (rawOut)
+        *rawOut = nullptr;
+
+    if (status)
+        *status = LegionCustomLimits::ReadStatus::unsupported;
+
+    if (methodId != LegionCustomLimits::kCPUMethodGetPeak && methodId != LegionCustomLimits::kCPUMethodGetTempLimit &&
+        methodId != LegionCustomLimits::kCPUMethodGetAPUsPPT && methodId != LegionCustomLimits::kCPUMethodGetCrossLoad)
+        return false;
+
+    if (!out || !YWMI || !YWMI->hasMethod(LENOVO_CPU_METHOD))
+        return false;
+    OSObject *result = nullptr;
+    auto input = OSNumber::withNumber(0ULL, 32);
+
+    if (input == nullptr) {
+        if (status)
+            *status = LegionCustomLimits::ReadStatus::transientError;
+
+        return false;
+    }
+    const IOReturn ret = YWMI->evaluateMethod(LENOVO_CPU_METHOD, 0, methodId, &result, input, true);
+    input->release();
+
+    if (ret != kIOReturnSuccess) {
+        OSSafeReleaseNULL(result);
+
+        if (status)
+            *status = LegionCustomLimits::ReadStatus::transientError;
+
+        return false;
+    }
+    auto data = OSDynamicCast(OSData, result);
+    bool valid = false;
+
+    if (data && data->getBytesNoCopy() != nullptr) {
+        if (rawOut)
+            *rawOut = OSData::withBytes(data->getBytesNoCopy(), data->getLength());
+        valid = LegionCustomLimits::parseBuffer(static_cast<const uint8_t *>(data->getBytesNoCopy()),
+                                                static_cast<uint32_t>(data->getLength()), out, hasDefault, true);
+    }
+
+    OSSafeReleaseNULL(result);
+
+    if (status)
+        *status = valid ? LegionCustomLimits::ReadStatus::ok : LegionCustomLimits::ReadStatus::unsupported;
+
+    return valid;
+}

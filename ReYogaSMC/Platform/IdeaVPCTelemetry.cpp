@@ -793,6 +793,80 @@ void IdeaVPC::updateFeatureStatus() {
     else
         removeProperty("CPUPowerPendingProfile");
     setProperty("CPUPowerReset", static_cast<UInt64>(0), 32);
+
+    if (wmig) {
+        auto diag = OSDictionary::withCapacity(LegionCustomLimits::kCount);
+
+        if (diag != nullptr) {
+            for (unsigned i = 0; i < LegionCustomLimits::kCount; ++i) {
+                const auto &desc = LegionCustomLimits::kDescriptors[i];
+                auto entry = OSDictionary::withCapacity(8);
+
+                if (entry == nullptr)
+                    continue;
+                UInt32 values[5] = {};
+                bool hasDefault = false;
+                OSData *raw = nullptr;
+                LegionCustomLimits::ReadStatus status = LegionCustomLimits::ReadStatus::unsupported;
+                const bool ok = wmig->getCPULimitDiagnostic(desc.getMethod, values, &hasDefault, &raw, &status);
+
+                if (auto methodNum = OSNumber::withNumber(desc.getMethod, 32)) {
+                    entry->setObject("MethodID", methodNum);
+                    methodNum->release();
+                }
+
+                const char *statusText = ok ? "ok"
+                                         : status == LegionCustomLimits::ReadStatus::transientError
+                                             ? "temporarily_unavailable"
+                                             : "unsupported";
+
+                if (auto statusStr = OSString::withCString(statusText)) {
+                    entry->setObject("Status", statusStr);
+                    statusStr->release();
+                }
+
+                if (raw != nullptr) {
+                    entry->setObject("Raw", raw);
+                    raw->release();
+                }
+
+                if (ok) {
+                    auto curNum = OSNumber::withNumber(values[0], 32);
+                    auto stepNum = OSNumber::withNumber(values[1], 32);
+                    auto minNum = OSNumber::withNumber(values[2], 32);
+                    auto maxNum = OSNumber::withNumber(values[3], 32);
+
+                    if (curNum && stepNum && minNum && maxNum) {
+                        entry->setObject("Current", curNum);
+                        entry->setObject("Step", stepNum);
+                        entry->setObject("Min", minNum);
+                        entry->setObject("Max", maxNum);
+                    }
+
+                    OSSafeReleaseNULL(curNum);
+                    OSSafeReleaseNULL(stepNum);
+                    OSSafeReleaseNULL(minNum);
+                    OSSafeReleaseNULL(maxNum);
+
+                    if (hasDefault) {
+                        if (auto defNum = OSNumber::withNumber(values[4], 32)) {
+                            entry->setObject("Default", defNum);
+                            defNum->release();
+                        }
+                    }
+                }
+
+                diag->setObject(desc.key, entry);
+                entry->release();
+            }
+
+            setProperty("CPUPowerLimitDiagnostics", diag);
+            diag->release();
+        }
+    } else {
+        removeProperty("CPUPowerLimitDiagnostics");
+    }
+
     if (fanCurveBackend == FanCurveBackend::none)
         add("CustomFanCurve", false, fanCurveReason ? fanCurveReason : kUnsupportedManualFanReason,
             fanCurveBackendName(fanCurveBackend));

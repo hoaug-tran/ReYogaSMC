@@ -167,6 +167,7 @@ enum HardwareDiagnosticsExporter {
                 "HardwareProfile",
                 "HardwareProfileName",
                 "PowerLimitRanges",
+                "CPUPowerLimitDiagnostics",
                 "SmartFanVersion",
                 "SmartFanStatus",
                 "ACAdapterChargeMode",

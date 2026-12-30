@@ -7,6 +7,7 @@
 #include "ReYogaVPC.hpp"
 #include "../FirmwareIdentity.hpp"
 #include "LegionFanCurve.hpp"
+#include "LegionCustomLimits.hpp"
 #include <pexpert/pexpert.h>
 
 // Legacy brightness recovery poll delay in milliseconds, not telemetry cadence.
