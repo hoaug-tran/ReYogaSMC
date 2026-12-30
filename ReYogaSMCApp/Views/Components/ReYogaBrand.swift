@@ -45,11 +45,15 @@ enum ReYogaBrand {
             "PortLighting": "powerplug",
             "CPUBoostPower": "cpu",
             "CPUSustainedPower": "cpu",
+            "CPUPeakPower": "cpu",
+            "CPUCrossLoadPower": "cpu",
+            "APUsPPTPower": "cpu",
+            "CPUTempLimit": "thermometer",
             "CPUPowerReset": "cpu",
-            "FanFullSpeed": "wind",
-            "FanControlMode": "wind",
-            "Fan1TargetRPM": "wind",
-            "Fan2TargetRPM": "wind"
+            "FanFullSpeed": AppTheme.fanSymbol,
+            "FanControlMode": AppTheme.fanSymbol,
+            "Fan1TargetRPM": AppTheme.fanSymbol,
+            "Fan2TargetRPM": AppTheme.fanSymbol
         ][key] ?? "gearshape"
     }
 

@@ -16,6 +16,7 @@ class ControlTransportTests(unittest.TestCase):
     def test_pending_terminal_and_legacy_responses(self):
         source = (ROOT / 'ReYogaSMCApp/Hardware/Driver/DriverControlTransport.swift').read_text(encoding='utf-8')
         source = source.replace('import IOKit', 'import CoreFoundation').replace(' as CFString', '')
+        source += (ROOT / 'ReYogaSMCApp/Hardware/Controls/PowerLimitInput.swift').read_text(encoding='utf-8')
         fixture = r'''
 typealias io_service_t = UInt32
 let kIOReturnSuccess: Int32 = 0
@@ -117,6 +118,13 @@ let failedRecovery = DriverControlTransport.perform(key: "CPUSustainedPower", ta
 precondition(!failedRecovery.confirmed && failedRecovery.reason.contains("CPU power recovery failed"))
 precondition(failedRecovery.reason.contains("Original command failed"))
 precondition(writes == beforeRecovery + 4, "Recovery recursed beyond one reset")
+failRecovery = false
+for key in ["CPUPeakPower", "CPUCrossLoadPower", "CPUTempLimit"] {
+    let before = writes
+    let result = DriverControlTransport.perform(key: key, targetValue: 90, requestID: key, service: 1)
+    precondition(!result.confirmed && writes == before + 2, "\(key) failure left the limit modified")
+    precondition(result.snapshot?["CPUPowerModified"] as? Bool == false)
+}
 print("PASS terminal failure, pending confirmation, legacy, malformed replies, correlation, timeout and bounded CPU recovery")
 '''
         with tempfile.TemporaryDirectory() as folder:

@@ -55,6 +55,8 @@ public struct HardwareFeatureStatus: Equatable {
         "FanControlMode": "Manual Fan Control",
         "Fan1TargetRPM": "Fan 1 Minimum", "Fan2TargetRPM": "Fan 2 Minimum",
         "CPUBoostPower": "CPU Boost Power Limit", "CPUSustainedPower": "CPU Sustained Power Limit",
-        "CPUPowerReset": "Reset CPU Power Limits"
+        "CPUPeakPower": "CPU Peak Power Limit", "CPUCrossLoadPower": "CPU Cross-Load Power Limit",
+        "APUsPPTPower": "APU Power Limit", "CPUTempLimit": "CPU Temperature Limit",
+        "CPUPowerReset": "Reset CPU Limits"
     ]
 }

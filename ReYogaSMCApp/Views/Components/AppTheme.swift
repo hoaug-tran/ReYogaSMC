@@ -60,6 +60,10 @@ public enum AppTheme {
     static let hotSymbol = NSImage(systemSymbolName: "thermometer.high", accessibilityDescription: nil) != nil ?
         "thermometer.high" : "thermometer"
 
+    /// SF Symbols 3 adds fan blades; macOS 11 falls back to wind.
+    static let fanSymbol = NSImage(systemSymbolName: "fanblades", accessibilityDescription: nil) != nil ?
+        "fanblades" : "wind"
+
     static func sensorColor(id: String, unit: String) -> Color {
         if unit == "RPM" || id == "cpu" {
             return cpu
@@ -121,7 +125,7 @@ public enum AppTheme {
         }
 
         public static func feature(_ icon: String) -> Color {
-            if icon == "battery.75" || icon == "wind" {
+            if icon == "battery.75" || icon == AppTheme.fanSymbol {
                 return cpu
             }
 

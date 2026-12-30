@@ -3,7 +3,7 @@
 
 "SIDEBAR_TAB_OVERVIEW" = "Tổng quan";
 "SIDEBAR_TAB_DEVICE" = "Thiết bị";
-"SIDEBAR_TAB_COOLING" = "Tản nhiệt";
+"SIDEBAR_TAB_COOLING" = "Quạt & CPU";
 "SIDEBAR_TAB_BATTERY" = "Pin";
 "SIDEBAR_TAB_LIGHTING" = "Bàn phím và đèn";
 "SIDEBAR_TAB_DIAGNOSTICS" = "Chẩn đoán";
@@ -18,7 +18,7 @@
 "SUBTITLE_SETTINGS" = "Tùy chỉnh ứng dụng và quản lý cập nhật";
 "SUBTITLE_OVERVIEW" = "Theo dõi trạng thái và hiệu năng hệ thống";
 "SUBTITLE_DEVICE" = "Quản lý sạc, thiết bị đầu vào và nguồn USB";
-"SUBTITLE_COOLING" = "Điều chỉnh quạt và giới hạn công suất CPU";
+"SUBTITLE_COOLING" = "Điều khiển quạt và giới hạn CPU";
 "SUBTITLE_BATTERY" = "Điều khiển sạc và tình trạng pin";
 "SUBTITLE_LIGHTING" = "Bàn phím, phím đặc biệt và đèn thiết bị";
 "SUBTITLE_DIAGNOSTICS" = "Thông tin phần cứng và công cụ chẩn đoán";
@@ -73,24 +73,13 @@
 "DEVICE_USB_AC_BATTERY" = "Nguồn AC và pin";
 
 "COOLING_SECTION_MANUAL_FAN" = "Điều khiển quạt";
-"COOLING_SECTION_CPU_POWER" = "Giới hạn công suất CPU";
-"COOLING_MANUAL_FAN_DESC" = "Thiết lập tốc độ quạt tối thiểu trên các thiết bị có giao diện firmware tương thích đã được xác thực.";
-"COOLING_LIVE_READINGS_NOTICE" = "Nhiệt độ, tốc độ quạt và chế độ hiệu năng được hiển thị trong mục Tổng quan.";
-"COOLING_WHY_UNAVAILABLE" = "Vì sao các tính năng này không khả dụng?";
-"COOLING_WHY_FAN_UNAVAILABLE" = "Vì sao điều khiển quạt không khả dụng?";
-"COOLING_WHY_POWER_UNAVAILABLE" = "Vì sao giới hạn công suất CPU không khả dụng?";
+"COOLING_SECTION_CPU_POWER" = "Giới hạn CPU";
+"COOLING_MANUAL_FAN_DESC" = "Quạt không quay chậm hơn tốc độ này. Firmware vẫn tăng tốc quạt khi máy nóng hơn.";
 "COOLING_RETRY" = "Thử lại";
 "COOLING_RESTORE_AUTO" = "Chuyển về tự động";
 "COOLING_APPLY" = "Áp dụng";
 "COOLING_RESET_CHANGES" = "Đặt lại thay đổi";
-"COOLING_MIN_ACTIVE" = "Đang áp dụng tốc độ tối thiểu";
-"COOLING_AUTO_COOLING" = "Điều khiển quạt tự động";
-"COOLING_MANUAL_FAN_CARD_DESC" = "Thiết lập tốc độ quạt tối thiểu trên các thiết bị có giao diện firmware tương thích đã được xác thực.";
-"COOLING_CPU_POWER_CARD_DESC" = "Điều chỉnh giới hạn công suất duy trì và công suất tăng tốc nếu phần cứng hỗ trợ.";
-"COOLING_POWER_WATTS" = "W";
 "COOLING_POWER_ENTER_VALID" = "Nhập giá trị hợp lệ trong phạm vi cho phép và đúng bước điều chỉnh.";
-"COOLING_POWER_ADVANCED" = "Điều khiển nâng cao";
-"COOLING_POWER_HIGHER_WARNING" = "Tăng giới hạn công suất có thể khiến thiết bị nóng hơn và tiêu thụ nhiều điện năng hơn. Giảm giới hạn có thể ảnh hưởng đến hiệu năng. Đặt lại thay đổi sẽ khôi phục cấu hình trước đó.";
 
 "BATTERY_OVERVIEW_HEADER" = "Tổng quan về pin";
 "BATTERY_AC_ADAPTER" = "Bộ tiếp hợp nguồn";
@@ -207,6 +196,11 @@
 "POWER_RESTORE" = "Khôi phục giá trị";
 "POWER_BOOST" = "Tăng tốc";
 "POWER_SUSTAINED" = "Duy trì";
+"POWER_PEAK" = "Đỉnh";
+"POWER_CROSS_LOAD" = "Tải kép";
+"POWER_APU" = "APU";
+"POWER_TEMPERATURE_LIMIT" = "Giới hạn nhiệt độ";
+"POWER_KEEP_LIMITS" = "Giữ giới hạn";
 
 /* App messages and canonical firmware reasons */
 "%@ RGB" = "RGB %@";
@@ -214,6 +208,7 @@
 "%@ RPM minimum" = "Tối thiểu %@ RPM";
 "%@ degrees Celsius" = "%@ độ C";
 "%@ h %@ min" = "%@ giờ %@ phút";
+"%@ in degrees Celsius" = "%@ tính bằng độ C";
 "%@ in watts" = "%@ tính bằng watt";
 "%@ mA" = "%@ mA";
 "%@ mAh" = "%@ mAh";
@@ -268,12 +263,14 @@
 "Brightness" = "Độ sáng";
 "Brightness Down" = "Giảm độ sáng";
 "Brightness Up" = "Tăng độ sáng";
-"CPU Boost Limit" = "Giới hạn tăng tốc CPU";
 "CPU Boost Power Limit" = "Giới hạn công suất tăng tốc CPU";
-"CPU Power Limits" = "Giới hạn công suất CPU";
+"CPU Limits" = "Giới hạn CPU";
 "CPU SMC sensor returned an invalid value or unsupported encoding" = "Cảm biến SMC của CPU trả về giá trị hoặc định dạng không hợp lệ";
-"CPU Sustained Limit" = "Giới hạn duy trì CPU";
 "CPU Sustained Power Limit" = "Giới hạn công suất duy trì CPU";
+"CPU Peak Power Limit" = "Giới hạn công suất đỉnh CPU";
+"CPU Cross-Load Power Limit" = "Giới hạn công suất tải kép CPU";
+"APU Power Limit" = "Giới hạn công suất APU";
+"CPU Temperature Limit" = "Giới hạn nhiệt độ CPU";
 "CPU WMI power-limit range unavailable" = "Không có khoảng giới hạn công suất CPU qua WMI";
 "CPU profile reset interface unavailable" = "Giao diện đặt lại hồ sơ CPU không khả dụng";
 "CPU temperature keys discovered" = "Đã tìm thấy các khóa nhiệt độ CPU";
@@ -282,7 +279,7 @@
 "Cannot allocate driver discovery request" = "Không thể tạo yêu cầu tìm driver";
 "Cannot open the hardware driver (0x%08x). Check permissions and the driver log." = "Không mở được driver phần cứng (0x%08x). Kiểm tra quyền truy cập và nhật ký driver.";
 "Caps Lock" = "Caps Lock";
-"Change CPU power limits?" = "Đổi giới hạn công suất CPU?";
+"Change CPU limits?" = "Đổi giới hạn CPU?";
 "Change fan minimum?" = "Đổi tốc độ quạt tối thiểu?";
 "Charge Start" = "Bắt đầu sạc";
 "Charge Stop" = "Dừng sạc";
@@ -298,7 +295,8 @@
 "Could not open %@: %@" = "Không mở được %@: %@";
 "Could not open ReYogaSMC" = "Không mở được ReYogaSMC";
 "Could not package diagnostics. Open Logs to inspect the local files." = "Không đóng gói được chẩn đoán. Mở Nhật ký để kiểm tra các tệp cục bộ.";
-"Current %d W - Range %d-%d W - Step %d W" = "Hiện tại %d W - Khoảng %d-%d W - Bước %d W";
+"Current %@ - Range %@ - Step %@" = "Hiện tại %@ - Khoảng %@ - Bước %@";
+"Current %@ - Range %@ - Step %@ - Default %@" = "Hiện tại %@ - Khoảng %@ - Bước %@ - Mặc định %@";
 "Cycle count" = "Số chu kỳ sạc";
 "DSDT OEM vendor is not LENOVO; generic interfaces remain available" = "Nhà sản xuất OEM trong DSDT không phải LENOVO; các giao diện chung vẫn khả dụng";
 "DSDT header or length is invalid" = "Header hoặc độ dài DSDT không hợp lệ";
@@ -523,7 +521,7 @@
 "Report export: " = "Xuất báo cáo: ";
 "Report export: %@" = "Xuất báo cáo: %@";
 "Required" = "Cần cấp quyền";
-"Reset CPU Power Limits" = "Đặt lại giới hạn công suất CPU";
+"Reset CPU Limits" = "Đặt lại giới hạn CPU";
 "Restore RGB preferences" = "Khôi phục tùy chọn RGB";
 "Restored" = "Đã khôi phục";
 "Return to the modified power profile and reset its limits before making further edits" = "Quay lại hồ sơ công suất đã sửa và đặt lại giới hạn trước khi chỉnh tiếp";
@@ -833,7 +831,7 @@
 "Edit curve for" = "Sửa đường cong cho";
 "Both fans" = "Cả hai quạt";
 "One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom." = "Một thiết lập điều khiển cả hai quạt. Mức 1 đến 7 nâng bảng quạt của firmware, firmware vẫn tự tăng thêm khi nóng hơn. Tốc độ tối đa còn yêu cầu firmware chạy hết mức, một số máy chỉ cho phép khi ở Tuỳ chỉnh.";
-"Custom has its own CPU power limits and fan curve, set in Cooling." = "Tuỳ chỉnh có giới hạn công suất CPU và đường cong quạt riêng, chỉnh trong Tản nhiệt.";
+"Custom has its own CPU limits and fan curve, set in Fans & CPU." = "Tuỳ chỉnh có giới hạn CPU và đường cong quạt riêng, chỉnh trong Quạt & CPU.";
 "%@ (active)" = "%@ (đang dùng)";
 "Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Đã lưu cho %@. Đường cong này chạy khi hồ sơ công suất đó đang dùng và Đường cong tùy chỉnh đang bật.";
 "Point %d of %d" = "Điểm %d / %d";
@@ -1300,7 +1298,7 @@
 "DYTC thermal profiles unavailable while another mode is active" = "Cấu hình nhiệt DYTC tạm thời không khả dụng khi chế độ khác đang bật";
 "Firmware rejected thermal profile command" = "Firmware từ chối lệnh cấu hình nhiệt";
 "WMI CapData01" = "WMI CapData01";
-"Firmware allows CPU power-limit edits only in Custom thermal mode" = "Firmware chỉ cho phép chỉnh giới hạn công suất CPU trong chế độ nhiệt Custom";
+"Firmware allows CPU power-limit edits only in Custom thermal mode" = "Giới hạn CPU chỉ chỉnh được trong hồ sơ Tuỳ chỉnh.";
 "Firmware reports CPU power limit as read-only" = "Firmware báo giới hạn công suất CPU chỉ đọc";
 "Custom" = "Tuỳ chỉnh";
 "Extreme" = "Tối đa";
@@ -1335,7 +1333,16 @@
 "Raises CPU and GPU power when needed. Firmware turns it off when the profile changes; it is turned on again each time Balanced runs." = "Tự nâng công suất CPU và GPU khi cần. Firmware tắt nó khi đổi chế độ; app bật lại mỗi lần vào Cân bằng.";
 "Firmware has no AI Engine sub-modes" = "Firmware không có chế độ AI Engine";
 "Firmware applies the AI Engine only in Balanced" = "Firmware chỉ áp dụng AI Engine ở chế độ Cân bằng";
-"CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay." = "Giới hạn CPU chỉ áp cho chế độ nguồn đang chạy. Đổi chế độ thì giới hạn trở về mặc định của firmware và không tự áp lại khi quay về. Muốn giữ cố định thì dùng Tuỳ chỉnh.";
+"CPU limits belong to the power profile they were set in. Changing the profile, sleep, quitting the app or restarting returns them to the values from before your edits." = "Giới hạn CPU gắn với hồ sơ công suất lúc bạn chỉnh. Đổi hồ sơ, ngủ, thoát ứng dụng hoặc khởi động lại sẽ trả về giá trị trước khi chỉnh.";
+"Keep limits applies your edits again when their profile runs, after sleep and when the app opens. If the Mac loses power while they are active, Keep limits turns off." = "Giữ giới hạn áp lại các giá trị bạn đã chỉnh khi hồ sơ đó chạy, sau khi ngủ và khi mở ứng dụng. Nếu máy mất điện đột ngột lúc giới hạn đang chạy, mục này tự tắt.";
+"Turned off because the last session ended unexpectedly while limits were active." = "Đã tắt vì phiên trước kết thúc bất thường khi giới hạn đang chạy.";
+"Available only in Custom thermal mode (0xFF)" = "Giới hạn đỉnh, tải kép, APU và nhiệt độ chỉ chỉnh được trong hồ sơ Tuỳ chỉnh.";
+"Power for short bursts." = "Công suất cho các đợt tải ngắn.";
+"Power held under long loads." = "Công suất giữ được khi tải lâu.";
+"Ceiling for brief power spikes." = "Mức trần cho các đợt tăng công suất tức thời.";
+"Sustained CPU power while the GPU is also under load." = "Công suất CPU duy trì khi GPU cũng tải nặng.";
+"Power held by the CPU and its integrated graphics together." = "Công suất CPU và đồ hoạ tích hợp cùng duy trì.";
+"Temperature at which the CPU starts to slow down." = "Nhiệt độ mà CPU bắt đầu giảm tốc.";
 "Each power profile has its own curve. The active profile's curve runs and switches with the profile. Edit curve for only picks which curve you edit." = "Mỗi chế độ nguồn có đường cong riêng. Đường cong của chế độ đang chạy sẽ hoạt động và tự đổi theo chế độ. Mục Sửa đường cong cho chỉ chọn đường cong để chỉnh.";
 "Firmware did not turn on Full Speed in this power profile. Some Legion models run it only in Custom." = "Firmware không bật Tốc độ tối đa ở chế độ nguồn này. Một số máy Legion chỉ chạy nó ở Tuỳ chỉnh.";
 "Turn on AI Engine?" = "Bật AI Engine?";

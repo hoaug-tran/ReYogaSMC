@@ -165,7 +165,7 @@
                             localizedMessage("Fan 1"),
                             localizedMessage("%@ RPM minimum", "3200")
                         ),
-                        "wind"
+                        AppTheme.fanSymbol
                     ),
                     (
                         "fan-error",
@@ -301,11 +301,11 @@
                 jobs.append { done in
                     let alert = NSAlert()
                     alert.alertStyle = .warning
-                    alert.messageText = localizedMessage("Change CPU power limits?")
+                    alert.messageText = localizedMessage("Change CPU limits?")
                     alert
                         .informativeText =
                         localizedMessage(
-                            "Higher limits can increase heat, fan noise and battery drain. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile."
+                            "Higher limits can increase heat, fan noise and battery drain, and some laptops cut power without warning when the combined CPU and GPU power is too high. If the laptop shuts down, keep the firmware defaults. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile."
                         )
                     alert.addButton(withTitle: localizedMessage("Continue"))
                     alert.addButton(withTitle: localizedMessage("Cancel"))
@@ -347,8 +347,9 @@
 
                             if let review = fixture["UIReview"] as? [String: Any],
                                let draft = review["PowerDraft"] as? String {
-                                reviewDefaults.set(draft, forKey: "PowerDraft.CPUBoostPower")
-                                reviewDefaults.set(draft, forKey: "PowerDraft.CPUSustainedPower")
+                                CPULimit.allCases.forEach {
+                                    reviewDefaults.set(draft, forKey: "PowerDraft." + $0.rawValue)
+                                }
                             }
                         }
 

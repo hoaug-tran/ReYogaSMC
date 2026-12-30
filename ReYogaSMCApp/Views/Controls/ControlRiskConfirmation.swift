@@ -10,9 +10,9 @@ enum ControlRiskConfirmation {
         )
     }
 
-    static func cpuPower() -> Bool {
+    static func cpuLimits() -> Bool {
         confirm(
-            "Change CPU power limits?",
+            "Change CPU limits?",
             message: "Higher limits can increase heat, fan noise and battery drain, and some laptops cut power without warning when the combined CPU and GPU power is too high. If the laptop shuts down, keep the firmware defaults. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile."
         )
     }

@@ -258,7 +258,7 @@ private:
 
     // Gate-owned recovery journal for CPU power/temperature limits:
     // indices 0..1 are CPUBoostPower/CPUSustainedPower (native CapData01 or legacy WMB3);
-    // indices 2..kPowerLimitCount-1 correspond to LegionCustomLimits::kDescriptors (WMB3 in Custom 0xFF).
+    // indices 2..kPowerLimitCount-1 correspond to LegionCustomLimits::kDescriptors (WMB3 or CapData01, in Custom 0xFF).
     // powerLimitsUseNative applies only to indices 0..1.
     static constexpr unsigned kBasePowerLimitCount = 2;
     static constexpr unsigned kPowerLimitCount = kBasePowerLimitCount + LegionCustomLimits::kCount;
@@ -278,10 +278,13 @@ private:
         return false;
     }
 
-    // Cached read-only CPU limit diagnostics: refreshed only at start, after wake,
-    // on thermal-mode change, or after a transient WMI read error.
+    // Cached extended CPU limit readings: refreshed only at start, after wake,
+    // on thermal-mode change, or after a transient WMI read error. Firmware without these methods
+    // can fail every read, so retries end until the next of those events.
+    static constexpr UInt8 kCPULimitDiagRetries = 5;
     bool cpuLimitDiagValid{false};
     bool cpuLimitDiagHasTransientError{false};
+    UInt8 cpuLimitDiagRetriesLeft{0};
     UInt32 cpuLimitDiagMode{0};
 
     /* Stop/restart eligible telemetry and restore modified controls across Off/On. */

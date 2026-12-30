@@ -180,6 +180,13 @@ public final class HardwareManager: ObservableObject {
     /// Set once the saved AI Engine choice was checked for the current stay in Balanced; cleared
     /// when another profile runs, so the next entry into Balanced checks it again.
     private var aiEngineCheckedInBalanced = false
+    private let cpuLimitGuard = CPULimitGuard.current()
+    /// Firmware loads its own limits shortly after a power profile starts, so kept limits wait this long, in seconds.
+    private static let cpuLimitSettleTime: TimeInterval = 2
+    /// Uptime at which the running power profile started or this connection first saw it.
+    private var powerProfileStarted: TimeInterval = 0
+    /// Set once the kept CPU limits were checked for the current stay in a power profile.
+    private var cpuLimitsChecked = false
     private var lastControlSnapshot: NSDictionary = [:]
     public internal(set) var service: io_service_t = 0 {
         didSet {
@@ -257,8 +264,10 @@ public final class HardwareManager: ObservableObject {
                 fan1MaxRPM = 0
                 fan2MaxRPM = 0
                 fanStepsRPM = [0, 0]
-                cpuBoostWatts = 0
-                cpuSustainedWatts = 0
+                cpuLimitValues = [:]
+                keepsCPULimits = false
+                cpuLimitsStopped = false
+                cpuLimitsChecked = false
                 alwaysOnUSBState = 0
                 hotkeyProfileID = ""
                 fan1RPM = -1
@@ -375,9 +384,13 @@ public final class HardwareManager: ObservableObject {
     private var lastOnBattery: Bool?
     @Published public private(set) var batteryDetails: [BatteryDetail] = []
     @Published public private(set) var featureStatus: [String: HardwareFeatureStatus] = [:]
-    @Published public private(set) var cpuBoostWatts = 0
-    @Published public private(set) var cpuSustainedWatts = 0
+    /// Current CPU limits by driver property, in watts, or degrees Celsius for the temperature limit.
+    @Published public private(set) var cpuLimitValues: [String: Int] = [:]
     @Published public private(set) var powerRanges: [String: [String: Int]] = [:]
+    /// Whether edited CPU limits are applied again when their power profile runs, saved per device.
+    @Published public private(set) var keepsCPULimits = false
+    /// Whether an unexpected end of the last session turned `keepsCPULimits` off.
+    @Published public private(set) var cpuLimitsStopped = false
     @Published public private(set) var manualFanMode = false
     @Published public private(set) var fan1TargetRPM = -1
     @Published public private(set) var fan2TargetRPM = -1
@@ -1088,8 +1101,7 @@ extension HardwareManager {
         publish(\.isPortLightingOn, boolean("PortLighting"))
         publish(\.isFanFullSpeedOn, boolean("FanFullSpeed"))
         publish(\.alwaysOnUSBState, max(number("AlwaysOnUSBState"), 0))
-        publish(\.cpuBoostWatts, number("CPUBoostPower"))
-        publish(\.cpuSustainedWatts, number("CPUSustainedPower"))
+        publish(\.cpuLimitValues, powerRanges.keys.reduce(into: [:]) { $0[$1] = number($1) })
         publish(\.powerRanges, powerRanges)
         publish(\.manualFanMode, number("FanControlMode") > 0)
         publish(\.fan1TargetRPM, HardwareSnapshot.fanRPM(props["Fan1TargetRPM"]))
@@ -1108,6 +1120,8 @@ extension HardwareManager {
         if readable && mode != powerProfile {
             let previous = powerProfile
             publish(\.powerProfile, mode)
+            powerProfileStarted = ProcessInfo.processInfo.systemUptime
+            cpuLimitsChecked = false
 
             if initialized && !isApplying {
                 feedback(.powerProfile(mode))
@@ -1128,6 +1142,7 @@ extension HardwareManager {
         }
 
         restoreAIEngineForBalanced()
+        reapplyKeptCPULimits()
     }
 
     /// Firmware turns the AI Engine off whenever the power profile changes, including the changes
@@ -1157,6 +1172,79 @@ extension HardwareManager {
 
         ReYogaDiagnostics.shared.record("ai_engine_reapplied", ["profile": powerProfile])
         apply("AIEngine", 1, title: HardwareFeatureStatus.catalog["AIEngine"] ?? "AI Engine", restoring: true)
+    }
+
+    /// Applies the limits kept for the running power profile once per stay in it, and again after wake.
+    private func reapplyKeptCPULimits() {
+        guard keepsCPULimits, !cpuLimitsChecked, initialized, controlsRestoreAttempted, restoringControls.isEmpty,
+              !isApplying, isProfileAvailable(powerProfile),
+              ProcessInfo.processInfo.systemUptime - powerProfileStarted >= Self.cpuLimitSettleTime else {
+            return
+        }
+
+        let kept = loadHardwareSettings().cpuLimits?[powerProfile] ?? [:]
+
+        guard !kept.isEmpty else {
+            cpuLimitsChecked = true
+            cpuLimitGuard?.disarm()
+
+            return
+        }
+
+        // Availability can follow the profile by a few samples, and edits pending in another profile block these.
+        guard kept.keys.allSatisfy({ featureStatus[$0]?.available == true }) else {
+            return
+        }
+
+        cpuLimitsChecked = true
+
+        guard cpuLimitGuard?.arm() == true else {
+            ReYogaDiagnostics.shared.record(
+                "cpu_limits_reapply_skipped",
+                ["profile": powerProfile, "reason": "Power loss marker could not be saved"]
+            )
+
+            return
+        }
+
+        ReYogaDiagnostics.shared.record("cpu_limits_reapplied", ["profile": powerProfile, "limits": kept])
+        restoringControls = CPULimit.allCases.compactMap { limit in
+            guard let value = kept[limit.rawValue], let range = powerRanges[limit.rawValue],
+                  PowerLimitInput.isValid(String(value), range: range) else {
+                return nil
+            }
+
+            return (limit.rawValue, SavedControlValue(value: value, boolean: false, powerProfile: powerProfile))
+        }
+        let generation = connectionGeneration
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, generation == self.connectionGeneration else {
+                return
+            }
+
+            self.restoreNextControl()
+        }
+    }
+
+    /// Turns kept limits off when the last session ended while they were active: they may have cut the power.
+    private func stopInterruptedCPULimits(_ saved: SavedHardwareSettings) -> SavedHardwareSettings {
+        guard cpuLimitGuard?.wasInterrupted == true else {
+            return saved
+        }
+
+        cpuLimitGuard?.disarm()
+
+        guard saved.keepsCPULimits == true else {
+            return saved
+        }
+
+        var stopped = saved
+        stopped.keepsCPULimits = nil
+        stopped.cpuLimitsStopped = true
+        storeHardwareSettings(stopped)
+        ReYogaDiagnostics.shared.record("cpu_limits_stopped", ["limits": String(describing: saved.cpuLimits ?? [:])])
+
+        return stopped
     }
 
     private func acceptTelemetryStatus(_ props: NSDictionary, sequence: Int, stale: Bool, protocolVersion: Int) {
@@ -1254,9 +1342,11 @@ extension HardwareManager {
                 choicesBeforeIdentity.removeAll()
             }
 
-            let saved = loadHardwareSettings()
+            let saved = stopInterruptedCPULimits(loadHardwareSettings())
             publish(\.profileOnAdapter, saved.profileOnAdapter)
             publish(\.profileOnBattery, saved.profileOnBattery)
+            publish(\.keepsCPULimits, saved.keepsCPULimits == true && cpuLimitGuard != nil)
+            publish(\.cpuLimitsStopped, saved.cpuLimitsStopped == true)
             let order = [
                 "SmartFanMode",
                 "FanCurveRamp",
@@ -1606,8 +1696,8 @@ extension HardwareManager {
         let value = SavedControlValue(
             value: target,
             boolean: boolean,
-            powerProfile: key == "CPUBoostPower" || key == "CPUSustainedPower" ||
-                key.contains("TargetRPM") ? powerProfile : nil
+            powerProfile: CPULimit(rawValue: key) != nil || key == "CPUPowerReset" || key.contains("TargetRPM")
+                ? powerProfile : nil
         )
 
         guard !preferenceIdentity.isEmpty else {
@@ -1820,6 +1910,11 @@ extension HardwareManager {
                     self.saveHardwareSetting(key, target: target, boolean: boolean)
                 }
 
+                // A failed limit already put the others back, so the rest of the kept set is not applied alone.
+                if restoring && !result.confirmed && CPULimit(rawValue: key) != nil {
+                    self.restoringControls.removeAll { CPULimit(rawValue: $0.0) != nil }
+                }
+
                 if restoring || !self.restoringControls
                     .isEmpty {
                     DispatchQueue.main.async { self.restoreNextControl() }
@@ -1974,19 +2069,50 @@ extension HardwareManager {
     }
 
     public func resetPowerLimits() {
-        apply("CPUPowerReset", 0, title: "CPU Power Limits")
+        apply("CPUPowerReset", 0, title: "CPU Limits")
     }
 
-    public func setPowerLimit(_ key: String, watts: Int) {
-        guard key == "CPUBoostPower" || key == "CPUSustainedPower" else {
+    /// Whether this Mac can keep limits: it needs a saved identity and the power loss marker.
+    public var canKeepCPULimits: Bool {
+        !preferenceIdentity.isEmpty && cpuLimitGuard != nil
+    }
+
+    /// Starts from the edits active now, so limits from an earlier session never come back by surprise.
+    public func setKeepsCPULimits(_ keeps: Bool) {
+        guard canKeepCPULimits, !keeps || !cpuPowerModified || cpuLimitGuard?.arm() == true else {
             return
         }
 
-        guard let range = powerRanges[key], PowerLimitInput.isValid(String(watts), range: range) else {
+        var saved = loadHardwareSettings()
+
+        if keeps {
+            let active = saved.cpuLimits?[powerProfile]?.filter { cpuLimitValues[$0.key] == $0.value } ?? [:]
+            saved.cpuLimits = active.isEmpty ? nil : [powerProfile: active]
+            cpuLimitsChecked = true
+        } else {
+            cpuLimitGuard?.disarm()
+        }
+
+        saved.keepsCPULimits = keeps ? true : nil
+        saved.cpuLimitsStopped = nil
+        storeHardwareSettings(saved)
+        publish(\.keepsCPULimits, keeps)
+        publish(\.cpuLimitsStopped, false)
+        ReYogaDiagnostics.shared.record("cpu_limits_keep_changed", ["keeps": keeps, "profile": powerProfile])
+    }
+
+    public func setPowerLimit(_ key: String, value: Int) {
+        guard CPULimit(rawValue: key) != nil, let range = powerRanges[key],
+              PowerLimitInput.isValid(String(value), range: range) else {
             return
         }
 
-        apply(key, watts, title: key == "CPUBoostPower" ? "CPU Boost Limit" : "CPU Sustained Limit")
+        // Marked before the write, so a cut right after it does not lead to the same limit at the next boot.
+        if keepsCPULimits, cpuLimitGuard?.arm() != true {
+            setKeepsCPULimits(false)
+        }
+
+        apply(key, value, title: HardwareFeatureStatus.catalog[key] ?? key)
     }
 
     public func restoreAutomaticFans() {
@@ -2290,6 +2416,7 @@ extension HardwareManager {
             isApplying = review["Applying"] as? Bool ?? false
             applyingControl = review["ApplyingControl"] as? String
             acpiAnalysisStatus = review["ACPIStatus"] as? String ?? ""
+            cpuLimitsStopped = review["CPULimitsStopped"] as? Bool ?? false
 
             if review["MissingDriver"] as? Bool == true {
                 loadMissingDriverPreview()
@@ -2450,6 +2577,8 @@ extension HardwareManager {
         pendingFanChecks.removeAll()
         fanHelper?.setPollingPaused(true)
         fanHelper2?.setPollingPaused(true)
+        // The driver puts the limits back before sleep, so losing power while asleep says nothing about them.
+        cpuLimitGuard?.disarm()
         ReYogaDiagnostics.shared.record("system_sleep", ["generation": connectionGeneration])
         stopMonitoring()
     }
@@ -2469,6 +2598,8 @@ extension HardwareManager {
         ReYogaDiagnostics.shared.record("restore_after_wake", ["generation": connectionGeneration])
         controlsRestoreAttempted = false
         aiEngineCheckedInBalanced = false
+        cpuLimitsChecked = false
+        powerProfileStarted = ProcessInfo.processInfo.systemUptime
         restoredPreferenceIdentity = nil
 
         if rgbStatus.available {
@@ -2512,6 +2643,8 @@ extension HardwareManager {
             let status = IORegistryEntrySetCFProperty(service, "ControlRequest" as CFString, request)
             ReYogaDiagnostics.shared.record("power_reset_on_quit", ["transport": status])
         }
+
+        cpuLimitGuard?.disarm()
 
         if manualFanMode && service != 0 {
             let request: NSDictionary = ["Property": "FanControlMode", "Value": 0, "RequestID": UUID().uuidString]

@@ -104,7 +104,7 @@ private struct TelemetryTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Image(systemName: reading.unit == "RPM" ? "wind" : "thermometer")
+                Image(systemName: reading.unit == "RPM" ? AppTheme.fanSymbol : "thermometer")
                     .foregroundColor(colorStyle == .colorful ? color : .secondary)
                 Text(localizedMessage(title)).lineLimit(1).minimumScaleFactor(0.85)
             }.font(.system(size: 12, weight: .medium))

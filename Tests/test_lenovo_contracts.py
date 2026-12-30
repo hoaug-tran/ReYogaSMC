@@ -231,7 +231,21 @@ int main() {{
         hk_mute = function(wmi_src, 'bool IdeaWMIHotkey::setMuteLED(')
         hk_mic = function(wmi_src, 'bool IdeaWMIHotkey::setMicMuteLED(')
 
+        gz_src = (ROOT / 'ReYogaSMC/WMI/IdeaWMIGameZone.cpp').read_text(encoding='utf-8')
+        cpu_limit_fns = '\n'.join(
+            function(gz_src, signature)
+            for signature in (
+                'bool IdeaWMIGameZone::setCPUMethodData(',
+                'LegionCustomLimits::ReadStatus IdeaWMIGameZone::readCPUMethodLimit(',
+                'LegionCustomLimits::ReadStatus IdeaWMIGameZone::readOtherModeLimit(',
+                'bool IdeaWMIGameZone::getCPULimit(',
+                'bool IdeaWMIGameZone::setCPULimit(',
+                'const char *IdeaWMIGameZone::cpuLimitBackend(',
+            )
+        )
+
         harness = f'''
+#include "ReYogaSMC/Platform/LegionCustomLimits.hpp"
 #include <atomic>
 #include <cassert>
 #include <cstdint>
@@ -247,6 +261,7 @@ using IOReturn = int;
 constexpr IOReturn kIOReturnSuccess = 0;
 constexpr IOReturn kIOReturnError = -1;
 #define LENOVO_OTHER_MODE_METHOD "dc2a8805-3a8c-41ba-a6f7-092e0089cd3b"
+#define LENOVO_CPU_METHOD "14afd777-106f-4c9b-b334-d388dc7809be"
 #define LENOVO_CAPDATA00_DATA "362a3afe-3d96-4665-8530-96dad5bb300e"
 #define LENOVO_CAPDATA01_DATA "7a8f5407-cb67-4d6e-b547-39b3be018154"
 #define LENOVO_FAN_TEST_DATA "b642801b-3d21-45de-90ae-6e86f164fb21"
@@ -293,6 +308,7 @@ template <> OSData *OSDynamicCastImpl<OSData>(OSObject *obj) {{ return dynamic_c
 template <> OSArray *OSDynamicCastImpl<OSArray>(OSObject *obj) {{ return dynamic_cast<OSArray *>(obj); }}
 #define OSDynamicCast(Type, obj) OSDynamicCastImpl<Type>(static_cast<OSObject *>(obj))
 
+{game_zone_constants()}
 {cache_struct};
 
 struct WMI {{
@@ -316,7 +332,14 @@ struct WMI {{
     UInt32 superHotkeyNumberCalls{{0}};
     UInt32 returnDataLength{{4}};
     std::vector<std::vector<UInt8>> hotkeyPayloads;
-    bool hasMethod(const char *guid) const {{ return hasOther && !strcmp(guid, LENOVO_OTHER_MODE_METHOD); }}
+    // CPU method (WMB3) records by getter ID, {{current, default, step, min, max}}; empty when not implemented.
+    std::map<UInt32, std::vector<UInt32>> cpuMethod;
+    bool cpuMethodFails{{false}};
+    bool cpuMethodIgnoresWrites{{false}};
+    bool hasMethod(const char *guid) const {{
+        return !strcmp(guid, LENOVO_CPU_METHOD) ? !cpuMethod.empty() || cpuMethodFails
+                                                : hasOther && !strcmp(guid, LENOVO_OTHER_MODE_METHOD);
+    }}
     UInt8 getInstanceCount(const char *guid) const {{
         if (!strcmp(guid, LENOVO_CAPDATA00_DATA)) return static_cast<UInt8>(caps.size());
         if (!strcmp(guid, LENOVO_CAPDATA01_DATA)) return static_cast<UInt8>(caps01.size());
@@ -373,6 +396,17 @@ struct WMI {{
         return kIOReturnError;
     }}
     IOReturn evaluateMethod(const char *guid, UInt8, UInt32 methodId, OSObject **out, OSObject *input, bool) {{
+        if (!strcmp(guid, LENOVO_CPU_METHOD)) {{
+            if (cpuMethodFails) return kIOReturnError;
+            auto getter = cpuMethod.find(methodId);
+            if (getter != cpuMethod.end()) {{
+                *out = OSData::withBytes(getter->second.data(), 20);
+            }} else if (cpuMethod.count(methodId - 1)) {{
+                if (!cpuMethodIgnoresWrites)
+                    cpuMethod[methodId - 1][0] = OSDynamicCast(OSNumber, input)->unsigned32BitValue();
+            }}
+            return kIOReturnSuccess;
+        }}
         if (!strcmp(guid, LENOVO_OTHER_MODE_METHOD) && methodId == 17) {{
             auto *d = OSDynamicCast(OSData, input);
             assert(d && d->getLength() == 8);
@@ -449,7 +483,6 @@ struct WMI {{
     }}
 }};
 
-{game_zone_constants()}
 namespace {{
 {constants}
 {le_read_fn}
@@ -479,6 +512,22 @@ struct ReYogaWMI {{
     UInt32 superEventCount{{0}};
     virtual void ACPIEvent(UInt32) {{ ++superEventCount; }}
 }};
+
+struct IdeaWMIGameZone {{
+    WMI *YWMI{{nullptr}};
+    LenovoOtherModeCache otherModeCache;
+    LegionCustomLimits::Interface cpuLimitInterface[LegionCustomLimits::kCount]{{}};
+    bool setCPUMethodData(UInt32 methodId, UInt32 value);
+    LegionCustomLimits::ReadStatus readCPUMethodLimit(const LegionCustomLimits::Descriptor &desc, UInt32 out[5],
+                                                      bool *hasDefault, OSData **rawOut);
+    LegionCustomLimits::ReadStatus readOtherModeLimit(const LegionCustomLimits::Descriptor &desc,
+                                                      UInt32 activeThermalMode, UInt32 out[5], bool *hasDefault);
+    bool getCPULimit(unsigned index, UInt32 activeThermalMode, UInt32 out[5], bool *hasDefault = nullptr,
+                     OSData **rawOut = nullptr, LegionCustomLimits::ReadStatus *status = nullptr);
+    bool setCPULimit(unsigned index, UInt32 value);
+    const char *cpuLimitBackend(unsigned index) const;
+}};
+{cpu_limit_fns}
 
 struct IdeaWMIHotkey : ReYogaWMI {{
     using super = ReYogaWMI;
@@ -674,6 +723,53 @@ int main() {{
     assert(!setOtherModeAttr(&legion, 0x0101FF00U, 95));
     legion.setReturnValue = 1;
 
+    // Extended CPU limits. Newer firmware describes them in CapData01 (peak 3, temperature 4, APU 5, cross-load 6).
+    using LegionCustomLimits::ReadStatus;
+    const unsigned peak = 0, temperature = 1, apu = 2, crossLoad = 3;
+    UInt32 limit[5]{{}};
+    bool hasDefault = false;
+    ReadStatus limitStatus = ReadStatus::ok;
+    WMI gen8;
+    gen8.setReturnValue = 1;
+    gen8.caps01 = {{{{0x0103FF00U, 7, 100, 1, 45, 160}}, {{0x0104FF00U, 7, 0, 1, 85, 100}}, {{0x0106FF00U, 3, 45, 1, 15, 55}}}};
+    gen8.attrValues[0x0103FF00U] = 120;
+    gen8.attrValues[0x01030200U] = 70;
+    gen8.attrValues[0x0104FF00U] = 95;
+    gen8.attrValues[0x0106FF00U] = 45;
+    IdeaWMIGameZone zone;
+    zone.YWMI = &gen8;
+    assert(zone.getCPULimit(peak, 0xFFU, limit, &hasDefault, nullptr, &limitStatus) && limitStatus == ReadStatus::ok);
+    assert(limit[0] == 120 && limit[1] == 1 && limit[2] == 45 && limit[3] == 160 && limit[4] == 100 && hasDefault);
+    assert(!strcmp(zone.cpuLimitBackend(peak), "WMI CapData01"));
+    // Another thermal mode reports its own value and stays readable for the locked row.
+    assert(zone.getCPULimit(peak, 2, limit) && limit[0] == 70);
+    // A default outside the range is dropped, not the limit.
+    assert(zone.getCPULimit(temperature, 0xFFU, limit, &hasDefault) && limit[0] == 95 && !hasDefault);
+    // A capability without SET and one that is not described are not offered.
+    assert(!zone.getCPULimit(crossLoad, 0xFFU, limit, nullptr, nullptr, &limitStatus));
+    assert(limitStatus == ReadStatus::unsupported);
+    assert(!zone.getCPULimit(apu, 0xFFU, limit, nullptr, nullptr, &limitStatus) &&
+           limitStatus == ReadStatus::unsupported);
+    assert(zone.setCPULimit(peak, 130) && gen8.attrValues[0x0103FF00U] == 130 && gen8.attrValues[0x01030200U] == 70);
+    assert(!zone.setCPULimit(peak, 161) && gen8.attrValues[0x0103FF00U] == 130);
+
+    // The CPU method that hardware results cover stays first when firmware offers both.
+    WMI both = gen8;
+    both.cpuMethod = {{{{8, {{90, 65, 1, 35, 95}}}}}};
+    IdeaWMIGameZone gen7;
+    gen7.YWMI = &both;
+    assert(gen7.getCPULimit(peak, 0xFFU, limit) && limit[0] == 90 && limit[3] == 95);
+    assert(!strcmp(gen7.cpuLimitBackend(peak), "WMI CPU"));
+    assert(gen7.setCPULimit(peak, 80) && both.cpuMethod[8][0] == 80 && both.attrValues[0x0103FF00U] == 130);
+    // Firmware that accepts a write without applying it is a failure.
+    both.cpuMethodIgnoresWrites = true;
+    assert(!gen7.setCPULimit(peak, 75) && both.cpuMethod[8][0] == 80);
+    // Once bound, a failing interface never hands a saved limit to the other one.
+    both.cpuMethodFails = true;
+    assert(!gen7.getCPULimit(peak, 0xFFU, limit, nullptr, nullptr, &limitStatus));
+    assert(limitStatus == ReadStatus::transientError);
+    assert(!gen7.setCPULimit(peak, 90) && both.attrValues[0x0103FF00U] == 130);
+
     // Super Hotkey 4-byte LE OSData input with 4-byte LE OSData return, and OSNumber fallback.
     WMI hkBuf;
     hkBuf.superHotkeyDataReturn = true;
@@ -704,7 +800,7 @@ int main() {{
             src.write_text(harness, encoding='utf-8')
             abi = ['-mno-ms-bitfields'] if sys.platform == 'win32' else []
             build = subprocess.run(
-                [compiler, *abi, '-std=c++14', '-Wall', '-Wextra', '-Werror', str(src), '-o', str(exe)],
+                [compiler, *abi, '-std=c++14', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT), str(src), '-o', str(exe)],
                 capture_output=True,
                 text=True,
                 timeout=30,

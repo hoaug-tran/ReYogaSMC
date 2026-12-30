@@ -5,8 +5,9 @@
 #include <stdint.h>
 #include <string.h>
 
-/* Diagnostics and profile-gated write contract for Lenovo Gen 7+ extended CPU power/temperature
- * limits accessed via LENOVO_CPU_METHOD (WMB3). APUsPPTPower (0x0C) remains strictly read-only.
+/* Diagnostics and write contract for the extended Lenovo CPU power/temperature limits. Firmware offers
+ * them through LENOVO_CPU_METHOD (WMB3) or CapData01 with Other Mode, and a limit is writable on any
+ * model whose firmware reports its value, step and range.
  * Header-only and free of IOKit types so host unit tests exercise the exact kernel parser/policy.
  */
 namespace LegionCustomLimits {
@@ -17,32 +18,48 @@ enum class ReadStatus : uint8_t {
     transientError,
 };
 
+// Firmware interface that reports a limit. The first one that answers keeps it, so a saved value
+// always returns through the interface that changed it.
+enum class Interface : uint8_t {
+    unknown = 0,
+    cpuMethod,
+    otherMode,
+};
+
 struct Descriptor {
     const char *key;
     uint32_t getMethod;
-    uint32_t setMethod; // 0 means read-only
+    uint32_t setMethod;
+    uint8_t otherModeFeature; // CapData01 CPU feature ID
 };
 
 static constexpr unsigned kCount = 4;
 
-// WMB3 (LENOVO_CPU_METHOD) getter/setter method IDs observed in 82RD JUCN68WW DSDT:
+// WMB3 (LENOVO_CPU_METHOD) getter/setter method IDs. All but 12/13 are in the 82RD JUCN68WW DSDT:
 //   8/9   GCC3 (20B): CPU Peak Power (pPPT / PL3)
 //   10/11 CGTB (5B):  CPU Temperature Limit (ALIB 0x0C, SMUF=0x03)
-//   12    (optional): APU sPPT Power (read-only)
+//   12/13: APU sPPT Power, as named by LenovoLegionLinux; the 82RD does not implement it
 //   16/17 CGBB (20B): CPU Cross-Load Power (ALIB 0x0C, SMUF=0x05 when DBFS=1)
 static constexpr uint32_t kCPUMethodGetPeak = 8;
 static constexpr uint32_t kCPUMethodSetPeak = 9;
 static constexpr uint32_t kCPUMethodGetTempLimit = 10;
 static constexpr uint32_t kCPUMethodSetTempLimit = 11;
 static constexpr uint32_t kCPUMethodGetAPUsPPT = 12;
+static constexpr uint32_t kCPUMethodSetAPUsPPT = 13;
 static constexpr uint32_t kCPUMethodGetCrossLoad = 16;
 static constexpr uint32_t kCPUMethodSetCrossLoad = 17;
 
+// CapData01 CPU feature IDs, as in Linux lenovo-wmi-other (LWMI_FEATURE_ID_CPU_FPPT, _TEMP, _APU and _CL).
+static constexpr uint8_t kOtherModeFeaturePeak = 0x03;
+static constexpr uint8_t kOtherModeFeatureTempLimit = 0x04;
+static constexpr uint8_t kOtherModeFeatureAPUsPPT = 0x05;
+static constexpr uint8_t kOtherModeFeatureCrossLoad = 0x06;
+
 static constexpr Descriptor kDescriptors[kCount] = {
-    {"CPUPeakPower", kCPUMethodGetPeak, kCPUMethodSetPeak},
-    {"CPUTempLimit", kCPUMethodGetTempLimit, kCPUMethodSetTempLimit},
-    {"APUsPPTPower", kCPUMethodGetAPUsPPT, 0},
-    {"CPUCrossLoadPower", kCPUMethodGetCrossLoad, kCPUMethodSetCrossLoad},
+    {"CPUPeakPower", kCPUMethodGetPeak, kCPUMethodSetPeak, kOtherModeFeaturePeak},
+    {"CPUTempLimit", kCPUMethodGetTempLimit, kCPUMethodSetTempLimit, kOtherModeFeatureTempLimit},
+    {"APUsPPTPower", kCPUMethodGetAPUsPPT, kCPUMethodSetAPUsPPT, kOtherModeFeatureAPUsPPT},
+    {"CPUCrossLoadPower", kCPUMethodGetCrossLoad, kCPUMethodSetCrossLoad, kOtherModeFeatureCrossLoad},
 };
 
 inline int cpuLimitIndexForKey(const char *key) {
@@ -50,7 +67,7 @@ inline int cpuLimitIndexForKey(const char *key) {
         return -1;
 
     for (unsigned i = 0; i < kCount; ++i) {
-        if (kDescriptors[i].setMethod != 0 && !strcmp(key, kDescriptors[i].key))
+        if (!strcmp(key, kDescriptors[i].key))
             return static_cast<int>(i);
     }
 

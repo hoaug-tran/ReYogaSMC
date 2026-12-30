@@ -76,7 +76,7 @@ class BootSafetyTests(unittest.TestCase):
         self.assertIn('profileMatchPending = props["ProfileMatchPending"] as? Bool == true', restore)
         self.assertNotIn('== "identity_unavailable"', restore)
         # Choices made while matching is pending are saved before the restore reads the settings.
-        self.assertLess(restore.index('choicesBeforeIdentity.forEach'), restore.index('let saved = loadHardwareSettings()'))
+        self.assertLess(restore.index('choicesBeforeIdentity.forEach'), restore.index('stopInterruptedCPULimits(loadHardwareSettings())'))
         save = function(manager, 'private func saveHardwareSetting(')
         self.assertIn('choicesBeforeIdentity.append((key, value))', save)
         # Fan helpers wait for the final identity, so their saved mode and curve keys match the settings.

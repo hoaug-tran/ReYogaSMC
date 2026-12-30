@@ -72,13 +72,11 @@ struct HardwareCapabilities {
             "FanCurveRamp",
             "YLogoStatus",
             "PortLighting",
-            "CPUBoostPower",
-            "CPUSustainedPower",
             "FanFullSpeed",
             "FanControlMode",
             "Fan1TargetRPM",
             "Fan2TargetRPM"
-        ]
+        ] + CPULimit.allCases.map(\.rawValue)
 
         for key in stateControls where availability[key]?.available == true && props[key] == nil {
             availability[key] = HardwareFeatureStatus(
@@ -126,7 +124,7 @@ struct HardwareCapabilities {
         let reportedRanges = (props["PowerLimitRanges"] as? [String: Any]) ?? [:]
         var validatedRanges: [String: [String: Int]] = [:]
 
-        for key in ["CPUBoostPower", "CPUSustainedPower"] {
+        for key in CPULimit.allCases.map(\.rawValue) {
             if let range = HardwareSnapshot.powerRange(reportedRanges[key], current: props[key]) {
                 validatedRanges[key] = range
             } else if availability[key]?.available == true {

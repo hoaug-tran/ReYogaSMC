@@ -169,6 +169,7 @@ static constexpr UInt32 kGameZoneThermalModeCustom = 0xFF;
 // WMB3 passes the setter value to ALIB function 0x0C as parameter 7 (boost) or 5 (sustained), in mW.
 static constexpr UInt8 kOtherModeFeatureCPUBoost = 0x01;
 static constexpr UInt8 kOtherModeFeatureCPUSustained = 0x02;
+static constexpr unsigned kOtherModeCPUFeatureCount = 6; // Highest CPU feature ID read, for the per-feature caches.
 static constexpr UInt32 kCPUMethodGetBoost = 3;
 static constexpr UInt32 kCPUMethodSetBoost = 4;
 static constexpr UInt32 kCPUMethodGetSustained = 5;
@@ -356,7 +357,7 @@ struct LenovoOtherModeCache {
     UInt8 cpuTempState{0};
     UInt8 gpuTempState{0};
     UInt8 fullSpeedState{0};
-    LenovoOtherModePowerCache powerCache[2]{};
+    LenovoOtherModePowerCache powerCache[kOtherModeCPUFeatureCount]{};
 };
 
 namespace LegionFan {
@@ -385,6 +386,16 @@ class IdeaWMIGameZone : public ReYogaWMI {
 
     /* Write value to a LENOVO_CPU_METHOD setter; caller validates methodId and performs readback. */
     bool setCPUMethodData(UInt32 methodId, UInt32 value);
+
+    /* Read an extended CPU limit from the CPU method (WMB3) and validate its buffer. */
+    LegionCustomLimits::ReadStatus readCPUMethodLimit(const LegionCustomLimits::Descriptor &desc, UInt32 out[5],
+                                                      bool *hasDefault, OSData **rawOut);
+
+    /* Read an extended CPU limit that CapData01 describes as writable. */
+    LegionCustomLimits::ReadStatus readOtherModeLimit(const LegionCustomLimits::Descriptor &desc,
+                                                      UInt32 activeThermalMode, UInt32 out[5], bool *hasDefault);
+
+    LegionCustomLimits::Interface cpuLimitInterface[LegionCustomLimits::kCount]{};
 
 public:
     bool hasFanMethod{false};
@@ -459,18 +470,21 @@ public:
     /* Send a legacy CPU method setter (kCPUMethodSet*) and confirm the paired getter reads back watts. */
     bool setPowerLimit(UInt32 query, UInt32 watts);
 
-    /* Query extended Gen 7+ CPU limits (WMB3 getters 8, 10, 12, 16).
-     * When rawOut is non-null and firmware returned an OSData buffer, *rawOut receives a retained copy
+    /* Query extended CPU limit index (LegionCustomLimits::kDescriptors) into [current, step, min, max, default],
+     * from the CPU method (WMB3) or, when that has no valid reply, from a writable CapData01 feature.
+     * When rawOut is non-null and the CPU method returned an OSData buffer, *rawOut receives a retained copy
      * even when the buffer fails range validation so diagnostics exports preserve raw firmware bytes.
      */
-    bool getCPULimit(UInt32 methodId, UInt32 out[5], bool *hasDefault = nullptr, OSData **rawOut = nullptr,
-                     LegionCustomLimits::ReadStatus *status = nullptr);
+    bool getCPULimit(unsigned index, UInt32 activeThermalMode, UInt32 out[5], bool *hasDefault = nullptr,
+                     OSData **rawOut = nullptr, LegionCustomLimits::ReadStatus *status = nullptr);
 
-    /* Write a Gen 7+ extended CPU limit described by desc and verify the paired getter reads back value.
-     * Read-only descriptors (desc.setMethod == 0, such as APUsPPTPower) are rejected. Callers must enforce
-     * hardware-profile and Custom-mode (0xFF) gating.
+    /* Write an extended CPU limit through the interface that reported it and verify the readback.
+     * Callers must check that Custom mode (0xFF) is active.
      */
-    bool setCPULimit(const LegionCustomLimits::Descriptor &desc, UInt32 value);
+    bool setCPULimit(unsigned index, UInt32 value);
+
+    /* Name the interface bound to an extended CPU limit for diagnostics. */
+    const char *cpuLimitBackend(unsigned index) const;
 
     /* Query a CapData01 CPU feature (kOtherModeFeatureCPU*) into [current, step, min, max] watts and its
      * thermal mode write policy. */

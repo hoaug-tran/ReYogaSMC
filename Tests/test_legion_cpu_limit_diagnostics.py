@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Host tests for read-only Gen 7+ extended CPU power/temperature limit diagnostics."""
+"""Host tests for extended Lenovo CPU power/temperature limit diagnostics."""
 
 import pathlib
 import shutil
@@ -82,19 +82,19 @@ int main() {
     put_le32(legacy20 + 16, 65);
     assert(!parseBuffer(legacy20, sizeof(legacy20), out, &hasDefault));
 
-    // 8. Descriptor table holds strictly the 4 requested CPU getters and marks APUsPPTPower read-only
+    // 8. Descriptor table holds strictly the 4 requested CPU getters with their setters
     assert(kCount == 4);
     assert(strcmp(kDescriptors[0].key, "CPUPeakPower") == 0 && kDescriptors[0].getMethod == 8 &&
            kDescriptors[0].setMethod == 9);
     assert(strcmp(kDescriptors[1].key, "CPUTempLimit") == 0 && kDescriptors[1].getMethod == 10 &&
            kDescriptors[1].setMethod == 11);
     assert(strcmp(kDescriptors[2].key, "APUsPPTPower") == 0 && kDescriptors[2].getMethod == 12 &&
-           kDescriptors[2].setMethod == 0);
+           kDescriptors[2].setMethod == 13);
     assert(strcmp(kDescriptors[3].key, "CPUCrossLoadPower") == 0 && kDescriptors[3].getMethod == 16 &&
            kDescriptors[3].setMethod == 17);
     assert(cpuLimitIndexForKey("CPUPeakPower") == 0);
     assert(cpuLimitIndexForKey("CPUTempLimit") == 1);
-    assert(cpuLimitIndexForKey("APUsPPTPower") == -1);
+    assert(cpuLimitIndexForKey("APUsPPTPower") == 2);
     assert(cpuLimitIndexForKey("CPUCrossLoadPower") == 3);
     assert(cpuLimitIndexForKey("GPUPPABPower") == -1);
     assert(cpuLimitIndexForKey(nullptr) == -1);
@@ -145,7 +145,7 @@ class LegionCPULimitDiagnosticsTests(unittest.TestCase):
             out = subprocess.check_output([str(exe)], text=True)
             self.assertEqual(out.strip(), "PASS")
 
-    def test_strictly_read_only_and_exported(self):
+    def test_no_gpu_limits_and_exported(self):
         header = (ROOT / "ReYogaSMC/WMI/IdeaWMI.hpp").read_text(encoding="utf-8")
         gamezone = (ROOT / "ReYogaSMC/WMI/IdeaWMIGameZone.cpp").read_text(encoding="utf-8")
         controls = (ROOT / "ReYogaSMC/Platform/IdeaVPCControls.cpp").read_text(encoding="utf-8")
@@ -153,8 +153,6 @@ class LegionCPULimitDiagnosticsTests(unittest.TestCase):
         for text in (header, gamezone, controls):
             self.assertNotIn("setGPULimit", text)
             self.assertNotIn("CustomFanTable", text)
-        limits_header = (ROOT / "ReYogaSMC/Platform/LegionCustomLimits.hpp").read_text(encoding="utf-8")
-        self.assertIn('{"APUsPPTPower", kCPUMethodGetAPUsPPT, 0}', limits_header)
         self.assertIn('"CPUPowerLimitDiagnostics"', exporter)
 
 

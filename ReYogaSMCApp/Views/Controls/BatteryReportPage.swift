@@ -374,17 +374,7 @@ private struct ThinkPadBatteryControls: View {
                     .font(Font(NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)))
                     .foregroundColor(.secondary).frame(minWidth: 40, alignment: .trailing)
                 HStack(spacing: 4) {
-                    TextField("", text: text)
-                        .textFieldStyle(PlainTextFieldStyle())
-                        .multilineTextAlignment(.trailing)
-                        .padding(.horizontal, 6).padding(.vertical, 4)
-                        .background(Color(NSColor.textBackgroundColor)).cornerRadius(4)
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(
-                            Color(NSColor.separatorColor),
-                            lineWidth: 1
-                        ))
-                        .frame(width: 54)
-                        .accessibilityLabel(title)
+                    NumberField(label: localizedMessage(title), text: text)
                         .disabled(switchingBattery || manager.featureStatus[key]?.available != true)
                     Text("%").foregroundColor(.secondary)
                 }

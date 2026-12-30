@@ -1020,8 +1020,17 @@ func testSavedSettingsAndRGBBounds() throws {
     preferences.record("RapidChargeMode", value: SavedControlValue(value: 1, boolean: true))
     require(preferences.values["ConservationMode"]?.value == 0, "Charging preferences must remain mutually exclusive")
     preferences.record("CPUBoostPower", value: SavedControlValue(value: 40, boolean: false, powerProfile: 2))
+    preferences.record("CPUTempLimit", value: SavedControlValue(value: 95, boolean: false, powerProfile: 0xFF))
     preferences.record("CPUPowerReset", value: SavedControlValue(value: 0, boolean: false))
-    require(preferences.values["CPUBoostPower"] == nil, "Explicit reset must remove the persistent CPU edit")
+    require(preferences.cpuLimits?[2]?["CPUBoostPower"] == 40, "Reset without a profile must not guess one")
+    preferences.record("CPUPowerReset", value: SavedControlValue(value: 0, boolean: false, powerProfile: 0xFF))
+    require(
+        preferences.cpuLimits?[0xFF] == nil && preferences.cpuLimits?[2]?["CPUBoostPower"] == 40,
+        "Reset must remove only the CPU edits of its power profile"
+    )
+    let limitsData = try JSONEncoder().encode(preferences)
+    let storedLimits = try JSONDecoder().decode(SavedHardwareSettings.self, from: limitsData).cpuLimits
+    require(storedLimits == preferences.cpuLimits, "CPU limits per power profile did not survive storage")
     preferences.record("Fan1TargetRPM", value: SavedControlValue(value: 3000, boolean: false, powerProfile: 2))
     preferences.record("FanControlMode", value: SavedControlValue(value: 0, boolean: false))
     require(preferences.values["Fan1TargetRPM"] == nil, "Auto must remove persistent fan overrides")
@@ -1714,9 +1723,23 @@ func testControlValueLabels() {
         )
     }
 
-    for key in ["CPUBoostPower", "CPUSustainedPower"] {
+    for key in ["CPUBoostPower", "CPUSustainedPower", "CPUPeakPower", "CPUCrossLoadPower", "APUsPPTPower"] {
         require(controlValueLabel(key, target: 45) == "45 W", "CPU power lost watt units")
     }
+
+    require(controlValueLabel("CPUTempLimit", target: 95) == "95 °C", "CPU temperature limit was shown as power")
+    require(
+        CPULimit.temperature.rangeDescription(
+            current: 92,
+            range: ["Min": 85, "Max": 100, "Step": 1, "Default": 90]
+        ) == "Current 92 °C - Range 85-100 °C - Step 1 °C - Default 90 °C",
+        "Temperature limit range lost its units or default"
+    )
+    require(
+        CPULimit.boost.rangeDescription(current: 80, range: ["Min": 10, "Max": 88, "Step": 1]) ==
+            "Current 80 W - Range 10-88 W - Step 1 W",
+        "A missing firmware default was invented"
+    )
 
     for key in ["ConservationMode", "RapidChargeMode", "FnLock"] {
         require(
@@ -1991,6 +2014,72 @@ func probeIdentity() {
     }
 }
 
+func testCPULimitGuard() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appendingPathComponent("ReYogaSMC/ActiveCPULimits")
+    let first = CPULimitGuard(file: file, bootSession: "first")
+    let second = CPULimitGuard(file: file, bootSession: "second")
+    require(!first.wasInterrupted, "A missing marker was read as a power loss")
+    require(first.arm() && first.arm(), "Marker could not be written")
+    require(!first.wasInterrupted, "The running boot was read as a power loss")
+    require(second.wasInterrupted, "A power loss was missed")
+    second.disarm()
+    require(!second.wasInterrupted, "Marker was not removed")
+    try Data().write(to: file)
+    require(first.wasInterrupted, "A marker cut short was accepted")
+    guard let current = CPULimitGuard.current(), let again = CPULimitGuard.current() else {
+        fatalError("macOS did not report a boot session")
+    }
+    require(UUID(uuidString: current.bootSession) != nil, "Boot session is not a UUID")
+    require(current.bootSession == again.bootSession, "Boot session changed within one boot")
+}
+
+func testExtendedCPULimitVisibility() {
+    func limits(
+        _ state: String,
+        available: Bool = false,
+        range: [String: Int]? = nil,
+        key: String = "CPUTempLimit"
+    ) -> [CPULimit] {
+        var props: [String: Any] = [
+            "IOClass": "IdeaVPC", "ControlProtocolVersion": 1, key: 90,
+            "FeatureStatus": [
+                key: ["Available": available, "State": state, "Backend": "WMI CPU", "Reason": "Fixture"]
+            ]
+        ]
+
+        if let range = range {
+            props["PowerLimitRanges"] = [key: range]
+        }
+
+        let result = HardwareCapabilities(
+            props as NSDictionary,
+            rgbStatus: HardwareFeatureStatus(available: false, reason: "Fixture", backend: "USB HID"),
+            rgbMode: "Factory",
+            sampleIsStale: false,
+            profiles: []
+        )
+
+        return CPULimit.displayed(features: result.features, ranges: result.powerRanges)
+    }
+
+    let range = ["Min": 85, "Max": 100, "Step": 1, "Default": 90]
+    require(limits("read_write", available: true, range: range) == [.temperature], "Writable limit has no row")
+    require(limits("temporarily_unavailable", range: range) == [.temperature], "Limit vanished outside Custom")
+    require(
+        limits("temporarily_unavailable", range: range, key: "CPUBoostPower") == [.boost],
+        "Boost vanished where firmware accepts it only in Custom"
+    )
+    require(limits("temporarily_unavailable").isEmpty, "Unreadable limit gained a row")
+    require(limits("read_only", range: range).isEmpty, "Read-only limit gained a row")
+    require(limits("unsupported").isEmpty, "Unsupported limit gained a row")
+    require(
+        HardwareSnapshot.powerRange(["Min": 85, "Max": 100, "Step": 1, "Default": 120], current: 90)?["Default"] == nil,
+        "Default outside the range was accepted"
+    )
+}
+
 func testCapabilityBoundaries() {
     let unavailableRGB = HardwareFeatureStatus(available: false, reason: "Fixture", backend: "USB HID")
     let availableRGB = HardwareFeatureStatus(available: true, reason: "Fixture", backend: "USB HID")
@@ -2019,6 +2108,11 @@ func testCapabilityBoundaries() {
 
     let valid = capabilities()
     require(valid.features["CPUBoostPower"]?.available == true, "Valid power range rejected")
+    require(valid.powerRanges["CPUBoostPower"]?["Default"] == nil, "A missing firmware default was invented")
+    require(
+        CPULimit.displayed(features: valid.features, ranges: valid.powerRanges) == [.boost],
+        "A driver without extended CPU limits gained rows"
+    )
     require(valid.features["Fan1TargetRPM"]?.available == true, "Validated fan range rejected")
     require(valid.conservationState == true && valid.rapidChargeState == false, "Battery masks changed")
     props.removeValue(forKey: "ManualFanProtocolVersion")
@@ -2056,6 +2150,8 @@ func testCapabilityBoundaries() {
     require(stale.features["YLogoStatus"]?.available == true, "Independent USB lighting lost to stale firmware")
 }
 
+try testCPULimitGuard()
+testExtendedCPULimitVisibility()
 testCapabilityBoundaries()
 testProfilesAndDSDTFiles()
 testLaptopIdentity()

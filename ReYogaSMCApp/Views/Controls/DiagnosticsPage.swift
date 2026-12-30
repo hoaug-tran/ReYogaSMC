@@ -204,6 +204,11 @@ struct DiagnosticsPage: View {
                 return false
             }
 
+            // Most firmware has no extended CPU limits; listing them there would only add noise.
+            if let limit = CPULimit(rawValue: key), limit.isExtended, manager.powerRanges[key] == nil {
+                return false
+            }
+
             return true
         }
     }

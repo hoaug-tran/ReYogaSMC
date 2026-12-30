@@ -28,6 +28,7 @@ sources=(
     ReYogaSMCApp/Hardware/Controls/PowerProfileID.swift
     ReYogaSMCApp/Shared/SupportError.swift
     ReYogaSMCApp/Hardware/Controls/PowerLimitInput.swift
+    ReYogaSMCApp/Hardware/Controls/CPULimitGuard.swift
     ReYogaSMCApp/Hardware/Profiles/HardwareProfiles.swift
     ReYogaSMCApp/Hardware/Profiles/LaptopIdentity.swift
     ReYogaSMCApp/Hardware/Lighting/SavedRGBSettings.swift

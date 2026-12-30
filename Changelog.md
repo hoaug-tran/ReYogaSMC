@@ -1,5 +1,27 @@
 # Releases
 
+## 2.2.4-beta.1
+
+### Added
+
+- Add CPU peak power, cross-load power, APU power and temperature limits to Fans & CPU on every Legion, LOQ and IdeaPad whose firmware reports them, through `LENOVO_CPU_METHOD` or `CapData01`. Firmware accepts them only in the Custom power profile, so they are locked in the others. Tested on the Legion 5 15ARH7H (`82RD`) with BIOS `JUCN68WW`, which has no APU limit (#30).
+- Add **Keep limits**, which applies CPU limits again when their power profile runs, after sleep and when the app opens. It is off by default, and turns itself off if the laptop loses power while the limits are active.
+- Show the firmware default next to the range of each CPU limit that reports one.
+- Add the current CPU limits and the extended limit readings, with the firmware interface behind each, to the diagnostic export (#28).
+
+### Changed
+
+- Rename the Cooling page to Fans & CPU with a fan icon, and its CPU power limits section to CPU limits. The help explains each limit.
+- Give every section of Fans & CPU the same layout: options at the top, **Apply** on the right, and reset or restore at the bottom left. Explanations moved into the help buttons.
+- Show the manual fan minimum only on models whose firmware offers it. Diagnostics still lists the reason on the others.
+- Save CPU limits separately for each power profile.
+- Show Boost and Sustained locked with the reason, instead of hiding them, while firmware does not accept changes in the running power profile.
+
+### Fixed
+
+- Fix the CPU limits help, which said limits set in Custom stay. Sleep, quitting the app and restarting undo them in every profile.
+- Fix the broken border of the CPU limit fields.
+
 ## 2.2.3
 
 ### Added

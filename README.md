@@ -49,7 +49,7 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 - AI Engine in Balanced on Legion and LOQ firmware that reports it. Firmware turns it off on every profile change; the app turns it back on when Balanced runs again.
 - ThinkPad manual fan levels, Full Speed and an editable fan curve backed by a kernel watchdog.
 - Legion and LOQ fan control through Lenovo WMI or, on Legion Gen 6, the EC fan table: manual levels 1 to 7, a Custom Curve per power profile, fan ramp and Full Speed, within the limits the firmware reports.
-- CPU boost and sustained power limits on Lenovo models that publish them.
+- CPU boost and sustained power limits on Lenovo models that publish them, plus peak power, cross-load power, APU power and temperature limits in the Custom profile where firmware reports them. **Keep limits** applies them again after sleep, a restart or a profile change, and turns itself off if the laptop loses power while they are active.
 
 **Battery**
 
@@ -71,11 +71,11 @@ ReYogaSMC is a fork of [YogaSMC](https://github.com/zhen-zen/YogaSMC) by [Zhen](
 - Signed app and kext updates with download progress, automatic retry and resume, free-space checks, verified backups and rollback.
 
 > [!NOTE]
-> Recognizing a laptop model or reading a sensor never enables firmware writes. Each control needs a supported firmware interface and valid values, and checks readback where the firmware allows it. When a control is unavailable, Cooling or Diagnostics shows the reason.
+> Recognizing a laptop model or reading a sensor never enables firmware writes. Each control needs a supported firmware interface and valid values, and checks readback where the firmware allows it. When a control is unavailable, Fans & CPU or Diagnostics shows the reason.
 
 ## Supported laptops
 
-ReYogaSMC talks to the firmware interface a laptop exposes, not to a list of model names. Each control appears only when the firmware reports it, and Cooling or Diagnostics shows the reason when it does not. [Compatibility](Docs/compatibility.md) lists the firmware requirements, power profile encodings and every boot argument.
+ReYogaSMC talks to the firmware interface a laptop exposes, not to a list of model names. Each control appears only when the firmware reports it, and Fans & CPU or Diagnostics shows the reason when it does not. [Compatibility](Docs/compatibility.md) lists the firmware requirements, power profile encodings and every boot argument.
 
 | Family | Driver | Firmware interface |
 | --- | --- | --- |
@@ -118,17 +118,20 @@ IdeaPads without an ACPI brightness-key event can poll the VPC event register wi
 | Adapter | Profile switch when the adapter is connected or removed; Performance and Custom locked on battery where firmware runs them as Balanced | `IsACFitForOC` and `GetPowerChargeMode` |
 | Fans | RPM, manual levels 1 to 7, Custom Curve per power profile, fan ramp, Full Speed | WMI Other Mode fan targets, the WMI fan table or, on Legion Gen 6, the EC fan table |
 | CPU power | Boost (`SPPT`) and sustained (`SPL`) limits per power profile | `CapData01` or `LENOVO_CPU_METHOD` with valid ranges |
+| Extended CPU limits | Peak power, cross-load power, APU power and temperature limits in Custom | `LENOVO_CPU_METHOD` or `CapData01` with valid ranges |
 | Battery | Conservation mode, rapid charge, Always-On USB | Standard IdeaPad ACPI methods |
 | Lighting | Y-logo and rear port lights, ITE `048d:c968` USB RGB keyboards | Game Zone lighting capability; the USB HID profile |
 | Keyboard and display | Hotkeys, Fn Lock, touchpad lock, keyboard backlight, Display Overdrive | Game Zone capability bits |
 
-Fan writes, CPU power limits and AI Engine are verified on the Lenovo Legion 7 16ACHg6 (82N6, BIOS `GKCN65WW`) and need no boot arguments there:
+Fan writes, boost and sustained CPU limits and AI Engine are verified on the Lenovo Legion 7 16ACHg6 (82N6, BIOS `GKCN65WW`) and need no boot arguments there:
 
 - Fan levels follow the table the firmware runs in the current power profile: level 7 is 4500 RPM in Performance and in Balanced with AI Engine, 3800 RPM in Balanced and 3500 RPM in Quiet.
 - A manual level or curve keeps running after a power profile change; the driver pins the new profile's table about two seconds after the EC loads it.
 - Firmware runs Full Speed (about 6000 RPM) only in the Custom power profile, so the switch is hidden in the others.
 
-[Legion fan control](Docs/legion-fan-control.md) explains the EC table, the pinned table that keeps the EC stable and the hardware results. Other Legion and LOQ models get the controls their firmware reports, and writes that are not verified stay off. To test the Legion Gen 6 EC fan table on another Gen 6 model, boot with `-reyecfan`. To add a model, [open an issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose) with a diagnostic export and a [hardware report](Docs/hardware-tool.md); support is added after its fan table and power limits are checked.
+The peak power, cross-load power and temperature limits are verified on the Legion 5 15ARH7H (82RD, BIOS `JUCN68WW`); see the [hardware results](Docs/compatibility.md#hardware-results).
+
+[Legion fan control](Docs/legion-fan-control.md) explains the EC table, the pinned table that keeps the EC stable and the hardware results. Other Legion and LOQ models get every control their firmware reports. Only the EC fan table waits for a test on each model, because firmware does not describe it. To test the Legion Gen 6 EC fan table on another Gen 6 model, boot with `-reyecfan`. To add a model, [open an issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose) with a diagnostic export and a [hardware report](Docs/hardware-tool.md); the EC fan table is enabled after it is checked.
 
 > [!CAUTION]
 > Fan, CPU power and AI Engine changes on models that are not verified are made at your own risk. Firmware can cut power without a kernel panic when CPU or GPU power rises past what the laptop allows. If the laptop shuts down immediately, stop using the control, remove `-reyecfan` if it is set, restore the firmware defaults and open an issue with a diagnostic export.
@@ -147,7 +150,7 @@ Without a supported VPC driver, the app still shows battery capacity, wear, curr
   <tr>
     <td align="center" width="50%">
       <a href="Assets/Screenshots/cooling-legion-dark.png"><img src="Assets/Screenshots/cooling-legion-dark.png" alt="Legion Cooling with one Custom Fan Curve for both fans, fan ramp, and CPU Boost and Sustained power limits"></a>
-      <br><sub>Legion fan curve and CPU power limits</sub>
+      <br><sub>Legion fan curve and CPU limits</sub>
     </td>
     <td align="center" width="50%">
       <a href="Assets/Screenshots/cooling-thinkpad-dark.png"><img src="Assets/Screenshots/cooling-thinkpad-dark.png" alt="ThinkPad Cooling with the Custom Curve editor for the main fan"></a>
@@ -282,7 +285,7 @@ Diagnostics shows which source each sensor uses. When firmware does not report C
 <details>
 <summary>Fan controls are locked</summary>
 
-Cooling shows the exact reason. On ThinkPad, check that EC read/write helpers are loaded and that `-reysafe` is not set. On Legion, manual fan target RPM appears only when firmware provides WMI Other Mode, `CapData00` with `VALID`, `GET` and `SET`, and `FanTestData` RPM limits. Custom Curve also accepts a working WMI fan table, or the Legion Gen 6 EC fan table, which needs `-reyecfan` on models other than the Legion 7 16ACHg6.
+Fans & CPU and Diagnostics show the exact reason. On ThinkPad, check that EC read/write helpers are loaded and that `-reysafe` is not set. On Legion, manual fan target RPM appears only when firmware provides WMI Other Mode, `CapData00` with `VALID`, `GET` and `SET`, and `FanTestData` RPM limits. Custom Curve also accepts a working WMI fan table, or the Legion Gen 6 EC fan table, which needs `-reyecfan` on models other than the Legion 7 16ACHg6.
 
 </details>
 

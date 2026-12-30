@@ -53,6 +53,11 @@ class DeviceFlowTests(unittest.TestCase):
             'private func toggledTarget(',
             'public func toggleAIEngine(',
             'private func restoreAIEngineForBalanced(',
+            'private func reapplyKeptCPULimits(',
+            'private func stopInterruptedCPULimits(',
+            'public var canKeepCPULimits: Bool {',
+            'public func setKeepsCPULimits(',
+            'public func resetPowerLimits(',
             'public func setChargeThreshold(',
             'public func setAlwaysOnUSBState(',
             'public func selectBattery(',
@@ -84,6 +89,7 @@ class DeviceFlowTests(unittest.TestCase):
             'Hardware/Controls/PowerProfileID.swift',
             'Hardware/Controls/SavedHardwareSettings.swift',
             'Hardware/Controls/PowerLimitInput.swift',
+            'Hardware/Controls/CPULimitGuard.swift',
             'Hardware/Profiles/HardwareProfiles.swift',
             'Hardware/Lighting/SavedRGBSettings.swift',
             'Hardware/Fans/ThinkFanHelper.swift',
@@ -94,7 +100,7 @@ class DeviceFlowTests(unittest.TestCase):
         sources = [
             identity,
             'enum SMCTemperatureReader {\n' + function(reader, 'struct AdditionalReading') + '\n}',
-            # The ramp choices the setter accepts are the ones the Cooling page offers.
+            # The ramp choices the setter accepts are the ones the Fans & CPU page offers.
             function(presentation, 'enum FanCurveRamp'),
         ]
         for path in modules:

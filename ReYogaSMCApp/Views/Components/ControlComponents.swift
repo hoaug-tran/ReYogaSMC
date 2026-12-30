@@ -183,6 +183,23 @@ struct ControlSection<Content: View>: View {
     }
 }
 
+/// Compact field for a typed number, drawn flat so every page shows the same border.
+struct NumberField: View {
+    let label: String
+    @Binding var text: String
+
+    var body: some View {
+        TextField("", text: $text)
+            .textFieldStyle(PlainTextFieldStyle())
+            .multilineTextAlignment(.trailing)
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .background(Color(NSColor.textBackgroundColor)).cornerRadius(4)
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color(NSColor.separatorColor), lineWidth: 1))
+            .frame(width: 54)
+            .accessibilityLabel(label)
+    }
+}
+
 struct ContextHelp: View {
     let title: String
     let message: String

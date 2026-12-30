@@ -26,6 +26,18 @@ import Dispatch
             return output
         }
     }
+
+    // The boot session and drive flush are Darwin calls; Linux replays inject the session and use fsync.
+    let F_FULLFSYNC = Int32(-1)
+    func sysctlbyname(
+        _ name: String,
+        _ value: UnsafeMutableRawPointer?,
+        _ size: UnsafeMutablePointer<Int>?,
+        _ newValue: UnsafeMutableRawPointer?,
+        _ newSize: Int
+    ) -> Int32 {
+        -1
+    }
 #endif
 
 // Replay transport stand-ins use the shared selector numbers and IOKit error bit patterns.
@@ -91,7 +103,15 @@ enum Fixture {
     static var fanRequests: [UInt64] = []
     static var booleanRequests: [(key: String, value: Bool)] = []
     static var fanStatus: Int32 = 0
+    static let limitMarker = FileManager.default.temporaryDirectory.appendingPathComponent(suite + "/ActiveCPULimits")
+    /// Boot session of the running Mac; a flow changes it to stand for a restart.
+    static var bootSession = "boot-1"
+    static var limitGuard: CPULimitGuard {
+        CPULimitGuard(file: limitMarker, bootSession: bootSession)
+    }
+
     static func reset(_ properties: [String: Any]) {
+        limitGuard.disarm()
         precondition(references == 0)
         snapshot = properties
         requests = []
@@ -290,6 +310,10 @@ final class HardwareManager {
     var restoredPreferenceIdentity: String? = nil
     var preferenceIdentity = "", restoreOrigin = "startup"
     var aiEngineCheckedInBalanced = false
+    var cpuLimitGuard: CPULimitGuard? = Fixture.limitGuard
+    static let cpuLimitSettleTime: TimeInterval = 0.2
+    var powerProfileStarted: TimeInterval = 0
+    var cpuLimitsChecked = false
     var lastControlSnapshot: NSDictionary = [:]
     var restoringControls: [(String, SavedControlValue)] = []
     var deferredRestoreControls: [String: SavedControlValue] = [:]
@@ -323,6 +347,10 @@ final class HardwareManager {
 
     func saved() -> SavedHardwareSettings {
         loadHardwareSettings()
+    }
+
+    func savedLimits() -> [String: Int] {
+        loadHardwareSettings().cpuLimits?[powerProfile] ?? [:]
     }
 
     func save(_ key: String, _ value: Int) {
@@ -472,8 +500,8 @@ for entry in cases {
                 "BatteryIndex": manager.batteryIndex,
                 "ChargeStartThreshold": manager.chargeStartThreshold,
                 "ChargeStopThreshold": manager.chargeStopThreshold,
-                "CPUBoostPower": manager.cpuBoostWatts,
-                "CPUSustainedPower": manager.cpuSustainedWatts,
+                "CPUBoostPower": manager.cpuLimitValues["CPUBoostPower"] ?? -1,
+                "CPUSustainedPower": manager.cpuLimitValues["CPUSustainedPower"] ?? -1,
                 "AlwaysOnUSBState": manager.alwaysOnUSBState,
                 "FanFullSpeed": manager.isFanFullSpeedOn ? 1 : 0,
                 "Fan1TargetRPM": manager.fan1TargetRPM,
@@ -781,17 +809,17 @@ let bounded = HardwareManager()
 bounded.receive(power)
 
 for watts in [-1, 9, 11, 51, Int.max] {
-    bounded.setPowerLimit("CPUBoostPower", watts: watts)
+    bounded.setPowerLimit("CPUBoostPower", value: watts)
 }
 
-bounded.setPowerLimit("UnsupportedProperty", watts: 20)
+bounded.setPowerLimit("UnsupportedProperty", value: 20)
 bounded.setFanMinimum(-1, rpm: 1000)
 bounded.drain()
 check(Fixture.requests.isEmpty, "Invalid draft reached firmware transport")
-bounded.setPowerLimit("CPUBoostPower", watts: 25)
+bounded.setPowerLimit("CPUBoostPower", value: 25)
 bounded.drain()
 check(
-    Fixture.requests.count == 1 && bounded.saved().values["CPUBoostPower"]?.value == 25 && bounded.cpuBoostWatts == 25,
+    Fixture.requests.count == 1 && bounded.savedLimits()["CPUBoostPower"] == 25 && bounded.cpuLimitValues["CPUBoostPower"] == 25,
     "Valid power draft did not complete"
 )
 
@@ -809,31 +837,238 @@ resetPower["CPUPowerReset"] = 0
 Fixture.reset(resetPower)
 let resetLimits = HardwareManager()
 resetLimits.receive(resetPower)
-resetLimits.setPowerLimit("CPUBoostPower", watts: 25)
+resetLimits.setPowerLimit("CPUBoostPower", value: 25)
 resetLimits.drain()
-resetLimits.setPowerLimit("CPUSustainedPower", watts: 30)
+resetLimits.setPowerLimit("CPUSustainedPower", value: 30)
 resetLimits.drain()
 check(
-    resetLimits.saved().values["CPUBoostPower"]?.value == 25 && resetLimits.saved().values["CPUSustainedPower"]?
-        .value == 30,
+    resetLimits.savedLimits()["CPUBoostPower"] == 25 && resetLimits.savedLimits()["CPUSustainedPower"] == 30,
     "CPU edits were not saved"
 )
 Fixture.reply = .failed
 resetLimits.request("CPUPowerReset", 0)
 resetLimits.drain()
 check(
-    resetLimits.saved().values["CPUBoostPower"]?.value == 25 && resetLimits.saved().values["CPUSustainedPower"]?
-        .value == 30,
+    resetLimits.savedLimits()["CPUBoostPower"] == 25 && resetLimits.savedLimits()["CPUSustainedPower"] == 30,
     "Rejected reset discarded saved CPU edits"
 )
 Fixture.reply = .matched
 resetLimits.request("CPUPowerReset", 0)
 resetLimits.drain()
 check(
-    resetLimits.saved().values["CPUBoostPower"] == nil && resetLimits.saved().values["CPUSustainedPower"] == nil,
+    resetLimits.savedLimits()["CPUBoostPower"] == nil && resetLimits.savedLimits()["CPUSustainedPower"] == nil,
     "Confirmed reset retained saved CPU edits"
 )
 check(resetLimits.saved().values["CPUPowerReset"] == nil, "Reset was persisted as a startup operation")
+
+// Extended limits: published but locked outside Custom, writable inside it, in degrees for the temperature limit,
+// never restored at startup, and cleared together by one reset.
+let extendedLimits: [(key: String, current: Int, target: Int, range: [String: Int])] = [
+    ("CPUPeakPower", 90, 80, ["Min": 35, "Max": 95, "Step": 1, "Default": 65]),
+    ("CPUTempLimit", 90, 95, ["Min": 85, "Max": 100, "Step": 1, "Default": 90]),
+    ("CPUCrossLoadPower", 55, 40, ["Min": 15, "Max": 55, "Step": 1, "Default": 45])
+]
+var extended = resetPower
+extended["CustomThermalModeSupported"] = true
+extended["SmartFanMode"] = 2
+var extendedRanges = extended["PowerLimitRanges"] as! [String: [String: Int]]
+
+for limit in extendedLimits {
+    extended[limit.key] = limit.current
+    extendedRanges[limit.key] = limit.range
+    features[limit.key] = [
+        "Available": false, "State": "temporarily_unavailable", "Backend": "WMI CPU",
+        "Reason": "Available only in Custom thermal mode (0xFF)"
+    ]
+}
+
+extended["PowerLimitRanges"] = extendedRanges
+extended["FeatureStatus"] = features
+Fixture.reset(extended)
+let lockedLimits = HardwareManager()
+lockedLimits.receive(extended)
+
+for limit in extendedLimits {
+    check(lockedLimits.cpuLimitValues[limit.key] == limit.current, "Locked \(limit.key) lost its reading")
+    lockedLimits.setPowerLimit(limit.key, value: limit.target)
+}
+
+lockedLimits.drain()
+check(Fixture.requests.isEmpty, "Extended CPU limit was written outside Custom")
+
+for limit in extendedLimits {
+    features[limit.key] = ["Available": true, "State": "read_write", "Backend": "WMI CPU", "Reason": ""]
+}
+
+extended["SmartFanMode"] = 0xFF
+extended["FeatureStatus"] = features
+Fixture.reset(extended)
+let customLimits = HardwareManager()
+customLimits.receive(extended)
+customLimits.setPowerLimit("CPUTempLimit", value: 84)
+customLimits.setPowerLimit("CPUPeakPower", value: 96)
+customLimits.setPowerLimit("APUsPPTPower", value: 40)
+customLimits.drain()
+check(Fixture.requests.isEmpty, "Out-of-range or unreported CPU limit reached firmware transport")
+
+for limit in extendedLimits {
+    customLimits.setPowerLimit(limit.key, value: limit.target)
+    customLimits.drain()
+    check(customLimits.cpuLimitValues[limit.key] == limit.target, "\(limit.key) readback was not shown")
+    check(
+        customLimits.saved().cpuLimits?[0xFF]?[limit.key] == limit.target,
+        "\(limit.key) lost its power profile"
+    )
+}
+
+let restartedLimits = HardwareManager()
+Fixture.requests.removeAll()
+restartedLimits.receive(extended)
+restartedLimits.drain()
+check(
+    !Fixture.requests.contains { request in
+        extendedLimits.contains { $0.key == request["Property"] as? String }
+    },
+    "CPU limits were reapplied at startup"
+)
+customLimits.request("CPUPowerReset", 0)
+customLimits.drain()
+check(
+    extendedLimits.allSatisfy { customLimits.savedLimits()[$0.key] == nil },
+    "Confirmed reset retained extended CPU limits"
+)
+
+// Kept limits. Firmware loses its limits at each restart, sleep and profile change, as the driver puts them back.
+func firmwareRestart(profile: Int = 0xFF) {
+    Fixture.snapshot["CPUPowerModified"] = false
+    Fixture.snapshot["SmartFanMode"] = profile
+    extendedLimits.forEach { Fixture.snapshot[$0.key] = $0.current }
+    Fixture.requests.removeAll()
+}
+
+func limitWrites() -> [String] {
+    Fixture.requests.compactMap { $0["Property"] as? String }.filter { CPULimit(rawValue: $0) != nil }
+}
+
+/// Feeds snapshots past the settle time, as the 1 Hz telemetry does.
+func settle(_ manager: HardwareManager) {
+    manager.receive(Fixture.snapshot)
+    manager.drain()
+    Thread.sleep(forTimeInterval: HardwareManager.cpuLimitSettleTime + 0.05)
+    manager.receive(Fixture.snapshot)
+    manager.drain()
+}
+
+func launch() -> HardwareManager {
+    let manager = HardwareManager()
+    manager.controlsRestoreAttempted = false
+    settle(manager)
+
+    return manager
+}
+
+Fixture.reset(extended)
+firmwareRestart()
+let keeper = launch()
+check(!keeper.keepsCPULimits && keeper.canKeepCPULimits, "Limits were kept without being asked")
+keeper.setPowerLimit("CPUPeakPower", value: 80)
+keeper.drain()
+firmwareRestart()
+Fixture.bootSession = "boot-2"
+let forgotten = launch()
+check(limitWrites().isEmpty, "Limits came back with Keep limits off")
+forgotten.setKeepsCPULimits(true)
+check(forgotten.keepsCPULimits && forgotten.savedLimits().isEmpty, "Keep limits revived an inactive earlier edit")
+check(!FileManager.default.fileExists(atPath: Fixture.limitMarker.path), "Marker was set with no limit active")
+forgotten.setPowerLimit("CPUPeakPower", value: 80)
+forgotten.drain()
+forgotten.setPowerLimit("CPUTempLimit", value: 95)
+forgotten.drain()
+check(FileManager.default.fileExists(atPath: Fixture.limitMarker.path), "Active kept limits left no marker")
+
+// Another profile leaves the kept set alone; coming back applies it once.
+firmwareRestart(profile: 2)
+settle(forgotten)
+check(limitWrites().isEmpty, "Custom limits were applied in Balanced")
+check(!FileManager.default.fileExists(atPath: Fixture.limitMarker.path), "Marker outlived the limits")
+firmwareRestart()
+forgotten.receive(Fixture.snapshot)
+forgotten.drain()
+check(limitWrites().isEmpty, "Limits were applied before firmware loaded its own")
+settle(forgotten)
+settle(forgotten)
+check(limitWrites() == ["CPUPeakPower", "CPUTempLimit"], "Kept limits were not applied once: \(limitWrites())")
+check(
+    forgotten.cpuLimitValues["CPUPeakPower"] == 80 && forgotten.cpuLimitValues["CPUTempLimit"] == 95,
+    "Kept limits were not read back"
+)
+
+// On battery firmware runs Custom as Balanced, so the kept set waits for the adapter.
+var adapterSnapshot = Fixture.snapshot
+adapterSnapshot["ACAdapterFullPower"] = false
+Fixture.snapshot = adapterSnapshot
+firmwareRestart()
+let onBattery = HardwareManager()
+onBattery.controlsRestoreAttempted = false
+onBattery.liveBattery = .init(externalPower: false)
+settle(onBattery)
+check(limitWrites().isEmpty, "Kept limits were applied on battery")
+Fixture.snapshot["ACAdapterFullPower"] = nil
+
+// A normal quit removes the marker, so the next boot applies the limits.
+firmwareRestart()
+Fixture.limitGuard.disarm()
+Fixture.bootSession = "boot-3"
+let nextBoot = launch()
+check(nextBoot.keepsCPULimits && limitWrites() == ["CPUPeakPower", "CPUTempLimit"], "Kept limits did not survive a boot")
+
+// An app crash stays in the same boot and does not count as a power loss.
+firmwareRestart()
+let relaunched = launch()
+check(relaunched.keepsCPULimits && !limitWrites().isEmpty, "An app relaunch was taken for a power loss")
+
+// A cut leaves the marker of the earlier boot: nothing is written, and the user is told until they choose again.
+firmwareRestart()
+Fixture.bootSession = "boot-4"
+let afterCut = launch()
+check(limitWrites().isEmpty && !afterCut.keepsCPULimits && afterCut.cpuLimitsStopped, "Limits returned after a cut")
+firmwareRestart()
+Fixture.bootSession = "boot-5"
+let laterBoot = launch()
+check(limitWrites().isEmpty && laterBoot.cpuLimitsStopped, "The stop was forgotten at the next boot")
+laterBoot.setKeepsCPULimits(true)
+check(laterBoot.keepsCPULimits && !laterBoot.cpuLimitsStopped, "Keep limits could not be turned on again")
+
+// Reset forgets the kept set of its profile, and a rejected limit stops the rest of the set.
+laterBoot.setPowerLimit("CPUPeakPower", value: 80)
+laterBoot.drain()
+laterBoot.setPowerLimit("CPUTempLimit", value: 95)
+laterBoot.drain()
+firmwareRestart()
+Fixture.reply = .rejected
+let rejected = launch()
+check(limitWrites() == ["CPUPeakPower"], "Limits after a rejected one were still applied: \(limitWrites())")
+Fixture.reply = .matched
+rejected.resetPowerLimits()
+rejected.drain()
+check(rejected.savedLimits().isEmpty, "Reset kept the limits")
+
+// Without a marker on disk nothing is applied: a plain file blocks the folder the marker needs.
+rejected.setPowerLimit("CPUPeakPower", value: 80)
+rejected.drain()
+firmwareRestart()
+let blocked = launch()
+let blocker = Fixture.limitMarker.deletingLastPathComponent().appendingPathComponent("file")
+try Data().write(to: blocker)
+blocked.cpuLimitGuard = CPULimitGuard(file: blocker.appendingPathComponent("marker"), bootSession: "boot-5")
+firmwareRestart()
+blocked.cpuLimitsChecked = false
+settle(blocked)
+check(limitWrites().isEmpty, "Limits were applied without a marker")
+blocked.setPowerLimit("CPUPeakPower", value: 80)
+blocked.drain()
+check(!blocked.keepsCPULimits && limitWrites() == ["CPUPeakPower"], "An edit without a marker was still kept")
+try FileManager.default.removeItem(at: Fixture.limitMarker.deletingLastPathComponent())
 
 // Firmware-driven Custom follows supported profile persistence; Extreme stays read-only.
 var customProfile = baseline

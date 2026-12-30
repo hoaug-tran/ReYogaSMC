@@ -778,12 +778,15 @@ void IdeaVPC::updateFeatureStatus() {
         removeProperty(powerKeys[i]);
     }
 
+    const bool cpuLimitDiagStale =
+        !cpuLimitDiagValid || (thermalModeKnown && activeThermalMode != cpuLimitDiagMode);
+
     if (!wmig) {
         cpuLimitDiagValid = false;
         cpuLimitDiagHasTransientError = false;
         removeProperty("CPUPowerLimitDiagnostics");
-    } else if (!cpuLimitDiagValid || cpuLimitDiagHasTransientError ||
-               (thermalModeKnown && activeThermalMode != cpuLimitDiagMode)) {
+    } else if (cpuLimitDiagStale || (cpuLimitDiagHasTransientError && cpuLimitDiagRetriesLeft > 0)) {
+        cpuLimitDiagRetriesLeft = cpuLimitDiagStale ? kCPULimitDiagRetries : cpuLimitDiagRetriesLeft - 1;
         auto diag = OSDictionary::withCapacity(LegionCustomLimits::kCount);
         bool anyTransient = false;
 
@@ -798,7 +801,7 @@ void IdeaVPC::updateFeatureStatus() {
                 bool hasDefault = false;
                 OSData *raw = nullptr;
                 LegionCustomLimits::ReadStatus status = LegionCustomLimits::ReadStatus::unsupported;
-                const bool ok = wmig->getCPULimit(desc.getMethod, values, &hasDefault, &raw, &status);
+                const bool ok = wmig->getCPULimit(i, activeThermalMode, values, &hasDefault, &raw, &status);
 
                 if (!ok && status == LegionCustomLimits::ReadStatus::transientError)
                     anyTransient = true;
@@ -806,6 +809,11 @@ void IdeaVPC::updateFeatureStatus() {
                 if (auto methodNum = OSNumber::withNumber(desc.getMethod, 32)) {
                     entry->setObject("MethodID", methodNum);
                     methodNum->release();
+                }
+
+                if (auto interface = OSString::withCString(wmig->cpuLimitBackend(i))) {
+                    entry->setObject("Interface", interface);
+                    interface->release();
                 }
 
                 const char *statusText = ok ? "ok"
@@ -861,11 +869,9 @@ void IdeaVPC::updateFeatureStatus() {
         }
     }
 
-    // Publish extended Gen 7+ WMB3 CPU limits (CPUPeakPower, CPUTempLimit, CPUCrossLoadPower).
-    // Descriptors with setMethod == 0 (such as APUsPPTPower) remain strictly read-only.
+    // Publish extended CPU limits (LegionCustomLimits::kDescriptors).
     bool cpuLimitSupported[LegionCustomLimits::kCount]{};
     {
-        const bool cpuWritesVerified = nativeProfile && nativeProfile->cpuLimitWritesVerified;
         const bool inCustomMode = thermalModeKnown && activeThermalMode == kGameZoneThermalModeCustom;
         const bool cpuProfileMatches = nativeProfileMatches && !powerLimitsGlobal;
         auto cachedDiag = OSDynamicCast(OSDictionary, getProperty("CPUPowerLimitDiagnostics"));
@@ -877,21 +883,12 @@ void IdeaVPC::updateFeatureStatus() {
             const bool ok = statusStr && statusStr->isEqualTo("ok");
             const bool transient = statusStr && statusStr->isEqualTo("temporarily_unavailable");
 
-            if (desc.setMethod == 0 || !ok) {
-                if (!ok)
-                    removeProperty(desc.key);
-
-                if (desc.setMethod == 0 && ok)
-                    add(desc.key, false, "Read-only diagnostic; limit not supported for writes", "WMI CPU",
-                        ReYogaControl::CapabilityState::readOnly);
-                else if (transient)
-                    add(desc.key, false, "CPU limit temporarily unavailable", "WMI CPU",
-                        ReYogaControl::CapabilityState::temporarilyUnavailable);
-                else
-                    add(desc.key, false,
-                        desc.setMethod == 0 ? "Read-only diagnostic; limit not supported for writes"
-                                            : "Limit not reported by this firmware",
-                        "WMI CPU", ReYogaControl::CapabilityState::unsupported);
+            if (!ok) {
+                removeProperty(desc.key);
+                add(desc.key, false,
+                    transient ? "CPU limit temporarily unavailable" : "Limit not reported by this firmware", "WMI CPU",
+                    transient ? ReYogaControl::CapabilityState::temporarilyUnavailable
+                              : ReYogaControl::CapabilityState::unsupported);
                 continue;
             }
 
@@ -904,26 +901,25 @@ void IdeaVPC::updateFeatureStatus() {
             if (curNum)
                 setProperty(desc.key, curNum->unsigned32BitValue(), 32);
 
+            const char *backend = wmig ? wmig->cpuLimitBackend(i) : "WMI CPU";
+
             if (minNum && maxNum && stepNum) {
                 const UInt32 limitRange[4] = {curNum ? curNum->unsigned32BitValue() : 0, stepNum->unsigned32BitValue(),
                                               minNum->unsigned32BitValue(), maxNum->unsigned32BitValue()};
                 publishRange(desc.key, limitRange, defNum != nullptr, defNum ? defNum->unsigned32BitValue() : 0);
             }
 
-            cpuLimitSupported[i] = cpuWritesVerified;
+            cpuLimitSupported[i] = true;
 
-            if (!cpuWritesVerified) {
-                add(desc.key, false, "CPU limit writes are not verified for this hardware profile", "WMI CPU",
-                    ReYogaControl::CapabilityState::readOnly);
-            } else if (!inCustomMode) {
-                add(desc.key, false, "Available only in Custom thermal mode (0xFF)", "WMI CPU",
+            if (!inCustomMode) {
+                add(desc.key, false, "Available only in Custom thermal mode (0xFF)", backend,
                     ReYogaControl::CapabilityState::temporarilyUnavailable);
             } else if (!cpuProfileMatches) {
                 add(desc.key, false,
-                    "Return to the modified power profile and reset its limits before making further edits", "WMI CPU",
+                    "Return to the modified power profile and reset its limits before making further edits", backend,
                     ReYogaControl::CapabilityState::temporarilyUnavailable);
             } else {
-                add(desc.key, true, "", "WMI CPU", ReYogaControl::CapabilityState::readWrite);
+                add(desc.key, true, "", backend, ReYogaControl::CapabilityState::readWrite);
             }
         }
     }

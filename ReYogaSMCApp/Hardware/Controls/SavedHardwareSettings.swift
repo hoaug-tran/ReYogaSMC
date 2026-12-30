@@ -18,6 +18,12 @@ struct SavedHardwareSettings: Codable, Equatable {
     /// Optional so settings saved before these fields still decode.
     var profileOnAdapter: Int?
     var profileOnBattery: Int?
+    /// Confirmed CPU limits by power profile and driver property, applied again only while `keepsCPULimits` is set.
+    /// Optional, like the next two fields, so settings saved before them still decode.
+    var cpuLimits: [Int: [String: Int]]?
+    var keepsCPULimits: Bool?
+    /// Set when a session that ended unexpectedly turned `keepsCPULimits` off, until the user changes it.
+    var cpuLimitsStopped: Bool?
     static func storageKey(_ identity: String) -> String {
         "AppliedHardwareSettings." + SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
     }
@@ -61,8 +67,15 @@ struct SavedHardwareSettings: Codable, Equatable {
 
     mutating func record(_ key: String, value: SavedControlValue) {
         if key == "CPUPowerReset" {
-            values.removeValue(forKey: "CPUBoostPower")
-            values.removeValue(forKey: "CPUSustainedPower")
+            value.powerProfile.map { cpuLimits?[$0] = nil }
+
+            return
+        }
+
+        if CPULimit(rawValue: key) != nil {
+            value.powerProfile.map { cpuLimits = (cpuLimits ?? [:]).merging([$0: [key: value.value]]) {
+                $0.merging($1) { _, new in new }
+            } }
 
             return
         }

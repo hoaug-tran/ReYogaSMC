@@ -179,7 +179,7 @@ enum DriverControlTransport {
         ])
 
         if !confirmed, correlated, transport == kIOReturnSuccess,
-           key == "CPUBoostPower" || key == "CPUSustainedPower",
+           CPULimit(rawValue: key) != nil,
            snapshot?["CPUPowerModified"] as? Bool == true, isCurrent() {
             let recovery = perform(
                 key: "CPUPowerReset",

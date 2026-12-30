@@ -2,7 +2,7 @@
 
 "SIDEBAR_TAB_OVERVIEW" = "Panoramica";
 "SIDEBAR_TAB_DEVICE" = "Dispositivo";
-"SIDEBAR_TAB_COOLING" = "Raffreddamento";
+"SIDEBAR_TAB_COOLING" = "Ventole e CPU";
 "SIDEBAR_TAB_BATTERY" = "Batteria";
 "SIDEBAR_TAB_LIGHTING" = "Tastiera e illuminazione";
 "SIDEBAR_TAB_DIAGNOSTICS" = "Diagnostica";
@@ -17,7 +17,7 @@
 "SUBTITLE_SETTINGS" = "Preferenze dell'applicazione e aggiornamenti";
 "SUBTITLE_OVERVIEW" = "Il tuo hardware a colpo d'occhio";
 "SUBTITLE_DEVICE" = "Ricarica, input e alimentazione USB";
-"SUBTITLE_COOLING" = "Controllo manuale ventole e limiti potenza CPU";
+"SUBTITLE_COOLING" = "Controllo ventole e limiti CPU";
 "SUBTITLE_BATTERY" = "Controlli di ricarica e stato salute batteria";
 "SUBTITLE_LIGHTING" = "Tastiera, tasti speciali e illuminazione dispositivo";
 "SUBTITLE_DIAGNOSTICS" = "Dati identificativi e resoconti di supporto";
@@ -71,24 +71,13 @@
 "DEVICE_USB_AC_BATTERY" = "CA + batteria";
 
 "COOLING_SECTION_MANUAL_FAN" = "Velocità minima manuale ventola";
-"COOLING_SECTION_CPU_POWER" = "Limiti potenza CPU";
-"COOLING_MANUAL_FAN_DESC" = "Imposta una velocità minima per la ventola quando è disponibile un'interfaccia firmware verificata.";
-"COOLING_LIVE_READINGS_NOTICE" = "Temperature in tempo reale, letture delle ventole e profili energetici sono in Panoramica.";
-"COOLING_WHY_UNAVAILABLE" = "Perché non sono disponibili?";
-"COOLING_WHY_FAN_UNAVAILABLE" = "Perché il controllo ventole non è disponibile?";
-"COOLING_WHY_POWER_UNAVAILABLE" = "Perché i limiti di potenza CPU non sono disponibili?";
+"COOLING_SECTION_CPU_POWER" = "Limiti CPU";
+"COOLING_MANUAL_FAN_DESC" = "Le ventole non girano mai più lentamente di questa velocità. Il firmware continua ad accelerarle quando il portatile si scalda.";
 "COOLING_RETRY" = "Riprova";
 "COOLING_RESTORE_AUTO" = "Ripristina automatico";
 "COOLING_APPLY" = "Applica";
 "COOLING_RESET_CHANGES" = "Annulla modifiche";
-"COOLING_MIN_ACTIVE" = "Minimo attivo";
-"COOLING_AUTO_COOLING" = "Raffreddamento automatico";
-"COOLING_MANUAL_FAN_CARD_DESC" = "Imposta una velocità minima per la ventola quando è disponibile un'interfaccia firmware verificata.";
-"COOLING_CPU_POWER_CARD_DESC" = "Regola i limiti di potenza sostenuta e boost quando supportati dal dispositivo.";
-"COOLING_POWER_WATTS" = "Watt";
 "COOLING_POWER_ENTER_VALID" = "Inserisci un valore entro questo intervallo e incremento.";
-"COOLING_POWER_ADVANCED" = "Controllo avanzato";
-"COOLING_POWER_HIGHER_WARNING" = "Limiti più alti possono aumentare calore e consumo energetico; limiti più bassi possono ridurre le prestazioni. Annulla modifiche ripristina i valori del profilo precedenti alla modifica. Questi sono limiti, non la potenza misurata.";
 
 "BATTERY_OVERVIEW_HEADER" = "Panoramica batteria";
 "BATTERY_AC_ADAPTER" = "Alimentatore CA";
@@ -205,6 +194,11 @@
 "POWER_RESTORE" = "Ripristina valori";
 "POWER_BOOST" = "Boost";
 "POWER_SUSTAINED" = "Sostenuta";
+"POWER_PEAK" = "Picco";
+"POWER_CROSS_LOAD" = "Carico combinato";
+"POWER_APU" = "APU";
+"POWER_TEMPERATURE_LIMIT" = "Limite di temperatura";
+"POWER_KEEP_LIMITS" = "Mantieni limiti";
 
 /* App messages and canonical firmware reasons */
 "%@ RGB" = "%@ RGB";
@@ -212,6 +206,7 @@
 "%@ RPM minimum" = "Minimo %@ RPM";
 "%@ degrees Celsius" = "%@ gradi Celsius";
 "%@ h %@ min" = "%@ h %@ min";
+"%@ in degrees Celsius" = "%@ in gradi Celsius";
 "%@ in watts" = "%@ in watt";
 "%@ mA" = "%@ mA";
 "%@ mAh" = "%@ mAh";
@@ -266,12 +261,14 @@
 "Brightness" = "Luminosità";
 "Brightness Down" = "Riduci luminosità";
 "Brightness Up" = "Aumenta luminosità";
-"CPU Boost Limit" = "Limite boost CPU";
 "CPU Boost Power Limit" = "Limite potenza boost CPU";
-"CPU Power Limits" = "Limiti potenza CPU";
+"CPU Limits" = "Limiti CPU";
 "CPU SMC sensor returned an invalid value or unsupported encoding" = "Il sensore SMC della CPU ha restituito un valore non valido o una codifica non supportata";
-"CPU Sustained Limit" = "Limite sostenuto CPU";
 "CPU Sustained Power Limit" = "Limite potenza sostenuta CPU";
+"CPU Peak Power Limit" = "Limite potenza di picco CPU";
+"CPU Cross-Load Power Limit" = "Limite potenza CPU a carico combinato";
+"APU Power Limit" = "Limite potenza APU";
+"CPU Temperature Limit" = "Limite temperatura CPU";
 "CPU WMI power-limit range unavailable" = "Intervallo limiti potenza WMI CPU non disponibile";
 "CPU profile reset interface unavailable" = "Interfaccia di ripristino profilo CPU non disponibile";
 "CPU temperature keys discovered" = "Chiavi temperatura CPU rilevate";
@@ -280,7 +277,7 @@
 "Cannot allocate driver discovery request" = "Impossibile allocare la richiesta di rilevamento driver";
 "Cannot open the hardware driver (0x%08x). Check permissions and the driver log." = "Impossibile aprire il driver hardware (0x%08x). Controlla i permessi e il registro del driver.";
 "Caps Lock" = "Blocco maiuscole";
-"Change CPU power limits?" = "Modificare i limiti di potenza della CPU?";
+"Change CPU limits?" = "Modificare i limiti della CPU?";
 "Change fan minimum?" = "Modificare la velocità minima della ventola?";
 "Charge Start" = "Avvio ricarica";
 "Charge Stop" = "Arresto ricarica";
@@ -296,7 +293,8 @@
 "Could not open %@: %@" = "Impossibile aprire %@: %@";
 "Could not open ReYogaSMC" = "Impossibile aprire ReYogaSMC";
 "Could not package diagnostics. Open Logs to inspect the local files." = "Impossibile creare il pacchetto diagnostico. Apri i registri per esaminare i file locali.";
-"Current %d W - Range %d-%d W - Step %d W" = "Attuale %d W - Intervallo %d-%d W - Incremento %d W";
+"Current %@ - Range %@ - Step %@" = "Attuale %@ - Intervallo %@ - Incremento %@";
+"Current %@ - Range %@ - Step %@ - Default %@" = "Attuale %@ - Intervallo %@ - Incremento %@ - Predefinito %@";
 "Cycle count" = "Conteggio cicli";
 "DSDT OEM vendor is not LENOVO; generic interfaces remain available" = "Il produttore OEM del DSDT non è LENOVO; restano disponibili le interfacce generiche";
 "DSDT header or length is invalid" = "L'intestazione o la lunghezza del DSDT non è valida";
@@ -521,7 +519,7 @@
 "Report export: " = "Esportazione resoconto: ";
 "Report export: %@" = "Esportazione resoconto: %@";
 "Required" = "Richiesto";
-"Reset CPU Power Limits" = "Ripristina limiti potenza CPU";
+"Reset CPU Limits" = "Ripristina limiti CPU";
 "Restore RGB preferences" = "Ripristina preferenze RGB";
 "Restored" = "Ripristinato";
 "Return to the modified power profile and reset its limits before making further edits" = "Torna al profilo energetico modificato e ripristina i suoi limiti prima di apportare ulteriori modifiche";
@@ -826,7 +824,7 @@
 "Edit curve for" = "Modifica curva per";
 "Both fans" = "Entrambe le ventole";
 "One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom." = "Un'unica impostazione controlla entrambe le ventole. I livelli da 1 a 7 alzano la tabella ventole del firmware, che accelera ancora le ventole quando fa più caldo. Velocità massima chiede anche al firmware il suo massimo, che alcuni modelli consentono solo in Personalizzato.";
-"Custom has its own CPU power limits and fan curve, set in Cooling." = "Personalizzato ha limiti di potenza CPU e curva ventole propri, da impostare in Raffreddamento.";
+"Custom has its own CPU limits and fan curve, set in Fans & CPU." = "Personalizzato ha limiti CPU e curva ventole propri, da impostare in Ventole e CPU.";
 "%@ (active)" = "%@ (attivo)";
 "Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Salvata per %@. Viene usata quando quel profilo energetico è attivo e la Curva personalizzata è attiva.";
 "Point %d of %d" = "Punto %d di %d";
@@ -1287,7 +1285,7 @@
 "DYTC thermal profiles unavailable while another mode is active" = "Profili termici DYTC non disponibili mentre è attiva un'altra modalità";
 "Firmware rejected thermal profile command" = "Il firmware ha rifiutato il comando del profilo termico";
 "WMI CapData01" = "WMI CapData01";
-"Firmware allows CPU power-limit edits only in Custom thermal mode" = "Il firmware consente la modifica dei limiti di potenza della CPU solo in modalità termica Personalizzata";
+"Firmware allows CPU power-limit edits only in Custom thermal mode" = "I limiti CPU si possono modificare solo nel profilo energetico Personalizzato.";
 "Firmware reports CPU power limit as read-only" = "Il firmware segnala il limite di potenza della CPU come di sola lettura";
 "Custom" = "Personalizzato";
 "Extreme" = "Estremo";
@@ -1322,7 +1320,16 @@
 "Raises CPU and GPU power when needed. Firmware turns it off when the profile changes; it is turned on again each time Balanced runs." = "Alza la potenza di CPU e GPU quando serve. Il firmware lo disattiva cambiando profilo; viene riattivato ogni volta che si torna a Bilanciato.";
 "Firmware has no AI Engine sub-modes" = "Il firmware non ha modalità AI Engine";
 "Firmware applies the AI Engine only in Balanced" = "Il firmware applica AI Engine solo in Bilanciato";
-"CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay." = "I limiti CPU valgono solo per il profilo energetico attivo. Cambiando profilo tornano ai valori predefiniti del firmware e non vengono riapplicati al ritorno. Usa Personalizzato per limiti fissi.";
+"CPU limits belong to the power profile they were set in. Changing the profile, sleep, quitting the app or restarting returns them to the values from before your edits." = "I limiti CPU appartengono al profilo energetico in cui sono stati impostati. Il cambio di profilo, lo stop, la chiusura dell'app o il riavvio li riportano ai valori precedenti alle modifiche.";
+"Keep limits applies your edits again when their profile runs, after sleep and when the app opens. If the Mac loses power while they are active, Keep limits turns off." = "Mantieni limiti riapplica le modifiche quando il loro profilo è attivo, dopo lo stop e all'apertura dell'app. Se il Mac perde alimentazione mentre sono attive, l'opzione si disattiva.";
+"Turned off because the last session ended unexpectedly while limits were active." = "Disattivato perché l'ultima sessione è terminata in modo imprevisto con i limiti attivi.";
+"Available only in Custom thermal mode (0xFF)" = "I limiti di picco, carico combinato, APU e temperatura si possono modificare solo nel profilo energetico Personalizzato.";
+"Power for short bursts." = "Potenza per carichi brevi.";
+"Power held under long loads." = "Potenza mantenuta con carichi prolungati.";
+"Ceiling for brief power spikes." = "Tetto per i picchi di potenza istantanei.";
+"Sustained CPU power while the GPU is also under load." = "Potenza sostenuta della CPU quando anche la GPU è sotto carico.";
+"Power held by the CPU and its integrated graphics together." = "Potenza sostenuta dalla CPU insieme alla grafica integrata.";
+"Temperature at which the CPU starts to slow down." = "Temperatura a cui la CPU inizia a rallentare.";
 "Each power profile has its own curve. The active profile's curve runs and switches with the profile. Edit curve for only picks which curve you edit." = "Ogni profilo energetico ha la sua curva. Funziona la curva del profilo attivo, che cambia con il profilo. Modifica curva per sceglie solo quale curva modificare.";
 "Firmware did not turn on Full Speed in this power profile. Some Legion models run it only in Custom." = "Il firmware non ha attivato la velocità massima in questo profilo energetico. Alcuni modelli Legion la eseguono solo in Personalizzato.";
 "Turn on AI Engine?" = "Attivare AI Engine?";

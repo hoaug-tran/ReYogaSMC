@@ -54,7 +54,7 @@ enum ControlsPage: Int {
         case .device:
             return "laptopcomputer"
         case .cooling:
-            return "wind"
+            return AppTheme.fanSymbol
         case .battery:
             return "battery.75"
         case .lighting:
@@ -85,6 +85,86 @@ enum ControlsPage: Int {
         case .performance:
             return .subtitlePerformance
         }
+    }
+}
+
+extension CPULimit {
+    var titleKey: LocalizedKey {
+        switch self {
+        case .boost:
+            return .powerBoost
+        case .sustained:
+            return .powerSustained
+        case .peak:
+            return .powerPeak
+        case .crossLoad:
+            return .powerCrossLoad
+        case .apu:
+            return .powerAPU
+        case .temperature:
+            return .powerTemperatureLimit
+        }
+    }
+
+    var unit: String {
+        self == .temperature ? "°C" : "W"
+    }
+
+    /// One-line explanation shown in the section help.
+    var summary: String {
+        switch self {
+        case .boost:
+            return "Power for short bursts."
+        case .sustained:
+            return "Power held under long loads."
+        case .peak:
+            return "Ceiling for brief power spikes."
+        case .crossLoad:
+            return "Sustained CPU power while the GPU is also under load."
+        case .apu:
+            return "Power held by the CPU and its integrated graphics together."
+        case .temperature:
+            return "Temperature at which the CPU starts to slow down."
+        }
+    }
+
+    /// Limits with a row in Fans & CPU. Limits firmware locks in the running profile stay visible;
+    /// firmware that does not report a limit publishes no range, so it gets no row.
+    static func displayed(
+        features: [String: HardwareFeatureStatus],
+        ranges: [String: [String: Int]]
+    ) -> [CPULimit] {
+        allCases.filter { limit in
+            guard ranges[limit.rawValue] != nil, let feature = features[limit.rawValue] else {
+                return false
+            }
+
+            return feature.available || feature.state == .temporarilyUnavailable
+        }
+    }
+
+    /// Current value, range and step, with the default when firmware reports one.
+    func rangeDescription(current: Int, range: [String: Int]) -> String {
+        let low = range["Min"] ?? 0
+        let high = range["Max"] ?? 0
+        let step = range["Step"] ?? 0
+
+        guard let standard = range["Default"] else {
+            return localizedMessage(
+                "Current %@ - Range %@ - Step %@",
+                "\(current) \(unit)",
+                "\(low)-\(high) \(unit)",
+                "\(step) \(unit)"
+            )
+        }
+
+        return localizedMessage(
+            "Current %@ - Range %@ - Step %@ - Default %@",
+            "\(current) \(unit)",
+            "\(low)-\(high) \(unit)",
+            "\(step) \(unit)",
+            "\(standard) \(unit)"
+        )
     }
 }
 
@@ -130,6 +210,10 @@ enum FanCurveRamp {
 }
 
 func controlValueLabel(_ key: String, target: Int) -> String {
+    if let limit = CPULimit(rawValue: key) {
+        return "\(target) \(limit.unit)"
+    }
+
     switch key {
     case "FanCurveRamp":
         return FanCurveRamp.labels[target] ?? localizedMessage("Unknown (%@)", String(target))
@@ -167,8 +251,6 @@ func controlValueLabel(_ key: String, target: Int) -> String {
         return "Restored"
     case "Fan1TargetRPM", "Fan2TargetRPM":
         return localizedMessage("%@ RPM minimum", String(target))
-    case "CPUBoostPower", "CPUSustainedPower":
-        return "\(target) W"
     default:
         return target == 0 ? "Off" : "On"
     }

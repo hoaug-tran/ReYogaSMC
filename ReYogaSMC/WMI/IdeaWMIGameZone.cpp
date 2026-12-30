@@ -684,39 +684,24 @@ bool IdeaWMIGameZone::setPowerLimit(UInt32 query, UInt32 watts) {
     return getPowerLimit(query - 1, readback) && readback[0] == watts;
 }
 
-bool IdeaWMIGameZone::getCPULimit(UInt32 methodId, UInt32 out[5], bool *hasDefault, OSData **rawOut,
-                                  LegionCustomLimits::ReadStatus *status) {
-    if (rawOut)
-        *rawOut = nullptr;
+LegionCustomLimits::ReadStatus IdeaWMIGameZone::readCPUMethodLimit(const LegionCustomLimits::Descriptor &desc,
+                                                                   UInt32 out[5], bool *hasDefault, OSData **rawOut) {
+    using LegionCustomLimits::ReadStatus;
 
-    if (status)
-        *status = LegionCustomLimits::ReadStatus::unsupported;
-
-    if (methodId != LegionCustomLimits::kCPUMethodGetPeak && methodId != LegionCustomLimits::kCPUMethodGetTempLimit &&
-        methodId != LegionCustomLimits::kCPUMethodGetAPUsPPT && methodId != LegionCustomLimits::kCPUMethodGetCrossLoad)
-        return false;
-
-    if (!out || !YWMI || !YWMI->hasMethod(LENOVO_CPU_METHOD))
-        return false;
+    if (!YWMI || !YWMI->hasMethod(LENOVO_CPU_METHOD))
+        return ReadStatus::unsupported;
     OSObject *result = nullptr;
     auto input = OSNumber::withNumber(0ULL, 32);
 
-    if (input == nullptr) {
-        if (status)
-            *status = LegionCustomLimits::ReadStatus::transientError;
-
-        return false;
-    }
-    const IOReturn ret = YWMI->evaluateMethod(LENOVO_CPU_METHOD, 0, methodId, &result, input, true);
+    if (input == nullptr)
+        return ReadStatus::transientError;
+    const IOReturn ret = YWMI->evaluateMethod(LENOVO_CPU_METHOD, 0, desc.getMethod, &result, input, true);
     input->release();
 
     if (ret != kIOReturnSuccess) {
         OSSafeReleaseNULL(result);
 
-        if (status)
-            *status = LegionCustomLimits::ReadStatus::transientError;
-
-        return false;
+        return ReadStatus::transientError;
     }
     auto data = OSDynamicCast(OSData, result);
     bool valid = false;
@@ -730,16 +715,92 @@ bool IdeaWMIGameZone::getCPULimit(UInt32 methodId, UInt32 out[5], bool *hasDefau
 
     OSSafeReleaseNULL(result);
 
-    if (status)
-        *status = valid ? LegionCustomLimits::ReadStatus::ok : LegionCustomLimits::ReadStatus::unsupported;
-
-    return valid;
+    return valid ? ReadStatus::ok : ReadStatus::unsupported;
 }
 
-bool IdeaWMIGameZone::setCPULimit(const LegionCustomLimits::Descriptor &desc, UInt32 value) {
-    if (desc.setMethod == 0 || !setCPUMethodData(desc.setMethod, value))
-        return false;
+LegionCustomLimits::ReadStatus IdeaWMIGameZone::readOtherModeLimit(const LegionCustomLimits::Descriptor &desc,
+                                                                   UInt32 activeThermalMode, UInt32 out[5],
+                                                                   bool *hasDefault) {
+    using LegionCustomLimits::ReadStatus;
 
+    auto &cache = otherModeCache.powerCache[desc.otherModeFeature - 1U];
+    UInt32 range[4] = {};
+    bool writable = false, customModeOnly = false;
+
+    if (!queryLenovoOtherModePowerLimit(YWMI, desc.otherModeFeature, activeThermalMode, range, &writable,
+                                        &customModeOnly, cache))
+        return cache.hasCapData ? ReadStatus::transientError : ReadStatus::unsupported;
+    const UInt32 limit[5] = {range[0], range[1], range[2], range[3], cache.cap.defaultValue};
+
+    if ((!writable && !customModeOnly) || !LegionCustomLimits::validNormalizedRange(limit, false, true))
+        return ReadStatus::unsupported;
+    memcpy(out, limit, sizeof(limit));
+
+    if (hasDefault)
+        *hasDefault = LegionCustomLimits::validNormalizedRange(limit, true, true);
+
+    return ReadStatus::ok;
+}
+
+bool IdeaWMIGameZone::getCPULimit(unsigned index, UInt32 activeThermalMode, UInt32 out[5], bool *hasDefault,
+                                  OSData **rawOut, LegionCustomLimits::ReadStatus *status) {
+    using LegionCustomLimits::Interface;
+    using LegionCustomLimits::ReadStatus;
+
+    if (rawOut)
+        *rawOut = nullptr;
+
+    if (hasDefault)
+        *hasDefault = false;
+    ReadStatus outcome = ReadStatus::unsupported;
+
+    if (out && index < LegionCustomLimits::kCount) {
+        const auto &desc = LegionCustomLimits::kDescriptors[index];
+        Interface &bound = cpuLimitInterface[index];
+
+        if (bound != Interface::otherMode) {
+            outcome = readCPUMethodLimit(desc, out, hasDefault, rawOut);
+
+            if (outcome == ReadStatus::ok)
+                bound = Interface::cpuMethod;
+        }
+
+        if (bound != Interface::cpuMethod) {
+            const ReadStatus other = readOtherModeLimit(desc, activeThermalMode, out, hasDefault);
+
+            if (other == ReadStatus::ok)
+                bound = Interface::otherMode;
+
+            if (bound == Interface::otherMode || other == ReadStatus::transientError)
+                outcome = other;
+        }
+    }
+
+    if (status)
+        *status = outcome;
+
+    return outcome == ReadStatus::ok;
+}
+
+bool IdeaWMIGameZone::setCPULimit(unsigned index, UInt32 value) {
+    if (index >= LegionCustomLimits::kCount)
+        return false;
+    const auto &desc = LegionCustomLimits::kDescriptors[index];
+
+    if (cpuLimitInterface[index] == LegionCustomLimits::Interface::otherMode)
+        return setLenovoOtherModePowerLimit(YWMI, desc.otherModeFeature, value, kGameZoneThermalModeCustom,
+                                            otherModeCache.powerCache[desc.otherModeFeature - 1U]);
+
+    if (!setCPUMethodData(desc.setMethod, value))
+        return false;
     UInt32 readback[5] = {};
-    return getCPULimit(desc.getMethod, readback) && readback[0] == value;
+
+    return getCPULimit(index, kGameZoneThermalModeCustom, readback) && readback[0] == value;
+}
+
+const char *IdeaWMIGameZone::cpuLimitBackend(unsigned index) const {
+    return index < LegionCustomLimits::kCount &&
+                   cpuLimitInterface[index] == LegionCustomLimits::Interface::otherMode
+               ? "WMI CapData01"
+               : "WMI CPU";
 }

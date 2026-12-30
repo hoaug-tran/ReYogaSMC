@@ -471,9 +471,6 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         if (number == nullptr || !wmig)
             return kIOReturnBadArgument;
 
-        if (!nativeProfile || !nativeProfile->cpuLimitWritesVerified)
-            return kIOReturnUnsupported;
-
         UInt32 currentProfile = 0;
 
         if (!wmig->getThermalMode(&currentProfile))
@@ -485,16 +482,16 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
         if (powerLimitsSaved && (powerLimitsGlobal || currentProfile != powerLimitsProfile))
             return kIOReturnNotReady;
 
-        const auto &desc = LegionCustomLimits::kDescriptors[cpuLimitIdx];
+        const unsigned limit = static_cast<unsigned>(cpuLimitIdx);
         UInt32 range[5] = {};
 
-        if (!wmig->getCPULimit(desc.getMethod, range))
+        if (!wmig->getCPULimit(limit, currentProfile, range))
             return kIOReturnUnsupported;
 
         if (!LegionCustomLimits::isValidTarget(target, range))
             return kIOReturnBadArgument;
 
-        const unsigned slot = kBasePowerLimitCount + static_cast<unsigned>(cpuLimitIdx);
+        const unsigned slot = kBasePowerLimitCount + limit;
 
         if (!powerLimitModified[slot]) {
             if (!LegionCustomLimits::isValidTarget(range[0], range))
@@ -511,11 +508,11 @@ IOReturn IdeaVPC::setControl(const char *key, OSObject *value) {
             }
         }
 
-        const bool ok = wmig->setCPULimit(desc, target);
+        const bool ok = wmig->setCPULimit(limit, target);
         cpuLimitDiagValid = false;
 
         if (ok)
-            setProperty(desc.key, target, 32);
+            setProperty(key, target, 32);
 
         return ok ? kIOReturnSuccess : kIOReturnIOError;
     }
@@ -1123,7 +1120,7 @@ bool IdeaVPC::restorePowerLimits() {
             if (!powerLimitModified[slot])
                 continue;
             const auto &desc = LegionCustomLimits::kDescriptors[i];
-            const bool confirmed = desc.setMethod != 0 && wmig && wmig->setCPULimit(desc, originalPowerLimits[slot]);
+            const bool confirmed = wmig && wmig->setCPULimit(i, originalPowerLimits[slot]);
 
             if (confirmed) {
                 powerLimitModified[slot] = false;

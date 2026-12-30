@@ -1,7 +1,22 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import Foundation
 
-/// Validates decimal power-limit drafts against the firmware's inclusive range and step.
+/// CPU limits the app can change, listed in display order. Raw values are the driver property names.
+enum CPULimit: String, CaseIterable {
+    case boost = "CPUBoostPower"
+    case sustained = "CPUSustainedPower"
+    case peak = "CPUPeakPower"
+    case crossLoad = "CPUCrossLoadPower"
+    case apu = "APUsPPTPower"
+    case temperature = "CPUTempLimit"
+
+    /// Limits beyond boost and sustained, which most firmware does not have.
+    var isExtended: Bool {
+        self != .boost && self != .sustained
+    }
+}
+
+/// Validates decimal CPU limit drafts against the firmware's inclusive range and step.
 /// A valid draft still requires validation at transaction execution.
 struct PowerLimitInput {
     static func digits(_ input: String) -> String {

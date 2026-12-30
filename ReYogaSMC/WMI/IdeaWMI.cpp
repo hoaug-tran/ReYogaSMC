@@ -533,7 +533,7 @@ bool setLenovoOtherModeFanFullSpeed(WMI *wmi, bool enable, LenovoOtherModeCache 
 bool queryLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 activeThermalMode, UInt32 range[4],
                                     bool *writable, bool *customModeOnly, LenovoOtherModePowerCache &cache) {
     if (!wmi || !range || !writable || !customModeOnly ||
-        (featureId != kOtherModeFeatureCPUBoost && featureId != kOtherModeFeatureCPUSustained) ||
+        featureId == 0 || featureId > kOtherModeCPUFeatureCount ||
         !wmi->hasMethod(LENOVO_OTHER_MODE_METHOD))
         return false;
     *writable = false;

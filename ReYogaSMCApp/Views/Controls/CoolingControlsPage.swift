@@ -4,48 +4,27 @@ import AppKit
 
 struct CoolingControlsPage: View {
     @ObservedObject var manager: HardwareManager
-    @State private var reviewExpanded = ReYogaConstants.reviewExpanded
     private var hasFanControls: Bool {
         manager.featureStatus["Fan1TargetRPM"]?.available == true || manager.featureStatus["Fan2TargetRPM"]?
             .available == true
     }
 
-    private var hasCPUPowerControls: Bool {
-        manager.featureStatus["CPUBoostPower"]?.available == true || manager.featureStatus["CPUSustainedPower"]?
-            .available == true
+    private var cpuLimits: [CPULimit] {
+        CPULimit.displayed(features: manager.featureStatus, ranges: manager.powerRanges)
     }
 
-    private func unavailableCoolingCard(_ title: String, icon: String, detail: String, tint: Color) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            AnimatedSymbol(icon).font(.system(size: 18, weight: .medium))
-                .foregroundColor(tint).frame(width: 40, height: 40)
-                .background(tint.opacity(0.10)).cornerRadius(10).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
-                    Text(localizedMessage(title)).font(.system(size: 13, weight: .semibold))
-                    Spacer(minLength: 4)
-                    SymbolLabel(loc(.commonUnavailable), systemImage: "lock.fill")
-                        .font(.system(size: 9, weight: .medium)).foregroundColor(.secondary)
-                        .padding(.horizontal, 7).padding(.vertical, 4)
-                        .background(Color.primary.opacity(0.045)).cornerRadius(5)
-                }
-
-                Text(localizedMessage(detail)).font(.system(size: 11)).foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppTheme.surface)
-            .cornerRadius(12).overlay(RoundedRectangle(cornerRadius: 12).stroke(
-                Color.primary.opacity(0.045),
-                lineWidth: 1
-            ))
+    private func unavailableSection(_ title: String, reason: String) -> some View {
+        ControlSection(title) {
+            Text(localizedMessage(reason)).font(.system(size: 11)).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if manager.hasFanFullSpeed {
                 ControlSection(loc(.fanFullSpeed)) {
-                    ControlFeatureRow(manager, .fanFullSpeed, "FanFullSpeed", "wind", manager.isFanFullSpeedOn, true) {
+                    ControlFeatureRow(manager, .fanFullSpeed, "FanFullSpeed", AppTheme.fanSymbol, manager.isFanFullSpeedOn, true) {
                         manager.toggleFanFullSpeed()
                     }
                 }
@@ -53,79 +32,52 @@ struct CoolingControlsPage: View {
 
             if hasFanControls {
                 ManualFanControls(manager: manager)
-            } else if manager.providerClass != "ThinkVPC" && manager.fanHelper == nil && !manager.hasFanFullSpeed {
-                unavailableCoolingCard(
-                    loc(.coolingSectionManualFan),
-                    icon: "wind",
-                    detail: loc(.coolingManualFanCardDesc),
-                    tint: AppTheme.cpu
-                )
             }
 
             if manager.providerClass == "ThinkVPC" || manager.thinkFanCurveSupported || manager.fanHelper != nil {
                 ThinkPadFanPanel(manager: manager)
             }
 
-            if manager.providerClass == "IdeaVPC", !manager.thinkFanCurveSupported, !hasFanControls {
-                unavailableCoolingCard(
+            if manager.providerClass != "ThinkVPC", manager.fanHelper == nil, !manager.thinkFanCurveSupported,
+               !hasFanControls {
+                unavailableSection(
                     "Custom Fan Curve",
-                    icon: "chart.xyaxis.line",
-                    detail: manager.featureStatus["CustomFanCurve"]?.reason ?? "No verified manual fan interface",
-                    tint: AppTheme.cpu
+                    reason: manager.featureStatus["CustomFanCurve"]?.reason ?? "No verified manual fan interface"
                 )
             }
 
-            if hasCPUPowerControls {
-                CPUPowerControls(manager: manager)
+            if !cpuLimits.isEmpty {
+                CPUPowerControls(manager: manager, limits: cpuLimits)
             } else if manager.providerClass != "ThinkVPC" {
-                unavailableCoolingCard(
+                unavailableSection(
                     loc(.coolingSectionCpuPower),
-                    icon: "bolt.fill",
-                    detail: loc(.coolingCpuPowerCardDesc),
-                    tint: AppTheme.gpu
+                    reason: manager.featureStatus["CPUBoostPower"]?.reason ?? "No verified CPU power interface"
                 )
-            }
-
-            let showFanUnavailable = !hasFanControls && manager.providerClass != "ThinkVPC" && manager.fanHelper == nil
-            let showPowerUnavailable = !hasCPUPowerControls && manager.providerClass != "ThinkVPC"
-
-            if showFanUnavailable || showPowerUnavailable {
-                let whyTitle: LocalizedKey = (showFanUnavailable && showPowerUnavailable)
-                    ? .coolingWhyUnavailable
-                    : (showFanUnavailable ? .coolingWhyFanUnavailable : .coolingWhyPowerUnavailable)
-                DisclosureGroup(isExpanded: $reviewExpanded) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if showFanUnavailable {
-                            coolingReason(
-                                loc(.coolingSectionManualFan),
-                                reason: manager.featureStatus["Fan1TargetRPM"]?.reason ?? "No verified manual fan interface"
-                            )
-                        }
-
-                        if showPowerUnavailable {
-                            coolingReason(
-                                loc(.coolingSectionCpuPower),
-                                reason: manager.featureStatus["CPUBoostPower"]?.reason ?? "No verified CPU power interface"
-                            )
-                        }
-
-                        Text(loc(.coolingLiveReadingsNotice))
-                            .font(.system(size: 11)).foregroundColor(.secondary)
-                    }.padding(.top, 10)
-                } label: {
-                    SymbolLabel(loc(whyTitle), systemImage: "info.circle")
-                        .font(.system(size: 11, weight: .medium)).foregroundColor(.secondary)
-                }.padding(12).background(AppTheme.surface).cornerRadius(10)
             }
         }
     }
+}
 
-    private func coolingReason(_ title: String, reason: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(localizedMessage(title)).font(.system(size: 11, weight: .semibold))
-            Text(localizedMessage(reason)).font(.system(size: 11)).foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+/// Icon and title of the secondary actions at the bottom left of each section.
+private struct SectionActionLabel: View {
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            AnimatedSymbol(symbol)
+            Text(localizedMessage(title))
         }
+        .font(.system(size: 11, weight: .medium))
+    }
+}
+
+/// Applies an edited value, always at the trailing edge.
+private struct ApplyButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(loc(.coolingApply), action: action).font(.system(size: 11, weight: .semibold))
     }
 }
 
@@ -543,7 +495,7 @@ private struct ThinkPadFanControl: View {
                         .accessibilityLabel(localizedMessage(fan.main ? "Main fan level" : "Secondary fan level"))
                     Text(String(format: loc(.fanLevelFormat), Int(level))).font(.caption)
                     Spacer()
-                    Button(loc(.coolingApply)) {
+                    ApplyButton {
                         if ControlRiskConfirmation.manualFan() {
                             command { fan.stopCurve()
                                 fan.setManualLevel(Int(level))
@@ -677,11 +629,7 @@ private struct ThinkPadFanControl: View {
                                 addCurvePoint()
                                 selectedPointIndex = min(selectedPointIndex + 1, curveDraft.count - 1)
                             }) {
-                                HStack(spacing: 4) {
-                                    AnimatedSymbol("plus.circle")
-                                    Text(localizedMessage("Add Point"))
-                                }
-                                .font(.system(size: 11, weight: .medium))
+                                SectionActionLabel(title: "Add Point", symbol: "plus.circle")
                             }
                         }
 
@@ -718,12 +666,11 @@ private struct ThinkPadFanControl: View {
                         Spacer()
 
                         if !editsOtherProfile {
-                            Button(loc(.coolingApply)) {
+                            ApplyButton {
                                 if !ReYogaConstants.isRendering && ControlRiskConfirmation.manualFan() {
                                     manager.startThinkFanCurve(fan, points: curveDraft)
                                 }
                             }
-                            .font(.system(size: 11, weight: .semibold))
                             .disabled(
                                 !fan.enable || !manager.thinkFanCurveSupported || !ThinkFanCurvePolicy
                                     .valid(curveDraft)
@@ -753,19 +700,25 @@ private struct ThinkPadFanControl: View {
                 }
 
                 if manager.hasFanCurveRamp {
-                    Picker(localizedMessage("Fan ramp"), selection: Binding(
-                        get: { manager.displayedTarget("FanCurveRamp", manager.fanCurveRamp) },
-                        set: { manager.setFanCurveRamp($0) }
-                    )) {
-                        ForEach([FanCurveRamp.firmware] + FanCurveRamp.choices, id: \.self) { ramp in
-                            Text(localizedMessage(controlValueLabel("FanCurveRamp", target: ramp))).tag(ramp)
-                        }
-                    }.pickerStyle(SegmentedPickerStyle())
-                    Text(localizedMessage(
-                        "How quickly the fans change speed while a fan level or curve set here runs. Firmware keeps its own ramp, the fastest."
-                    ))
-                    .font(.caption).foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 4) {
+                        Text(localizedMessage("Fan ramp")).font(.system(size: 12, weight: .medium))
+                        ContextHelp(
+                            title: "Fan ramp",
+                            message: "How quickly the fans change speed while a fan level or curve set here runs. Firmware keeps its own ramp, the fastest."
+                        )
+                    }
+
+                    let ramps = [FanCurveRamp.firmware] + FanCurveRamp.choices
+                    EqualSegmentedControl(
+                        items: ramps,
+                        labels: ramps.map { localizedMessage(controlValueLabel("FanCurveRamp", target: $0)) },
+                        accessibilityLabel: localizedMessage("Fan ramp"),
+                        selection: Binding(
+                            get: { manager.displayedTarget("FanCurveRamp", manager.fanCurveRamp) },
+                            set: { manager.setFanCurveRamp($0) }
+                        )
+                    )
+                    .frame(maxWidth: .infinity).frame(height: 24)
                 }
             } else if selectedMode == 2 {
                 Text(localizedMessage(manager.thinkFanCurveReason))
@@ -871,44 +824,33 @@ private struct ManualFanControls: View {
     @AppStorage("FanDraft1") private var fan1Floor: Double = 0
     @AppStorage("FanDraft2") private var fan2Floor: Double = 0
     var body: some View {
-        ControlSection(loc(.coolingSectionManualFan)) {
-            HStack {
-                Text(localizedMessage(manager.manualFanMode ? loc(.coolingMinActive) : loc(.coolingAutoCooling)))
-                    .font(.system(
-                        size: 12,
-                        weight: .medium
-                    ))
-                Spacer()
-                Button(loc(.coolingRestoreAuto)) { manager.restoreAutomaticFans() }
-                    .disabled(!manager.manualFanMode)
-            }
-
-            Text(loc(.coolingManualFanDesc))
-                .font(.system(size: 11)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
-                .padding(
-                    .vertical,
-                    8
-                )
-            fan(
-                manager.fanLabels[0],
-                value: $fan1Floor,
-                minRPM: manager.fan1MinRPM,
-                maxRPM: manager.fan1MaxRPM,
-                applied: manager.fan1TargetRPM,
-                index: 0
-            )
-
-            if manager.hasDualFan {
-                Divider().padding(.vertical, 8)
+        ControlSection(loc(.coolingSectionManualFan), help: loc(.coolingManualFanDesc)) {
+            VStack(alignment: .leading, spacing: 10) {
                 fan(
-                    manager.fanLabels[1],
-                    value: $fan2Floor,
-                    minRPM: manager.fan2MinRPM,
-                    maxRPM: manager.fan2MaxRPM,
-                    applied: manager.fan2TargetRPM,
-                    index: 1
+                    manager.fanLabels[0],
+                    value: $fan1Floor,
+                    minRPM: manager.fan1MinRPM,
+                    maxRPM: manager.fan1MaxRPM,
+                    applied: manager.fan1TargetRPM,
+                    index: 0
                 )
-            }
+
+                if manager.hasDualFan {
+                    fan(
+                        manager.fanLabels[1],
+                        value: $fan2Floor,
+                        minRPM: manager.fan2MinRPM,
+                        maxRPM: manager.fan2MaxRPM,
+                        applied: manager.fan2TargetRPM,
+                        index: 1
+                    )
+                }
+
+                Button(action: { manager.restoreAutomaticFans() }) {
+                    SectionActionLabel(title: loc(.coolingRestoreAuto), symbol: "arrow.counterclockwise")
+                }
+                .disabled(!manager.manualFanMode)
+            }.padding(.vertical, 6)
         }
     }
 
@@ -946,7 +888,7 @@ private struct ManualFanControls: View {
                     )
                 }
 
-                Button(loc(.coolingApply)) {
+                ApplyButton {
                     guard ControlRiskConfirmation.fanMinimum() else {
                         return
                     }
@@ -991,27 +933,28 @@ private struct ManualFanControls: View {
 }
 
 private struct PowerLimitRow: View {
-    let title: String
+    let limit: CPULimit
     let current: Int
     let range: [String: Int]
+    let available: Bool
     let busy: Bool
     let apply: (Int) -> Void
     @AppStorage private var text: String
     init(
-        controlKey: String,
-        title: String,
+        limit: CPULimit,
         current: Int,
         range: [String: Int],
+        available: Bool,
         busy: Bool,
         apply: @escaping (Int) -> Void
     ) {
-        self.title = title
+        self.limit = limit
         self.current = current
         self.range = range
+        self.available = available
         self.busy = busy
         self.apply = apply
-        let titleKey: LocalizedKey = controlKey == "CPUBoostPower" ? .powerBoost : .powerSustained
-        self._text = AppStorage(wrappedValue: "", powerDraftStorageKey(controlKey, titleKey: titleKey))
+        self._text = AppStorage(wrappedValue: "", powerDraftStorageKey(limit.rawValue, titleKey: limit.titleKey))
     }
 
     private var valid: Bool {
@@ -1019,36 +962,30 @@ private struct PowerLimitRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(localizedMessage(title)).font(.system(size: 12, weight: .medium))
+                Text(loc(limit.titleKey)).font(.system(size: 12, weight: .medium))
                 Spacer()
-                TextField(
-                    loc(.coolingPowerWatts),
+                NumberField(
+                    label: limit == .temperature
+                        ? localizedMessage("%@ in degrees Celsius", loc(limit.titleKey))
+                        : localizedMessage("%@ in watts", loc(limit.titleKey)),
                     text: Binding(get: { text }, set: { text = PowerLimitInput.digits($0) })
                 )
-                .textFieldStyle(RoundedBorderTextFieldStyle()).frame(width: 64)
-                .accessibilityLabel(localizedMessage("%@ in watts", localizedMessage(title)))
-                Text(localizedMessage("W")).font(.caption).foregroundColor(.secondary)
-                Button(loc(.coolingApply)) {
-                    if valid, let watts = Int(text) {
-                        apply(watts)
+                Text(limit.unit).font(.caption).foregroundColor(.secondary).frame(width: 18, alignment: .leading)
+                ApplyButton {
+                    if valid, let value = Int(text) {
+                        apply(value)
                     }
                 }
                 .disabled(busy || !valid || Int(text) == current)
             }
+            .disabled(!available)
 
-            Text(String(
-                format: localizedMessage("Current %d W - Range %d-%d W - Step %d W"),
-                current,
-                range["Min"] ?? 0,
-                range["Max"] ?? 0,
-                range["Step"] ?? 0
-            ))
-            .font(.system(size: 11)).foregroundColor(.secondary)
+            Text(limit.rangeDescription(current: current, range: range))
+                .font(.system(size: 11)).foregroundColor(.secondary)
 
-            if !text
-                .isEmpty && !valid {
+            if available && !text.isEmpty && !valid {
                 Text(loc(.coolingPowerEnterValid)).font(.system(size: 11)).foregroundColor(.red)
             }
         }.onAppear {
@@ -1060,7 +997,7 @@ private struct PowerLimitRow: View {
 }
 
 /// Chooses which power profile's curve is edited. A green check marks the active profile,
-/// so Cooling needs no separate power profile row; selecting never changes the profile.
+/// so the page needs no separate power profile row; selecting never changes the profile.
 private struct CurveProfileSelector: View {
     let profiles: [(id: Int, label: String)]
     let selected: Int
@@ -1102,84 +1039,95 @@ private struct CurveProfileSelector: View {
 
 private struct CPUPowerControls: View {
     @ObservedObject var manager: HardwareManager
-    var body: some View {
-        ControlSection(loc(.coolingSectionCpuPower), help: "CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay.") {
-            HStack {
-                SymbolLabel(loc(.coolingPowerAdvanced), systemImage: "exclamationmark.triangle").font(.system(size: 11))
-                    .foregroundColor(.orange)
-                Spacer()
+    let limits: [CPULimit]
 
+    private var help: String {
+        let summaries = limits.map {
+            localizedMessage("%@: %@", loc($0.titleKey), localizedMessage($0.summary))
+        }
+
+        return localizedMessage(
+            "CPU limits belong to the power profile they were set in. Changing the profile, sleep, quitting the app or restarting returns them to the values from before your edits."
+        ) + "\n\n" + summaries.joined(separator: "\n")
+    }
+
+    /// Edits made before the profile changed outside the app can only be reset in their own profile.
+    private var resetHelp: String {
+        guard manager.cpuPowerModified, let reset = manager.featureStatus["CPUPowerReset"], !reset.available else {
+            return loc(.powerRestore)
+        }
+
+        return reset.reason
+    }
+
+    /// Why the locked rows cannot be edited. They share one reason, so it is shown once below them.
+    private var lockedReason: String? {
+        limits.compactMap { manager.featureStatus[$0.rawValue] }.first { !$0.available }?.reason
+    }
+
+    var body: some View {
+        ControlSection(loc(.coolingSectionCpuPower), help: help) {
+            HStack(spacing: 4) {
+                Toggle(
+                    loc(.powerKeepLimits),
+                    isOn: Binding(get: { manager.keepsCPULimits }, set: { manager.setKeepsCPULimits($0) })
+                )
+                .disabled(!manager.canKeepCPULimits)
+                ContextHelp(
+                    title: loc(.powerKeepLimits),
+                    message: "Keep limits applies your edits again when their profile runs, after sleep and when the app opens. If the Mac loses power while they are active, Keep limits turns off."
+                )
+            }
+
+            if manager.cpuLimitsStopped {
+                Text(localizedMessage(
+                    "Turned off because the last session ended unexpectedly while limits were active."
+                ))
+                .font(.caption).foregroundColor(AppTheme.accent)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
                 // Limits are saved per power profile; name the one they apply to.
                 if manager.hasPowerProfiles && manager.powerProfilesReady {
                     Text(localizedMessage(
                         "Power Profile: %@",
                         localizedMessage(controlValueLabel("SmartFanMode", target: manager.powerProfile))
                     ))
-                    .font(.system(size: 11)).foregroundColor(.secondary)
+                    .font(.system(size: 12, weight: .medium))
                 }
 
-                Button(loc(.coolingResetChanges)) { manager.resetPowerLimits() }
-                    .disabled(
-                        manager.applyingControl == "CPUPowerReset" || !manager.cpuPowerModified || manager
-                            .featureStatus["CPUPowerReset"]?.available != true
-                    )
-                    .help(localizedMessage(
-                        manager.featureStatus["CPUPowerReset"]?
-                            .available == true ? loc(.powerRestore) : "Not supported"
-                    ))
-            }.padding(.bottom, 8)
+                ForEach(limits, id: \.self) { limit in
+                    PowerLimitRow(
+                        limit: limit,
+                        current: manager.cpuLimitValues[limit.rawValue] ?? 0,
+                        range: manager.powerRanges[limit.rawValue] ?? [:],
+                        available: manager.featureStatus[limit.rawValue]?.available == true,
+                        busy: manager.applyingControl == limit.rawValue
+                    ) {
+                        guard ControlRiskConfirmation.cpuLimits() else {
+                            return
+                        }
 
-            if let range = manager.powerRanges["CPUBoostPower"],
-               manager.featureStatus["CPUBoostPower"]?.available == true {
-                PowerLimitRow(
-                    controlKey: "CPUBoostPower",
-                    title: loc(.powerBoost),
-                    current: manager.cpuBoostWatts,
-                    range: range,
-                    busy: manager.applyingControl == "CPUBoostPower"
-                ) {
-                    guard ControlRiskConfirmation.cpuPower() else {
-                        return
+                        manager.setPowerLimit(limit.rawValue, value: $0)
                     }
-
-                    manager.setPowerLimit("CPUBoostPower", watts: $0)
                 }
 
-                Divider().padding(.vertical, 8)
-            }
-
-            if let range = manager.powerRanges["CPUSustainedPower"],
-               manager.featureStatus["CPUSustainedPower"]?.available == true {
-                PowerLimitRow(
-                    controlKey: "CPUSustainedPower",
-                    title: loc(.powerSustained),
-                    current: manager.cpuSustainedWatts,
-                    range: range,
-                    busy: manager.applyingControl == "CPUSustainedPower"
-                ) {
-                    guard ControlRiskConfirmation.cpuPower() else {
-                        return
-                    }
-
-                    manager.setPowerLimit("CPUSustainedPower", watts: $0)
+                if let reason = lockedReason {
+                    Text(localizedMessage(reason))
+                        .font(.system(size: 11)).foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-            }
 
-            if manager.featureStatus["CPUBoostPower"]?.available != true && manager.featureStatus["CPUSustainedPower"]?
-                .available != true {
-                Text(localizedMessage(
-                    manager.featureStatus["CPUBoostPower"]?
-                        .reason ?? "CPU WMI power-limit range unavailable"
-                ))
-                .font(.system(size: 11)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
-                .padding(
-                    .vertical,
-                    4
+                Button(action: { manager.resetPowerLimits() }) {
+                    SectionActionLabel(title: loc(.coolingResetChanges), symbol: "arrow.counterclockwise")
+                }
+                .disabled(
+                    manager.applyingControl == "CPUPowerReset" || !manager.cpuPowerModified || manager
+                        .featureStatus["CPUPowerReset"]?.available != true
                 )
-            }
-
-            Text(loc(.coolingPowerHigherWarning))
-                .font(.system(size: 11)).foregroundColor(.secondary).padding(.top, 8)
+                .help(localizedMessage(resetHelp))
+            }.padding(.vertical, 6)
         }
     }
 }

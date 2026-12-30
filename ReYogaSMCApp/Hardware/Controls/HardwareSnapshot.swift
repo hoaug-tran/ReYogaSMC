@@ -105,7 +105,14 @@ struct HardwareSnapshot {
             return nil
         }
 
-        return ["Min": low, "Max": high, "Step": step]
+        var limits = ["Min": low, "Max": high, "Step": step]
+
+        // Only firmware that reports a default publishes one.
+        if let value = integer(range["Default"]), value >= low, value <= high {
+            limits["Default"] = value
+        }
+
+        return limits
     }
 
     static func stale(_ props: NSDictionary, observedAge: TimeInterval, uptime: TimeInterval) -> Bool {

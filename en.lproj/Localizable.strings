@@ -2,7 +2,7 @@
 
 "SIDEBAR_TAB_OVERVIEW" = "Overview";
 "SIDEBAR_TAB_DEVICE" = "Device";
-"SIDEBAR_TAB_COOLING" = "Cooling";
+"SIDEBAR_TAB_COOLING" = "Fans & CPU";
 "SIDEBAR_TAB_BATTERY" = "Battery";
 "SIDEBAR_TAB_LIGHTING" = "Keyboard & Lighting";
 "SIDEBAR_TAB_DIAGNOSTICS" = "Diagnostics";
@@ -17,7 +17,7 @@
 "SUBTITLE_SETTINGS" = "Application preferences and updates";
 "SUBTITLE_OVERVIEW" = "Your hardware at a glance";
 "SUBTITLE_DEVICE" = "Charging, input and USB power";
-"SUBTITLE_COOLING" = "Manual fan control and CPU power limits";
+"SUBTITLE_COOLING" = "Fan control and CPU limits";
 "SUBTITLE_BATTERY" = "Charging controls and battery health";
 "SUBTITLE_LIGHTING" = "Keyboard, special keys and device lighting";
 "SUBTITLE_DIAGNOSTICS" = "Identity evidence and support reports";
@@ -71,24 +71,13 @@
 "DEVICE_USB_AC_BATTERY" = "AC + battery";
 
 "COOLING_SECTION_MANUAL_FAN" = "Manual fan minimum";
-"COOLING_SECTION_CPU_POWER" = "CPU power limits";
-"COOLING_MANUAL_FAN_DESC" = "Set a minimum fan speed when a verified firmware interface is available.";
-"COOLING_LIVE_READINGS_NOTICE" = "Live temperatures, fan readings and power profiles are in Overview.";
-"COOLING_WHY_UNAVAILABLE" = "Why are these unavailable?";
-"COOLING_WHY_FAN_UNAVAILABLE" = "Why is fan control unavailable?";
-"COOLING_WHY_POWER_UNAVAILABLE" = "Why are CPU power limits unavailable?";
+"COOLING_SECTION_CPU_POWER" = "CPU limits";
+"COOLING_MANUAL_FAN_DESC" = "The fans never run slower than this speed. Firmware still speeds them up as the laptop gets hotter.";
 "COOLING_RETRY" = "Retry";
 "COOLING_RESTORE_AUTO" = "Restore auto";
 "COOLING_APPLY" = "Apply";
 "COOLING_RESET_CHANGES" = "Reset changes";
-"COOLING_MIN_ACTIVE" = "Minimum active";
-"COOLING_AUTO_COOLING" = "Automatic cooling";
-"COOLING_MANUAL_FAN_CARD_DESC" = "Set a minimum fan speed when a verified firmware interface is available.";
-"COOLING_CPU_POWER_CARD_DESC" = "Adjust sustained and boost limits when supported by your device.";
-"COOLING_POWER_WATTS" = "Watts";
 "COOLING_POWER_ENTER_VALID" = "Enter a value within this range and step.";
-"COOLING_POWER_ADVANCED" = "Advanced control";
-"COOLING_POWER_HIGHER_WARNING" = "Higher limits can increase heat and power use; lower limits can reduce performance. Reset Changes restores the pre-edit profile values. These are limits, not measured power.";
 
 "BATTERY_OVERVIEW_HEADER" = "Battery overview";
 "BATTERY_AC_ADAPTER" = "AC adapter";
@@ -205,6 +194,11 @@
 "POWER_RESTORE" = "Restore values";
 "POWER_BOOST" = "Boost";
 "POWER_SUSTAINED" = "Sustained";
+"POWER_PEAK" = "Peak";
+"POWER_CROSS_LOAD" = "Cross-load";
+"POWER_APU" = "APU";
+"POWER_TEMPERATURE_LIMIT" = "Temperature limit";
+"POWER_KEEP_LIMITS" = "Keep limits";
 
 /* App messages and canonical firmware reasons */
 "%@ RGB" = "%@ RGB";
@@ -212,6 +206,7 @@
 "%@ RPM minimum" = "%@ RPM minimum";
 "%@ degrees Celsius" = "%@ degrees Celsius";
 "%@ h %@ min" = "%@ h %@ min";
+"%@ in degrees Celsius" = "%@ in degrees Celsius";
 "%@ in watts" = "%@ in watts";
 "%@ mA" = "%@ mA";
 "%@ mAh" = "%@ mAh";
@@ -266,12 +261,14 @@
 "Brightness" = "Brightness";
 "Brightness Down" = "Brightness down";
 "Brightness Up" = "Brightness up";
-"CPU Boost Limit" = "CPU boost limit";
 "CPU Boost Power Limit" = "CPU boost power limit";
-"CPU Power Limits" = "CPU power limits";
+"CPU Limits" = "CPU limits";
 "CPU SMC sensor returned an invalid value or unsupported encoding" = "CPU SMC sensor returned an invalid value or unsupported encoding";
-"CPU Sustained Limit" = "CPU sustained limit";
 "CPU Sustained Power Limit" = "CPU sustained power limit";
+"CPU Peak Power Limit" = "CPU peak power limit";
+"CPU Cross-Load Power Limit" = "CPU cross-load power limit";
+"APU Power Limit" = "APU power limit";
+"CPU Temperature Limit" = "CPU temperature limit";
 "CPU WMI power-limit range unavailable" = "CPU WMI power-limit range unavailable";
 "CPU profile reset interface unavailable" = "CPU profile reset interface unavailable";
 "CPU temperature keys discovered" = "CPU temperature keys discovered";
@@ -280,7 +277,7 @@
 "Cannot allocate driver discovery request" = "Cannot allocate driver discovery request";
 "Cannot open the hardware driver (0x%08x). Check permissions and the driver log." = "Cannot open the hardware driver (0x%08x). Check permissions and the driver log.";
 "Caps Lock" = "Caps lock";
-"Change CPU power limits?" = "Change CPU power limits?";
+"Change CPU limits?" = "Change CPU limits?";
 "Change fan minimum?" = "Change fan minimum?";
 "Charge Start" = "Charge start";
 "Charge Stop" = "Charge stop";
@@ -296,7 +293,8 @@
 "Could not open %@: %@" = "Could not open %@: %@";
 "Could not open ReYogaSMC" = "Could not open ReYogaSMC";
 "Could not package diagnostics. Open Logs to inspect the local files." = "Could not package diagnostics. Open Logs to inspect the local files.";
-"Current %d W - Range %d-%d W - Step %d W" = "Current %d W - Range %d-%d W - Step %d W";
+"Current %@ - Range %@ - Step %@" = "Current %@ - Range %@ - Step %@";
+"Current %@ - Range %@ - Step %@ - Default %@" = "Current %@ - Range %@ - Step %@ - Default %@";
 "Cycle count" = "Cycle count";
 "DSDT OEM vendor is not LENOVO; generic interfaces remain available" = "DSDT OEM vendor is not LENOVO; generic interfaces remain available";
 "DSDT header or length is invalid" = "DSDT header or length is invalid";
@@ -521,7 +519,7 @@
 "Report export: " = "Report export: ";
 "Report export: %@" = "Report export: %@";
 "Required" = "Required";
-"Reset CPU Power Limits" = "Reset CPU power limits";
+"Reset CPU Limits" = "Reset CPU limits";
 "Restore RGB preferences" = "Restore RGB preferences";
 "Restored" = "Restored";
 "Return to the modified power profile and reset its limits before making further edits" = "Return to the modified power profile and reset its limits before making further edits";
@@ -831,7 +829,7 @@
 "Edit curve for" = "Edit curve for";
 "Both fans" = "Both fans";
 "One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom." = "One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom.";
-"Custom has its own CPU power limits and fan curve, set in Cooling." = "Custom has its own CPU power limits and fan curve, set in Cooling.";
+"Custom has its own CPU limits and fan curve, set in Fans & CPU." = "Custom has its own CPU limits and fan curve, set in Fans & CPU.";
 "%@ (active)" = "%@ (active)";
 "Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Saved for %@. It runs while that power profile is active and Custom Curve is on.";
 "Point %d of %d" = "Point %d of %d";
@@ -1298,7 +1296,7 @@
 "DYTC thermal profiles unavailable while another mode is active" = "DYTC thermal profiles unavailable while another mode is active";
 "Firmware rejected thermal profile command" = "Firmware rejected thermal profile command";
 "WMI CapData01" = "WMI CapData01";
-"Firmware allows CPU power-limit edits only in Custom thermal mode" = "Firmware allows CPU power-limit edits only in Custom thermal mode";
+"Firmware allows CPU power-limit edits only in Custom thermal mode" = "CPU limits can be changed only in the Custom power profile.";
 "Firmware reports CPU power limit as read-only" = "Firmware reports CPU power limit as read-only";
 "Custom" = "Custom";
 "Extreme" = "Extreme";
@@ -1333,7 +1331,16 @@
 "Raises CPU and GPU power when needed. Firmware turns it off when the profile changes; it is turned on again each time Balanced runs." = "Raises CPU and GPU power when needed. Firmware turns it off when the profile changes; it is turned on again each time Balanced runs.";
 "Firmware has no AI Engine sub-modes" = "Firmware has no AI Engine sub-modes";
 "Firmware applies the AI Engine only in Balanced" = "Firmware applies the AI Engine only in Balanced";
-"CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay." = "CPU limits apply only to the active power profile. Changing the profile returns them to the firmware defaults, and they are not applied again when you come back. Use Custom for limits that stay.";
+"CPU limits belong to the power profile they were set in. Changing the profile, sleep, quitting the app or restarting returns them to the values from before your edits." = "CPU limits belong to the power profile they were set in. Changing the profile, sleep, quitting the app or restarting returns them to the values from before your edits.";
+"Keep limits applies your edits again when their profile runs, after sleep and when the app opens. If the Mac loses power while they are active, Keep limits turns off." = "Keep limits applies your edits again when their profile runs, after sleep and when the app opens. If the Mac loses power while they are active, Keep limits turns off.";
+"Turned off because the last session ended unexpectedly while limits were active." = "Turned off because the last session ended unexpectedly while limits were active.";
+"Available only in Custom thermal mode (0xFF)" = "Peak, cross-load, APU and temperature limits can be changed only in the Custom power profile.";
+"Power for short bursts." = "Power for short bursts.";
+"Power held under long loads." = "Power held under long loads.";
+"Ceiling for brief power spikes." = "Ceiling for brief power spikes.";
+"Sustained CPU power while the GPU is also under load." = "Sustained CPU power while the GPU is also under load.";
+"Power held by the CPU and its integrated graphics together." = "Power held by the CPU and its integrated graphics together.";
+"Temperature at which the CPU starts to slow down." = "Temperature at which the CPU starts to slow down.";
 "Each power profile has its own curve. The active profile's curve runs and switches with the profile. Edit curve for only picks which curve you edit." = "Each power profile has its own curve. The active profile's curve runs and switches with the profile. Edit curve for only picks which curve you edit.";
 "Firmware did not turn on Full Speed in this power profile. Some Legion models run it only in Custom." = "Firmware did not turn on Full Speed in this power profile. Some Legion models run it only in Custom.";
 "Turn on AI Engine?" = "Turn on AI Engine?";

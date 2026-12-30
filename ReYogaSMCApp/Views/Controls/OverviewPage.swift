@@ -112,7 +112,7 @@ struct OverviewPage: View {
 
             if manager.powerProfile == PowerProfileID.custom {
                 Text(localizedMessage(
-                    "Custom has its own CPU power limits and fan curve, set in Cooling."
+                    "Custom has its own CPU limits and fan curve, set in Fans & CPU."
                 ))
                 .font(.caption).foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -40,6 +40,7 @@ enum StopReason {case appShutdown,monitoringStopped}
 final class Fan {var paused=false;func setPollingPaused(_ value:Bool){paused=value};func stopCurve(reason:StopReason){} }
 final class Hotkeys {func stop(){};func prepareForSleep(){} }
 final class Lighting {func beginShutdown(){};func shutdownOnHardwareQueue(){};func prepareForSleep(){} }
+final class LimitGuard {var disarms=0;func disarm(){disarms += 1} }
 final class Analysis {func connectionChanged(){} }
 struct Feature {let available:Bool}
 struct LiveBatterySnapshot:Equatable {let summary="battery";static func read()->LiveBatterySnapshot?{LiveBatterySnapshot()} }
@@ -66,6 +67,7 @@ final class HardwareManager {
     let acpiAnalysis=Analysis(),hotkeyManager=Hotkeys(),keyMapping=Hotkeys(),lighting=Lighting(),smcTemperatures=Sensors()
     var fanHelper:Fan?=Fan(),fanHelper2:Fan?=Fan()
     let hardwareQueue=DispatchQueue(label:"shutdown-test")
+    let cpuLimitGuard:LimitGuard?=LimitGuard()
     var timer:Timer?
     var curveActivity:NSObjectProtocol?
     var service=0,cpuPowerModified=false,manualFanMode=false
@@ -93,10 +95,12 @@ sleeping.hardwareQueue.sync {}
 drainMain()
 precondition(sleeping.smcTemperatures.reads == 2 && sleeping.cpuTemp == -1 && sleeping.liveBattery == nil)
 precondition(sleeping.fanHelper?.paused == true && sleeping.fanHelper2?.paused == true)
+precondition(sleeping.cpuLimitGuard?.disarms == 1,"Sleep left the power loss marker")
 precondition(!sleeping.refreshInFlight && sleeping.deferredRestoreControls.isEmpty && sleeping.pendingControlTargets.isEmpty)
 let manager=HardwareManager()
 manager.queueRead()
 manager.shutdown()
+precondition(manager.cpuLimitGuard?.disarms == 1,"A normal quit left the power loss marker")
 let reads=manager.smcTemperatures.reads
 drainMain()
 precondition(manager.cpuTemp == -1 && manager.liveBattery == nil,"Late completion published after shutdown")
