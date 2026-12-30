@@ -3,6 +3,7 @@
 #define LegionCustomLimits_hpp
 
 #include <stdint.h>
+#include <string.h>
 
 /* Diagnostics and profile-gated write contract for Lenovo Gen 7+ extended CPU power/temperature
  * limits accessed via LENOVO_CPU_METHOD (WMB3). APUsPPTPower (0x0C) remains strictly read-only.
@@ -19,10 +20,10 @@ enum class ReadStatus : uint8_t {
 struct Descriptor {
     const char *key;
     uint32_t getMethod;
+    uint32_t setMethod; // 0 means read-only
 };
 
 static constexpr unsigned kCount = 4;
-static constexpr unsigned kWritableCount = 3;
 
 // WMB3 (LENOVO_CPU_METHOD) getter/setter method IDs observed in 82RD JUCN68WW DSDT:
 //   8/9   GCC3 (20B): CPU Peak Power (pPPT / PL3)
@@ -40,52 +41,18 @@ static constexpr uint32_t kCPUMethodSetCrossLoad = 17;
 static constexpr uint32_t kCustomThermalMode = 0xFF;
 
 static constexpr Descriptor kDescriptors[kCount] = {
-    {"CPUPeakPower", kCPUMethodGetPeak},
-    {"CPUTempLimit", kCPUMethodGetTempLimit},
-    {"APUsPPTPower", kCPUMethodGetAPUsPPT},
-    {"CPUCrossLoadPower", kCPUMethodGetCrossLoad},
-};
-
-struct WritableDescriptor {
-    const char *key;
-    uint32_t getMethod;
-    uint32_t setMethod;
-};
-
-static constexpr WritableDescriptor kWritableDescriptors[kWritableCount] = {
     {"CPUPeakPower", kCPUMethodGetPeak, kCPUMethodSetPeak},
     {"CPUTempLimit", kCPUMethodGetTempLimit, kCPUMethodSetTempLimit},
+    {"APUsPPTPower", kCPUMethodGetAPUsPPT, 0},
     {"CPUCrossLoadPower", kCPUMethodGetCrossLoad, kCPUMethodSetCrossLoad},
 };
 
-inline bool isWritableValueValid(uint32_t target, const uint32_t range[5]) {
-    if (!range)
-        return false;
-
-    const uint32_t step = range[1];
-    const uint32_t minVal = range[2];
-    const uint32_t maxVal = range[3];
-
-    if (step == 0 || minVal >= maxVal)
-        return false;
-
-    return target >= minVal && target <= maxVal && (target - minVal) % step == 0;
-}
-
-inline int writableIndexForKey(const char *key) {
+inline int cpuLimitIndexForKey(const char *key) {
     if (!key)
         return -1;
 
-    for (unsigned i = 0; i < kWritableCount; ++i) {
-        const char *a = key;
-        const char *b = kWritableDescriptors[i].key;
-
-        while (*a && *a == *b) {
-            ++a;
-            ++b;
-        }
-
-        if (*a == '\0' && *b == '\0')
+    for (unsigned i = 0; i < kCount; ++i) {
+        if (kDescriptors[i].setMethod != 0 && !strcmp(key, kDescriptors[i].key))
             return static_cast<int>(i);
     }
 
@@ -109,6 +76,14 @@ inline bool validNormalizedRange(const uint32_t out[5], bool hasDefault, bool al
         return false;
 
     return true;
+}
+
+inline bool isValidTarget(uint32_t target, const uint32_t range[5]) {
+    if (!range)
+        return false;
+
+    const uint32_t candidate[5] = {target, range[1], range[2], range[3], range[4]};
+    return validNormalizedRange(candidate, false, false) && (target - range[2]) % range[1] == 0;
 }
 
 inline uint32_t readLE32(const uint8_t *p) {

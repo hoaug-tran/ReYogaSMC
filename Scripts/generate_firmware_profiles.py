@@ -112,23 +112,6 @@ _EC_FAN_CURVE_OPTIONAL = {"firmware_speeds", "firmware_cpu_celsius", "firmware_p
 
 # Validate the optional EC fan-curve declaration: a known layout, the ERAX SystemMemory base
 # and an explicit verified_writes flag. Unverified layouts stay behind the -reyecfan boot argument.
-# Validate the optional CPU limit write declaration (CPUPeakPower, CPUTempLimit, CPUCrossLoadPower).
-# Writes require verified_writes: true backed by a #hardware-results doc, or the -reycpulim boot argument.
-def _validate_cpu_limit_writes(profile_id, cpu_writes):
-    if cpu_writes is None:
-        return
-    required = {"verified_writes", "sources"}
-    if not isinstance(cpu_writes, dict) or set(cpu_writes) != required:
-        raise ValueError(f"{profile_id}: cpu_limit_writes needs verified_writes and sources")
-    if type(cpu_writes["verified_writes"]) is not bool:
-        raise ValueError(f"{profile_id}: cpu_limit_writes verified_writes must be true or false")
-    sources = cpu_writes["sources"]
-    if not isinstance(sources, list) or not sources or not all(isinstance(item, str) and item for item in sources):
-        raise ValueError(f"{profile_id}: cpu_limit_writes sources must list the evidence")
-    if cpu_writes["verified_writes"] and not any(_is_hardware_result(item) for item in sources):
-        raise ValueError(f"{profile_id}: cpu_limit_writes verified_writes needs a {_HARDWARE_RESULTS_ANCHOR} source")
-
-
 def _validate_ec_fan_curve(profile_id, curve):
     if curve is None:
         return
@@ -147,6 +130,23 @@ def _validate_ec_fan_curve(profile_id, curve):
     if curve["verified_writes"] and not any(_is_hardware_result(item) for item in sources):
         raise ValueError(f"{profile_id}: ec_fan_curve verified_writes needs a {_HARDWARE_RESULTS_ANCHOR} source")
     _validate_firmware_speeds(profile_id, curve)
+
+
+# Validate the optional CPU limit write declaration (CPUPeakPower, CPUTempLimit, CPUCrossLoadPower).
+# Writes require verified_writes: true backed by a #hardware-results doc.
+def _validate_cpu_limit_writes(profile_id, cpu_writes):
+    if cpu_writes is None:
+        return
+    required = {"verified_writes", "sources"}
+    if not isinstance(cpu_writes, dict) or set(cpu_writes) != required:
+        raise ValueError(f"{profile_id}: cpu_limit_writes needs verified_writes and sources")
+    if type(cpu_writes["verified_writes"]) is not bool:
+        raise ValueError(f"{profile_id}: cpu_limit_writes verified_writes must be true or false")
+    sources = cpu_writes["sources"]
+    if not isinstance(sources, list) or not sources or not all(isinstance(item, str) and item for item in sources):
+        raise ValueError(f"{profile_id}: cpu_limit_writes sources must list the evidence")
+    if cpu_writes["verified_writes"] and not any(_is_hardware_result(item) for item in sources):
+        raise ValueError(f"{profile_id}: cpu_limit_writes verified_writes needs a {_HARDWARE_RESULTS_ANCHOR} source")
 
 
 # The firmware fan table read on the target hardware before any write, in 100 RPM units, one

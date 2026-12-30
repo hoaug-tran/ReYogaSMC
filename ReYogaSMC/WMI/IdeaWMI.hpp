@@ -463,10 +463,11 @@ public:
     bool getCPULimitDiagnostic(UInt32 methodId, UInt32 out[5], bool *hasDefault = nullptr, OSData **rawOut = nullptr,
                                LegionCustomLimits::ReadStatus *status = nullptr);
 
-    /* Write a Gen 7+ extended CPU limit (setMethod 9, 11, or 17) and verify the paired getter reads back value.
-     * APUsPPTPower (12) is strictly rejected. Callers must enforce profile/boot-arg and Custom-mode (0xFF) gating.
+    /* Write a Gen 7+ extended CPU limit described by desc and verify the paired getter reads back value.
+     * Read-only descriptors (desc.setMethod == 0, such as APUsPPTPower) are rejected. Callers must enforce
+     * hardware-profile and Custom-mode (0xFF) gating.
      */
-    bool setCPULimit(UInt32 getMethod, UInt32 setMethod, UInt32 value);
+    bool setCPULimit(const LegionCustomLimits::Descriptor &desc, UInt32 value);
 
     /* Query a CapData01 CPU feature (kOtherModeFeatureCPU*) into [current, step, min, max] watts and its
      * thermal mode write policy. */

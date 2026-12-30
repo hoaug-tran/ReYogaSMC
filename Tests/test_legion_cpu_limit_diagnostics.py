@@ -130,7 +130,8 @@ class LegionCPULimitDiagnosticsTests(unittest.TestCase):
         for text in (header, gamezone, controls):
             self.assertNotIn("setGPULimit", text)
             self.assertNotIn("CustomFanTable", text)
-        self.assertIn('if (!strcmp(key, "APUsPPTPower"))', controls)
+        limits_header = (ROOT / "ReYogaSMC/Platform/LegionCustomLimits.hpp").read_text(encoding="utf-8")
+        self.assertIn('{"APUsPPTPower", kCPUMethodGetAPUsPPT, 0}', limits_header)
         self.assertIn('"CPUPowerLimitDiagnostics"', exporter)
 
 

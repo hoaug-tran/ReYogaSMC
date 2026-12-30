@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Host tests for profile-gated Gen 7+ extended CPU limit writes and generator schema."""
+"""Host tests for profile-gated Gen 7+ extended CPU limit descriptors, policy, and generator schema."""
 
 import json
 import pathlib
@@ -23,33 +23,36 @@ HARNESS = r"""
 int main() {
     using namespace LegionCustomLimits;
 
-    // 1. Writable descriptor table contains strictly the 3 confirmed CPU limits (no APUsPPTPower)
-    assert(kWritableCount == 3);
-    assert(writableIndexForKey("CPUPeakPower") == 0);
-    assert(writableIndexForKey("CPUTempLimit") == 1);
-    assert(writableIndexForKey("CPUCrossLoadPower") == 2);
-    assert(writableIndexForKey("APUsPPTPower") == -1);
-    assert(writableIndexForKey("GPUPPABPower") == -1);
+    // 1. Unified descriptor table marks APUsPPTPower strictly read-only (setMethod == 0)
+    assert(kCount == 4);
+    assert(cpuLimitIndexForKey("CPUPeakPower") == 0);
+    assert(cpuLimitIndexForKey("CPUTempLimit") == 1);
+    assert(cpuLimitIndexForKey("APUsPPTPower") == -1);
+    assert(cpuLimitIndexForKey("CPUCrossLoadPower") == 3);
+    assert(cpuLimitIndexForKey("GPUPPABPower") == -1);
+    assert(cpuLimitIndexForKey(nullptr) == -1);
 
-    // 2. Method ID pairs match 82RD JUCN68WW DSDT WMB3
-    assert(kWritableDescriptors[0].getMethod == 8 && kWritableDescriptors[0].setMethod == 9);
-    assert(kWritableDescriptors[1].getMethod == 10 && kWritableDescriptors[1].setMethod == 11);
-    assert(kWritableDescriptors[2].getMethod == 16 && kWritableDescriptors[2].setMethod == 17);
+    // 2. Method IDs match 82RD JUCN68WW DSDT WMB3
+    assert(kDescriptors[0].getMethod == 8 && kDescriptors[0].setMethod == 9);
+    assert(kDescriptors[1].getMethod == 10 && kDescriptors[1].setMethod == 11);
+    assert(kDescriptors[2].getMethod == 12 && kDescriptors[2].setMethod == 0);
+    assert(kDescriptors[3].getMethod == 16 && kDescriptors[3].setMethod == 17);
     assert(kCustomThermalMode == 0xFF);
 
-    // 3. Range and step validation
+    // 3. Range and step validation reuses validNormalizedRange
     const uint32_t peakRange[5] = {90, 1, 35, 95, 65};
-    assert(isWritableValueValid(35, peakRange));
-    assert(isWritableValueValid(95, peakRange));
-    assert(!isWritableValueValid(34, peakRange));
-    assert(!isWritableValueValid(96, peakRange));
+    assert(isValidTarget(35, peakRange));
+    assert(isValidTarget(95, peakRange));
+    assert(!isValidTarget(34, peakRange));
+    assert(!isValidTarget(96, peakRange));
 
     const uint32_t steppedRange[5] = {50, 5, 20, 80, 50};
-    assert(isWritableValueValid(25, steppedRange));
-    assert(!isWritableValueValid(23, steppedRange));
+    assert(isValidTarget(25, steppedRange));
+    assert(!isValidTarget(23, steppedRange));
 
     const uint32_t badStep[5] = {50, 0, 20, 80, 50};
-    assert(!isWritableValueValid(50, badStep));
+    assert(!isValidTarget(50, badStep));
+    assert(!isValidTarget(50, nullptr));
 
     puts("PASS");
     return 0;
@@ -59,7 +62,7 @@ int main() {
 
 class LegionCPULimitWritesTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("clang++") or shutil.which("g++"), "C++ compiler required")
-    def test_writable_descriptors_and_validation(self):
+    def test_descriptors_and_target_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = pathlib.Path(tmp) / "test_writes.cpp"
             exe = pathlib.Path(tmp) / ("test_writes.exe" if sys.platform == "win32" else "test_writes")
@@ -70,7 +73,7 @@ class LegionCPULimitWritesTests(unittest.TestCase):
             subprocess.run(
                 [
                     compiler,
-                    "-std=c++17",
+                    "-std=c++14",
                     "-Wall",
                     "-Wextra",
                     "-Werror",
@@ -100,26 +103,22 @@ class LegionCPULimitWritesTests(unittest.TestCase):
             {"verified_writes": False, "sources": ["https://example.com/ref"]},
         )
 
-    def test_legion5_gen7_arh_enables_cpu_limit_writes_with_doc(self):
+    def test_profile_points_to_compatibility_hardware_results_and_no_boot_arg(self):
         data = json.loads((ROOT / "HardwareProfiles/legion5-gen7-arh.json").read_text(encoding="utf-8"))
         writes = data.get("cpu_limit_writes")
         self.assertIsInstance(writes, dict)
         self.assertTrue(writes["verified_writes"])
-        self.assertIn("Docs/Legion-5-15ARH7H-82RD.md#hardware-results", writes["sources"])
-        self.assertTrue((ROOT / "Docs/Legion-5-15ARH7H-82RD.md").is_file())
+        self.assertIn("Docs/compatibility.md#hardware-results", writes["sources"])
+        self.assertFalse((ROOT / "Docs/Legion-5-15ARH7H-82RD.md").exists())
+        compat = (ROOT / "Docs/compatibility.md").read_text(encoding="utf-8")
+        self.assertIn("## Hardware results", compat)
         header = (ROOT / "ReYogaSMC/ReYogaFirmwareProfiles.hpp").read_text(encoding="utf-8")
         self.assertIn("bool cpuLimitWritesVerified;", header)
         self.assertIn("17aa:3afe", header)
-
-    def test_idea_vpc_enforces_profile_gate_and_restore_hooks(self):
-        controls = (ROOT / "ReYogaSMC/Platform/IdeaVPCControls.cpp").read_text(encoding="utf-8")
-        vpc = (ROOT / "ReYogaSMC/Platform/IdeaVPC.cpp").read_text(encoding="utf-8")
-        self.assertIn("-reycpulim", controls)
-        self.assertIn('if (!strcmp(key, "APUsPPTPower"))', controls)
-        self.assertIn("kCustomThermalMode", controls)
-        self.assertIn("restoreExtCPULimits()", controls)
-        self.assertGreaterEqual(vpc.count("restoreExtCPULimits()"), 3)
-        self.assertIn("cpuLimitWritesVerified", controls)
+        for folder in ("ReYogaSMC", "HardwareProfiles", "Docs", "Scripts"):
+            for path in (ROOT / folder).rglob("*"):
+                if path.is_file() and path.suffix in (".hpp", ".cpp", ".h", ".m", ".mm", ".md", ".json", ".py"):
+                    self.assertNotIn("-reycpulim", path.read_text(encoding="utf-8"), f"-reycpulim found in {path}")
 
 
 if __name__ == "__main__":

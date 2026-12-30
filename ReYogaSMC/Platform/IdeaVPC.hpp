@@ -256,14 +256,18 @@ private:
     // Retry PCI matching (~60 s at 500 ms ticks) if dGPU was published late
     UInt32 profileRetriesLeft{120};
 
-    // Gate-owned recovery journal for two CPU limits (PL1/PL2): original values,
-    // modified flags and chosen native/WMIO transport survive partial failures.
+    // Gate-owned recovery journal for CPU power/temperature limits:
+    // indices 0..1 are CPUBoostPower/CPUSustainedPower (native CapData01 or legacy WMB3);
+    // indices 2..kCPULimitCount-1 correspond to LegionCustomLimits::kDescriptors (WMB3 in Custom 0xFF).
+    // powerLimitsUseNative applies only to indices 0..1.
+    static constexpr unsigned kBaseCPULimitCount = 2;
+    static constexpr unsigned kCPULimitCount = kBaseCPULimitCount + LegionCustomLimits::kCount;
     bool powerLimitsSaved{false};
     bool powerLimitsUseNative{false};
     bool powerLimitsGlobal{false};
-    bool powerLimitModified[2]{false, false};
-    bool powerLimitUsesWMIO[2]{false, false};
-    UInt32 originalPowerLimits[2]{0, 0};
+    bool powerLimitModified[kCPULimitCount]{};
+    bool powerLimitUsesWMIO[kBaseCPULimitCount]{false, false};
+    UInt32 originalPowerLimits[kCPULimitCount]{};
     UInt32 powerLimitsProfile{0};
 
     // Cached read-only CPU limit diagnostics: refreshed only at start, after wake,
@@ -271,21 +275,6 @@ private:
     bool cpuLimitDiagValid{false};
     bool cpuLimitDiagHasTransientError{false};
     UInt32 cpuLimitDiagMode{0};
-
-    // Gate-owned recovery journal for verified Gen 7+ WMB3 CPU limits
-    // (CPUPeakPower, CPUTempLimit, CPUCrossLoadPower) inside Custom mode (0xFF).
-    bool extCPULimitsSaved{false};
-    bool extCPULimitModified[LegionCustomLimits::kWritableCount]{false, false, false};
-    UInt32 originalExtCPULimits[LegionCustomLimits::kWritableCount]{0, 0, 0};
-    UInt32 extCPULimitsProfile{0};
-
-    /* True when the matched HardwareProfile marks cpu_limit_writes.verified_writes=true
-     * or when the user opted in via boot argument -reycpulim.
-     */
-    bool cpuLimitWritesAllowed() const;
-
-    /* Restore only modified Gen 7+ CPU limits in their original profile (0xFF). */
-    bool restoreExtCPULimits();
 
     /* Stop/restart eligible telemetry and restore modified controls across Off/On. */
     IOReturn setPowerStateGated(unsigned long state, IOService *device);

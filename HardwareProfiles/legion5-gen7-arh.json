@@ -47,7 +47,7 @@
   "cpu_limit_writes": {
     "verified_writes": true,
     "sources": [
-      "Docs/Legion-5-15ARH7H-82RD.md#hardware-results"
+      "Docs/compatibility.md#hardware-results"
     ]
   },
   "sources": [
