@@ -76,7 +76,6 @@
                 forKey: "ColorStyle"
             )
             reviewDefaults.set(3200.0, forKey: "FanDraft1")
-            reviewDefaults.set(3000.0, forKey: "FanDraft2")
             let modes = [
                 "overview",
                 "overview-full",

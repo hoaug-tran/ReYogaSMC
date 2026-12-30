@@ -511,9 +511,7 @@ final class DriverConnection: NSObject {
                 ReYogaDiagnostics.shared.record("think_fan_authorization", ["authorized": true])
                 self.fanHelper = self.makeThinkFan(main: true)
 
-                // IdeaVPC reports "Dual fan" only when its curve backend sets each fan on its own.
-                if getBoolean("Dual fan", self.context.service),
-                   self.provider == "IdeaVPC" || self.defaults.bool(forKey: "SecondThinkFan") {
+                if getBoolean("Dual fan", self.context.service), self.defaults.bool(forKey: "SecondThinkFan") {
                     self.fanHelper2 = self.makeThinkFan(main: false)
                 }
 

@@ -77,7 +77,7 @@ class IdeaVPCFanCurveStaticTests(unittest.TestCase):
         self.assertIn('const UInt32 bases[2] = {EC::kFanAccel, EC::kFanDecel};', ramp_fn)
         self.assertIn('ecFanWindow[EC::kLockFan] != 0', ramp_fn)
         commit = function(fan_src, 'bool IdeaVPC::commitFanCurve(')
-        self.assertLess(commit.index('restoreECRamp();'), commit.index('commitFanCurveTable(levels)'))
+        self.assertLess(commit.index('restoreECRamp();'), commit.index('commitFanCurveTable(level)'))
         step = function(fan_src, 'void IdeaVPC::stepPinnedECTable(')
         self.assertLess(step.index('sameTable(current, ecWrittenCurve)'), step.index('keepECRamp(current.points)'))
         write_fn = function(fan_src, 'bool IdeaVPC::writeECTable(')
@@ -151,7 +151,7 @@ class IdeaVPCFanCurveStaticTests(unittest.TestCase):
         direct = function(fan_src, 'IOReturn IdeaVPC::accessPlatformFan(')
         self.assertLess(direct.index('fanCurveLease.cancel(request->fan)'), direct.index('superviseFanCurve()'))
         expire = function(fan_src, 'void IdeaVPC::expireFanCurve(')
-        self.assertIn('fanCurveLease.expired(fan, now)', expire)
+        self.assertIn('fanCurveLease.expired(0, ReYogaVPC::uptimeMilliseconds())', expire)
         self.assertIn('fanCurveRestorePending', expire)
         # The backend chosen at start is chosen again once Game Zone and Other Mode attach.
         examine = function(identity_src, 'bool IdeaVPC::examineWMI(')
@@ -349,7 +349,11 @@ struct IOTimerEventSource {
     int setTimeoutMS(unsigned) { ++arms; return armResult; }
 };
 struct ReYogaVPC {
-    static UInt64 uptimeMilliseconds() { return 0; }
+    static UInt64 &clock() {
+        static UInt64 milliseconds = 0;
+        return milliseconds;
+    }
+    static UInt64 uptimeMilliseconds() { return clock(); }
 };
 struct IOMemoryMap;
 inline void OSSafeReleaseNULL(IOMemoryMap *&map) { map = nullptr; }
@@ -750,7 +754,6 @@ public:
     bool wmiFanUsesWMIO[2]{false, false};
     enum class FanCurveBackend : UInt8 { none, otherModeTarget, firmwareTable, ecTable };
     FanCurveBackend fanCurveBackend{FanCurveBackend::none};
-    bool fanCurveDualFan{false};
     IOTimerEventSource watchdog;
     IOTimerEventSource *fanCurveWatchdog{&watchdog};
     bool fanCurveWatchdogArmed{false};
@@ -873,8 +876,8 @@ public:
     void publishFanCurveTable();
     void recordFirmwareTable(const LegionFan::ECCurve &table);
     void captureFirmwareTable(const LegionFan::ECCurve &table);
-    bool commitFanCurve(const UInt8 levels[2]);
-    bool commitFanCurveTable(const UInt8 levels[2]);
+    bool commitFanCurve(UInt8 level);
+    bool commitFanCurveTable(UInt8 level);
     bool restoreLeftoverECTable(const LegionFan::ECCurve &current, const char **reason);
     bool syncCurveFullSpeed(UInt8 level);
     bool fanCurveReturned() const;
@@ -980,6 +983,34 @@ int main() {
     // The watchdog stops by itself once firmware has the fans back.
     target.expireFanCurve(nullptr, nullptr);
     assert(!target.fanCurveWatchdogArmed);
+
+    // One level drives both fans where firmware takes a target for each.
+    IdeaVPC pair;
+    pair.mockWMI.fanTargetSupported[0] = pair.mockWMI.fanTargetSupported[1] = true;
+    pair.fanCurveBackend = IdeaVPC::FanCurveBackend::otherModeTarget;
+    assert(pair.accessFanCurveGated(1, 4, out) == kIOReturnUnsupported && pair.mockWMI.fanTarget[1] == 0);
+    assert(pair.accessFanCurveGated(0, 4, out) == kIOReturnSuccess);
+    assert(pair.mockWMI.fanTarget[0] == 3400 && pair.mockWMI.fanTarget[1] == 3600);
+    assert(pair.accessFanCurveGated(0, 0x80, out) == kIOReturnSuccess && pair.fanCurveReturned());
+    assert(pair.mockWMI.fanTarget[0] == 0 && pair.mockWMI.fanTarget[1] == 0);
+    // A fan that refuses its target takes both back to firmware control.
+    pair.mockWMI.fanWriteFails[1] = true;
+    assert(pair.accessFanCurveGated(0, 5, out) == kIOReturnIOError && pair.fanCurveRestorePending);
+    pair.restorePlatformFans();
+    assert(pair.fanCurveRestorePending && pair.mockWMI.fanTarget[0] == 0);
+    assert(pair.accessFanCurveGated(0, 5, out) == kIOReturnIOError && pair.mockWMI.fanTarget[0] == 0);
+    pair.mockWMI.fanWriteFails[1] = false;
+    pair.restorePlatformFans();
+    assert(pair.fanCurveReturned() && pair.mockWMI.fanTarget[1] == 0);
+    // A curve the app stops renewing returns both fans.
+    assert(pair.accessFanCurveGated(0, 6, out) == kIOReturnSuccess);
+    pair.fanCurveLease.renew(0, 0);
+    pair.expireFanCurve(nullptr, nullptr);
+    assert(pair.mockWMI.fanTarget[0] != 0 && pair.mockWMI.fanTarget[1] != 0);
+    ReYogaVPC::clock() = ReYogaControl::kThinkFanLeaseDurationMS;
+    pair.expireFanCurve(nullptr, nullptr);
+    ReYogaVPC::clock() = 0;
+    assert(pair.fanCurveReturned() && pair.mockWMI.fanTarget[0] == 0 && pair.mockWMI.fanTarget[1] == 0);
 
     // Firmware fan table: levels only raise the base table and Auto writes the base back.
     IdeaVPC firmware;

@@ -165,7 +165,6 @@ void IdeaVPC::initNativeProfile() {
     removeProperty("ThinkFanCurveVersion");
     removeProperty("ThinkFanTelemetryVersion");
     removeProperty("CustomFanCurve");
-    removeProperty("Dual fan");
     setProperty("NativeTelemetryProfile", false);
     setProperty("ProfileMatchState", "unmatched");
     setProperty("ProfileMatchStage", "start");
@@ -352,23 +351,15 @@ void IdeaVPC::syncLegionFanCapability() {
         removeProperty("ThinkFanAuthorizationVersion");
         removeProperty("ThinkFanCurveVersion");
         removeProperty("CustomFanCurve");
-        removeProperty("Dual fan");
         removeProperty("ThinkFanStatus");
 
         return;
     }
 
-    auto fanNumber = OSDynamicCast(OSNumber, getProperty("Fan number"));
     setProperty("ThinkFanProtocolVersion", 1, 32);
     setProperty("ThinkFanAuthorizationVersion", kRYSMCFanAuthorizationVersion, 32);
     setProperty("ThinkFanCurveVersion", 1, 32);
     setProperty("CustomFanCurve", true);
-
-    // "Dual fan" also sets the displayed fan count, so a single-table backend leaves it unset.
-    if (fanCurveDualFan && fanNumber && fanNumber->unsigned32BitValue() >= 2)
-        setProperty("Dual fan", true);
-    else
-        removeProperty("Dual fan");
 }
 
 void IdeaVPC::initBridge() {

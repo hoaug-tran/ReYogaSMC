@@ -100,7 +100,7 @@ class DeviceFlowTests(unittest.TestCase):
         sources = [
             identity,
             'enum SMCTemperatureReader {\n' + function(reader, 'struct AdditionalReading') + '\n}',
-            # The ramp choices the setter accepts are the ones the Fans & CPU page offers.
+            # The ramp choices the setter accepts are the ones the Tuning page offers.
             function(presentation, 'enum FanCurveRamp'),
         ]
         for path in modules:

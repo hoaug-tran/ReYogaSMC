@@ -370,8 +370,6 @@ private:
 
     /* Status label published in FeatureStatus and logs; none maps to "Unavailable". */
     static const char *fanCurveBackendName(FanCurveBackend backend);
-    // True when each fan takes its own level; table backends drive both fans from fan 1's level.
-    bool fanCurveDualFan{false};
     // Static reason a curve interface is locked; null while a backend runs or firmware has none.
     const char *fanCurveReason{nullptr};
     /* Owned workloop timer. It runs while the driver holds fan control firmware must get back: it
@@ -381,8 +379,8 @@ private:
     IOTimerEventSource *fanCurveWatchdog{nullptr};
     bool fanCurveWatchdogArmed{false};
     ReYogaControl::ThinkFanLease fanCurveLease{};
-    // Applied level per fan: 0 is firmware control, otherwise 1-7 or full speed (0x47).
-    // Table backends use only fanCurveLevel[0].
+    // Level each fan holds: 0 is firmware control, otherwise 1-7 or full speed (0x47). Both are asked
+    // for the same one; they differ only while a write failed. Table backends use only the first.
     UInt8 fanCurveLevel[2]{0, 0};
     bool fanCurveUsesWMIO[2]{false, false};
     // Set after a failed write: only restoration is allowed and the saved firmware
@@ -517,11 +515,11 @@ private:
      * cycling the modes records every mode's own table. */
     void recordFirmwareTable(const LegionFan::ECCurve &table);
 
-    /* Gate-only: drive both fans to levels (0 restores firmware control) on the
+    /* Gate-only: drive both fans to level (0 restores firmware control) on the
      * selected backend. On failure firmware recovery is attempted and kept pending.
      */
-    bool commitFanCurve(const UInt8 levels[2]);
-    bool commitFanCurveTable(const UInt8 levels[2]);
+    bool commitFanCurve(UInt8 level);
+    bool commitFanCurveTable(UInt8 level);
 
     /* Table backends top out at the table's highest speed; the full-speed level also engages
      * firmware full speed and any other level turns it off again. Fails when firmware rejects

@@ -4,27 +4,25 @@
 
 ### Added
 
-- Add CPU peak power, cross-load power, APU power and temperature limits to Fans & CPU on every Legion, LOQ and IdeaPad whose firmware reports them, through `LENOVO_CPU_METHOD` or `CapData01`. Firmware accepts them only in the Custom power profile, so they are locked in the others. Tested on the Legion 5 15ARH7H (`82RD`) with BIOS `JUCN68WW`, which has no APU limit (#30).
+- Add CPU peak power, cross-load power, APU power and temperature limits on Legion, LOQ and IdeaPad models whose firmware reports them. Firmware accepts them only in the Custom power profile. Tested on the Legion 5 15ARH7H (`82RD`) with BIOS `JUCN68WW`, which has no APU limit (#30).
 - Add **Keep limits**, which applies CPU limits again when their power profile runs, after sleep and when the app opens. It is off by default, and turns itself off if the laptop loses power while the limits are active.
-- Show the firmware default as a hint in an empty CPU limit field, on limits that report one.
-- Add the current CPU limits and the extended limit readings, with the firmware interface behind each, to the diagnostic export (#28).
+- Add the CPU limit readings and their firmware interface to the diagnostic export (#28).
 
 ### Changed
 
-- Rename the Cooling page to Fans & CPU with a fan icon, and its CPU power limits section to CPU limits. The help explains each limit.
-- Move the explanations on Fans & CPU into the help buttons, and **Reset changes** next to **Keep limits**.
-- Hide what the firmware does not have from Fans & CPU, and the page itself when nothing is left. A control the firmware has but does not accept yet, such as an EC fan table that is not verified on the model, stays visible as locked with the reason. Diagnostics lists both.
-- Show either Custom Fan Curve or the manual fan minimum, not both: they set the same firmware fan targets. A minimum that is already active stays visible until it is restored to Auto.
-- Save CPU limits separately for each power profile.
-- Show Boost and Sustained locked with the reason, instead of hiding them, while firmware does not accept changes in the running power profile.
+- Rename the Cooling page to Tuning.
+- Replace Manual and the separate fan minimum with **Minimum speed** in the fan mode picker on IdeaPad, Legion and LOQ.
+- Remove Full Speed from the fan mode picker on IdeaPad, Legion and LOQ. The Full Speed switch stays.
+- Hide controls the firmware does not have, and show the ones it keeps locked with the reason.
+- Rewrite the fan curve and CPU limit messages in plain words.
 
 ### Fixed
 
-- Fix the CPU limits help, which said limits set in Custom stay. Sleep, quitting the app and restarting undo them in every profile.
-- Fix the broken border of the CPU limit fields.
-- Fix fan 2 shown as having no control on Legion models whose firmware sets each fan separately. It now has its own mode and curve.
-- Fix the reason Custom Fan Curve is unavailable missing from Fans & CPU and Diagnostics.
+- Fix fan levels and Custom Curve driving only fan 1 on models that use WMI Other Mode.
 - Fix a running Custom Curve reported as a manual fan minimum on models that use WMI Other Mode.
+- Fix the reason Custom Fan Curve is unavailable missing from Diagnostics.
+- Fix the CPU limits help, which said limits set in Custom stay after sleep, quitting the app or restarting.
+- Fix the broken border of the CPU limit fields.
 
 ### Thanks
 

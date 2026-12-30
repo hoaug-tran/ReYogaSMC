@@ -912,6 +912,16 @@ func testPowerInputAndRGBEffects() {
     }
 
     require(ManualFanInput.rpm(0) == 0, "BIOS Auto draft changed")
+    require(
+        (1 ... 7).map { ManualFanInput.rpm(level: $0, minimum: 1650, maximum: 5250, step: 100) ?? 0 } ==
+            [1700, 2300, 2900, 3500, 4100, 4700, 5200],
+        "The shown minimum speed differs from the target the driver sets"
+    )
+    require(
+        ManualFanInput.rpm(level: 0, minimum: 1650, maximum: 5250, step: 100) == nil &&
+            ManualFanInput.rpm(level: 4, minimum: 0, maximum: 0, step: 0) == nil,
+        "A level without a target got a speed"
+    )
     require(PowerLimitInput.digits("a-65.5 W") == "655", "Numeric editor allowed non-digits")
     let wattRange = ["Min": 10, "Max": 70, "Step": 5]
     require(PowerLimitInput.isValid("65", range: wattRange), "Valid watt value rejected")
@@ -1817,11 +1827,14 @@ func testCoolingSections() {
         "The curve and the manual minimum were both offered for the same fans"
     )
     require(
-        sections(targets, panel: true, covers: true, minimumActive: true).showsFanMinimum,
+        sections(targets, panel: true, covers: true, minimumActive: true).showsFanMinimum &&
+            !sections(targets, panel: true, covers: true, minimumActive: true).showsFanCurve &&
+            sections(targets, panel: true, covers: true).showsFanCurve,
         "An active minimum could not be returned to Auto"
     )
     require(
-        sections(targets, panel: true).showsFanMinimum && sections(targets).showsFanMinimum,
+        sections(targets, panel: true).showsFanMinimum && sections(targets, panel: true).showsFanCurve &&
+            sections(targets).showsFanMinimum,
         "The minimum was hidden although the curve cannot set every fan"
     )
     require(

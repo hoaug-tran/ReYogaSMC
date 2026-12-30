@@ -19,7 +19,7 @@ The driver picks the first backend that passes its checks and reports it in Diag
 
 - Requires `CapData00` with `VALID`, `GET` and `SET`, and `FanTestData` bounds for the fan.
 - Level 1 is the firmware minimum; level 7 and Full Speed are the maximum, in 100 RPM steps.
-- Each fan with a writable target has its own level.
+- One level drives both fans, each within its own bounds. Without a target for fan 2, that fan stays under firmware control.
 
 ### WMI fan table
 
@@ -60,7 +60,7 @@ A table backend tops out at the table's highest speed, which is the firmware cur
 
 ## Curves per power profile
 
-The curve itself runs in the app: it reads the CPU temperature, picks a level and sends it to the driver. Between two points the level follows the straight line between them, rounded to the nearest level; below the first point its level applies. Full Speed counts as the level above 7, so the curve reaches it halfway along the line to its point. A level is lowered one step at a time, and only after the temperature has stayed 3 °C below the point where the curve reaches the current level for 10 seconds. On the EC table backend it sends the curve as one table instead, and the EC follows the temperature itself. The app keeps one curve per power profile: Quiet, Balanced, Performance and, where firmware supports it, Custom. When the power profile changes while Custom Curve is on, the app switches to that profile's curve. Fans & CPU can edit the curve of any of these profiles without changing the active profile; an edited curve for another profile is saved and runs once that profile is active.
+The curve itself runs in the app: it reads the CPU temperature, picks a level and sends it to the driver. Between two points the level follows the straight line between them, rounded to the nearest level; below the first point its level applies. Full Speed counts as the level above 7, so the curve reaches it halfway along the line to its point. A level is lowered one step at a time, and only after the temperature has stayed 3 °C below the point where the curve reaches the current level for 10 seconds. On the EC table backend it sends the curve as one table instead, and the EC follows the temperature itself. The app keeps one curve per power profile: Quiet, Balanced, Performance and, where firmware supports it, Custom. When the power profile changes while Custom Curve is on, the app switches to that profile's curve. Tuning can edit the curve of any of these profiles without changing the active profile; an edited curve for another profile is saved and runs once that profile is active.
 
 On the EC table backend the app keeps each profile's firmware curve, built from `FanCurveFirmwarePoints`: one point per EC point, starting at 30 °C, without points that sit between two of the same level, and ending with Full Speed at 95 °C. Every EC point then reads its own firmware level from the curve. A profile without an edited curve uses it, and **Reset** offers it as **Firmware Curve**. Earlier versions saved the app's default curve as a profile's curve when Custom Curve first started; when the app first learns a profile's firmware curve, a saved curve equal to an app default is dropped. Level 1 is the lowest running speed, so below the first firmware point the curve runs the fans at that speed where the firmware stops them. On the Legion 7 16ACHg6 the Balanced and Performance firmware curve is 30 °C and 59 °C level 1, 63 °C and 72 °C level 2, 77 °C level 3, 82 °C level 4, 91 °C level 5 and Full Speed at 95 °C.
 

@@ -54,7 +54,7 @@ enum ControlsPage: Int {
         case .device:
             return "laptopcomputer"
         case .cooling:
-            return AppTheme.fanSymbol
+            return "slider.horizontal.3"
         case .battery:
             return "battery.75"
         case .lighting:
@@ -128,7 +128,7 @@ extension CPULimit {
         }
     }
 
-    /// Limits with a row in Fans & CPU. Limits firmware locks in the running profile stay visible;
+    /// Limits with a row in Tuning. Limits firmware locks in the running profile stay visible;
     /// firmware that does not report a limit publishes no range, so it gets no row.
     static func displayed(
         features: [String: HardwareFeatureStatus],
@@ -162,7 +162,7 @@ extension CPULimit {
     }
 }
 
-/// Sections of Fans & CPU for the running firmware. A control firmware has but does not accept yet is locked
+/// Sections of Tuning for the running firmware. A control firmware has but does not accept yet is locked
 /// with its reason; one firmware does not have is left out and listed in Diagnostics only.
 struct CoolingSections: Equatable {
     let showsFullSpeed: Bool
@@ -189,9 +189,11 @@ struct CoolingSections: Equatable {
         }
 
         showsFullSpeed = exists("FanFullSpeed")
-        showsFanCurve = hasCurvePanel
-        // Both write the same firmware fan targets, so the minimum stays only until an active one is returned.
-        showsFanMinimum = (exists("Fan1TargetRPM") || exists("Fan2TargetRPM")) && (!curveCoversFans || minimumActive)
+        // Both write the same firmware fan targets, and the curve panel has its own minimum speed. One set
+        // outside the panel is shown alone until it is returned, because firmware takes no curve before that.
+        let hasMinimum = exists("Fan1TargetRPM") || exists("Fan2TargetRPM")
+        showsFanMinimum = hasMinimum && (!curveCoversFans || minimumActive)
+        showsFanCurve = hasCurvePanel && !(showsFanMinimum && curveCoversFans)
         cpuLimits = CPULimit.displayed(features: features, ranges: ranges)
         lockedCurveReason = hasCurvePanel ? nil : lockedReason("CustomFanCurve")
         lockedCPUReason = cpuLimits.isEmpty

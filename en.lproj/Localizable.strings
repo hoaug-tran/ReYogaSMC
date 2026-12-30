@@ -2,7 +2,7 @@
 
 "SIDEBAR_TAB_OVERVIEW" = "Overview";
 "SIDEBAR_TAB_DEVICE" = "Device";
-"SIDEBAR_TAB_COOLING" = "Fans & CPU";
+"SIDEBAR_TAB_COOLING" = "Tuning";
 "SIDEBAR_TAB_BATTERY" = "Battery";
 "SIDEBAR_TAB_LIGHTING" = "Keyboard & Lighting";
 "SIDEBAR_TAB_DIAGNOSTICS" = "Diagnostics";
@@ -177,7 +177,7 @@
 "BATTERY_PACK_FORMAT" = "Battery %d - Lenovo ACPI";
 "SOURCE_FORMAT" = "Source: %@";
 "RETAINED_FORMAT" = "%.1f%% of design";
-"THINKPAD_FANS" = "ThinkPad EC fans";
+"Fan Control" = "Fan control";
 "MAIN_FAN" = "Main fan";
 "SECONDARY_FAN" = "Secondary fan";
 "FAN_AUTO" = "Auto";
@@ -521,7 +521,7 @@
 "Reset CPU Limits" = "Reset CPU limits";
 "Restore RGB preferences" = "Restore RGB preferences";
 "Restored" = "Restored";
-"Return to the modified power profile and reset its limits before making further edits" = "Return to the modified power profile and reset its limits before making further edits";
+"Return to the modified power profile and reset its limits before making further edits" = "Limits were changed in another power profile. Return to that profile and reset them first.";
 "Return to the modified power profile before resetting its limits" = "Return to the modified power profile before resetting its limits";
 "Return to the modified power profile before restoring its saved limits" = "Return to the modified power profile before restoring its saved limits";
 "Reviewed Lenovo profile" = "Reviewed Lenovo profile";
@@ -694,7 +694,7 @@
 
 "Curve is experimental. Full Speed uses disengaged mode; calibrate on your laptop. Restart after sleep or reconnect." = "Curve is experimental. Full Speed uses disengaged mode; calibrate on your laptop. Restart after sleep or reconnect.";
 
-"Curve stopped; automatic recovery pending" = "Curve stopped; automatic recovery pending";
+"Curve stopped; automatic recovery pending" = "Returning the fans to BIOS Auto…";
 
 "Level %d" = "Level %d";
 
@@ -742,32 +742,32 @@
 "Fan selector recovery failed; automatic restoration remains pending" = "Fan selector recovery failed; automatic restoration remains pending";
 "Full Speed" = "Full Speed";
 "Connect a matching driver with ACPI analysis support and valid EC/HKEY paths. Safe Mode must be off." = "Connect a matching driver with ACPI analysis support and valid EC/HKEY paths. Safe Mode must be off.";
-"Custom Curve is not supported by this driver interface." = "Custom Curve is not supported by this driver interface.";
+"Custom Curve is not supported by this driver interface." = "This laptop does not support Custom Curve.";
 "Safe Mode blocks fan control. Disable -reysafe and restart macOS." = "Safe Mode blocks fan control. Disable -reysafe and restart macOS.";
-"EC fan table writes are not yet verified on this model; boot with -reyecfan to test them" = "EC fan table writes are not yet verified on this model; boot with -reyecfan to test them";
+"EC fan table writes are not yet verified on this model; boot with -reyecfan to test them" = "The fan curve has not been tested on this model yet. To try it, add -reyecfan to the boot arguments.";
 "Firmware does not declare the expected EC RAM region; fan table writes stay disabled" = "Firmware does not declare the expected EC RAM region; fan table writes stay disabled";
-"EC RAM window could not be mapped" = "EC RAM window could not be mapped";
-"EC fan table is locked or not plausible; firmware keeps fan control" = "EC fan table is locked or not plausible; firmware keeps fan control";
-"EC fan table was left by an earlier session; switch the power mode once, then restart macOS" = "EC fan table was left by an earlier session; switch the power mode once, then restart macOS";
-"EC fan table was left by an earlier session; fans run at top speed until you switch the power mode, then restart macOS" = "EC fan table was left by an earlier session; fans run at top speed until you switch the power mode, then restart macOS";
-"Watchdog timer unavailable; curve writes disabled until driver restart" = "Watchdog timer unavailable; curve writes disabled until driver restart";
+"EC RAM window could not be mapped" = "The fan controller could not be reached.";
+"EC fan table is locked or not plausible; firmware keeps fan control" = "The fan settings could not be read safely, so the laptop keeps control of the fans.";
+"EC fan table was left by an earlier session; switch the power mode once, then restart macOS" = "Fan settings from an earlier session are still active. Switch the power profile once, then restart the Mac.";
+"EC fan table was left by an earlier session; fans run at top speed until you switch the power mode, then restart macOS" = "Fan settings from an earlier session keep the fans at top speed. Switch the power profile once, then restart the Mac.";
+"Watchdog timer unavailable; curve writes disabled until driver restart" = "The fan safety timer did not start, so the curve is off until you restart the Mac.";
 "Fan curve recovery failed; select Auto and export diagnostics" = "Fan curve recovery failed; select Auto and export diagnostics";
 "Firmware did not accept the fan level" = "Firmware did not accept the fan level";
 "Update the app and kext, then reconnect to enable ThinkPad fan control." = "Update the app and kext, then reconnect to enable ThinkPad fan control.";
 "Manual fan control needs EC read/write helpers. Open Diagnostics > Generate ThinkPad SSDT… to check and add missing helpers." = "Manual fan control needs EC read/write helpers. Open Diagnostics > Generate ThinkPad SSDT… to check and add missing helpers.";
 "Fan access is paused pending selector recovery. Try Auto, then export diagnostics if recovery fails." = "Fan access is paused pending selector recovery. Try Auto, then export diagnostics if recovery fails.";
 "Custom Curve needs a driver watchdog. Update both the app and kext, then restart macOS." = "Custom Curve needs a driver watchdog. Update both the app and kext, then restart macOS.";
-"CPU temperature is unavailable or stale. Wait for a fresh reading before starting Custom Curve." = "CPU temperature is unavailable or stale. Wait for a fresh reading before starting Custom Curve.";
+"CPU temperature is unavailable or stale. Wait for a fresh reading before starting Custom Curve." = "The CPU temperature is not ready yet. Try again in a few seconds.";
 "The driver connection is unavailable. Reconnect before starting Custom Curve." = "The driver connection is unavailable. Reconnect before starting Custom Curve.";
 "Fan controls are disabled by saved app preferences." = "Fan controls are disabled by saved app preferences.";
 "Reconnect the driver to initialize fan controls." = "Reconnect the driver to initialize fan controls.";
 "Settings are not kept after a restart: the driver reports no hardware identity." = "Settings are not kept after a restart: the driver reports no hardware identity.";
 "The firmware offers no control for this fan." = "The firmware offers no control for this fan.";
 "Open Diagnostics" = "Open Diagnostics";
-"Curve stopped: CPU temperature updates timed out." = "Curve stopped: CPU temperature updates timed out.";
-"Curve stopped: fan status or CPU temperature is unavailable." = "Curve stopped: fan status or CPU temperature is unavailable.";
-"Curve stopped: a fan command or its readback failed." = "Curve stopped: a fan command or its readback failed.";
-"Curve stopped: fan capability or fresh temperature is unavailable." = "Curve stopped: fan capability or fresh temperature is unavailable.";
+"Curve stopped: CPU temperature updates timed out." = "The CPU temperature stopped updating.";
+"Curve stopped: fan status or CPU temperature is unavailable." = "The fan speed or CPU temperature could not be read.";
+"Curve stopped: a fan command or its readback failed." = "The fans did not accept the new speed.";
+"Curve stopped: fan capability or fresh temperature is unavailable." = "The app lost the CPU temperature or control of the fans.";
 "Single battery platform" = "Single battery platform";
 "Unavailable while lap mode masks the thermal profile" = "Unavailable while lap mode masks the thermal profile";
 "Watchdog confirmed BIOS Auto" = "Watchdog confirmed BIOS Auto";
@@ -809,13 +809,13 @@
 "Unsupported bridge kind" = "Unsupported bridge kind";
 "ACPI bridge / firmware RPM resolution" = "ACPI bridge / firmware RPM resolution";
 "Current fan mode: %@" = "Current fan mode: %@";
-"Auto, Manual, Custom Curve and Full Speed are restored automatically when valid thermal data is available." = "Auto, Manual, Custom Curve and Full Speed are restored automatically when valid thermal data is available.";
+"The fan mode you last applied is set again when the app opens." = "The fan mode you last applied is set again when the app opens.";
 "Set your own fan speeds based on temperature." = "Set your own fan speeds based on temperature.";
-"Waiting for fresh thermal readings before resuming curve…" = "Waiting for fresh thermal readings before resuming curve…";
-"Curve paused: waiting for valid CPU temperature readings." = "Curve paused: waiting for valid CPU temperature readings.";
-"Curve paused: thermal readings not available after wake." = "Curve paused: thermal readings not available after wake.";
+"Waiting for fresh thermal readings before resuming curve…" = "Waiting for the CPU temperature to start the curve…";
+"Curve paused: waiting for valid CPU temperature readings." = "The CPU temperature could not be read in time.";
+"Minimum Speed" = "Minimum speed";
 "Custom Fan Curve" = "Custom Fan Curve";
-"Fan Curve Fallback Active" = "Fan Curve Fallback Active";
+"Fan curve stopped" = "Fan curve stopped";
 "Resume Curve" = "Resume Curve";
 "Add Point" = "Add Point";
 "Remove Point" = "Remove Point";
@@ -827,15 +827,14 @@
 "Reset (10 Points)" = "Reset (10 Points)";
 "Edit curve for" = "Edit curve for";
 "Both fans" = "Both fans";
-"One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom." = "One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom.";
-"Custom has its own CPU limits and fan curve, set in Fans & CPU." = "Custom has its own CPU limits and fan curve, set in Fans & CPU.";
+"Custom has its own CPU limits and fan curve, set in Tuning." = "Custom has its own CPU limits and fan curve, set in Tuning.";
 "%@ (active)" = "%@ (active)";
 "Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Saved for %@. It runs while that power profile is active and Custom Curve is on.";
 "Point %d of %d" = "Point %d of %d";
 "CPU: %.1f °C" = "CPU: %.1f °C";
 "%d points" = "%d points";
 "P%d:" = "P%d:";
-"Curve stopped: driver fell back to BIOS Auto." = "Curve stopped: driver fell back to BIOS Auto.";
+"Curve stopped: driver fell back to BIOS Auto." = "The laptop took over the fans again.";
 "BIOS Auto (Fallback)" = "BIOS Auto (Fallback)";
 "Previous curve point" = "Previous curve point";
 "Next curve point" = "Next curve point";
@@ -1296,7 +1295,7 @@
 "Firmware rejected thermal profile command" = "Firmware rejected thermal profile command";
 "WMI CapData01" = "WMI CapData01";
 "Firmware allows CPU power-limit edits only in Custom thermal mode" = "CPU limits can be changed only in the Custom power profile.";
-"Firmware reports CPU power limit as read-only" = "Firmware reports CPU power limit as read-only";
+"Firmware reports CPU power limit as read-only" = "This laptop does not allow changing the CPU limits.";
 "Custom" = "Custom";
 "Extreme" = "Extreme";
 "Inhibit Charge" = "Inhibit Charge";

@@ -2,7 +2,7 @@
 
 "SIDEBAR_TAB_OVERVIEW" = "Panoramica";
 "SIDEBAR_TAB_DEVICE" = "Dispositivo";
-"SIDEBAR_TAB_COOLING" = "Ventole e CPU";
+"SIDEBAR_TAB_COOLING" = "Regolazioni";
 "SIDEBAR_TAB_BATTERY" = "Batteria";
 "SIDEBAR_TAB_LIGHTING" = "Tastiera e illuminazione";
 "SIDEBAR_TAB_DIAGNOSTICS" = "Diagnostica";
@@ -177,7 +177,7 @@
 "BATTERY_PACK_FORMAT" = "Batteria %d - Lenovo ACPI";
 "SOURCE_FORMAT" = "Fonte: %@";
 "RETAINED_FORMAT" = "%.1f%% della capacità nominale";
-"THINKPAD_FANS" = "Ventole EC ThinkPad";
+"Fan Control" = "Controllo ventole";
 "MAIN_FAN" = "Ventola principale";
 "SECONDARY_FAN" = "Ventola secondaria";
 "FAN_AUTO" = "Automatico";
@@ -521,7 +521,7 @@
 "Reset CPU Limits" = "Ripristina limiti CPU";
 "Restore RGB preferences" = "Ripristina preferenze RGB";
 "Restored" = "Ripristinato";
-"Return to the modified power profile and reset its limits before making further edits" = "Torna al profilo energetico modificato e ripristina i suoi limiti prima di apportare ulteriori modifiche";
+"Return to the modified power profile and reset its limits before making further edits" = "I limiti sono stati modificati in un altro profilo energetico. Torna a quel profilo e ripristinali prima.";
 "Return to the modified power profile before resetting its limits" = "Torna al profilo energetico modificato prima di ripristinare i suoi limiti";
 "Return to the modified power profile before restoring its saved limits" = "Torna al profilo energetico modificato prima di recuperare i suoi limiti salvati";
 "Reviewed Lenovo profile" = "Profilo Lenovo verificato";
@@ -692,7 +692,7 @@
 
 "Curve is experimental. Full Speed uses disengaged mode; calibrate on your laptop. Restart after sleep or reconnect." = "La curva è sperimentale. Velocità massima usa la modalità sbloccata; calibrala sul tuo portatile. Riavvia dopo lo stop o la riconnessione.";
 
-"Curve stopped; automatic recovery pending" = "Curva interrotta; ripristino automatico in corso";
+"Curve stopped; automatic recovery pending" = "Ritorno delle ventole a BIOS Automatico…";
 
 "Level %d" = "Livello %d";
 
@@ -738,32 +738,32 @@
 "Fan selector recovery failed; automatic restoration remains pending" = "Recupero selettore ventola non riuscito; il ripristino automatico resta in sospeso";
 "Full Speed" = "Velocità massima";
 "Connect a matching driver with ACPI analysis support and valid EC/HKEY paths. Safe Mode must be off." = "Collega un driver corrispondente con supporto all'analisi ACPI e percorsi EC/HKEY validi. La modalità provvisoria deve essere disattivata.";
-"Custom Curve is not supported by this driver interface." = "La curva personalizzata non è supportata da questa interfaccia driver.";
+"Custom Curve is not supported by this driver interface." = "Questo portatile non supporta la curva personalizzata.";
 "Safe Mode blocks fan control. Disable -reysafe and restart macOS." = "La modalità provvisoria blocca il controllo delle ventole. Disabilita -reysafe e riavvia macOS.";
-"EC fan table writes are not yet verified on this model; boot with -reyecfan to test them" = "La scrittura della tabella ventole EC non è ancora verificata su questo modello; avvia con -reyecfan per provarla";
+"EC fan table writes are not yet verified on this model; boot with -reyecfan to test them" = "La curva ventole non è ancora stata provata su questo modello. Per provarla, aggiungi -reyecfan agli argomenti di avvio.";
 "Firmware does not declare the expected EC RAM region; fan table writes stay disabled" = "Il firmware non dichiara la regione RAM EC prevista; la scrittura della tabella ventole resta disattivata";
-"EC RAM window could not be mapped" = "Impossibile mappare la finestra RAM EC";
-"EC fan table is locked or not plausible; firmware keeps fan control" = "La tabella ventole EC è bloccata o non plausibile; il firmware mantiene il controllo delle ventole";
-"EC fan table was left by an earlier session; switch the power mode once, then restart macOS" = "La tabella ventole EC è rimasta da una sessione precedente; cambia la modalità di alimentazione una volta, poi riavvia macOS";
-"EC fan table was left by an earlier session; fans run at top speed until you switch the power mode, then restart macOS" = "La tabella ventole EC è rimasta da una sessione precedente; le ventole girano alla velocità massima finché non cambi la modalità di alimentazione, poi riavvia macOS";
-"Watchdog timer unavailable; curve writes disabled until driver restart" = "Timer watchdog non disponibile; scrittura della curva disattivata fino al riavvio del driver";
+"EC RAM window could not be mapped" = "Impossibile accedere al controller delle ventole.";
+"EC fan table is locked or not plausible; firmware keeps fan control" = "Impossibile leggere in sicurezza le impostazioni delle ventole, quindi il portatile ne mantiene il controllo.";
+"EC fan table was left by an earlier session; switch the power mode once, then restart macOS" = "Le impostazioni ventole di una sessione precedente sono ancora attive. Cambia una volta il profilo energetico, poi riavvia il Mac.";
+"EC fan table was left by an earlier session; fans run at top speed until you switch the power mode, then restart macOS" = "Le impostazioni di una sessione precedente tengono le ventole alla velocità massima. Cambia una volta il profilo energetico, poi riavvia il Mac.";
+"Watchdog timer unavailable; curve writes disabled until driver restart" = "Il timer di sicurezza delle ventole non si è avviato: la curva resta disattivata fino al riavvio del Mac.";
 "Fan curve recovery failed; select Auto and export diagnostics" = "Ripristino della curva ventole non riuscito; seleziona Auto ed esporta la diagnostica";
 "Firmware did not accept the fan level" = "Il firmware non ha accettato il livello della ventola";
 "Update the app and kext, then reconnect to enable ThinkPad fan control." = "Aggiorna l'app e la kext, quindi ricollega per abilitare il controllo ventole ThinkPad.";
 "Manual fan control needs EC read/write helpers. Open Diagnostics > Generate ThinkPad SSDT… to check and add missing helpers." = "Il controllo manuale delle ventole richiede gli helper di lettura/scrittura EC. Apri Diagnostica > Genera SSDT ThinkPad… per verificare e aggiungere gli helper mancanti.";
 "Fan access is paused pending selector recovery. Try Auto, then export diagnostics if recovery fails." = "L'accesso alle ventole è in pausa in attesa del ripristino del selettore. Prova Automatico, quindi esporta la diagnostica se il ripristino non riesce.";
 "Custom Curve needs a driver watchdog. Update both the app and kext, then restart macOS." = "La curva personalizzata richiede un watchdog del driver. Aggiorna sia l'app che la kext, quindi riavvia macOS.";
-"CPU temperature is unavailable or stale. Wait for a fresh reading before starting Custom Curve." = "La temperatura della CPU non è disponibile o è obsoleta. Attendi una lettura aggiornata prima di avviare la curva personalizzata.";
+"CPU temperature is unavailable or stale. Wait for a fresh reading before starting Custom Curve." = "La temperatura della CPU non è ancora disponibile. Riprova tra qualche secondo.";
 "The driver connection is unavailable. Reconnect before starting Custom Curve." = "La connessione al driver non è disponibile. Ricollega prima di avviare la curva personalizzata.";
 "Fan controls are disabled by saved app preferences." = "I controlli delle ventole sono disabilitati dalle preferenze salvate dell'app.";
 "Reconnect the driver to initialize fan controls." = "Ricollega il driver per inizializzare i controlli delle ventole.";
 "Settings are not kept after a restart: the driver reports no hardware identity." = "Le impostazioni non vengono mantenute dopo il riavvio: il driver non segnala alcuna identità hardware.";
 "The firmware offers no control for this fan." = "Il firmware non offre alcun controllo per questa ventola.";
 "Open Diagnostics" = "Apri Diagnostica";
-"Curve stopped: CPU temperature updates timed out." = "Curva interrotta: tempo scaduto per gli aggiornamenti della temperatura CPU.";
-"Curve stopped: fan status or CPU temperature is unavailable." = "Curva interrotta: stato ventola o temperatura CPU non disponibile.";
-"Curve stopped: a fan command or its readback failed." = "Curva interrotta: comando ventola o relativa rilettura non riuscita.";
-"Curve stopped: fan capability or fresh temperature is unavailable." = "Curva interrotta: funzionalità ventola o temperatura aggiornata non disponibile.";
+"Curve stopped: CPU temperature updates timed out." = "La temperatura della CPU non si aggiorna più.";
+"Curve stopped: fan status or CPU temperature is unavailable." = "Impossibile leggere la velocità delle ventole o la temperatura della CPU.";
+"Curve stopped: a fan command or its readback failed." = "Le ventole non hanno accettato la nuova velocità.";
+"Curve stopped: fan capability or fresh temperature is unavailable." = "L'app ha perso la temperatura della CPU o il controllo delle ventole.";
 "Single battery platform" = "Piattaforma a batteria singola";
 "Unavailable while lap mode masks the thermal profile" = "Non disponibile mentre la modalità grembo maschera il profilo termico";
 "Watchdog confirmed BIOS Auto" = "Il watchdog ha confermato BIOS Automatico";
@@ -804,13 +804,13 @@
 "Unsupported bridge kind" = "Tipo di bridge non supportato";
 "ACPI bridge / firmware RPM resolution" = "Bridge ACPI / risoluzione RPM firmware";
 "Current fan mode: %@" = "Modalità ventole attuale: %@";
-"Auto, Manual, Custom Curve and Full Speed are restored automatically when valid thermal data is available." = "Automatico, Manuale, Curva personalizzata e Velocità massima vengono ripristinati automaticamente quando sono disponibili dati termici validi.";
+"The fan mode you last applied is set again when the app opens." = "All'apertura dell'app viene reimpostata l'ultima modalità ventole applicata.";
 "Set your own fan speeds based on temperature." = "Imposta velocità delle ventole personalizzate in base alla temperatura.";
-"Waiting for fresh thermal readings before resuming curve…" = "In attesa di letture termiche aggiornate prima di riprendere la curva…";
-"Curve paused: waiting for valid CPU temperature readings." = "Curva in pausa: in attesa di letture valide della temperatura CPU.";
-"Curve paused: thermal readings not available after wake." = "Curva in pausa: letture termiche non disponibili dopo lo stop.";
+"Waiting for fresh thermal readings before resuming curve…" = "In attesa della temperatura della CPU per avviare la curva…";
+"Curve paused: waiting for valid CPU temperature readings." = "Impossibile leggere in tempo la temperatura della CPU.";
+"Minimum Speed" = "Velocità minima";
 "Custom Fan Curve" = "Curva ventole personalizzata";
-"Fan Curve Fallback Active" = "Ripiego curva ventole attivo";
+"Fan curve stopped" = "Curva ventole interrotta";
 "Resume Curve" = "Riprendi curva";
 "Add Point" = "Aggiungi punto";
 "Remove Point" = "Rimuovi punto";
@@ -822,15 +822,14 @@
 "Reset (10 Points)" = "Ripristina (10 punti)";
 "Edit curve for" = "Modifica curva per";
 "Both fans" = "Entrambe le ventole";
-"One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom." = "Un'unica impostazione controlla entrambe le ventole. I livelli da 1 a 7 alzano la tabella ventole del firmware, che accelera ancora le ventole quando fa più caldo. Velocità massima chiede anche al firmware il suo massimo, che alcuni modelli consentono solo in Personalizzato.";
-"Custom has its own CPU limits and fan curve, set in Fans & CPU." = "Personalizzato ha limiti CPU e curva ventole propri, da impostare in Ventole e CPU.";
+"Custom has its own CPU limits and fan curve, set in Tuning." = "Personalizzato ha limiti CPU e curva ventole propri, da impostare in Regolazioni.";
 "%@ (active)" = "%@ (attivo)";
 "Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Salvata per %@. Viene usata quando quel profilo energetico è attivo e la Curva personalizzata è attiva.";
 "Point %d of %d" = "Punto %d di %d";
 "CPU: %.1f °C" = "CPU: %.1f °C";
 "%d points" = "%d punti";
 "P%d:" = "P%d:";
-"Curve stopped: driver fell back to BIOS Auto." = "Curva interrotta: il driver è tornato a BIOS Automatico.";
+"Curve stopped: driver fell back to BIOS Auto." = "Il portatile ha ripreso il controllo delle ventole.";
 "BIOS Auto (Fallback)" = "BIOS Automatico (ripiego)";
 "Previous curve point" = "Punto curva precedente";
 "Next curve point" = "Punto curva successivo";
@@ -1285,7 +1284,7 @@
 "Firmware rejected thermal profile command" = "Il firmware ha rifiutato il comando del profilo termico";
 "WMI CapData01" = "WMI CapData01";
 "Firmware allows CPU power-limit edits only in Custom thermal mode" = "I limiti CPU si possono modificare solo nel profilo energetico Personalizzato.";
-"Firmware reports CPU power limit as read-only" = "Il firmware segnala il limite di potenza della CPU come di sola lettura";
+"Firmware reports CPU power limit as read-only" = "Questo portatile non permette di modificare i limiti della CPU.";
 "Custom" = "Personalizzato";
 "Extreme" = "Estremo";
 "Inhibit Charge" = "Inibisci ricarica";

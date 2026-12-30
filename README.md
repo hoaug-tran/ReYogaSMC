@@ -285,7 +285,7 @@ Diagnostics shows which source each sensor uses. When firmware does not report C
 <details>
 <summary>Fan controls are locked</summary>
 
-Diagnostics shows the exact reason. Fans & CPU also shows it for controls the firmware has but keeps locked. On ThinkPad, check that EC read/write helpers are loaded and that `-reysafe` is not set. On Legion, manual fan target RPM appears only when firmware provides WMI Other Mode, `CapData00` with `VALID`, `GET` and `SET`, and `FanTestData` RPM limits. Custom Curve also accepts a working WMI fan table, or the Legion Gen 6 EC fan table, which needs `-reyecfan` on models other than the Legion 7 16ACHg6.
+Diagnostics shows the exact reason. Tuning also shows it for controls the firmware has but keeps locked. On ThinkPad, check that EC read/write helpers are loaded and that `-reysafe` is not set. On Legion, manual fan target RPM appears only when firmware provides WMI Other Mode, `CapData00` with `VALID`, `GET` and `SET`, and `FanTestData` RPM limits. Custom Curve also accepts a working WMI fan table, or the Legion Gen 6 EC fan table, which needs `-reyecfan` on models other than the Legion 7 16ACHg6.
 
 </details>
 

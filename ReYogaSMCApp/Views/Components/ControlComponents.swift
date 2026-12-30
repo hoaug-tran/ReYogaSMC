@@ -191,9 +191,16 @@ struct NumberField: View {
     var placeholder = ""
 
     var body: some View {
-        TextField(placeholder, text: $text)
+        // The system placeholder is as bright as a caption, too close to a typed value, so the hint is drawn here.
+        TextField("", text: $text)
             .textFieldStyle(PlainTextFieldStyle())
             .multilineTextAlignment(.trailing)
+            .background(
+                Text(text.isEmpty ? placeholder : "")
+                    .foregroundColor(Color.primary.opacity(0.3))
+                    .accessibilityHidden(true),
+                alignment: .trailing
+            )
             .padding(.horizontal, 6).padding(.vertical, 4)
             .background(Color(NSColor.textBackgroundColor)).cornerRadius(4)
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color(NSColor.separatorColor), lineWidth: 1))

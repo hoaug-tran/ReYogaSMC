@@ -56,7 +56,9 @@ let reason = Policy.unavailableReason(["IOClass": "IdeaVPC"] as NSDictionary)!
 precondition(reason == "Custom Curve is not supported by this driver interface.")
 let translated = renderLocalizedMessage(reason, arguments: [], bundle: vietnamese)
 precondition(translated != reason && !translated.isEmpty, "Fan reason reached the UI without translation")
-precondition(renderLocalizedMessage(reason, arguments: [], bundle: english) == reason)
+precondition(
+    renderLocalizedMessage(reason, arguments: [], bundle: english) == "This laptop does not support Custom Curve."
+)
 precondition(renderLocalizedMessage("SmartFanMode", arguments: [], bundle: vietnamese) == "SmartFanMode")
 print("PASS English/Vietnamese fan reason and unchanged protocol identifier")
 '''.replace('POLICY', production).replace('RENDERER', renderer)

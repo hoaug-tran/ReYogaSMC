@@ -902,15 +902,17 @@ void IdeaVPC::updateFeatureStatus() {
             auto stepNum = OSDynamicCast(OSNumber, entry->getObject("Step"));
             auto defNum = OSDynamicCast(OSNumber, entry->getObject("Default"));
 
-            if (curNum)
+            if (curNum != nullptr)
                 setProperty(desc.key, curNum->unsigned32BitValue(), 32);
 
             const char *backend = wmig ? wmig->cpuLimitBackend(i) : "WMI CPU";
 
-            if (minNum && maxNum && stepNum) {
-                const UInt32 limitRange[4] = {curNum ? curNum->unsigned32BitValue() : 0, stepNum->unsigned32BitValue(),
-                                              minNum->unsigned32BitValue(), maxNum->unsigned32BitValue()};
-                publishRange(desc.key, limitRange, defNum != nullptr, defNum ? defNum->unsigned32BitValue() : 0);
+            if (minNum != nullptr && maxNum != nullptr && stepNum != nullptr) {
+                const UInt32 limitRange[4] = {curNum != nullptr ? curNum->unsigned32BitValue() : 0,
+                                              stepNum->unsigned32BitValue(), minNum->unsigned32BitValue(),
+                                              maxNum->unsigned32BitValue()};
+                publishRange(desc.key, limitRange, defNum != nullptr,
+                             defNum != nullptr ? defNum->unsigned32BitValue() : 0);
             }
 
             cpuLimitSupported[i] = true;

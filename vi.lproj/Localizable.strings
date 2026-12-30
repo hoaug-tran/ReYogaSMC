@@ -3,7 +3,7 @@
 
 "SIDEBAR_TAB_OVERVIEW" = "Tổng quan";
 "SIDEBAR_TAB_DEVICE" = "Thiết bị";
-"SIDEBAR_TAB_COOLING" = "Quạt & CPU";
+"SIDEBAR_TAB_COOLING" = "Tinh chỉnh";
 "SIDEBAR_TAB_BATTERY" = "Pin";
 "SIDEBAR_TAB_LIGHTING" = "Bàn phím và đèn";
 "SIDEBAR_TAB_DIAGNOSTICS" = "Chẩn đoán";
@@ -72,7 +72,7 @@
 "DEVICE_USB_AC_ONLY" = "Chỉ dùng nguồn AC";
 "DEVICE_USB_AC_BATTERY" = "Nguồn AC và pin";
 
-"COOLING_SECTION_MANUAL_FAN" = "Điều khiển quạt";
+"COOLING_SECTION_MANUAL_FAN" = "Tốc độ quạt tối thiểu";
 "COOLING_SECTION_CPU_POWER" = "Giới hạn CPU";
 "COOLING_MANUAL_FAN_DESC" = "Quạt không quay chậm hơn tốc độ này. Firmware vẫn tăng tốc quạt khi máy nóng hơn.";
 "COOLING_RETRY" = "Thử lại";
@@ -179,7 +179,7 @@
 "BATTERY_PACK_FORMAT" = "Pin %d - Lenovo ACPI";
 "SOURCE_FORMAT" = "Nguồn: %@";
 "RETAINED_FORMAT" = "%.1f%% dung lượng thiết kế";
-"THINKPAD_FANS" = "Quạt EC ThinkPad";
+"Fan Control" = "Điều khiển quạt";
 "MAIN_FAN" = "Quạt chính";
 "SECONDARY_FAN" = "Quạt phụ";
 "FAN_AUTO" = "Tự động";
@@ -523,7 +523,7 @@
 "Reset CPU Limits" = "Đặt lại giới hạn CPU";
 "Restore RGB preferences" = "Khôi phục tùy chọn RGB";
 "Restored" = "Đã khôi phục";
-"Return to the modified power profile and reset its limits before making further edits" = "Quay lại hồ sơ công suất đã sửa và đặt lại giới hạn trước khi chỉnh tiếp";
+"Return to the modified power profile and reset its limits before making further edits" = "Giới hạn đã được đổi ở chế độ nguồn khác. Hãy quay lại chế độ đó và đặt lại trước.";
 "Return to the modified power profile before resetting its limits" = "Quay lại hồ sơ công suất đã sửa trước khi đặt lại giới hạn";
 "Return to the modified power profile before restoring its saved limits" = "Quay lại hồ sơ công suất đã sửa trước khi khôi phục giới hạn đã lưu";
 "Reviewed Lenovo profile" = "Hồ sơ Lenovo đã kiểm tra";
@@ -696,7 +696,7 @@
 
 "Curve is experimental. Full Speed uses disengaged mode; calibrate on your laptop. Restart after sleep or reconnect." = "Đường cong đang thử nghiệm. Tốc độ tối đa dùng chế độ disengaged; cần kiểm chứng trên máy. Bật lại sau khi ngủ hoặc kết nối lại.";
 
-"Curve stopped; automatic recovery pending" = "Đã dừng đường cong; đang chờ khôi phục tự động";
+"Curve stopped; automatic recovery pending" = "Đang đưa quạt về BIOS tự động…";
 
 "Level %d" = "Mức %d";
 
@@ -744,32 +744,32 @@
 "Fan selector recovery failed; automatic restoration remains pending" = "Khôi phục bộ chọn quạt thất bại; vẫn đang chờ khôi phục Auto";
 "Full Speed" = "Tốc độ tối đa";
 "Connect a matching driver with ACPI analysis support and valid EC/HKEY paths. Safe Mode must be off." = "Kết nối driver tương thích có hỗ trợ phân tích ACPI và đường dẫn EC/HKEY hợp lệ. Cần tắt Safe Mode.";
-"Custom Curve is not supported by this driver interface." = "Giao diện driver này không hỗ trợ Custom Curve.";
+"Custom Curve is not supported by this driver interface." = "Máy này không hỗ trợ đường cong tuỳ chỉnh.";
 "Safe Mode blocks fan control. Disable -reysafe and restart macOS." = "Safe Mode đang chặn điều khiển quạt. Bỏ -reysafe rồi khởi động lại macOS.";
-"EC fan table writes are not yet verified on this model; boot with -reyecfan to test them" = "Ghi bảng quạt EC chưa được xác minh trên máy này; khởi động với -reyecfan để thử";
+"EC fan table writes are not yet verified on this model; boot with -reyecfan to test them" = "Đường cong quạt chưa được thử trên mẫu máy này. Muốn thử, thêm -reyecfan vào boot-args.";
 "Firmware does not declare the expected EC RAM region; fan table writes stay disabled" = "Firmware không khai báo vùng RAM EC như mong đợi; ghi bảng quạt vẫn bị tắt";
-"EC RAM window could not be mapped" = "Không ánh xạ được vùng RAM EC";
-"EC fan table is locked or not plausible; firmware keeps fan control" = "Bảng quạt EC đang bị khoá hoặc không hợp lệ; firmware giữ quyền điều khiển quạt";
-"EC fan table was left by an earlier session; switch the power mode once, then restart macOS" = "Bảng quạt EC còn sót lại từ phiên trước; hãy đổi chế độ nguồn một lần rồi khởi động lại macOS";
-"EC fan table was left by an earlier session; fans run at top speed until you switch the power mode, then restart macOS" = "Bảng quạt EC còn sót lại từ phiên trước; quạt chạy tốc độ cao nhất cho đến khi bạn đổi chế độ nguồn, sau đó khởi động lại macOS";
-"Watchdog timer unavailable; curve writes disabled until driver restart" = "Không có bộ hẹn giờ watchdog; ghi curve bị tắt cho tới khi khởi động lại driver";
+"EC RAM window could not be mapped" = "Không truy cập được bộ điều khiển quạt.";
+"EC fan table is locked or not plausible; firmware keeps fan control" = "Không đọc được thiết lập quạt một cách an toàn nên máy giữ quyền điều khiển quạt.";
+"EC fan table was left by an earlier session; switch the power mode once, then restart macOS" = "Thiết lập quạt của phiên trước vẫn còn. Hãy đổi chế độ nguồn một lần rồi khởi động lại máy.";
+"EC fan table was left by an earlier session; fans run at top speed until you switch the power mode, then restart macOS" = "Thiết lập quạt của phiên trước đang giữ quạt ở tốc độ cao nhất. Hãy đổi chế độ nguồn một lần rồi khởi động lại máy.";
+"Watchdog timer unavailable; curve writes disabled until driver restart" = "Bộ hẹn giờ an toàn của quạt không chạy nên đường cong bị tắt cho tới khi khởi động lại máy.";
 "Fan curve recovery failed; select Auto and export diagnostics" = "Khôi phục curve quạt thất bại; chọn Auto rồi xuất chẩn đoán";
 "Firmware did not accept the fan level" = "Firmware không nhận mức quạt";
 "Update the app and kext, then reconnect to enable ThinkPad fan control." = "Cập nhật app và kext, sau đó kết nối lại để bật điều khiển quạt ThinkPad.";
 "Manual fan control needs EC read/write helpers. Open Diagnostics > Generate ThinkPad SSDT… to check and add missing helpers." = "Điều khiển quạt thủ công cần helper đọc/ghi EC. Mở Chẩn đoán > Tạo SSDT ThinkPad… để kiểm tra và bổ sung helper còn thiếu.";
 "Fan access is paused pending selector recovery. Try Auto, then export diagnostics if recovery fails." = "Truy cập quạt đang tạm dừng để khôi phục bộ chọn quạt. Thử Auto; nếu thất bại, hãy xuất diagnostics.";
 "Custom Curve needs a driver watchdog. Update both the app and kext, then restart macOS." = "Custom Curve cần watchdog trong driver. Cập nhật cả app và kext rồi khởi động lại macOS.";
-"CPU temperature is unavailable or stale. Wait for a fresh reading before starting Custom Curve." = "Nhiệt độ CPU chưa có hoặc đã cũ. Chờ dữ liệu mới trước khi bật Custom Curve.";
+"CPU temperature is unavailable or stale. Wait for a fresh reading before starting Custom Curve." = "Chưa có nhiệt độ CPU. Hãy thử lại sau vài giây.";
 "The driver connection is unavailable. Reconnect before starting Custom Curve." = "Chưa có kết nối driver. Kết nối lại trước khi bật Custom Curve.";
 "Fan controls are disabled by saved app preferences." = "Điều khiển quạt đang bị tắt trong cấu hình app đã lưu.";
 "Reconnect the driver to initialize fan controls." = "Kết nối lại driver để khởi tạo điều khiển quạt.";
 "Settings are not kept after a restart: the driver reports no hardware identity." = "Cài đặt không được giữ sau khi khởi động lại: driver không báo nhận dạng phần cứng.";
 "The firmware offers no control for this fan." = "Firmware không cho phép điều khiển quạt này.";
 "Open Diagnostics" = "Mở Chẩn đoán";
-"Curve stopped: CPU temperature updates timed out." = "Curve đã dừng: quá thời gian chờ cập nhật nhiệt độ CPU.";
-"Curve stopped: fan status or CPU temperature is unavailable." = "Curve đã dừng: chưa có trạng thái quạt hoặc nhiệt độ CPU hợp lệ.";
-"Curve stopped: a fan command or its readback failed." = "Curve đã dừng: lệnh quạt hoặc bước đọc lại kết quả thất bại.";
-"Curve stopped: fan capability or fresh temperature is unavailable." = "Curve đã dừng: mất khả năng điều khiển quạt hoặc thiếu nhiệt độ mới.";
+"Curve stopped: CPU temperature updates timed out." = "Nhiệt độ CPU ngừng cập nhật.";
+"Curve stopped: fan status or CPU temperature is unavailable." = "Không đọc được tốc độ quạt hoặc nhiệt độ CPU.";
+"Curve stopped: a fan command or its readback failed." = "Quạt không nhận tốc độ mới.";
+"Curve stopped: fan capability or fresh temperature is unavailable." = "Ứng dụng mất nhiệt độ CPU hoặc quyền điều khiển quạt.";
 "Single battery platform" = "Máy chỉ có một pin";
 "Unavailable while lap mode masks the thermal profile" = "Chưa đọc được profile nhiệt khi chế độ đặt máy trên đùi che trạng thái này";
 "Watchdog confirmed BIOS Auto" = "Watchdog đã xác nhận BIOS Auto";
@@ -811,13 +811,13 @@
 "Unsupported bridge kind" = "Loại cầu nối không được hỗ trợ";
 "ACPI bridge / firmware RPM resolution" = "Cầu nối ACPI / độ phân giải RPM của firmware";
 "Current fan mode: %@" = "Chế độ quạt hiện tại: %@";
-"Auto, Manual, Custom Curve and Full Speed are restored automatically when valid thermal data is available." = "Tự động, Thủ công, Curve tùy chỉnh và Tốc độ tối đa sẽ tự động khôi phục khi có dữ liệu nhiệt độ hợp lệ.";
+"The fan mode you last applied is set again when the app opens." = "Chế độ quạt bạn áp dụng gần nhất được đặt lại khi mở ứng dụng.";
 "Set your own fan speeds based on temperature." = "Tùy chỉnh tốc độ quạt theo ngưỡng nhiệt độ.";
-"Waiting for fresh thermal readings before resuming curve…" = "Đang chờ dữ liệu nhiệt độ mới để tiếp tục chạy curve…";
-"Curve paused: waiting for valid CPU temperature readings." = "Đã tạm dừng curve: đang chờ dữ liệu nhiệt độ CPU hợp lệ.";
-"Curve paused: thermal readings not available after wake." = "Đã tạm dừng curve: không có dữ liệu nhiệt độ sau khi đánh thức máy.";
+"Waiting for fresh thermal readings before resuming curve…" = "Đang chờ nhiệt độ CPU để chạy đường cong…";
+"Curve paused: waiting for valid CPU temperature readings." = "Không đọc được nhiệt độ CPU kịp thời.";
+"Minimum Speed" = "Tối thiểu";
 "Custom Fan Curve" = "Đường cong quạt tuỳ chỉnh";
-"Fan Curve Fallback Active" = "Dự phòng quạt tự động đang kích hoạt";
+"Fan curve stopped" = "Đường cong quạt đã dừng";
 "Resume Curve" = "Tiếp tục đường cong";
 "Add Point" = "Thêm điểm";
 "Remove Point" = "Xoá điểm";
@@ -829,15 +829,14 @@
 "Reset (10 Points)" = "Đặt lại (10 điểm)";
 "Edit curve for" = "Sửa đường cong cho";
 "Both fans" = "Cả hai quạt";
-"One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom." = "Một thiết lập điều khiển cả hai quạt. Mức 1 đến 7 nâng bảng quạt của firmware, firmware vẫn tự tăng thêm khi nóng hơn. Tốc độ tối đa còn yêu cầu firmware chạy hết mức, một số máy chỉ cho phép khi ở Tuỳ chỉnh.";
-"Custom has its own CPU limits and fan curve, set in Fans & CPU." = "Tuỳ chỉnh có giới hạn CPU và đường cong quạt riêng, chỉnh trong Quạt & CPU.";
+"Custom has its own CPU limits and fan curve, set in Tuning." = "Tuỳ chỉnh có giới hạn CPU và đường cong quạt riêng, chỉnh trong Tinh chỉnh.";
 "%@ (active)" = "%@ (đang dùng)";
 "Saved for %@. It runs while that power profile is active and Custom Curve is on." = "Đã lưu cho %@. Đường cong này chạy khi hồ sơ công suất đó đang dùng và Đường cong tùy chỉnh đang bật.";
 "Point %d of %d" = "Điểm %d / %d";
 "CPU: %.1f °C" = "CPU: %.1f °C";
 "%d points" = "%d điểm";
 "P%d:" = "P%d:";
-"Curve stopped: driver fell back to BIOS Auto." = "Đường cong dừng: trình điều khiển đã trở về BIOS Auto.";
+"Curve stopped: driver fell back to BIOS Auto." = "Máy đã tự điều khiển quạt trở lại.";
 "BIOS Auto (Fallback)" = "BIOS Auto (Dự phòng)";
 "Previous curve point" = "Điểm trước";
 "Next curve point" = "Điểm tiếp theo";
@@ -1298,7 +1297,7 @@
 "Firmware rejected thermal profile command" = "Firmware từ chối lệnh cấu hình nhiệt";
 "WMI CapData01" = "WMI CapData01";
 "Firmware allows CPU power-limit edits only in Custom thermal mode" = "Giới hạn CPU chỉ chỉnh được trong hồ sơ Tuỳ chỉnh.";
-"Firmware reports CPU power limit as read-only" = "Firmware báo giới hạn công suất CPU chỉ đọc";
+"Firmware reports CPU power limit as read-only" = "Máy này không cho đổi giới hạn CPU.";
 "Custom" = "Tuỳ chỉnh";
 "Extreme" = "Tối đa";
 "Inhibit Charge" = "Tạm ngưng sạc";

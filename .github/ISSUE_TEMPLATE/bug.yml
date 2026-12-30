@@ -78,7 +78,7 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Open Fans & CPU
+        1. Open Tuning
         2. Turn on Full Speed
         3. Fan stays at the previous speed
     validations:

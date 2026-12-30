@@ -57,19 +57,13 @@ IdeaVPC::FanCurveBackend IdeaVPC::selectFanCurveBackend(const char **reason) {
         return FanCurveBackend::none;
     }
 
-    if ((wmig && wmig->supportsFanTarget(0)) || (wmio && wmio->supportsFanTarget(0))) {
-        fanCurveDualFan = (wmig && wmig->supportsFanTarget(1)) || (wmio && wmio->supportsFanTarget(1));
-
+    if ((wmig && wmig->supportsFanTarget(0)) || (wmio && wmio->supportsFanTarget(0)))
         return FanCurveBackend::otherModeTarget;
-    }
 
     LegionFan::LevelTable table{};
 
-    if (wmig && wmig->getFanTable(table)) {
-        fanCurveDualFan = false;
-
+    if (wmig && wmig->getFanTable(table))
         return FanCurveBackend::firmwareTable;
-    }
 
     // No reason is set: this firmware has no fan curve interface at all.
     if (!nativeProfile || nativeProfile->ecFanCurveLayout != 1)
@@ -104,9 +98,6 @@ IdeaVPC::FanCurveBackend IdeaVPC::selectFanCurveBackend(const char **reason) {
 
         return FanCurveBackend::none;
     }
-
-    // Both fans follow one table indexed by a single temperature point, so one level drives both.
-    fanCurveDualFan = false;
 
     return FanCurveBackend::ecTable;
 }
@@ -508,16 +499,16 @@ void IdeaVPC::publishLiveECState() {
     setProperty("FanCurveECState", text);
 }
 
-bool IdeaVPC::commitFanCurve(const UInt8 levels[2]) {
+bool IdeaVPC::commitFanCurve(UInt8 level) {
     // Every return to firmware control commits level 0; the firmware's ramp goes back with its table.
-    if (!levels[0])
+    if (!level)
         restoreECRamp();
-    const bool committed = commitFanCurveTable(levels);
+    const bool committed = commitFanCurveTable(level);
     const bool tableBackend =
         fanCurveBackend == FanCurveBackend::firmwareTable || fanCurveBackend == FanCurveBackend::ecTable;
 
     // A failed commit leaves firmware control or a pending restore, never full speed.
-    if (tableBackend && !syncCurveFullSpeed(committed ? levels[0] : 0))
+    if (tableBackend && !syncCurveFullSpeed(committed ? level : 0))
         return false;
 
     return committed;
@@ -584,8 +575,8 @@ bool IdeaVPC::syncCurveFullSpeed(UInt8 level) {
     return true;
 }
 
-bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
-    const bool restoring = !levels[0] && !levels[1];
+bool IdeaVPC::commitFanCurveTable(UInt8 level) {
+    const bool restoring = !level;
 
     if (fanCurveRestorePending && !restoring)
         return false;
@@ -595,7 +586,12 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
         bool ok = true;
 
         for (UInt32 fan = 0; fan < 2; ++fan) {
-            if (levels[fan] == fanCurveLevel[fan])
+            if (level == fanCurveLevel[fan])
+                continue;
+
+            // Fan 2 follows fan 1's level where firmware takes a target for it.
+            if (fan && !fanCurveLevel[fan] && !(wmig && wmig->supportsFanTarget(fan)) &&
+                !(wmio && wmio->supportsFanTarget(fan)))
                 continue;
             // A fan keeps the provider that changed it until firmware control is restored.
             const bool useWMIO = fanCurveLevel[fan] ? fanCurveUsesWMIO[fan] : !(wmig && wmig->supportsFanTarget(fan));
@@ -603,14 +599,14 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
             IdeaWMIOtherMode *otherMode = useWMIO ? wmio : nullptr;
             UInt32 target = 0;
 
-            if (levels[fan]) {
+            if (level) {
                 LenovoFanRange range{};
                 const bool hasRange =
                     gameZone ? gameZone->getFanRange(fan, &range) : (otherMode && otherMode->getFanRange(fan, &range));
-                target = hasRange ? LegionFan::targetRPM(levels[fan], range.minRPM, range.maxRPM, 100) : 0;
+                target = hasRange ? LegionFan::targetRPM(level, range.minRPM, range.maxRPM, 100) : 0;
 
                 if (!target) {
-                    AlwaysLog("Fan %u has no WMI target range for level %u", fan + 1, levels[fan]);
+                    AlwaysLog("Fan %u has no WMI target range for level %u", fan + 1, level);
                     ok = false;
                     continue;
                 }
@@ -622,8 +618,8 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
 
             // A target without a reply may still have reached firmware, so it is recorded as set and
             // the restore that follows sends 0 again.
-            if (written || levels[fan])
-                fanCurveLevel[fan] = levels[fan];
+            if (written || level)
+                fanCurveLevel[fan] = level;
 
             if (!written) {
                 // A pending restore is retried every watchdog period; its first failure was logged.
@@ -641,7 +637,7 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
         LegionFan::LevelTable current{};
 
         if (!wmig || !wmig->getFanTable(current)) {
-            AlwaysLog("WMI fan table read failed for level %u", levels[0]);
+            AlwaysLog("WMI fan table read failed for level %u", level);
 
             return false;
         }
@@ -662,8 +658,8 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
 
         LegionFan::LevelTable next = fanTableBase;
 
-        if (!restoring && !LegionFan::raiseLevelTable(fanTableBase, levels[0], next)) {
-            AlwaysLog("WMI fan table has no entry for level %u", levels[0]);
+        if (!restoring && !LegionFan::raiseLevelTable(fanTableBase, level, next)) {
+            AlwaysLog("WMI fan table has no entry for level %u", level);
 
             return false;
         }
@@ -672,13 +668,13 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
 
         if (wmig->setFanTable(next)) {
             fanTableModified = !restoring;
-            fanCurveLevel[0] = levels[0];
+            fanCurveLevel[0] = level;
             fanCurveRestorePending = false;
 
             return true;
         }
 
-        AlwaysLog("WMI fan table write for level %u was not accepted", levels[0]);
+        AlwaysLog("WMI fan table write for level %u was not accepted", level);
         fanCurveRestorePending = !wmig->setFanTable(fanTableBase);
         fanTableModified = fanCurveRestorePending;
         fanCurveLevel[0] = 0;
@@ -695,7 +691,7 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
         if (!readECCurve(current, &cause)) {
             // A pending restore is retried every watchdog period; its first failure was logged.
             if (!fanCurveRestorePending)
-                AlwaysLog("EC fan table unavailable for level %u: %s", levels[0], cause);
+                AlwaysLog("EC fan table unavailable for level %u: %s", level, cause);
             fanCurveRestorePending = restoring && (fanCurveRestorePending || ecCurveModified);
 
             return false;
@@ -760,8 +756,8 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
                     ecSensorPoints[sensor] = ecFanWindow[LegionFan::ECv0::kFanLevels + sensor];
             }
 
-            if (!pinnedECTable(levels[0], next)) {
-                AlwaysLog("EC fan table has no speeds for level %u", levels[0]);
+            if (!pinnedECTable(level, next)) {
+                AlwaysLog("EC fan table has no speeds for level %u", level);
 
                 return false;
             }
@@ -772,7 +768,7 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
 
         if (writeECTable(next, &cause)) {
             ecCurveModified = !restoring;
-            fanCurveLevel[0] = levels[0];
+            fanCurveLevel[0] = level;
             fanCurveRestorePending = false;
 
             return true;
@@ -781,7 +777,7 @@ bool IdeaVPC::commitFanCurveTable(const UInt8 levels[2]) {
         const bool retry = fanCurveRestorePending;
 
         if (!retry)
-            AlwaysLog("EC fan table write for level %u failed: %s", levels[0], cause);
+            AlwaysLog("EC fan table write for level %u failed: %s", level, cause);
         fanCurveLevel[0] = 0;
         fanCurveRestorePending = !writeECTable(ecFactoryCurve, &cause);
         ecCurveModified = fanCurveRestorePending;
@@ -869,14 +865,14 @@ void IdeaVPC::stepPinnedECTable() {
 
         if (!settled)
             return;
-        const UInt8 levels[2] = {fanCurveLevel[0], fanCurveLevel[1]};
+        const UInt8 level = fanCurveLevel[0];
 
-        if (commitFanCurve(levels)) {
+        if (commitFanCurve(level)) {
             AlwaysLog("EC fan table mode %u replaced the driver's; level %u pinned again", current.powerMode,
-                      levels[0]);
+                      level);
         } else {
             AlwaysLog("EC fan table mode %u replaced the driver's; level %u could not be pinned again",
-                      current.powerMode, levels[0]);
+                      current.powerMode, level);
             restoreFanCurve();
         }
 
@@ -1025,7 +1021,6 @@ bool IdeaVPC::fanCurveReturned() const {
 
 bool IdeaVPC::restoreFanCurve() {
     fanCurveLease.cancel(0);
-    fanCurveLease.cancel(1);
     ecRowTable = false;
     publishRunningLevel(0);
 
@@ -1035,9 +1030,8 @@ bool IdeaVPC::restoreFanCurve() {
 
         return true;
     }
-    const UInt8 automatic[2] = {0, 0};
 
-    if (commitFanCurve(automatic) && fanCurveReturned()) {
+    if (commitFanCurve(0) && fanCurveReturned()) {
         removeProperty("ThinkFanStatus");
 
         return true;
@@ -1068,11 +1062,9 @@ bool IdeaVPC::superviseFanCurve() {
 
     AlwaysLog("Fan curve watchdog could not be armed; restoring firmware fan control");
     fanCurveLease.cancel(0);
-    fanCurveLease.cancel(1);
     ecRowTable = false;
-    const UInt8 automatic[2] = {0, 0};
 
-    if (!commitFanCurve(automatic) || !fanCurveReturned()) {
+    if (!commitFanCurve(0) || !fanCurveReturned()) {
         fanCurveRestorePending = true;
         setProperty("ThinkFanStatus", "Fan curve recovery failed; select Auto and export diagnostics");
     }
@@ -1081,7 +1073,8 @@ bool IdeaVPC::superviseFanCurve() {
 }
 
 IOReturn IdeaVPC::accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3]) {
-    if (fanCurveBackend == FanCurveBackend::none || (fan && !fanCurveDualFan))
+    // One level drives both fans, so only fan 1 takes requests.
+    if (fanCurveBackend == FanCurveBackend::none || fan)
         return kIOReturnUnsupported;
 
     if (request != ReYogaControl::kThinkFanQueryRPM) {
@@ -1099,8 +1092,7 @@ IOReturn IdeaVPC::accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3
 
         if (!automatic && !rowTable && !LegionFan::validLevel(request))
             return kIOReturnNotPermitted;
-        UInt8 levels[2] = {fanCurveLevel[0], fanCurveLevel[1]};
-        levels[fan] = automatic ? 0 : static_cast<UInt8>(request);
+        UInt8 level = automatic ? 0 : static_cast<UInt8>(request);
         ecRowTable = rowTable;
 
         if (!rowTable)
@@ -1110,10 +1102,10 @@ IOReturn IdeaVPC::accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3
             for (unsigned row = 0; row < LegionFan::kECPoints; ++row)
                 ecRowLevels[row] = static_cast<uint8_t>(ReYogaControl::thinkFanCurveRowLevel(request, row));
             // The reply reports the level of the highest point, the one the curve tops out at.
-            levels[fan] = ecRowLevels[LegionFan::kECPoints - 1];
+            level = ecRowLevels[LegionFan::kECPoints - 1];
         }
 
-        if (!commitFanCurve(levels)) {
+        if (!commitFanCurve(level)) {
             setProperty("ThinkFanStatus", fanCurveRestorePending
                                               ? "Fan curve recovery failed; select Auto and export diagnostics"
                                               : "Firmware did not accept the fan level");
@@ -1135,7 +1127,7 @@ IOReturn IdeaVPC::accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3
     }
     output[0] = static_cast<UInt8>(rpm & 0xff);
     output[1] = static_cast<UInt8>(rpm >> 8);
-    output[2] = fanCurveLevel[fan] ? fanCurveLevel[fan] : static_cast<UInt8>(ReYogaControl::kThinkFanLevelAuto);
+    output[2] = fanCurveLevel[0] ? fanCurveLevel[0] : static_cast<UInt8>(ReYogaControl::kThinkFanLevelAuto);
 
     return kIOReturnSuccess;
 }
@@ -1199,7 +1191,7 @@ IOReturn IdeaVPC::accessPlatformFanCurve(UInt32 fan, UInt32 request, UInt8 outpu
             if (self->stopping || self->isInactive() || !self->isFirmwareAwake())
                 return kIOReturnNotAttached;
 
-            if (self->fanCurveBackend == FanCurveBackend::none || !self->fanCurveWatchdog)
+            if (self->fanCurveBackend == FanCurveBackend::none || !self->fanCurveWatchdog || request->fan)
                 return kIOReturnUnsupported;
             // Arm before the write: a failed transport may still have changed fan control.
             self->fanCurveLease.renew(request->fan, ReYogaVPC::uptimeMilliseconds());
@@ -1223,32 +1215,15 @@ void IdeaVPC::expireFanCurve(OSObject *, IOTimerEventSource *) {
 
     // Firmware is not touched while it sleeps; the timer runs again after wake.
     if (isFirmwareAwake()) {
-        const UInt64 now = ReYogaVPC::uptimeMilliseconds();
-        UInt8 levels[2] = {fanCurveLevel[0], fanCurveLevel[1]};
-        bool expired = false;
-
-        for (unsigned fan = 0; fan < 2; ++fan) {
-            if (!fanCurveLease.expired(fan, now))
-                continue;
-            levels[fan] = 0;
-            expired = true;
-        }
-
-        if (expired) {
-            if (commitFanCurve(levels)) {
-                for (unsigned fan = 0; fan < 2; ++fan) {
-                    if (fanCurveLease.expired(fan, now))
-                        fanCurveLease.cancel(fan);
-                }
-
+        if (fanCurveLease.expired(0, ReYogaVPC::uptimeMilliseconds())) {
+            if (commitFanCurve(0)) {
+                fanCurveLease.cancel(0);
                 setProperty("ThinkFanCurveStatus", "Watchdog confirmed BIOS Auto");
             } else {
                 setProperty("ThinkFanStatus", "Curve watchdog: automatic fan restoration pending");
             }
         } else if (fanCurveRestorePending) {
-            const UInt8 automatic[2] = {0, 0};
-
-            if (commitFanCurve(automatic) && fanCurveReturned()) {
+            if (commitFanCurve(0) && fanCurveReturned()) {
                 removeProperty("ThinkFanStatus");
                 AlwaysLog("Fan curve recovery confirmed on retry");
             }

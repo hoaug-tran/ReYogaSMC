@@ -181,7 +181,6 @@ public enum LocalizedKey: String {
     case batteryPackFormat = "BATTERY_PACK_FORMAT"
     case sourceFormat = "SOURCE_FORMAT"
     case retainedFormat = "RETAINED_FORMAT"
-    case thinkPadFans = "THINKPAD_FANS"
     case mainFan = "MAIN_FAN"
     case secondaryFan = "SECONDARY_FAN"
     case fanAuto = "FAN_AUTO"

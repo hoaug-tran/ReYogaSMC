@@ -57,9 +57,8 @@ struct CoolingControlsPage: View {
 
 extension HardwareManager {
     var coolingSections: CoolingSections {
-        // Fan 2 has its own helper only where the curve can set it.
         let helpersCoverFans = fanHelper != nil &&
-            (fanHelper2 != nil || featureStatus["Fan2TargetRPM"]?.available != true)
+            (fanCurveCoversAllFans || featureStatus["Fan2TargetRPM"]?.available != true)
 
         return CoolingSections(
             features: featureStatus,
@@ -70,7 +69,7 @@ extension HardwareManager {
         )
     }
 
-    /// Fans & CPU is left out once a connected driver reports nothing for it.
+    /// Tuning is left out once a connected driver reports nothing for it.
     var showsCoolingPage: Bool {
         driverState != .ready || featureStatus.isEmpty || !coolingSections.isEmpty
     }
@@ -146,15 +145,14 @@ private struct ThinkPadFanPanel: View {
 
     var body: some View {
         ControlSection(
-            manager
-                .providerClass == "ThinkVPC" ? loc(.thinkPadFans) : localizedMessage("Custom Fan Curve"),
+            localizedMessage("Fan Control"),
             help: "Each power profile has its own curve. The active profile's curve runs and switches with the profile. Edit curve for only picks which curve you edit."
         ) {
             HStack(spacing: 4) {
                 Toggle(localizedMessage("Restore fan mode at startup"), isOn: $saveFanLevel)
                 ContextHelp(
                     title: "Restore fan mode at startup",
-                    message: "Auto, Manual, Custom Curve and Full Speed are restored automatically when valid thermal data is available."
+                    message: "The fan mode you last applied is set again when the app opens."
                 )
             }
 
@@ -206,9 +204,6 @@ private struct ThinkPadFanPanel: View {
 }
 
 private struct ThinkPadFanControl: View {
-    /// What the levels do on backends where one level drives both fans; shown as help beside the fan.
-    private static let levelsHelp =
-        "One setting drives both fans. Levels 1 to 7 raise the firmware fan table, which still speeds the fans up further when hotter. Full Speed also asks firmware for its maximum, which some models allow only in Custom."
     @ObservedObject var manager: HardwareManager
     @ObservedObject var fan: ThinkFanHelper
     @State private var level: Double = 4
@@ -234,6 +229,12 @@ private struct ThinkPadFanControl: View {
         manager.fanFullSpeedAllowed(inProfile: manager.powerProfile)
     }
 
+    /// IdeaVPC levels only raise the firmware's own fan control, up to its top speed at level 7, and Full
+    /// Speed is a separate switch there. ThinkPad levels hold the fan, and Full Speed is a mode.
+    private var levelsAreMinimum: Bool {
+        manager.providerClass != "ThinkVPC"
+    }
+
     private var draftFullSpeedOffered: Bool {
         manager.fanFullSpeedAllowed(inProfile: draftProfile)
     }
@@ -249,15 +250,44 @@ private struct ThinkPadFanControl: View {
     private func modeLabel(_ mode: Int) -> String {
         switch mode {
         case 0: return localizedMessage("BIOS Auto")
-        case 1: return localizedMessage("Manual")
+        case 1: return localizedMessage(levelsAreMinimum ? "Minimum Speed" : "Manual")
         case 2: return localizedMessage("Custom Curve")
         default: return loc(.fanFullSpeed)
+        }
+    }
+
+    /// Speed a level sets where firmware takes it as an RPM target.
+    private func targetRPM(_ level: Int) -> String? {
+        guard manager.featureStatus["CustomFanCurve"]?.backend == ThinkFanCurvePolicy.otherModeTargetBackend else {
+            return nil
+        }
+
+        let main = ManualFanInput.rpm(
+            level: level,
+            minimum: manager.fan1MinRPM,
+            maximum: manager.fan1MaxRPM,
+            step: manager.fanStepsRPM[0]
+        )
+        let second = manager.fanCurveCoversAllFans ? ManualFanInput.rpm(
+            level: level,
+            minimum: manager.fan2MinRPM,
+            maximum: manager.fan2MaxRPM,
+            step: manager.fanStepsRPM[1]
+        ) : nil
+
+        return main.map { main in
+            second.map { $0 == main ? String(main) : "\(main) / \($0)" } ?? String(main)
         }
     }
 
     private var currentLevelText: String {
         // A row-table curve confirms its top level; the level shown is the one its current point runs.
         let running = fan.curveEnabled ? fan.runningLevel ?? fan.level : fan.level
+
+        if !fan.curveEnabled, !fan.isFullSpeed, let rpm = targetRPM(running) {
+            return localizedMessage("%@ RPM minimum", rpm)
+        }
+
         return levelText(fan.isFullSpeed ? ThinkFanLevel.fullSpeed : running, fullSpeed: fullSpeedOffered)
     }
 
@@ -304,15 +334,15 @@ private struct ThinkPadFanControl: View {
             return 0
         }
 
-        if fan.isFullSpeed {
-            return 3
-        }
+        return fan.isFullSpeed && !levelsAreMinimum ? 3 : 1
+    }
 
-        return 1
+    private func syncLevel(_ value: Int) {
+        level = Double(min(CurveLimits.maximumManualLevel, max(fan.minimumLevel, value)))
     }
 
     private func syncOnAppear() {
-        level = Double(max(fan.minimumLevel, fan.level))
+        syncLevel(fan.level)
         let mode = calculatedMode
         selectedMode = mode
         lastCalculatedMode = mode
@@ -489,10 +519,6 @@ private struct ThinkPadFanControl: View {
             HStack(spacing: 4) {
                 Text(title).font(.system(size: 12, weight: .medium))
 
-                if manager.fanCurveCoversAllFans {
-                    ContextHelp(title: title, message: Self.levelsHelp)
-                }
-
                 Spacer()
 
                 if manager.cpuTemp > 0 {
@@ -513,7 +539,7 @@ private struct ThinkPadFanControl: View {
                 }
             }
 
-            let modes = fullSpeedOffered || selectedMode == 3 ? [0, 1, 2, 3] : [0, 1, 2]
+            let modes = levelsAreMinimum ? [0, 1, 2] : [0, 1, 2, 3]
             EqualSegmentedControl(
                 items: modes,
                 labels: modes.map(modeLabel),
@@ -533,7 +559,6 @@ private struct ThinkPadFanControl: View {
             )
             .frame(maxWidth: .infinity).frame(height: 24)
 
-
             if selectedMode == 0 && !fan.enable {
                 Button(loc(.fanAuto)) { command { fan.setAutomatic() } }
                     .disabled(!fan.canRecoverAutomatic)
@@ -544,7 +569,13 @@ private struct ThinkPadFanControl: View {
                     Slider(value: $level, in: Double(fan.minimumLevel) ... 7, step: 1)
                         .disabled(!fan.enable)
                         .accessibilityLabel(localizedMessage(fan.main ? "Main fan level" : "Secondary fan level"))
-                    Text(String(format: loc(.fanLevelFormat), Int(level))).font(.caption)
+                    Text(targetRPM(Int(level)).map { localizedMessage("%@ RPM", $0) } ?? levelText(Int(level), fullSpeed: false))
+                        .font(.caption)
+
+                    if levelsAreMinimum {
+                        ContextHelp(title: "Minimum Speed", message: loc(.coolingManualFanDesc))
+                    }
+
                     Spacer()
                     ApplyButton {
                         if ControlRiskConfirmation.manualFan() {
@@ -790,7 +821,7 @@ private struct ThinkPadFanControl: View {
                         .font(.system(size: 13))
                         .foregroundColor(AppTheme.accent)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(localizedMessage("Fan Curve Fallback Active"))
+                        Text(localizedMessage("Fan curve stopped"))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(AppTheme.accent)
                         Text(localizedMessage(fan.curveStopReason))
@@ -842,7 +873,7 @@ private struct ThinkPadFanControl: View {
             }
             .onChange(of: fan.level) { newLevel in
                 if selectedMode != 1 {
-                    level = Double(max(fan.minimumLevel, newLevel))
+                    syncLevel(newLevel)
                 }
             }
             .onChange(of: fan.curvePoints) { _ in
@@ -872,29 +903,62 @@ private struct ThinkPadFanControl: View {
 
 private struct ManualFanControls: View {
     @ObservedObject var manager: HardwareManager
-    @AppStorage("FanDraft1") private var fan1Floor: Double = 0
-    @AppStorage("FanDraft2") private var fan2Floor: Double = 0
-    var body: some View {
-        ControlSection(loc(.coolingSectionManualFan), help: loc(.coolingManualFanDesc)) {
-            VStack(alignment: .leading, spacing: 10) {
-                fan(
-                    manager.fanLabels[0],
-                    value: $fan1Floor,
-                    minRPM: manager.fan1MinRPM,
-                    maxRPM: manager.fan1MaxRPM,
-                    applied: manager.fan1TargetRPM,
-                    index: 0
-                )
+    @AppStorage("FanDraft1") private var floor: Double = 0
 
-                if manager.hasDualFan {
-                    fan(
-                        manager.fanLabels[1],
-                        value: $fan2Floor,
-                        minRPM: manager.fan2MinRPM,
-                        maxRPM: manager.fan2MaxRPM,
-                        applied: manager.fan2TargetRPM,
-                        index: 1
+    /// Fans that take a target. One minimum drives them all, within the range they share.
+    private var fans: [(applied: Int, low: Int, high: Int, step: Int)] {
+        var fans: [(applied: Int, low: Int, high: Int, step: Int)] = []
+
+        if manager.featureStatus["Fan1TargetRPM"]?.available == true {
+            fans.append((manager.fan1TargetRPM, manager.fan1MinRPM, manager.fan1MaxRPM, manager.fanStepsRPM[0]))
+        }
+
+        if manager.featureStatus["Fan2TargetRPM"]?.available == true {
+            fans.append((manager.fan2TargetRPM, manager.fan2MinRPM, manager.fan2MaxRPM, manager.fanStepsRPM[1]))
+        }
+
+        return fans
+    }
+
+    var body: some View {
+        let step = fans.map(\.step).max() ?? 0
+        let range = ManualFanInput.sliderRange(
+            minimum: fans.map(\.low).max() ?? 0,
+            maximum: fans.map(\.high).min() ?? 0,
+            step: step
+        )
+
+        return ControlSection(loc(.coolingSectionManualFan), help: loc(.coolingManualFanDesc)) {
+            VStack(alignment: .leading, spacing: 8) {
+                if let range = range {
+                    let value = min(range.upperBound, max(range.lowerBound, floor.isFinite ? floor : range.lowerBound))
+                    let target = Int((value / Double(step)).rounded()) * step
+
+                    HStack {
+                        Slider(value: Binding(get: { value }, set: { floor = $0 }), in: range, step: Double(step))
+                            .accessibilityLabel(loc(.coolingSectionManualFan))
+                        Text(localizedMessage("%@ RPM", String(target))).font(.system(size: 12, design: .monospaced))
+                        ApplyButton {
+                            if ControlRiskConfirmation.fanMinimum() {
+                                manager.setFanMinimum(rpm: target)
+                            }
+                        }
+                        .disabled(fans.allSatisfy { $0.applied == target })
+                    }
+
+                    let applied = fans.map(\.applied).max() ?? -1
+                    Text(
+                        applied == 0 ? localizedMessage("Applied minimum: Auto") : applied > 0
+                            ? String(format: localizedMessage("Applied minimum: %d RPM"), applied)
+                            : localizedMessage("Applied minimum: -")
                     )
+                    .font(.system(size: 11)).foregroundColor(.secondary)
+                } else {
+                    Text(localizedMessage(
+                        manager.featureStatus["Fan1TargetRPM"]?.reason ??
+                            "Fan writes have not been validated for this firmware."
+                    ))
+                    .font(.system(size: 11)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
 
                 Button(action: { manager.restoreAutomaticFans() }) {
@@ -902,83 +966,6 @@ private struct ManualFanControls: View {
                 }
                 .disabled(!manager.manualFanMode)
             }.padding(.vertical, 6)
-        }
-    }
-
-    private func fan(
-        _ name: String,
-        value: Binding<Double>,
-        minRPM: Int,
-        maxRPM: Int,
-        applied: Int,
-        index: Int
-    ) -> some View {
-        let step = manager.fanStepsRPM[index]
-        let sliderRange = ManualFanInput.sliderRange(minimum: minRPM, maximum: maxRPM, step: step)
-        let intValue = ManualFanInput.rpm(value.wrappedValue) ?? -1
-        let validRPM = intValue == 0 || (step > 0 && intValue >= minRPM && intValue <= maxRPM && intValue % step == 0)
-
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(localizedMessage(name)).font(.system(size: 12, weight: .medium))
-                Spacer()
-                Text(intValue == 0 ? localizedMessage("BIOS Auto") : localizedMessage("%@ RPM", String(intValue)))
-                    .font(.system(
-                        size: 12,
-                        design: .monospaced
-                    ))
-
-                if minRPM > 0 {
-                    Button(localizedMessage("BIOS Auto")) {
-                        value.wrappedValue = 0
-                        manager.setFanMinimum(index, rpm: 0)
-                    }
-                    .disabled(
-                        manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?.available != true ||
-                            applied == 0
-                    )
-                }
-
-                ApplyButton {
-                    guard ControlRiskConfirmation.fanMinimum() else {
-                        return
-                    }
-
-                    manager.setFanMinimum(index, rpm: intValue)
-                }
-                .disabled(
-                    manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?.available != true ||
-                        maxRPM <= 0 || !validRPM || intValue == applied
-                )
-            }
-
-            if manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?.available == true {
-                if let sliderRange = sliderRange {
-                    Slider(value: Binding(get: {
-                        min(
-                            sliderRange.upperBound,
-                            max(
-                                sliderRange.lowerBound,
-                                value.wrappedValue.isFinite ? value.wrappedValue : sliderRange.lowerBound
-                            )
-                        )
-                    }, set: { value.wrappedValue = $0 }), in: sliderRange, step: Double(step))
-                }
-            } else {
-                Text(localizedMessage(
-                    manager.featureStatus[index == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]?
-                        .reason ?? "Fan writes have not been validated for this firmware."
-                ))
-                .font(.system(size: 11)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-
-            Text(
-                applied == 0 ? localizedMessage("Applied minimum: Auto") : localizedMessage(applied > 0 ? String(
-                    format: localizedMessage("Applied minimum: %d RPM"),
-                    applied
-                ) : "Applied minimum: -")
-            )
-            .font(.system(size: 11)).foregroundColor(.secondary)
         }
     }
 }
@@ -1022,7 +1009,7 @@ private struct PowerLimitRow: View {
                         ? localizedMessage("%@ in degrees Celsius", loc(limit.titleKey))
                         : localizedMessage("%@ in watts", loc(limit.titleKey)),
                     text: Binding(get: { text }, set: { text = PowerLimitInput.digits($0) }),
-                    placeholder: range["Default"].map { String($0) } ?? ""
+                    placeholder: String(range["Default"] ?? current)
                 )
                 Text(limit.unit).font(.caption).foregroundColor(.secondary).frame(width: 18, alignment: .leading)
                 ApplyButton {

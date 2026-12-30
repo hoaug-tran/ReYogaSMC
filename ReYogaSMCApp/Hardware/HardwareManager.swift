@@ -1014,13 +1014,14 @@ extension HardwareManager {
         let dualFan = declaredDualFan ?? (number("Fan number") >= 0 ?
             number("Fan number") >= 2 : HardwareSnapshot.fanRPM(props["Fan2RPM"]) >= 0)
         publish(\.hasDualFan, dualFan)
-        // IdeaVPC publishes "Dual fan" only for a backend with a level per fan. Without it, a fan table drives both
-        // fans with one level, while WMI Other Mode targets only fan 1.
+        // One level drives both IdeaVPC fans, unless WMI Other Mode has no target for fan 2. Drivers up to 2.2.3
+        // report "Dual fan" there and set only the fan they are asked for.
         publish(
             \.fanCurveCoversAllFans,
             providerClass == "IdeaVPC" && dualFan && declaredDualFan != true &&
                 ThinkFanCurvePolicy.hasCustomFanCurveCapability(props) &&
-                ThinkFanCurvePolicy.customFanCurveBackend(props) != ThinkFanCurvePolicy.otherModeTargetBackend
+                (ThinkFanCurvePolicy.customFanCurveBackend(props) != ThinkFanCurvePolicy.otherModeTargetBackend ||
+                    props["Fan2TargetRPM"] != nil)
         )
 
         if thinkFanTelemetrySupported {
@@ -2052,6 +2053,13 @@ extension HardwareManager {
         apply("AlwaysOnUSBState", state, title: "USB Charging")
     }
 
+    /// Sets every fan that takes a target; both follow one minimum.
+    func setFanMinimum(rpm: Int) {
+        for (fan, key) in ["Fan1TargetRPM", "Fan2TargetRPM"].enumerated() where featureStatus[key]?.available == true {
+            setFanMinimum(fan, rpm: rpm)
+        }
+    }
+
     public func setFanMinimum(_ fan: Int, rpm: Int) {
         guard fanLabels.indices.contains(fan), fanStepsRPM.indices.contains(fan), rpm >= 0 else {
             return
@@ -2398,7 +2406,7 @@ extension HardwareManager {
                 hasRGBHardware = HardwareProfiles.hasRGBHardware(profileID: profile)
             }
 
-            // Fixtures review one card per fan. IdeaVPC table backends review the shared card, and
+            // ThinkPad fixtures review one card per fan and IdeaVPC ones the shared card.
             // MainFanControlOnly reviews fan 1 with fan 2 read-only.
             let mainFanOnly = review["MainFanControlOnly"] as? Bool == true
 
