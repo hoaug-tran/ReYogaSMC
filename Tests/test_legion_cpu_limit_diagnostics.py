@@ -2,7 +2,9 @@
 """Host tests for read-only Gen 7+ extended CPU power/temperature limit diagnostics."""
 
 import pathlib
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -94,14 +96,18 @@ int main() {
 
 
 class LegionCPULimitDiagnosticsTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("clang++") or shutil.which("g++"), "C++ compiler required")
     def test_header_parser_and_descriptors(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = pathlib.Path(tmp) / "test_diag.cpp"
-            exe = pathlib.Path(tmp) / "test_diag"
+            exe = pathlib.Path(tmp) / ("test_diag.exe" if sys.platform == "win32" else "test_diag")
+            compiler = (
+                shutil.which("clang++") if sys.platform != "win32" else (shutil.which("g++") or shutil.which("clang++"))
+            ) or shutil.which("g++")
             src.write_text("#include <cstring>\n" + HARNESS, encoding="utf-8")
             subprocess.run(
                 [
-                    "clang++",
+                    compiler,
                     "-std=c++17",
                     "-Wall",
                     "-Wextra",

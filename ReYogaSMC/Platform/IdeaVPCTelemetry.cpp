@@ -794,8 +794,14 @@ void IdeaVPC::updateFeatureStatus() {
         removeProperty("CPUPowerPendingProfile");
     setProperty("CPUPowerReset", static_cast<UInt64>(0), 32);
 
-    if (wmig) {
+    if (!wmig) {
+        cpuLimitDiagValid = false;
+        cpuLimitDiagHasTransientError = false;
+        removeProperty("CPUPowerLimitDiagnostics");
+    } else if (!cpuLimitDiagValid || cpuLimitDiagHasTransientError ||
+               (thermalModeKnown && activeThermalMode != cpuLimitDiagMode)) {
         auto diag = OSDictionary::withCapacity(LegionCustomLimits::kCount);
+        bool anyTransient = false;
 
         if (diag != nullptr) {
             for (unsigned i = 0; i < LegionCustomLimits::kCount; ++i) {
@@ -809,6 +815,9 @@ void IdeaVPC::updateFeatureStatus() {
                 OSData *raw = nullptr;
                 LegionCustomLimits::ReadStatus status = LegionCustomLimits::ReadStatus::unsupported;
                 const bool ok = wmig->getCPULimitDiagnostic(desc.getMethod, values, &hasDefault, &raw, &status);
+
+                if (!ok && status == LegionCustomLimits::ReadStatus::transientError)
+                    anyTransient = true;
 
                 if (auto methodNum = OSNumber::withNumber(desc.getMethod, 32)) {
                     entry->setObject("MethodID", methodNum);
@@ -862,9 +871,10 @@ void IdeaVPC::updateFeatureStatus() {
 
             setProperty("CPUPowerLimitDiagnostics", diag);
             diag->release();
+            cpuLimitDiagValid = true;
+            cpuLimitDiagHasTransientError = anyTransient;
+            cpuLimitDiagMode = thermalModeKnown ? activeThermalMode : 0;
         }
-    } else {
-        removeProperty("CPUPowerLimitDiagnostics");
     }
 
     if (fanCurveBackend == FanCurveBackend::none)

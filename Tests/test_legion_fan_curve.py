@@ -475,8 +475,10 @@ struct LenovoFanRange {
 struct IdeaWMIGameZone {
     bool hasFanMethod{false};
     bool diagTransientError{false};
+    unsigned diagQueries{0};
     bool getCPULimitDiagnostic(UInt32 methodId, UInt32 out[5], bool *hasDefault = nullptr, OSData **rawOut = nullptr,
                                LegionCustomLimits::ReadStatus *status = nullptr) {
+        ++diagQueries;
         if (rawOut) *rawOut = nullptr;
         if (diagTransientError) {
             if (status) *status = LegionCustomLimits::ReadStatus::transientError;
@@ -684,6 +686,9 @@ public:
     bool powerLimitUsesWMIO[2]{false, false};
     UInt32 powerLimitsProfile{0};
     UInt32 originalPowerLimits[2]{0, 0};
+    bool cpuLimitDiagValid{false};
+    bool cpuLimitDiagHasTransientError{false};
+    UInt32 cpuLimitDiagMode{0};
     bool conservationMode{false};
     bool rapidChargeMode{false};
     bool touchpadCap{false};
@@ -1793,10 +1798,18 @@ int main() {
     assert(dev.readPlatformFanRPM(0, rpm, &ctrl) == kIOReturnUnderrun && rpm == 0 && ctrl == 0xff);
     assert(dev.readPlatformFanRPM(2, rpm, &ctrl) == kIOReturnBadArgument);
 
-    // Read-only CPUPowerLimitDiagnostics populates parsed values + raw buffer and recovers from transient errors.
+    // Read-only CPUPowerLimitDiagnostics populates parsed values + raw buffer, caches per mode/wake,
+    // and retries cleanly after transient errors.
     dev.wmig = &dev.mockWMI;
+    dev.mockWMI.thermalMode = 0xFF;
+    dev.mockWMI.thermalReadable = true;
+    dev.mockWMI.diagQueries = 0;
+    dev.cpuLimitDiagValid = false;
+    dev.cpuLimitDiagHasTransientError = false;
     dev.mockWMI.diagTransientError = true;
     dev.updatePowerStatus();
+    assert(dev.mockWMI.diagQueries == 4);
+    assert(dev.cpuLimitDiagHasTransientError);
     auto *diagMap = OSDynamicCast(OSDictionary, dev.properties["CPUPowerLimitDiagnostics"]);
     assert(diagMap != nullptr);
     auto *tempErr = OSDynamicCast(OSDictionary, diagMap->getObject("CPUTempLimit"));
@@ -1806,6 +1819,8 @@ int main() {
 
     dev.mockWMI.diagTransientError = false;
     dev.updatePowerStatus();
+    assert(dev.mockWMI.diagQueries == 8);
+    assert(!dev.cpuLimitDiagHasTransientError);
     diagMap = OSDynamicCast(OSDictionary, dev.properties["CPUPowerLimitDiagnostics"]);
     auto *tempOk = OSDynamicCast(OSDictionary, diagMap->getObject("CPUTempLimit"));
     assert(tempOk != nullptr);
@@ -1818,6 +1833,20 @@ int main() {
     assert(OSDynamicCast(OSNumber, tempOk->getObject("Min"))->value == 85);
     assert(OSDynamicCast(OSNumber, tempOk->getObject("Max"))->value == 100);
     assert(OSDynamicCast(OSNumber, tempOk->getObject("Step"))->value == 1);
+
+    // Same thermal mode reuses cached diagnostics (zero additional WMI calls).
+    dev.updatePowerStatus();
+    assert(dev.mockWMI.diagQueries == 8);
+
+    // Thermal mode change (e.g. external Fn+Q) refreshes diagnostics.
+    dev.mockWMI.thermalMode = 2;
+    dev.updatePowerStatus();
+    assert(dev.mockWMI.diagQueries == 12);
+
+    // Wake invalidation refreshes diagnostics.
+    dev.cpuLimitDiagValid = false;
+    dev.updatePowerStatus();
+    assert(dev.mockWMI.diagQueries == 16);
 
     dev.safeMode = true;
     assert(dev.readPlatformFanRPM(0, rpm, &ctrl) == kIOReturnUnsupported);
