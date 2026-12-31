@@ -276,7 +276,7 @@
 "Cannot allocate driver discovery request" = "Cannot allocate driver discovery request";
 "Cannot open the hardware driver (0x%08x). Check permissions and the driver log." = "Cannot open the hardware driver (0x%08x). Check permissions and the driver log.";
 "Caps Lock" = "Caps lock";
-"Change CPU limits?" = "Change CPU limits?";
+"Set CPU limit “%@” to %@?" = "Set CPU limit “%@” to %@?";
 "Charge Start" = "Charge start";
 "Charge Stop" = "Charge stop";
 "Charging" = "Charging";
@@ -578,7 +578,7 @@
 "ThinkPad ACPI" = "ThinkPad ACPI";
 "ThinkPad fan access failed (0x%08x). Retry the driver connection." = "ThinkPad fan access failed (0x%08x). Retry the driver connection.";
 "This driver provider has no compatible control protocol." = "This driver provider has no compatible control protocol.";
-"The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter." = "The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter.";
+"The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter. They change speed gradually, so a new level can take about 20 seconds to settle." = "The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter. They change speed gradually, so a new level can take about 20 seconds to settle.";
 "Toggle failed" = "Toggle failed";
 "TouchPad Off" = "TouchPad off";
 "TouchPad On" = "TouchPad on";
@@ -787,7 +787,7 @@
 
 "Fan authorization failed (0x%08x). Reconnect the driver and retry authorization." = "Fan authorization failed (0x%08x). Reconnect the driver and retry authorization.";
 
-"The fan authorization helper is missing or invalid. Reinstall the app." = "The fan authorization helper is missing or invalid. Reinstall the app.";
+"The app cannot read its fan authorization helper. Quit and reopen the app. If this keeps happening, reinstall it." = "The app cannot read its fan authorization helper. Quit and reopen the app. If this keeps happening, reinstall it.";
 
 "Fan authorization requires a valid app signature. Reinstall a signed app build." = "Fan authorization requires a valid app signature. Reinstall a signed app build.";
 

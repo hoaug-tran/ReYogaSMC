@@ -261,16 +261,7 @@
                 }
 
                 jobs.append { done in
-                    let alert = NSAlert()
-                    alert.alertStyle = .warning
-                    alert.messageText = localizedMessage("Override automatic cooling?")
-                    alert
-                        .informativeText =
-                        localizedMessage(
-                            "Manual fan levels and custom curves can reduce cooling and cause overheating or shutdown. Keep temperature monitoring active. Auto returns control to firmware; failed recovery is reported and blocks further curve writes."
-                        )
-                    alert.addButton(withTitle: localizedMessage("Continue"))
-                    alert.addButton(withTitle: localizedMessage("Cancel"))
+                    let alert = ControlRiskConfirmation.manualFanAlert()
                     alert.window.appearance = appearance
                     alert.layout()
                     alert.window.orderFront(nil)
@@ -298,16 +289,7 @@
                 }
 
                 jobs.append { done in
-                    let alert = NSAlert()
-                    alert.alertStyle = .warning
-                    alert.messageText = localizedMessage("Change CPU limits?")
-                    alert
-                        .informativeText =
-                        localizedMessage(
-                            "Higher limits can increase heat, fan noise and battery drain, and some laptops cut power without warning when the combined CPU and GPU power is too high. If the laptop shuts down, keep the firmware defaults. Lower limits can reduce performance. Only firmware-supported values are accepted. Reset restores the values saved before your edits in this power profile."
-                        )
-                    alert.addButton(withTitle: localizedMessage("Continue"))
-                    alert.addButton(withTitle: localizedMessage("Cancel"))
+                    let alert = ControlRiskConfirmation.cpuLimitAlert(loc(.powerSustained), value: "40 W")
                     alert.window.appearance = appearance
                     alert.layout()
                     alert.window.orderFront(nil)

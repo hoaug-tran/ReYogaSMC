@@ -258,7 +258,7 @@
 "Cannot allocate driver discovery request" = "无法分配驱动发现请求";
 "Cannot open the hardware driver (0x%08x). Check permissions and the driver log." = "无法打开硬件驱动（0x%08x）。请检查权限和驱动日志。";
 "Caps Lock" = "大写锁定";
-"Change CPU limits?" = "更改 CPU 限制？";
+"Set CPU limit “%@” to %@?" = "将 CPU 限制“%@”设为 %@？";
 "Charge Start" = "开始充电";
 "Charge Stop" = "停止充电";
 "Charging" = "正在充电";
@@ -560,7 +560,7 @@
 "ThinkPad ACPI" = "ThinkPad ACPI";
 "ThinkPad fan access failed (0x%08x). Retry the driver connection." = "ThinkPad 风扇访问失败（0x%08x）。请重新连接驱动。";
 "This driver provider has no compatible control protocol." = "此驱动提供方没有兼容的控制协议。";
-"The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter." = "风扇转速不会低于此档位。笔记本温度升高时，固件仍会提高转速。";
+"The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter. They change speed gradually, so a new level can take about 20 seconds to settle." = "风扇转速不会低于此档位。笔记本温度升高时，固件仍会提高转速。风扇会逐渐变速，新档位可能需要约 20 秒才能稳定。";
 "Toggle failed" = "切换失败";
 "TouchPad Off" = "触控板关闭";
 "TouchPad On" = "触控板开启";
@@ -733,7 +733,7 @@
 "Authorizing fan control…" = "正在授权风扇控制…";
 "Authorize Fan Control…" = "授权风扇控制…";
 "Fan authorization failed (0x%08x). Reconnect the driver and retry authorization." = "风扇授权失败（0x%08x）。请重新连接驱动并重试授权。";
-"The fan authorization helper is missing or invalid. Reinstall the app." = "风扇授权辅助程序缺失或无效。请重新安装应用。";
+"The app cannot read its fan authorization helper. Quit and reopen the app. If this keeps happening, reinstall it." = "应用无法读取风扇授权辅助程序。请退出并重新打开应用。如果问题仍然存在，请重新安装。";
 "Fan authorization requires a valid app signature. Reinstall a signed app build." = "风扇授权需要有效的应用签名。请重新安装已签名的应用构建。";
 "Could not request administrator authorization." = "无法请求管理员授权。";
 "Fan authorization was cancelled. Fan controls remain unavailable." = "风扇授权已取消，风扇控制仍不可用。";

@@ -78,7 +78,7 @@ enum FanAuthorization {
         let descriptor = open(helper.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
 
         guard descriptor >= 0 else {
-            throw SupportError.message("The fan authorization helper is missing or invalid. Reinstall the app.")
+            throw SupportError.message("The app cannot read its fan authorization helper. Quit and reopen the app. If this keeps happening, reinstall it.")
         }
 
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
@@ -89,7 +89,7 @@ enum FanAuthorization {
               attributes.st_size > 0, attributes.st_size <= 16 * 1024 * 1024,
               let helperData = try handle.read(upToCount: 16 * 1024 * 1024 + 1),
               helperData.count == Int(attributes.st_size) else {
-            throw SupportError.message("The fan authorization helper is missing or invalid. Reinstall the app.")
+            throw SupportError.message("The app cannot read its fan authorization helper. Quit and reopen the app. If this keeps happening, reinstall it.")
         }
 
         let digest = SHA256.hash(data: helperData).map { String(format: "%02x", $0) }.joined()

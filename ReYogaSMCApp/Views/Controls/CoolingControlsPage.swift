@@ -584,7 +584,7 @@ private struct ThinkPadFanControl: View {
                         ContextHelp(
                             title: "Minimum Speed",
                             message: manager.fanTableHelp(
-                                "The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter.",
+                                "The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter. They change speed gradually, so a new level can take about 20 seconds to settle.",
                                 control: "FanMinimumLevel"
                             )
                         )
@@ -592,8 +592,9 @@ private struct ThinkPadFanControl: View {
 
                     Spacer()
                     ApplyButton {
-                        if ControlRiskConfirmation.manualFan() {
-                            manager.setFanLevel(fan, level: Int(level))
+                        let level = Int(level)
+                        ControlRiskConfirmation.ask(ControlRiskConfirmation.manualFanAlert()) {
+                            manager.setFanLevel(fan, level: level)
                         }
                     }.disabled(levelLocked)
                 }
@@ -761,8 +762,13 @@ private struct ThinkPadFanControl: View {
 
                         if !editsOtherProfile {
                             ApplyButton {
-                                if !ReYogaConstants.isRendering && ControlRiskConfirmation.manualFan() {
-                                    manager.startThinkFanCurve(fan, points: curveDraft)
+                                guard !ReYogaConstants.isRendering else {
+                                    return
+                                }
+
+                                let points = curveDraft
+                                ControlRiskConfirmation.ask(ControlRiskConfirmation.manualFanAlert()) {
+                                    manager.startThinkFanCurve(fan, points: points)
                                 }
                             }
                             .disabled(
@@ -1031,7 +1037,8 @@ private struct FanTargetRow: View {
                 .accessibilityLabel(label ?? loc(.coolingSectionManualFan))
             Text(localizedMessage("%@ RPM", String(rpm))).font(.system(size: 12, design: .monospaced))
             ApplyButton {
-                if ControlRiskConfirmation.manualFan() {
+                let rpm = rpm
+                ControlRiskConfirmation.ask(ControlRiskConfirmation.manualFanAlert()) {
                     manager.setFanTarget(rpm: rpm, fans: target.fans)
                 }
             }
@@ -1250,15 +1257,16 @@ private struct CPUPowerControls: View {
                         range: manager.powerRanges[limit.rawValue] ?? [:],
                         available: manager.featureStatus[limit.rawValue]?.available == true,
                         busy: manager.applyingControl == limit.rawValue
-                    ) {
+                    ) { value in
                         // The profile can change while the question is open.
                         let profile = manager.powerProfile
-
-                        guard ControlRiskConfirmation.cpuLimits() else {
-                            return
+                        let alert = ControlRiskConfirmation.cpuLimitAlert(
+                            loc(limit.titleKey),
+                            value: "\(value) \(limit.unit)"
+                        )
+                        ControlRiskConfirmation.ask(alert) {
+                            manager.setPowerLimit(limit.rawValue, value: value, profile: profile)
                         }
-
-                        manager.setPowerLimit(limit.rawValue, value: $0, profile: profile)
                     }
                 }
 

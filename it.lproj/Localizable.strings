@@ -276,7 +276,7 @@
 "Cannot allocate driver discovery request" = "Impossibile allocare la richiesta di rilevamento driver";
 "Cannot open the hardware driver (0x%08x). Check permissions and the driver log." = "Impossibile aprire il driver hardware (0x%08x). Controlla i permessi e il registro del driver.";
 "Caps Lock" = "Blocco maiuscole";
-"Change CPU limits?" = "Modificare i limiti della CPU?";
+"Set CPU limit “%@” to %@?" = "Impostare il limite CPU “%@” su %@?";
 "Charge Start" = "Avvio ricarica";
 "Charge Stop" = "Arresto ricarica";
 "Charging" = "In carica";
@@ -578,7 +578,7 @@
 "ThinkPad ACPI" = "ThinkPad ACPI";
 "ThinkPad fan access failed (0x%08x). Retry the driver connection." = "Accesso alle ventole ThinkPad non riuscito (0x%08x). Riprova la connessione al driver.";
 "This driver provider has no compatible control protocol." = "Questo provider driver non dispone di un protocollo di controllo compatibile.";
-"The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter." = "Le ventole non girano mai più lentamente di questo livello. Il firmware continua ad accelerarle quando il portatile si scalda.";
+"The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter. They change speed gradually, so a new level can take about 20 seconds to settle." = "Le ventole non girano mai più lentamente di questo livello. Il firmware continua ad accelerarle quando il portatile si scalda. La velocità cambia gradualmente: un nuovo livello può richiedere circa 20 secondi per stabilizzarsi.";
 "Toggle failed" = "Commutazione non riuscita";
 "TouchPad Off" = "Trackpad disattivato";
 "TouchPad On" = "Trackpad attivato";
@@ -783,7 +783,7 @@
 
 "Fan authorization failed (0x%08x). Reconnect the driver and retry authorization." = "Autorizzazione ventole non riuscita (0x%08x). Ricollega il driver e riprova l'autorizzazione.";
 
-"The fan authorization helper is missing or invalid. Reinstall the app." = "L'helper di autorizzazione ventole è mancante o non valido. Reinstalla l'app.";
+"The app cannot read its fan authorization helper. Quit and reopen the app. If this keeps happening, reinstall it." = "L'app non riesce a leggere l'helper di autorizzazione ventole. Esci e riapri l'app. Se il problema persiste, reinstallala.";
 
 "Fan authorization requires a valid app signature. Reinstall a signed app build." = "L'autorizzazione ventole richiede una firma app valida. Reinstalla una build firmata dell'app.";
 

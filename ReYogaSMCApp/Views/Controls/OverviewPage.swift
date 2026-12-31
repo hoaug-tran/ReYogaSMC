@@ -288,11 +288,18 @@ private struct AIEngineBranch: View {
             }
             Spacer(minLength: 8)
             Toggle(loc(.profileAIEngine), isOn: Binding(get: { manager.displayedState("AIEngine", manager.isAIEngineOn) }, set: { enabled in
-                guard !enabled || ReYogaConstants.isRendering || ControlRiskConfirmation.aiEngine() else {
+                guard enabled, !ReYogaConstants.isRendering else {
+                    manager.toggleAIEngine()
+
                     return
                 }
 
-                manager.toggleAIEngine()
+                ControlRiskConfirmation.ask(ControlRiskConfirmation.aiEngineAlert()) {
+                    // The state or profile can change while the question is open.
+                    if !manager.isAIEngineOn, manager.featureStatus["AIEngine"]?.available == true {
+                        manager.toggleAIEngine()
+                    }
+                }
             }))
             .labelsHidden().toggleStyle(SwitchToggleStyle()).accentColor(tint)
             .disabled(!available)

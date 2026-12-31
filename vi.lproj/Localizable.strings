@@ -278,7 +278,7 @@
 "Cannot allocate driver discovery request" = "Không thể tạo yêu cầu tìm driver";
 "Cannot open the hardware driver (0x%08x). Check permissions and the driver log." = "Không mở được driver phần cứng (0x%08x). Kiểm tra quyền truy cập và nhật ký driver.";
 "Caps Lock" = "Caps Lock";
-"Change CPU limits?" = "Đổi giới hạn CPU?";
+"Set CPU limit “%@” to %@?" = "Đặt giới hạn CPU “%@” thành %@?";
 "Charge Start" = "Bắt đầu sạc";
 "Charge Stop" = "Dừng sạc";
 "Charging" = "Đang sạc";
@@ -580,7 +580,7 @@
 "ThinkPad ACPI" = "ACPI ThinkPad";
 "ThinkPad fan access failed (0x%08x). Retry the driver connection." = "Truy cập quạt ThinkPad thất bại (0x%08x). Thử kết nối lại driver.";
 "This driver provider has no compatible control protocol." = "Driver này không có giao thức điều khiển tương thích.";
-"The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter." = "Quạt không quay chậm hơn mức này. Firmware vẫn tăng tốc quạt khi máy nóng hơn.";
+"The fans never run slower than this level. Firmware still speeds them up as the laptop gets hotter. They change speed gradually, so a new level can take about 20 seconds to settle." = "Quạt không quay chậm hơn mức này. Firmware vẫn tăng tốc quạt khi máy nóng hơn. Quạt đổi tốc độ từ từ nên mức mới có thể mất khoảng 20 giây để ổn định.";
 "Toggle failed" = "Bật/tắt thất bại";
 "TouchPad Off" = "Tắt touchpad";
 "TouchPad On" = "Bật touchpad";
@@ -789,7 +789,7 @@
 
 "Fan authorization failed (0x%08x). Reconnect the driver and retry authorization." = "Cấp quyền quạt thất bại (0x%08x). Kết nối lại driver rồi thử cấp quyền lại.";
 
-"The fan authorization helper is missing or invalid. Reinstall the app." = "Trình trợ giúp cấp quyền quạt bị thiếu hoặc không hợp lệ. Cài lại ứng dụng.";
+"The app cannot read its fan authorization helper. Quit and reopen the app. If this keeps happening, reinstall it." = "Ứng dụng không đọc được trình trợ giúp cấp quyền quạt. Thoát rồi mở lại ứng dụng. Nếu vẫn lỗi, hãy cài lại.";
 
 "Fan authorization requires a valid app signature. Reinstall a signed app build." = "Cấp quyền quạt yêu cầu chữ ký ứng dụng hợp lệ. Cài lại bản ứng dụng đã ký.";
 
