@@ -1,5 +1,18 @@
 # Releases
 
+## 2.2.4-beta.2
+
+### Changed
+
+- Name the limit and the new value in the question shown before a CPU limit changes.
+- Attach the fan, CPU limit and AI Engine questions to the window, so they no longer hold up the rest of the app.
+- Say in the Minimum Speed help that the fans can take about 20 seconds to settle at a new level.
+- Suggest reopening the app when it cannot read its fan authorization helper. A reinstall is rarely needed.
+
+### Fixed
+
+- Fix AI Engine turning off instead of on when its state changes while the question is open.
+
 ## 2.2.4-beta.1
 
 > [!IMPORTANT]
