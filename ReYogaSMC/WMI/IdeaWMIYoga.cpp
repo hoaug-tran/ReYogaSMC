@@ -54,31 +54,39 @@ bool IdeaWMIYoga::updateYogaMode() {
     DebugLog("YogaMode: %d", value);
     bool sync = updateTopCase();
 
-    if (YogaMode == value && sync)
+    const bool changed = YogaMode != value || !sync;
+    // Only a valid posture publishes a name; a failed or unknown read replaced it with something else.
+    auto published = getProperty("YogaMode");
+    const bool recovering = published && !OSDynamicCast(OSString, published);
+
+    if (!changed && !recovering)
         return true;
 
+    // The failed read may have been the one at wake, which left the top case on.
+    const bool disable = YogaMode == kYogaMode_laptop || !sync || (recovering && topCaseEnabledForSleep);
     bool clamshellMode = false;
 
     switch (value) {
     case kYogaMode_laptop:
-        setTopCase(true);
+        if (changed)
+            setTopCase(true);
         setProperty("YogaMode", "Laptop");
         break;
 
     case kYogaMode_tablet:
-        if (YogaMode == kYogaMode_laptop || !sync)
+        if (disable)
             setTopCase(clamshellMode);
         setProperty("YogaMode", "Tablet");
         break;
 
     case kYogaMode_stand:
-        if (YogaMode == kYogaMode_laptop || !sync)
+        if (disable)
             setTopCase(clamshellMode);
         setProperty("YogaMode", "Stand");
         break;
 
     case kYogaMode_tent:
-        if (YogaMode == kYogaMode_laptop || !sync)
+        if (disable)
             setTopCase(clamshellMode);
         setProperty("YogaMode", "Tent");
         break;
@@ -91,7 +99,12 @@ bool IdeaWMIYoga::updateYogaMode() {
     }
 
     YogaMode = value;
-    dispatchMessage(kSMC_YogaEvent, &YogaMode);
+
+    if (recovering)
+        topCaseEnabledForSleep = false;
+
+    if (changed)
+        dispatchMessage(kSMC_YogaEvent, &YogaMode);
 
     return true;
 }
@@ -139,9 +152,12 @@ void IdeaWMIYoga::setPowerStateGated(unsigned long powerStateOrdinal) {
         }
     } else {
         // An unchanged tablet-like posture reads as in sync after sleep enabled the top case, so
-        // updateYogaMode leaves it on. Only a posture read now turns it off again; after a failed read
-        // the keyboard stays on.
-        if (updateYogaMode() && topCaseEnabledForSleep && YogaMode != kYogaMode_laptop)
+        // updateYogaMode leaves it on. Only a posture read turns it off again; after a failed read the
+        // keyboard stays on until the next valid posture.
+        if (!updateYogaMode())
+            return;
+
+        if (topCaseEnabledForSleep && YogaMode != kYogaMode_laptop)
             setTopCase(false);
         topCaseEnabledForSleep = false;
     }

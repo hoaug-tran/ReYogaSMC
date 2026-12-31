@@ -83,20 +83,20 @@ IOReturn IdeaWMISuperRes::setProperties(OSObject *props) {
 
             if (self->stopping || self->isInactive() || !self->YWMI)
                 return kIOReturnNotAttached;
-            self->setPropertiesGated(static_cast<OSObject *>(properties));
 
-            return kIOReturnSuccess;
+            return self->setPropertiesGated(static_cast<OSObject *>(properties));
         },
         props);
 }
 
-void IdeaWMISuperRes::setPropertiesGated(OSObject *props) {
+IOReturn IdeaWMISuperRes::setPropertiesGated(OSObject *props) {
     OSDictionary *dict = OSDynamicCast(OSDictionary, props);
 
     if (!dict)
-        return;
+        return kIOReturnBadArgument;
 
     OSCollectionIterator *i = OSCollectionIterator::withCollection(dict);
+    IOReturn status = i ? kIOReturnSuccess : kIOReturnNoMemory;
 
     if (i) {
         while (OSString *key = OSDynamicCast(OSString, i->getNextObject())) {
@@ -105,6 +105,7 @@ void IdeaWMISuperRes::setPropertiesGated(OSObject *props) {
 
                 if (value == nullptr) {
                     AlwaysLog(valueInvalid, "ECMonitor");
+                    status = kIOReturnBadArgument;
                     continue;
                 }
 
@@ -114,8 +115,11 @@ void IdeaWMISuperRes::setPropertiesGated(OSObject *props) {
 
                 in = OSNumber::withNumber(0ULL, 32);
 
-                if (in == nullptr)
+                if (in == nullptr) {
+                    status = kIOReturnNoMemory;
                     continue;
+                }
+
                 ret = YWMI->evaluateInteger(SUPER_RES_DATA_WMI_METHOD, 0,
                                             value->getValue() ? SUPER_RES_DATA_WMI_START : SUPER_RES_DATA_WMI_STOP,
                                             &result, in, true);
@@ -124,6 +128,7 @@ void IdeaWMISuperRes::setPropertiesGated(OSObject *props) {
                 if (ret != kIOReturnSuccess || result != 1) {
                     AlwaysLog(toggleError, "ECMonitor", ret ?: result);
                     removeProperty("ECMonitor started");
+                    status = ret != kIOReturnSuccess ? ret : kIOReturnIOError;
                 } else {
                     setProperty("ECMonitor started", value);
                     DebugLog(toggleSuccess, "ECMonitor",
@@ -138,5 +143,5 @@ void IdeaWMISuperRes::setPropertiesGated(OSObject *props) {
         i->release();
     }
 
-    return;
+    return status;
 }
