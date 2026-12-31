@@ -89,6 +89,12 @@ struct LaptopIdentity {
         }
 
         let candidates = pciIDs.compactMap { catalog.pciSubsystems[$0] }
+
+        func sharedNames(_ candidates: [[String]]) -> Set<String> {
+            candidates.dropFirst().reduce(Set(candidates.first ?? [])) { $0.intersection($1) }
+                .filter { !contradictsCPU($0) }
+        }
+
         let machineNames = Set(namesByType.values)
 
         if let name = machineNames.first {
@@ -115,9 +121,16 @@ struct LaptopIdentity {
             return unresolved
         }
 
-        if pciNames.isEmpty, let first = candidates.first {
-            pciNames = candidates.dropFirst().reduce(Set(first)) { $0.intersection($1) }
-                .filter { !contradictsCPU($0) }
+        if pciNames.isEmpty {
+            pciNames = sharedNames(candidates)
+        } else {
+            // A profile can cover several models, so the catalog names the one its mainboard ID belongs to.
+            let profileIDs = pciProfiles.flatMap { ($0["pci_subsystem_ids"] as? [String]) ?? [] }.map { $0.lowercased() }
+            let exact = sharedNames(pciIDs.intersection(profileIDs).compactMap { catalog.pciSubsystems[$0] })
+
+            if exact.count == 1 {
+                pciNames = exact
+            }
         }
 
         if pciNames.count == 1, let name = pciNames.first {

@@ -35,12 +35,14 @@ import Dispatch
 let kIOReturnSuccess: Int32 = 0
 var writes=0
 func IORegistryEntrySetCFProperty(_ service: Int, _ key: CFString, _ value: NSDictionary) -> Int32 { writes += 1; return 0 }
+var registry: [String: Any]?
+func getProperties(_ service: Int) -> NSDictionary? { registry as NSDictionary? }
 final class ReYogaDiagnostics { static let shared=ReYogaDiagnostics();func record(_ event:String,_ value:[String:Any]){} }
 enum StopReason {case appShutdown,monitoringStopped}
 final class Fan {var paused=false;func setPollingPaused(_ value:Bool){paused=value};func stopCurve(reason:StopReason){} }
 final class Hotkeys {func stop(){};func prepareForSleep(){} }
 final class Lighting {func beginShutdown(){};func shutdownOnHardwareQueue(){};func prepareForSleep(){} }
-final class LimitGuard {var disarms=0;func disarm(){disarms += 1} }
+final class LimitGuard {var retires=0;func retire(){retires += 1} }
 final class Analysis {func connectionChanged(){} }
 struct Feature {let available:Bool}
 struct LiveBatterySnapshot:Equatable {let summary="battery";static func read()->LiveBatterySnapshot?{LiveBatterySnapshot()} }
@@ -95,12 +97,12 @@ sleeping.hardwareQueue.sync {}
 drainMain()
 precondition(sleeping.smcTemperatures.reads == 2 && sleeping.cpuTemp == -1 && sleeping.liveBattery == nil)
 precondition(sleeping.fanHelper?.paused == true && sleeping.fanHelper2?.paused == true)
-precondition(sleeping.cpuLimitGuard?.disarms == 1,"Sleep left the power loss marker")
+precondition(sleeping.cpuLimitGuard?.retires == 0,"Sleep removed the power loss marker before the limits were back")
 precondition(!sleeping.refreshInFlight && sleeping.deferredRestoreControls.isEmpty && sleeping.pendingControlTargets.isEmpty)
 let manager=HardwareManager()
 manager.queueRead()
 manager.shutdown()
-precondition(manager.cpuLimitGuard?.disarms == 1,"A normal quit left the power loss marker")
+precondition(manager.cpuLimitGuard?.retires == 0,"A session without a driver removed the marker of an earlier one")
 let reads=manager.smcTemperatures.reads
 drainMain()
 precondition(manager.cpuTemp == -1 && manager.liveBattery == nil,"Late completion published after shutdown")
@@ -109,6 +111,15 @@ precondition(manager.smcTemperatures.reads == reads && manager.smcTemperatures.r
 manager.shutdown();precondition(manager.smcTemperatures.closes == 1)
 precondition(manager.queuedControls.isEmpty && manager.restoringControls.isEmpty && manager.deferredRestoreControls.isEmpty && manager.pendingFanChecks.isEmpty && manager.pendingControlTargets.isEmpty)
 precondition(writes == 0)
+let connected=HardwareManager()
+connected.service=1;registry=["CPUPowerModified":false]
+connected.shutdown();drainMain()
+precondition(writes == 0 && connected.cpuLimitGuard?.retires == 1,"A normal quit left the power loss marker")
+// A limit that finished just before quitting is known to the driver only, and here the reset does not take.
+let modified=HardwareManager()
+modified.service=1;modified.featureStatus["CPUPowerReset"]=Feature(available:true);registry=["CPUPowerModified":true]
+modified.shutdown();drainMain()
+precondition(writes == 1 && modified.cpuLimitGuard?.retires == 0,"Limits that stayed active lost their marker")
 print("PASS production manager terminal shutdown")
 '''.replace('// METHODS', methods).replace('import Dispatch', 'import Dispatch\nimport CoreFoundation')
         # Swift Foundation on Linux does not bridge String to CFString as Darwin does.

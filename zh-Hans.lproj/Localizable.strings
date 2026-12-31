@@ -220,7 +220,7 @@
 "AppleSMC service is missing" = "缺少 AppleSMC 服务";
 "AppleSMC service is unavailable" = "AppleSMC 服务不可用";
 "Applied colors and effects return when this app opens. Breathing and Spectrum run while it is open." = "重新打开应用时会恢复已应用的颜色和效果。呼吸与光谱效果仅在应用运行时生效。";
-"Applied speed: %d RPM" = "已应用的转速：%d RPM";
+"Applied speed: %@" = "已应用的转速：%@";
 "Applied speed: -" = "已应用的转速：-";
 "Approve ReYogaSMC in System Settings > Login Items." = "请在系统设置 > 登录项中批准 ReYogaSMC。";
 "Automatic fan restoration failed; inspect firmware and restart" = "恢复自动风扇模式失败，请检查固件并重启";
@@ -1253,7 +1253,7 @@
 "Clear result" = "清除结果";
 "Vault: %@" = "Vault：%@";
 "Entry disabled" = "条目已停用";
-"Same version as this app" = "与本应用版本相同";
+"Same base version as this app" = "与本应用的基础版本相同";
 "This app is %@" = "本应用为 %@";
 "Version %@" = "版本 %@";
 "Darwin %@ or later" = "Darwin %@ 及以上";
@@ -1319,3 +1319,13 @@
 "GitHub is limiting requests from this network. Try again after %@." = "GitHub 正在限制来自此网络的请求。请在 %@ 之后重试。";
 "Not enough free space on %@: %@ needed, %@ available. No files were changed." = "%@ 上的可用空间不足：需要 %@，可用 %@。未更改任何文件。";
 "The free space of a volume could not be read." = "无法读取卷的可用空间。";
+"%@: requested %@ RPM, but there is no speed reading to check it." = "%@：请求 %@ RPM，但没有转速读数可供核对。";
+"The power profile changed, so this limit was not applied." = "电源模式已更改，因此未应用此限制。";
+"Fan ramp needs the EC fan table backend" = "风扇加速度需要 EC 风扇表";
+"Backlight idle timer unavailable" = "背光空闲计时器不可用";
+"DSDT unavailable: the driver returned an invalid table" = "DSDT 不可用：驱动返回了无效的表";
+"Replace existing files?" = "要替换现有文件吗？";
+"The export also writes these files in the same folder: %@. Continue replaces them." = "导出还会在同一文件夹中写入这些文件：%@。继续将替换它们。";
+"A fan level or curve controls the fans; return them to Auto first" = "风扇正由档位或曲线控制；请先恢复自动";
+"The vendor command completed, but the firmware full-speed flag could not be read back." = "厂商命令已完成，但无法回读固件的全速标志。";
+"The current limit is outside the firmware range or step, so it could not be restored after an edit" = "当前限制超出固件的范围或步进，修改后将无法恢复";

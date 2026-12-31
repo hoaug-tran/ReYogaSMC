@@ -899,6 +899,68 @@ var older = speeds.saved()
 older.record("Fan1TargetRPM", value: SavedControlValue(value: 4000, boolean: false, powerProfile: speeds.powerProfile))
 speeds.store(older)
 check(restoredTargets() == 0, "A target an older release never restored came back")
+
+// Auto chosen while a target is still being sent wins over it, now and at the next start.
+speeds.fanHelper = minimumFan
+speeds.setFanTarget(rpm: 3300)
+speeds.setFansAutomatic(minimumFan)
+speeds.drain()
+check(Fixture.requests.last?["Property"] as? String == "FanControlMode", "Auto did not follow a pending target")
+check(
+    !speeds.saved().values.keys.contains { $0.contains("TargetRPM") } && speeds.pendingFanChecks.isEmpty &&
+        speeds.pendingControlTargets.isEmpty,
+    "A target replaced by Auto was kept"
+)
+
+// The target drives both fans, so a level or curve on either of them ends first.
+let secondFan = ThinkFanHelper(connection: 1, isMainFan: false)
+secondFan.update()
+minimumFan.setManualLevel(4)
+secondFan.setManualLevel(5)
+speeds.fanHelper2 = secondFan
+speeds.thinkFanCurveSupported = true
+speeds.setFanTarget(rpm: 3300)
+speeds.drain()
+check(minimumFan.isAutomatic && secondFan.isAutomatic, "A fan kept its level under a speed for both fans")
+
+// A level saved while fan control was authorized must not come back over a target set without it.
+let levelKey = SavedHardwareSettings.fanModeKey(speeds.preferenceIdentity, "FanLevel")
+Fixture.defaults.set(5, forKey: levelKey)
+speeds.setFanTarget(rpm: 3200)
+speeds.drain()
+check(Fixture.defaults.object(forKey: levelKey) != nil, "A target dropped the mode the fan panel owns")
+speeds.fanHelper = nil
+speeds.fanHelper2 = nil
+speeds.setFanTarget(rpm: 3300)
+speeds.drain()
+check(Fixture.defaults.object(forKey: levelKey) == nil, "A saved level survived the target that replaced it")
+
+// The check of a target needs a current reading, and ends when something else replaced the target.
+func missedTargets(_ target: Int, _ snapshot: [String: Any]) -> [Int?] {
+    speeds.feedbackEvents.removeAll()
+    speeds.pendingFanChecks = [0: (target, Date.distantPast)]
+    speeds.receive(snapshot)
+
+    return speeds.feedbackEvents.compactMap { event -> Int?? in
+        if case .fanTargetNotReached(_, _, let actual) = event {
+            return .some(actual)
+        }
+
+        return nil
+    }
+}
+
+var measured = Fixture.snapshot
+measured["Fan1TargetRPM"] = 3300
+measured["Fan1RPM"] = 1200
+check(missedTargets(3300, measured) == [1200], "A missed target was not reported")
+measured["SensorSampleSequence"] = 1
+measured["SensorSampleTimeMS"] = 0
+check(missedTargets(3300, measured) == [nil], "An old reading was reported as the current speed")
+measured["Fan1TargetRPM"] = 0
+check(missedTargets(3300, measured).isEmpty && speeds.pendingFanChecks.isEmpty, "A replaced target was still checked")
+speeds.receive(Fixture.snapshot)
+speeds.drain()
 Fixture.defaults.removeObject(forKey: "SaveFanLevel")
 
 // Reset clears only confirmed CPU edits; firmware rejection preserves recovery information.
@@ -997,7 +1059,18 @@ for limit in extendedLimits {
         customLimits.saved().cpuLimits?[0xFF]?[limit.key] == limit.target,
         "\(limit.key) lost its power profile"
     )
+    check(Fixture.requests.last?["PowerProfile"] as? Int == 0xFF, "\(limit.key) was sent without its power profile")
 }
+
+// A value confirmed in one profile is neither written nor saved in another.
+let sentLimits = Fixture.requests.count
+customLimits.setPowerLimit("CPUPeakPower", value: 70, profile: PowerProfileID.balanced)
+customLimits.drain()
+check(
+    Fixture.requests.count == sentLimits && customLimits.saved().cpuLimits?[PowerProfileID.balanced] == nil &&
+        customLimits.savedLimits()["CPUPeakPower"] == 80 && customLimits.pendingControlTargets.isEmpty,
+    "A limit confirmed in another profile was applied"
+)
 
 let restartedLimits = HardwareManager()
 Fixture.requests.removeAll()
@@ -1091,6 +1164,13 @@ onBattery.controlsRestoreAttempted = false
 onBattery.liveBattery = .init(externalPower: false)
 settle(onBattery)
 check(limitWrites().isEmpty, "Kept limits were applied on battery")
+
+// So does a weaker adapter, which firmware reports apart from the external power macOS sees.
+let onWeakAdapter = HardwareManager()
+onWeakAdapter.controlsRestoreAttempted = false
+onWeakAdapter.liveBattery = .init(externalPower: true)
+settle(onWeakAdapter)
+check(limitWrites().isEmpty, "Kept limits were applied on a weaker adapter")
 Fixture.snapshot["ACAdapterFullPower"] = nil
 
 // A normal quit removes the marker, so the next boot applies the limits.
@@ -1110,6 +1190,15 @@ firmwareRestart()
 Fixture.bootSession = "boot-4"
 let afterCut = launch()
 check(limitWrites().isEmpty && !afterCut.keepsCPULimits && afterCut.cpuLimitsStopped, "Limits returned after a cut")
+
+// Another cut before the stopped setting reached the disk leaves the old settings; the marker still stops them.
+var unsavedStop = afterCut.saved()
+unsavedStop.keepsCPULimits = true
+unsavedStop.cpuLimitsStopped = nil
+afterCut.store(unsavedStop)
+firmwareRestart()
+let secondCut = launch()
+check(limitWrites().isEmpty && secondCut.cpuLimitsStopped, "Limits returned when the stopped setting was lost")
 firmwareRestart()
 Fixture.bootSession = "boot-5"
 let laterBoot = launch()
@@ -1167,6 +1256,27 @@ pendingWrite.setPowerLimit("CPUPeakPower", value: 80)
 pendingWrite.setKeepsCPULimits(true)
 check(FileManager.default.fileExists(atPath: Fixture.limitMarker.path), "A limit being written was not marked")
 pendingWrite.drain()
+pendingWrite.resetPowerLimits()
+pendingWrite.drain()
+check(!FileManager.default.fileExists(atPath: Fixture.limitMarker.path), "Reset left the marker of limits it removed")
+
+// Turning Keep off drops automatic writes that have not been sent, and marks limits that stay active until quit.
+pendingWrite.setPowerLimit("CPUPeakPower", value: 80)
+pendingWrite.drain()
+Fixture.snapshot["CPUPowerModified"] = true
+pendingWrite.receive(Fixture.snapshot)
+pendingWrite.drain()
+pendingWrite.restoringControls = [
+    ("CPUTempLimit", SavedControlValue(value: 95, boolean: false, powerProfile: 0xFF)),
+    ("BacklightLevel", SavedControlValue(value: 1, boolean: false))
+]
+pendingWrite.setKeepsCPULimits(false)
+check(pendingWrite.restoringControls.map { $0.0 } == ["BacklightLevel"], "Keep off left a limit to be written")
+check(FileManager.default.fileExists(atPath: Fixture.limitMarker.path), "Active limits lost their marker")
+pendingWrite.restoringControls = []
+pendingWrite.setKeepsCPULimits(true)
+Fixture.snapshot["CPUPowerModified"] = false
+pendingWrite.receive(Fixture.snapshot)
 pendingWrite.resetPowerLimits()
 pendingWrite.drain()
 
@@ -1308,6 +1418,34 @@ check(
     isolated.saved().values.isEmpty && Fixture.requests.count == restoredCount,
     "Preferences crossed firmware identity"
 )
+
+// Firmware that only turns the keyboard light on and off says so; other drivers keep three levels.
+var onOffLight = Fixture.snapshot
+isolated.receive(onOffLight)
+check(isolated.keyboardBacklightMaxLevel == 2, "A driver without a highest level lost Low and High")
+onOffLight["KeyboardBacklightMaxLevel"] = 1
+isolated.receive(onOffLight)
+check(isolated.keyboardBacklightMaxLevel == 1, "An on and off light offered two levels")
+isolated.drain()
+
+// Nothing is sent for a battery that is still being selected: a refused change would send it to the other one.
+let twoBatteries = cases.first { $0["id"] as? String == "thinkpad-t480-beta3-quiet" }!["snapshot"] as! [String: Any]
+Fixture.reset(twoBatteries)
+let packs = HardwareManager()
+packs.receive(twoBatteries)
+packs.drain()
+packs.selectBattery(packs.batteryIndex == 1 ? 2 : 1)
+packs.toggleInhibitCharge()
+packs.toggleForceDischarge()
+packs.setChargeThreshold("ChargeStopThreshold", percent: 80)
+packs.drain()
+check(
+    Fixture.requests.compactMap { $0["Property"] as? String } == ["BatteryIndex"],
+    "A battery setting was sent while the battery changed"
+)
+packs.toggleInhibitCharge()
+packs.drain()
+check(Fixture.requests.last?["Property"] as? String == "InhibitCharge", "Battery settings stayed locked")
 
 // BacklightTimeout defers until keyboard wake support is observed, then restores unless overridden.
 var timeoutBase = baseline

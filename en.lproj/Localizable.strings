@@ -238,7 +238,7 @@
 "AppleSMC service is missing" = "AppleSMC service is missing";
 "AppleSMC service is unavailable" = "AppleSMC service is unavailable";
 "Applied colors and effects return when this app opens. Breathing and Spectrum run while it is open." = "Applied colors and effects return when this app opens. Breathing and Spectrum run while it is open.";
-"Applied speed: %d RPM" = "Applied speed: %d RPM";
+"Applied speed: %@" = "Applied speed: %@";
 "Applied speed: -" = "Applied speed: -";
 "Approve ReYogaSMC in System Settings > Login Items." = "Approve ReYogaSMC in System Settings > Login Items.";
 "Automatic fan restoration failed; inspect firmware and restart" = "Automatic fan restoration failed; inspect firmware and restart";
@@ -1314,7 +1314,7 @@
 "Clear result" = "Clear result";
 "Vault: %@" = "Vault: %@";
 "Entry disabled" = "Entry disabled";
-"Same version as this app" = "Same version as this app";
+"Same base version as this app" = "Same base version as this app";
 "This app is %@" = "This app is %@";
 "Version %@" = "Version %@";
 "Darwin %@ or later" = "Darwin %@ or later";
@@ -1380,3 +1380,13 @@
 "GitHub is limiting requests from this network. Try again after %@." = "GitHub is limiting requests from this network. Try again after %@.";
 "Not enough free space on %@: %@ needed, %@ available. No files were changed." = "Not enough free space on %@: %@ needed, %@ available. No files were changed.";
 "The free space of a volume could not be read." = "The free space of a volume could not be read.";
+"%@: requested %@ RPM, but there is no speed reading to check it." = "%@: requested %@ RPM, but there is no speed reading to check it.";
+"The power profile changed, so this limit was not applied." = "The power profile changed, so this limit was not applied.";
+"Fan ramp needs the EC fan table backend" = "Fan ramp needs the EC fan table backend";
+"Backlight idle timer unavailable" = "Backlight idle timer unavailable";
+"DSDT unavailable: the driver returned an invalid table" = "DSDT unavailable: the driver returned an invalid table";
+"Replace existing files?" = "Replace existing files?";
+"The export also writes these files in the same folder: %@. Continue replaces them." = "The export also writes these files in the same folder: %@. Continue replaces them.";
+"A fan level or curve controls the fans; return them to Auto first" = "A fan level or curve controls the fans; return them to Auto first";
+"The vendor command completed, but the firmware full-speed flag could not be read back." = "The vendor command completed, but the firmware full-speed flag could not be read back.";
+"The current limit is outside the firmware range or step, so it could not be restored after an edit" = "The current limit is outside the firmware range or step, so it could not be restored after an edit";

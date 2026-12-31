@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /// Hardware-operation feedback delivered to presentation code without importing UI frameworks.
 enum HardwareFeedback {
-    case fanTargetNotReached(label: String, targetRPM: Int, actualRPM: Int)
+    /// `actualRPM` is nil when no current reading was available to check the target.
+    case fanTargetNotReached(label: String, targetRPM: Int, actualRPM: Int?)
     case powerProfile(Int)
     case curveRejected(String)
     case control(key: String, target: Int, title: String, failure: String?)

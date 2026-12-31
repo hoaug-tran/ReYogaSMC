@@ -108,6 +108,21 @@ let interrupted = DriverControlTransport.perform(key: "Setting", targetValue: 2,
     checks += 1; return checks == 1
 })
 precondition(!interrupted.confirmed && interrupted.snapshot == nil && index == 0 && writes == before + 1)
+precondition(currentRequest["PowerProfile"] == nil, "A profile was sent for a control that names none")
+transport = 0; replies = [reply(0)]; index = 0
+_ = DriverControlTransport.perform(key: "Setting", targetValue: 2, requestID: "test", powerProfile: 0xff, service: 1)
+precondition(currentRequest["PowerProfile"] as? Int == 0xff, "The confirmed power profile was not sent")
+// Firmware that only turns the keyboard light on and off keeps its own level while the light is on.
+for (requested, level, reached) in [(2, 1, true), (1, 2, true), (0, 1, false), (1, 0, false)] {
+    for maximum in [1, 2] {
+        let result: [String: Any] = ["RequestID": "light", "Property": "BacklightLevel", "Status": 0]
+        replies = [["LastControlResult": result, "BacklightLevel": level, "KeyboardBacklightMaxLevel": maximum]]
+        index = 0
+        let light = DriverControlTransport.perform(
+            key: "BacklightLevel", targetValue: requested, requestID: "light", service: 1)
+        precondition(light.confirmed == (reached && maximum == 1), "Keyboard light \(requested), \(level), \(maximum)")
+    }
+}
 recoveryMode = true
 let beforeRecovery = writes
 let recovered = DriverControlTransport.perform(key: "CPUBoostPower", targetValue: 30, requestID: "power", service: 1)

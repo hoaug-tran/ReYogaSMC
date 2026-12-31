@@ -287,6 +287,11 @@ func testLaptopIdentity() {
     )
     require(!LaptopIdentity.parseSMBIOS(data: mockSMBIOS).contains("SERIAL_SECRET_123"), "Serial leaked from SMBIOS")
     require(LaptopIdentity.parseSMBIOS(data: Data([1, 4, 0, 0, 0, 0])).isEmpty, "Empty SMBIOS strings failed")
+    require(
+        LaptopIdentity.resolve(strings: ["MacBookPro16,2"], pciIDs: ["17aa:3afe"], lenovo: false)
+            .name == "Lenovo Legion 5 15ARH7H",
+        "A profile for several models hid the one its mainboard ID names"
+    )
     print("PASS laptop model lookup, PCI identity, ambiguity and fallbacks")
     require(
         LaptopIdentity.resolve(strings: ["MacBookPro16,2"], pciIDs: ["17aa:3a58"], lenovo: false)
@@ -296,6 +301,27 @@ func testLaptopIdentity() {
 }
 
 func testACPINamespaceAndMatching() throws {
+    let exports = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: exports, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: exports) }
+    let output = exports.appendingPathComponent("SSDT-Test.dsl")
+    require(
+        ACPIExport.existingSiblings(of: output, extensions: ["aml", "analysis.json"]).isEmpty,
+        "An empty folder asked to replace files"
+    )
+    try Data().write(to: output)
+    try Data().write(to: exports.appendingPathComponent("SSDT-Test.analysis.json"))
+    require(
+        ACPIExport.existingSiblings(of: output, extensions: ["aml", "analysis.json"]) == ["SSDT-Test.analysis.json"],
+        "A neighboring file would be replaced without asking"
+    )
+    let notFound = Int(Int32(bitPattern: 0xe00002f0))
+    require(
+        ACPIExport.dsdtFailure(transport: 0, driver: notFound).contains("0xe00002f0") &&
+            ACPIExport.dsdtFailure(transport: Int32(notFound), driver: 0).contains("0xe00002f0"),
+        "A missing DSDT hid its status"
+    )
+    require(!ACPIExport.dsdtFailure(transport: 0, driver: 0).contains("0x"), "An invalid table was reported as a status")
     require(
         ACPIExport.acpiNamespacePath("IOACPIPlane:/_SB/PCI0@0/LPCB/EC/HKEY") == "\\_SB.PCI0.LPCB.EC.HKEY",
         "ACPI registry path conversion failed"
@@ -1320,6 +1346,33 @@ func testDiagnostics() throws {
         "missing": NSNull()
     ]) as! [String: Any]
     require(diagnosticSanitized["SerialNumber"] as? String == "redacted", "Diagnostic serial was not redacted")
+
+    // The first assignment after a log prefix is the prefix's value.
+    for (text, expected) in [
+        ("kern.bootargs: api_key=SYNTHETICVALUE keepsyms=1", "kern.bootargs: api_key=redacted keepsyms=1"),
+        ("a=b=token=SYNTHETICVALUE", "a=b=token=redacted"),
+        ("time: 12:34:56 path=/dev:/tmp", "time: 12:34:56 path=/dev:/tmp"),
+        ("sense: aa:bb:cc:dd:ee:ff:11:22", "sense: aa:bb:cc:dd:ee:ff:11:22")
+    ] {
+        require(DiagnosticRedaction.text(text) == expected, "Nested assignment: \(DiagnosticRedaction.text(text))")
+    }
+
+    var redaction = DiagnosticRedaction()
+    redaction.collectSensitiveValues(["log": "kern.bootargs: api_key=SYNTHETICVALUE"])
+    let captured = try redaction.redactSnapshot([
+        "echo": "SYNTHETICVALUE",
+        "driver": ["ExportedACPITables": [Data([1, 2, 3])], "ExportedDSDT": Data([1]), "Fan1RPM": 1200] as [String: Any]
+    ]) as! [String: Any]
+    require(captured["echo"] as? String == "redacted", "A value after a log prefix was not discovered")
+    require(
+        (captured["driver"] as? NSDictionary) == ["Fan1RPM": 1200] as NSDictionary,
+        "A raw ACPI capture left in the registry was exported"
+    )
+    require(
+        DiagnosticSnapshot.value(["ExportedACPITables": [Data([1])], "Fan1RPM": 1]) as? NSDictionary ==
+            ["Fan1RPM": 1] as NSDictionary,
+        "A raw ACPI capture entered the snapshot"
+    )
     require((diagnosticSanitized["raw"] as? [String: Any])?["bytes"] as? Int == 2, "Diagnostic binary length lost")
 
     let firstSnapshot: NSDictionary = ["Fan1RPM": 1000, "DYTC": ["Revision": 4], "Removed": true]
@@ -1604,12 +1657,15 @@ func testHardwarePreferenceIdentity() {
     require(HardwareSnapshot.preferenceIdentity(props as NSDictionary) != spoofed, "Another platform shared settings")
     props["FirmwareDSDTOEMTableID"] = ""
     require(HardwareSnapshot.preferenceIdentity(props as NSDictionary).isEmpty, "Identity without machine or OEM ID")
-    require(HardwareSnapshot.earlierPreferenceIdentity(props as NSDictionary) == nil, "ThinkPad got an earlier identity")
+    require(
+        HardwareSnapshot.earlierPreferenceIdentities(props as NSDictionary).isEmpty,
+        "ThinkPad got an earlier identity"
+    )
 
     // IdeaVPC publishes its fan protocol only once a fan backend attaches, sometimes after the first restore.
     var idea: [String: Any] = ["IOClass": "IdeaVPC", "FirmwareDSDTOEMTableID": "CB-01", "ControlProtocolVersion": 1]
     let ideaIdentity = HardwareSnapshot.preferenceIdentity(idea as NSDictionary)
-    let earlier = HardwareSnapshot.earlierPreferenceIdentity(idea as NSDictionary)
+    let earlier = HardwareSnapshot.earlierPreferenceIdentities(idea as NSDictionary).first
     idea["ThinkFanProtocolVersion"] = 1
     require(
         !ideaIdentity.isEmpty && HardwareSnapshot.preferenceIdentity(idea as NSDictionary) == ideaIdentity,
@@ -1641,6 +1697,103 @@ func testHardwarePreferenceIdentity() {
     require(
         defaults.data(forKey: SavedHardwareSettings.storageKey(ideaIdentity) + ".ThinkFanCurve.1") == Data("new".utf8),
         "An earlier fan curve replaced a newer one"
+    )
+
+    // A Mac SMBIOS hid the machine type, so 2.2.3 saved these settings before the PCI ID named a profile.
+    let unmatched: [String: Any] = [
+        "IOClass": "IdeaVPC", "FirmwareDSDTOEMTableID": "CB-01", "ControlProtocolVersion": 1,
+        "ThinkFanProtocolVersion": 1
+    ]
+    var matched = unmatched
+    matched["HardwareProfile"] = "legion5-gen7-arh"
+    matched["ProfileMatchState"] = "pci_matched"
+    let before = HardwareSnapshot.preferenceIdentity(unmatched as NSDictionary)
+    let after = HardwareSnapshot.preferenceIdentity(matched as NSDictionary)
+    require(before != after, "The profile no longer separates settings, so this move is not needed")
+    require(
+        HardwareSnapshot.earlierPreferenceIdentities(matched as NSDictionary).contains(before),
+        "Settings saved without a profile were not found"
+    )
+    matched["FirmwareMachineType"] = "82RD"
+    require(
+        !HardwareSnapshot.earlierPreferenceIdentities(matched as NSDictionary).contains(before),
+        "A known machine type took settings of an unknown one"
+    )
+    matched["FirmwareMachineType"] = nil
+    matched["HardwareProfile"] = "legion7-16achg6-gkcn"
+    require(
+        !HardwareSnapshot.earlierPreferenceIdentities(matched as NSDictionary).contains(before),
+        "Another profile took settings of an unknown laptop"
+    )
+    defaults.set(5, forKey: SavedHardwareSettings.fanModeKey(before, "FanLevel"))
+    defaults.set(true, forKey: SavedHardwareSettings.fanModeKey(before, "FanCurve"))
+    SavedHardwareSettings.adoptEarlierSettings(from: before, to: after, defaults: defaults)
+    require(
+        defaults.integer(forKey: SavedHardwareSettings.fanModeKey(after, "FanLevel")) == 5 &&
+            defaults.bool(forKey: SavedHardwareSettings.fanModeKey(after, "FanCurve")),
+        "The saved fan mode was not carried over"
+    )
+    defaults.set(3, forKey: SavedHardwareSettings.fanModeKey(after, "FanLevel"))
+    defaults.removeObject(forKey: SavedHardwareSettings.fanModeKey(after, "FanCurve"))
+    SavedHardwareSettings.adoptEarlierSettings(from: before, to: after, defaults: defaults)
+    require(
+        defaults.integer(forKey: SavedHardwareSettings.fanModeKey(after, "FanLevel")) == 3 &&
+            defaults.object(forKey: SavedHardwareSettings.fanModeKey(after, "FanCurve")) == nil,
+        "An earlier fan mode mixed with a newer one"
+    )
+}
+
+/// A saved fan mode comes back only where it still controls the same thing.
+func testSavedFanModeKinds() {
+    func driver(_ backend: String, _ extra: [String: Any] = [:], minimum: Bool = false) -> NSDictionary {
+        var properties: [String: Any] = [
+            "IOClass": "IdeaVPC",
+            "FeatureStatus": [
+                "CustomFanCurve": ["Available": true, "Backend": backend],
+                "FanMinimumLevel": ["Available": minimum]
+            ] as [String: [String: Any]]
+        ]
+        properties.merge(extra) { $1 }
+
+        return properties as NSDictionary
+    }
+
+    let target = ThinkFanCurvePolicy.otherModeTargetBackend
+    let thinkPad: NSDictionary = ["IOClass": "ThinkVPC"]
+    let table = driver("EC table")
+    let oneFan = driver(target)
+    let bothFans = driver(target, ["Fan2TargetRPM": 0])
+    let separateFans = driver(target, ["Fan2TargetRPM": 0, "Dual fan": true])
+    let minimumFans = driver(target, ["Fan2TargetRPM": 0], minimum: true)
+    require(
+        [thinkPad, table, oneFan, bothFans, separateFans, minimumFans].map(ThinkFanCurvePolicy.levelKind) ==
+            ["level", "minimum", "target", "target+both", "target", "minimum+both"],
+        "Fan level kinds are wrong"
+    )
+
+    for properties in [thinkPad, table, oneFan, separateFans] {
+        require(
+            ThinkFanCurvePolicy.restores(curve: false, savedKind: nil, properties) &&
+                ThinkFanCurvePolicy.restores(curve: true, savedKind: nil, properties),
+            "A mode that can only mean one thing was not restored"
+        )
+    }
+
+    for curve in [false, true] {
+        require(
+            !ThinkFanCurvePolicy.restores(curve: curve, savedKind: nil, bothFans),
+            "A mode saved for one fan came back on both"
+        )
+        require(
+            ThinkFanCurvePolicy.restores(curve: curve, savedKind: "target+both", bothFans),
+            "A current mode was not restored"
+        )
+    }
+
+    require(
+        !ThinkFanCurvePolicy.restores(curve: false, savedKind: "target", table) &&
+            !ThinkFanCurvePolicy.restores(curve: false, savedKind: "minimum+both", bothFans),
+        "A saved level came back as another kind of control"
     )
 }
 
@@ -2132,6 +2285,13 @@ func testCPULimitGuard() throws {
     require(!second.wasInterrupted, "Marker was not removed")
     try Data().write(to: file)
     require(first.wasInterrupted, "A marker cut short was accepted")
+    first.retire()
+    require(first.wasInterrupted, "Retiring removed the marker of another session")
+    require(first.arm() && !first.wasInterrupted, "Keeping limits again did not replace an old marker")
+    second.retire()
+    require(second.wasInterrupted, "Another session removed an active marker")
+    first.retire()
+    require(!second.wasInterrupted, "The marker of this boot was not removed")
     guard let current = CPULimitGuard.current(), let again = CPULimitGuard.current() else {
         fatalError("macOS did not report a boot session")
     }
@@ -2255,6 +2415,7 @@ func testCapabilityBoundaries() {
 }
 
 try testCPULimitGuard()
+testSavedFanModeKinds()
 testExtendedCPULimitVisibility()
 testCapabilityBoundaries()
 testProfilesAndDSDTFiles()

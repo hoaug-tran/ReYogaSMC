@@ -254,8 +254,13 @@ private struct ThinkPadFanControl: View {
     }
 
     /// The RPM set in Manual, where firmware takes one.
-    private var appliedTarget: Int? {
-        usesFanTarget && manager.manualFanMode && manager.fan1TargetRPM > 0 ? manager.fan1TargetRPM : nil
+    private var appliedTarget: String? {
+        usesFanTarget && manager.manualFanMode ? appliedFanTargets(manager) : nil
+    }
+
+    /// Without its fan table a level would run as an RPM target, so Minimum Speed waits for the table.
+    private var levelLocked: Bool {
+        !fan.enable || (selectedMode == .minimum && !levelsAreMinimum)
     }
 
     private var draftFullSpeedOffered: Bool {
@@ -283,7 +288,7 @@ private struct ThinkPadFanControl: View {
     /// The mode that runs now, with its RPM or level.
     private var modeText: String {
         if let target = appliedTarget {
-            return localizedMessage("%@: %@", modeLabel(.manual), localizedMessage("%@ RPM", String(target)))
+            return localizedMessage("%@: %@", modeLabel(.manual), target)
         }
 
         guard !fan.isAutomatic else {
@@ -565,12 +570,12 @@ private struct ThinkPadFanControl: View {
                     .disabled(!fan.canRecoverAutomatic)
             }
 
-            if selectedMode == .manual, usesFanTarget, let target = FanTarget(manager) {
-                FanTargetRow(manager: manager, target: target).disabled(!fan.enable)
+            if selectedMode == .manual, usesFanTarget {
+                FanTargetRows(manager: manager).disabled(!fan.enable)
             } else if selectedMode == .manual || selectedMode == .minimum {
                 HStack {
                     Slider(value: $level, in: Double(fan.minimumLevel) ... 7, step: 1)
-                        .disabled(!fan.enable)
+                        .disabled(levelLocked)
                         .accessibilityLabel(localizedMessage(fan.main ? "Main fan level" : "Secondary fan level"))
                     Text(levelText(Int(level), fullSpeed: false))
                         .font(.caption)
@@ -590,7 +595,7 @@ private struct ThinkPadFanControl: View {
                         if ControlRiskConfirmation.manualFan() {
                             manager.setFanLevel(fan, level: Int(level))
                         }
-                    }.disabled(!fan.enable)
+                    }.disabled(levelLocked)
                 }
             }
 
@@ -841,12 +846,8 @@ private struct ThinkPadFanControl: View {
                     if manager.thinkFanCurveSupported && fan.enable {
                         Button(localizedMessage("Resume Curve")) {
                             command {
-                                // A draft for another profile must not run here; resume what this one applied.
-                                if editsOtherProfile {
-                                    manager.startThinkFanCurve(fan, points: fan.appliedCurve, resuming: true)
-                                } else {
-                                    manager.startThinkFanCurve(fan, points: curveDraft)
-                                }
+                                // Points edited since then run only once they are applied.
+                                manager.startThinkFanCurve(fan, points: fan.appliedCurve, resuming: true)
                             }
                         }.font(.system(size: 11))
                     }
@@ -919,47 +920,98 @@ private struct ThinkPadFanControl: View {
     }
 }
 
-/// One RPM target for the fans that take one, within the range they share and in the firmware's own step.
+/// The RPM target the fans hold, one value for each when they differ; nil while firmware controls both.
+private func appliedFanTargets(_ manager: HardwareManager) -> String? {
+    let targets = [manager.fan1TargetRPM, manager.fan2TargetRPM].filter { $0 >= 0 }
+
+    guard targets.contains(where: { $0 > 0 }) else {
+        return nil
+    }
+
+    let shown = Set(targets).count == 1 ? Array(targets.prefix(1)) : targets
+
+    return localizedMessage(
+        "%@ RPM",
+        shown.map { $0 > 0 ? String($0) : localizedMessage("BIOS Auto") }.joined(separator: " / ")
+    )
+}
+
+/// One RPM target for `fans`, within the range they share and in the firmware's own step.
 private struct FanTarget {
+    let fans: [Int]
     /// Target of each fan: zero is BIOS Auto and -1 unknown.
     let targets: [Int]
     let range: ClosedRange<Double>
     let step: Int
 
-    init?(_ manager: HardwareManager) {
-        var fans: [(applied: Int, low: Int, high: Int, step: Int)] = []
-
-        if manager.featureStatus["Fan1TargetRPM"]?.available == true {
-            fans.append((manager.fan1TargetRPM, manager.fan1MinRPM, manager.fan1MaxRPM, manager.fanStepsRPM[0]))
-        }
-
-        if manager.featureStatus["Fan2TargetRPM"]?.available == true {
-            fans.append((manager.fan2TargetRPM, manager.fan2MinRPM, manager.fan2MaxRPM, manager.fanStepsRPM[1]))
-        }
-
-        step = fans.map(\.step).max() ?? 0
+    private init?(_ manager: HardwareManager, fans: [Int]) {
+        let step = fans.map { manager.fanStepsRPM[$0] }.max() ?? 0
 
         guard let range = ManualFanInput.sliderRange(
-            minimum: fans.map(\.low).max() ?? 0,
-            maximum: fans.map(\.high).min() ?? 0,
+            minimum: fans.map { $0 == 0 ? manager.fan1MinRPM : manager.fan2MinRPM }.max() ?? 0,
+            maximum: fans.map { $0 == 0 ? manager.fan1MaxRPM : manager.fan2MaxRPM }.min() ?? 0,
             step: step
         ) else {
             return nil
         }
 
+        self.fans = fans
         self.range = range
-        targets = fans.map(\.applied)
+        self.step = step
+        targets = fans.map { $0 == 0 ? manager.fan1TargetRPM : manager.fan2TargetRPM }
     }
 
-    var applied: Int {
-        targets.max() ?? -1
+    /// One target for every fan that takes one, or a target for each fan when their ranges have no speed in common.
+    static func offered(_ manager: HardwareManager) -> [FanTarget] {
+        let fans = ["Fan1TargetRPM", "Fan2TargetRPM"].enumerated()
+            .filter { manager.featureStatus[$0.element]?.available == true }.map { $0.offset }
+
+        if let shared = FanTarget(manager, fans: fans) {
+            return [shared]
+        }
+
+        return fans.count > 1 ? fans.compactMap { FanTarget(manager, fans: [$0]) } : []
+    }
+}
+
+private struct FanTargetRows: View {
+    @ObservedObject var manager: HardwareManager
+
+    var body: some View {
+        let offered = FanTarget.offered(manager)
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(offered, id: \.fans) { target in
+                FanTargetRow(
+                    manager: manager,
+                    target: target,
+                    label: offered.count > 1 ? localizedMessage(manager.fanLabels[target.fans[0]]) : nil
+                )
+            }
+
+            if offered.isEmpty {
+                Text(localizedMessage(
+                    ["Fan1TargetRPM", "Fan2TargetRPM"].compactMap { manager.featureStatus[$0]?.reason }
+                        .first { !$0.isEmpty } ?? "Fan writes have not been validated for this firmware."
+                ))
+                .font(.system(size: 11)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 
 private struct FanTargetRow: View {
     let manager: HardwareManager
     let target: FanTarget
-    @AppStorage("FanDraft1") private var draft: Double = 0
+    /// Names the fan when each one has its own row.
+    let label: String?
+    @AppStorage private var draft: Double
+
+    init(manager: HardwareManager, target: FanTarget, label: String?) {
+        self.manager = manager
+        self.target = target
+        self.label = label
+        _draft = AppStorage(wrappedValue: 0, "FanDraft\((target.fans.first ?? 0) + 1)")
+    }
 
     private var value: Double {
         min(target.range.upperBound, max(target.range.lowerBound, draft.isFinite ? draft : 0))
@@ -971,12 +1023,16 @@ private struct FanTargetRow: View {
 
     var body: some View {
         HStack {
+            if let label = label {
+                Text(label).font(.system(size: 12, weight: .medium))
+            }
+
             Slider(value: Binding(get: { value }, set: { draft = $0 }), in: target.range, step: Double(target.step))
-                .accessibilityLabel(loc(.coolingSectionManualFan))
+                .accessibilityLabel(label ?? loc(.coolingSectionManualFan))
             Text(localizedMessage("%@ RPM", String(rpm))).font(.system(size: 12, design: .monospaced))
             ApplyButton {
                 if ControlRiskConfirmation.manualFan() {
-                    manager.setFanTarget(rpm: rpm)
+                    manager.setFanTarget(rpm: rpm, fans: target.fans)
                 }
             }
             .disabled(target.targets.allSatisfy { $0 == rpm })
@@ -991,20 +1047,16 @@ private struct ManualFanControls: View {
     var body: some View {
         ControlSection(loc(.coolingSectionManualFan), help: loc(.coolingManualFanDesc)) {
             VStack(alignment: .leading, spacing: 8) {
-                if let target = FanTarget(manager) {
-                    FanTargetRow(manager: manager, target: target)
-                    Text(
-                        target.applied == 0 ? localizedMessage("Applied speed: Auto") : target.applied > 0
-                            ? String(format: localizedMessage("Applied speed: %d RPM"), target.applied)
-                            : localizedMessage("Applied speed: -")
-                    )
-                    .font(.system(size: 11)).foregroundColor(.secondary)
-                } else {
+                FanTargetRows(manager: manager)
+
+                if let applied = appliedFanTargets(manager) {
+                    Text(localizedMessage("Applied speed: %@", applied))
+                        .font(.system(size: 11)).foregroundColor(.secondary)
+                } else if !FanTarget.offered(manager).isEmpty {
                     Text(localizedMessage(
-                        manager.featureStatus["Fan1TargetRPM"]?.reason ??
-                            "Fan writes have not been validated for this firmware."
+                        max(manager.fan1TargetRPM, manager.fan2TargetRPM) == 0 ? "Applied speed: Auto" : "Applied speed: -"
                     ))
-                    .font(.system(size: 11)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 11)).foregroundColor(.secondary)
                 }
 
                 Button(action: { manager.restoreAutomaticFans() }) {
@@ -1199,11 +1251,14 @@ private struct CPUPowerControls: View {
                         available: manager.featureStatus[limit.rawValue]?.available == true,
                         busy: manager.applyingControl == limit.rawValue
                     ) {
+                        // The profile can change while the question is open.
+                        let profile = manager.powerProfile
+
                         guard ControlRiskConfirmation.cpuLimits() else {
                             return
                         }
 
-                        manager.setPowerLimit(limit.rawValue, value: $0)
+                        manager.setPowerLimit(limit.rawValue, value: $0, profile: profile)
                     }
                 }
 

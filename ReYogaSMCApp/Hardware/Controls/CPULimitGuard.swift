@@ -3,7 +3,7 @@ import Foundation
 
 /// Stops kept CPU limits from being applied again after they may have cut the power.
 /// A marker holding the boot session is on disk while kept limits are active. One left by an earlier boot means
-/// that session ended without a normal quit.
+/// that session ended without a normal quit; it stays until limits are kept again.
 struct CPULimitGuard {
     let file: URL
     let bootSession: String
@@ -50,6 +50,8 @@ struct CPULimitGuard {
             return true
         }
 
+        let replacesMarker = FileManager.default.fileExists(atPath: file.path)
+
         do {
             try FileManager.default.createDirectory(
                 at: file.deletingLastPathComponent(),
@@ -65,7 +67,9 @@ struct CPULimitGuard {
 
             return true
         } catch {
-            disarm()
+            if !replacesMarker {
+                disarm()
+            }
 
             return false
         }
@@ -73,5 +77,12 @@ struct CPULimitGuard {
 
     func disarm() {
         try? FileManager.default.removeItem(at: file)
+    }
+
+    /// Removes only the marker of this boot, so one that records an earlier power loss is never lost.
+    func retire() {
+        if markedSession == bootSession {
+            disarm()
+        }
     }
 }

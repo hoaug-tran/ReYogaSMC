@@ -25,6 +25,8 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var modelNeedsOEMNames = false
     @Published public private(set) var cpuBrand: String = ""
     @Published public private(set) var driverVersion = "Unavailable"
+    /// `ReleaseVersion` of the loaded driver, such as `2.2.4-beta.1`; empty when no driver reports one.
+    @Published private(set) var driverReleaseVersion = ""
     /// Whether the loaded driver and this app come from the same release; incompatible pairs keep controls off.
     @Published private(set) var driverRelease: DriverRelease.Compatibility = .matched
     @Published public private(set) var profileMatchState = "Unavailable"
@@ -122,6 +124,8 @@ public final class HardwareManager: ObservableObject {
     @Published public private(set) var acpiAnalysisSupported = false
     @Published public private(set) var isFnLocked = false
     @Published public private(set) var keyboardBacklight = -1
+    /// 1 when firmware only turns the keyboard light on and off; its level then stays above 0 while lit.
+    @Published public private(set) var keyboardBacklightMaxLevel = 2
     @Published public private(set) var keyboardBacklightTimeout = -1
     @Published public private(set) var chargeStartThreshold = -1
     @Published public private(set) var chargeStopThreshold = -1
@@ -253,6 +257,7 @@ public final class HardwareManager: ObservableObject {
                 fanCurveRamp = 0
                 isFnLocked = false
                 keyboardBacklight = -1
+                keyboardBacklightMaxLevel = 2
                 keyboardBacklightTimeout = -1
                 chargeStartThreshold = -1
                 chargeStopThreshold = -1
@@ -284,6 +289,7 @@ public final class HardwareManager: ObservableObject {
                 acpiECPath = ""
                 acpiHKEYPath = ""
                 driverVersion = "Unavailable"
+                driverReleaseVersion = ""
                 driverRelease = .matched
                 profileMatchState = "Unavailable"
                 firmwareProfileID = ""
@@ -371,6 +377,7 @@ public final class HardwareManager: ObservableObject {
         let boolean: Bool
         let title: String
         let restoring: Bool
+        let profile: Int?
     }
 
     private var queuedControls: [QueuedControl] = []
@@ -801,13 +808,21 @@ extension HardwareManager {
                         }
 
                         // The driver's points come first, so a profile switch places levels on the new table.
-                        fan.acceptFirmwareCurve(ThinkFanFirmwareCurve(snapshot))
+                        // It names the selected profile, whose table is that of Balanced while firmware runs it so.
+                        let runningProfile = self.runningPowerProfile
+                        var firmwareCurve = ThinkFanFirmwareCurve(snapshot)
+
+                        if firmwareCurve.profile == self.powerProfile {
+                            firmwareCurve.profile = runningProfile
+                        }
+
+                        fan.acceptFirmwareCurve(firmwareCurve)
 
                         // A switch restarts a running curve, so it waits for a temperature the curve may use.
                         if !self.preferenceIdentity.isEmpty && thermalFresh &&
-                            PowerProfileID.hasOwnFanCurve(self.powerProfile) {
+                            PowerProfileID.hasOwnFanCurve(runningProfile) {
                             fan.switchPowerProfile(
-                                self.powerProfile,
+                                runningProfile,
                                 temperature: self.cpuTemp,
                                 supported: self.thinkFanCurveSupported
                             )
@@ -984,8 +999,16 @@ extension HardwareManager {
 
         if let driverModelName = props["HardwareProfileName"] as? String, !driverModelName.isEmpty,
            ["exact", "identity_matched", "pci_matched"].contains(matchState) {
-            // One reviewed profile can cover several models; the machine type names the exact one.
-            publish(\.modelName, firmwareIdentity.source == "Machine type" ? firmwareIdentity.name : driverModelName)
+            // One reviewed profile can cover several models; the machine type or mainboard ID names the exact one.
+            var exactName = driverModelName
+
+            if firmwareIdentity.source == "Machine type" {
+                exactName = firmwareIdentity.name
+            } else if matchState == "pci_matched", detectedIdentity.source == "PCI subsystem ID" {
+                exactName = detectedIdentity.name
+            }
+
+            publish(\.modelName, exactName)
             publish(\.modelSource, matchState == "pci_matched" ? "PCI subsystem ID" : "Lenovo firmware identity")
             publish(\.modelWarning, "")
             publish(\.modelNeedsOEMNames, false)
@@ -1007,7 +1030,7 @@ extension HardwareManager {
         }
     }
 
-    private func acceptFanAndThermalSnapshot(_ props: NSDictionary) {
+    private func acceptFanAndThermalSnapshot(_ props: NSDictionary, stale: Bool) {
         func number(_ key: String) -> Int {
             (props[key] as? Int) ?? -1
         }
@@ -1047,7 +1070,13 @@ extension HardwareManager {
         }
 
         for (fan, check) in pendingFanChecks {
-            let rpm = fan == 0 ? fan1RPM : fan2RPM
+            // Auto, a level or a curve that replaced the target ends its check.
+            guard HardwareSnapshot.fanRPM(props[fan == 0 ? "Fan1TargetRPM" : "Fan2TargetRPM"]) == check.target else {
+                pendingFanChecks.removeValue(forKey: fan)
+                continue
+            }
+
+            let rpm = stale ? -1 : fan == 0 ? fan1RPM : fan2RPM
 
             if rpm >= Int(Double(check.target) * 0.9) {
                 pendingFanChecks.removeValue(forKey: fan)
@@ -1065,7 +1094,7 @@ extension HardwareManager {
                     "fan_target_not_reached",
                     ["fan": fan, "target": check.target, "actualRPM": rpm]
                 )
-                feedback(.fanTargetNotReached(label: label, targetRPM: check.target, actualRPM: rpm))
+                feedback(.fanTargetNotReached(label: label, targetRPM: check.target, actualRPM: rpm >= 0 ? rpm : nil))
             }
         }
     }
@@ -1137,9 +1166,9 @@ extension HardwareManager {
 
             // A switch restarts a running curve, so it waits for a temperature the curve may use; without
             // one, the next telemetry snapshot switches once a fresh sample arrives.
-            if PowerProfileID.hasOwnFanCurve(mode) && curveTemperatureFresh {
+            if PowerProfileID.hasOwnFanCurve(runningPowerProfile) && curveTemperatureFresh {
                 for fan in [fanHelper, fanHelper2] {
-                    fan?.switchPowerProfile(mode, temperature: cpuTemp, supported: thinkFanCurveSupported)
+                    fan?.switchPowerProfile(runningPowerProfile, temperature: cpuTemp, supported: thinkFanCurveSupported)
                 }
             }
         }
@@ -1180,7 +1209,9 @@ extension HardwareManager {
     /// Applies the limits kept for the running power profile once per stay in it, and again after wake.
     private func reapplyKeptCPULimits() {
         guard keepsCPULimits, !cpuLimitsChecked, initialized, controlsRestoreAttempted, restoringControls.isEmpty,
-              !isApplying, isProfileAvailable(powerProfile) else {
+              !isApplying, isProfileAvailable(powerProfile),
+              // A weaker adapter also makes firmware run another profile than the one it reports.
+              !(PowerProfileID.needsAdapter(powerProfile) && adapterFullPower == false) else {
             return
         }
 
@@ -1221,7 +1252,9 @@ extension HardwareManager {
         }
 
         guard !limits.isEmpty else {
-            cpuLimitGuard?.disarm()
+            if !cpuPowerModified {
+                cpuLimitGuard?.retire()
+            }
 
             return
         }
@@ -1248,14 +1281,10 @@ extension HardwareManager {
     }
 
     /// Turns kept limits off when the last session ended while they were active: they may have cut the power.
+    /// The marker stays, so a crash before this reaches the disk, or settings saved for another identity, cannot
+    /// bring them back.
     private func stopInterruptedCPULimits(_ saved: SavedHardwareSettings) -> SavedHardwareSettings {
-        guard cpuLimitGuard?.wasInterrupted == true else {
-            return saved
-        }
-
-        cpuLimitGuard?.disarm()
-
-        guard saved.keepsCPULimits == true else {
+        guard cpuLimitGuard?.wasInterrupted == true, saved.keepsCPULimits == true else {
             return saved
         }
 
@@ -1330,9 +1359,14 @@ extension HardwareManager {
         let newIdentity = HardwareSnapshot.preferenceIdentity(props)
 
         // Earlier settings move before the fan curve refresh or a restore reads the current identity.
-        if newIdentity != preferenceIdentity, !newIdentity.isEmpty,
-           let earlier = HardwareSnapshot.earlierPreferenceIdentity(props) {
-            SavedHardwareSettings.adoptEarlierSettings(from: earlier, to: newIdentity, defaults: UserDefaults.standard)
+        if newIdentity != preferenceIdentity, !newIdentity.isEmpty {
+            for earlier in HardwareSnapshot.earlierPreferenceIdentities(props) {
+                SavedHardwareSettings.adoptEarlierSettings(
+                    from: earlier,
+                    to: newIdentity,
+                    defaults: UserDefaults.standard
+                )
+            }
         }
 
         preferenceIdentity = newIdentity
@@ -1444,6 +1478,7 @@ extension HardwareManager {
             props["ThinkPadACPIAnalysisVersion"] as? Int == 1 && props["SafeMode"] as? Bool != true
         )
         publish(\.driverVersion, (props["VersionInfo"] as? String) ?? "Unavailable")
+        publish(\.driverReleaseVersion, (props["ReleaseVersion"] as? String) ?? "")
         let release = DriverRelease.compatibility(app: Self.appRelease, driver: props["ReleaseVersion"] as? String)
 
         if release != driverRelease, release != .matched {
@@ -1488,6 +1523,10 @@ extension HardwareManager {
         )
         publish(\.isFnLocked, (props["FnlockMode"] as? Bool) ?? false)
         publish(\.keyboardBacklight, HardwareSnapshot.integer(props["BacklightLevel"]) ?? -1)
+        publish(
+            \.keyboardBacklightMaxLevel,
+            HardwareSnapshot.integer(props["KeyboardBacklightMaxLevel"]) == 1 ? 1 : 2
+        )
         publish(\.keyboardBacklightTimeout, HardwareSnapshot.integer(props["BacklightTimeout"]) ?? -1)
         publish(\.chargeStartThreshold, HardwareSnapshot.integer(props["ChargeStartThreshold"]) ?? -1)
         publish(\.chargeStopThreshold, HardwareSnapshot.integer(props["ChargeStopThreshold"]) ?? -1)
@@ -1585,7 +1624,7 @@ extension HardwareManager {
             providerClass != "ThinkVPC" &&
                 (lighting.matchedProfileID != nil || HardwareProfiles.hasRGBHardware(profileID: firmwareProfileID))
         )
-        acceptFanAndThermalSnapshot(props)
+        acceptFanAndThermalSnapshot(props, stale: sampleIsStale)
         acceptControlReadback(
             props,
             conservationMask: capabilities.conservationMask,
@@ -1665,14 +1704,23 @@ extension HardwareManager {
     /// through the driver control.
     func setFansAutomatic(_ fan: ThinkFanHelper) {
         performThinkFanCommand(fan) { fan.setAutomatic() }
+        let targetPending = applyingControl?.contains("TargetRPM") == true ||
+            pendingControlTargets.keys.contains { $0.contains("TargetRPM") }
+        forgetFanTargets()
 
-        if manualFanMode || pendingControlTargets.keys.contains(where: { $0.contains("TargetRPM") }) {
+        if manualFanMode || targetPending {
             restoreAutomaticFans()
         }
     }
 
     /// The driver drops an RPM target when a level or curve starts, so it must not come back at the next start either.
     func forgetFanTargets() {
+        pendingFanChecks.removeAll()
+        restoringControls.removeAll { $0.0.contains("TargetRPM") }
+        queuedControls.removeAll { $0.key.contains("TargetRPM") }
+        pendingControlTargets.keys.filter { $0.contains("TargetRPM") }.forEach {
+            pendingControlTargets.removeValue(forKey: $0)
+        }
         var saved = loadHardwareSettings()
 
         guard saved.values.keys.contains(where: { $0.contains("TargetRPM") }) else {
@@ -1754,7 +1802,20 @@ extension HardwareManager {
         return SavedHardwareSettings(identity: preferenceIdentity)
     }
 
-    private func saveHardwareSetting(_ key: String, target: Int, boolean: Bool) {
+    /// A standalone RPM target or Auto replaces the level or curve saved while fan control was authorized.
+    private func forgetFanMode() {
+        guard fanHelper == nil, !preferenceIdentity.isEmpty else {
+            return
+        }
+
+        for name in ["FanLevel", "Fan2Level", "FanCurve", "Fan2Curve"] {
+            UserDefaults.standard.removeObject(
+                forKey: SavedHardwareSettings.fanModeKey(preferenceIdentity, name)
+            )
+        }
+    }
+
+    private func saveHardwareSetting(_ key: String, target: Int, boolean: Bool, profile: Int? = nil) {
         guard !["BatteryIndex", "InhibitCharge", "ForceDischarge"].contains(key), !key.hasPrefix("Charge") else {
             return
         }
@@ -1762,7 +1823,7 @@ extension HardwareManager {
         let value = SavedControlValue(
             value: target,
             boolean: boolean,
-            powerProfile: CPULimit(rawValue: key) != nil || key == "CPUPowerReset" ? powerProfile : nil
+            powerProfile: CPULimit(rawValue: key) != nil || key == "CPUPowerReset" ? profile ?? powerProfile : nil
         )
 
         guard !preferenceIdentity.isEmpty else {
@@ -1852,7 +1913,8 @@ extension HardwareManager {
                 saved.value,
                 boolean: saved.boolean,
                 title: HardwareFeatureStatus.catalog[key] ?? key,
-                restoring: true
+                restoring: true,
+                profile: CPULimit(rawValue: key) != nil ? saved.powerProfile : nil
             )
 
             return
@@ -1872,11 +1934,26 @@ extension HardwareManager {
                 return
             }
 
-            self.apply(next.key, next.target, boolean: next.boolean, title: next.title, restoring: next.restoring)
+            self.apply(
+                next.key,
+                next.target,
+                boolean: next.boolean,
+                title: next.title,
+                restoring: next.restoring,
+                profile: next.profile
+            )
         }
     }
 
-    private func apply(_ key: String, _ target: Int, boolean: Bool = false, title: String, restoring: Bool = false) {
+    /// `profile` is the power profile the value was chosen in. A CPU limit never runs or is saved in another one.
+    private func apply(
+        _ key: String,
+        _ target: Int,
+        boolean: Bool = false,
+        title: String,
+        restoring: Bool = false,
+        profile: Int? = nil
+    ) {
         guard !isShuttingDown, !monitoringSuspended else {
             return
         }
@@ -1902,14 +1979,18 @@ extension HardwareManager {
                 target: target,
                 boolean: boolean,
                 title: title,
-                restoring: restoring
+                restoring: restoring,
+                profile: profile
             ))
 
             return
         }
 
-        guard service != 0, featureStatus[key]?.available == true else {
-            let reason = featureStatus[key]?.reason ?? "Driver unavailable"
+        let profileChanged = profile != nil && profile != powerProfile
+
+        guard service != 0, featureStatus[key]?.available == true, !profileChanged else {
+            let reason = profileChanged ? "The power profile changed, so this limit was not applied." :
+                featureStatus[key]?.reason ?? "Driver unavailable"
 
             if !restoring {
                 pendingControlTargets.removeValue(forKey: key)
@@ -1947,6 +2028,7 @@ extension HardwareManager {
                 key: key,
                 targetValue: targetValue,
                 requestID: requestID,
+                powerProfile: profile,
                 service: handle,
                 isCurrent: { !cancellation.isCancelled }
             )
@@ -1963,6 +2045,8 @@ extension HardwareManager {
 
                 self.isApplying = false
                 self.applyingControl = nil
+                // Auto, a level or a curve chosen meanwhile has already replaced this fan target.
+                let replaced = !restoring && key.contains("TargetRPM") && self.pendingControlTargets[key] == nil
 
                 // A newer request for the same control keeps its target shown until it is answered.
                 if !restoring && !self.queuedControls.contains(where: { $0.key == key }) {
@@ -1971,8 +2055,18 @@ extension HardwareManager {
 
                 self.dequeueControl()
 
-                if result.confirmed && !restoring {
-                    self.saveHardwareSetting(key, target: target, boolean: boolean)
+                if result.confirmed && !restoring && !replaced {
+                    self.saveHardwareSetting(key, target: target, boolean: boolean, profile: profile)
+
+                    if key.contains("TargetRPM") || key == "FanControlMode" {
+                        self.forgetFanMode()
+                    }
+                }
+
+                // With every limit back there is nothing left for a power loss to blame.
+                if result.confirmed && key == "CPUPowerReset" && !self.cpuPowerModified &&
+                    !self.pendingControlTargets.keys.contains(where: { CPULimit(rawValue: $0) != nil }) {
+                    self.cpuLimitGuard?.retire()
                 }
 
                 // A failed limit already put the others back, so the rest of the kept set is not applied alone.
@@ -1985,7 +2079,7 @@ extension HardwareManager {
                     DispatchQueue.main.async { self.restoreNextControl() }
                 }
 
-                if result.confirmed && key.contains("TargetRPM") && target > 0 {
+                if result.confirmed && key.contains("TargetRPM") && target > 0 && !replaced {
                     let fan = key == "Fan1TargetRPM" ? 0 : 1
                     self.pendingFanChecks[fan] = (target, Date().addingTimeInterval(12))
                 }
@@ -2052,8 +2146,13 @@ extension HardwareManager {
         apply("BatteryIndex", index, title: "Battery")
     }
 
+    /// A failed battery change leaves the previous one selected, so nothing may be sent for the new one before it ends.
+    var switchingBattery: Bool {
+        pendingControlTargets["BatteryIndex"] != nil
+    }
+
     public func setChargeThreshold(_ key: String, percent: Int) {
-        guard (key == "ChargeStartThreshold" && (0 ... 99).contains(percent)) ||
+        guard !switchingBattery, (key == "ChargeStartThreshold" && (0 ... 99).contains(percent)) ||
             (key == "ChargeStopThreshold" && (1 ... 100).contains(percent)) else {
             return
         }
@@ -2117,13 +2216,17 @@ extension HardwareManager {
         apply("AlwaysOnUSBState", state, title: "USB Charging")
     }
 
-    /// Runs every fan that takes a target at one speed. The driver refuses a target while a level or curve runs.
-    func setFanTarget(rpm: Int) {
-        if thinkFanCurveSupported, let fan = fanHelper {
-            performThinkFanCommand(fan) { fan.setAutomatic() }
+    /// Runs `fans`, those of them that take a target, at one speed. The driver refuses a target while a level or
+    /// curve runs, and drivers up to 2.2.3 can run one on each fan.
+    func setFanTarget(rpm: Int, fans: [Int] = [0, 1]) {
+        if thinkFanCurveSupported {
+            for fan in [fanHelper, fanHelper2].compactMap({ $0 }) {
+                performThinkFanCommand(fan) { fan.setAutomatic() }
+            }
         }
 
-        for (fan, key) in ["Fan1TargetRPM", "Fan2TargetRPM"].enumerated() where featureStatus[key]?.available == true {
+        for (fan, key) in ["Fan1TargetRPM", "Fan2TargetRPM"].enumerated()
+            where fans.contains(fan) && featureStatus[key]?.available == true {
             setFanTarget(fan, rpm: rpm)
         }
     }
@@ -2156,9 +2259,10 @@ extension HardwareManager {
     /// Starts from the edits active now, so limits from an earlier session never come back by surprise.
     public func setKeepsCPULimits(_ keeps: Bool) {
         // A limit still being written counts as active: it is saved once firmware confirms it.
-        let active = cpuPowerModified || pendingControlTargets.keys.contains { CPULimit(rawValue: $0) != nil }
+        let active = cpuPowerModified || pendingControlTargets.keys.contains { CPULimit(rawValue: $0) != nil } ||
+            applyingControl.map { CPULimit(rawValue: $0) != nil } == true
 
-        guard canKeepCPULimits, !keeps || !active || cpuLimitGuard?.arm() == true else {
+        guard canKeepCPULimits, !keeps || cpuLimitGuard?.arm() == true else {
             return
         }
 
@@ -2169,18 +2273,26 @@ extension HardwareManager {
             saved.cpuLimits = limits.isEmpty ? nil : [powerProfile: limits]
             cpuLimitsChecked = true
         } else {
-            cpuLimitGuard?.disarm()
+            restoringControls.removeAll { CPULimit(rawValue: $0.0) != nil }
+            queuedControls.removeAll { $0.restoring && CPULimit(rawValue: $0.key) != nil }
         }
 
         saved.keepsCPULimits = keeps ? true : nil
         saved.cpuLimitsStopped = nil
         storeHardwareSettings(saved)
+
+        // Limits that stay active keep their marker until quit, as this choice may not have reached the disk yet.
+        if !active {
+            cpuLimitGuard?.retire()
+        }
+
         publish(\.keepsCPULimits, keeps)
         publish(\.cpuLimitsStopped, false)
         ReYogaDiagnostics.shared.record("cpu_limits_keep_changed", ["keeps": keeps, "profile": powerProfile])
     }
 
-    public func setPowerLimit(_ key: String, value: Int) {
+    /// `profile` is the power profile the value was confirmed in, by default the current one.
+    public func setPowerLimit(_ key: String, value: Int, profile: Int? = nil) {
         guard CPULimit(rawValue: key) != nil, let range = powerRanges[key],
               PowerLimitInput.isValid(String(value), range: range) else {
             return
@@ -2191,7 +2303,7 @@ extension HardwareManager {
             setKeepsCPULimits(false)
         }
 
-        apply(key, value, title: HardwareFeatureStatus.catalog[key] ?? key)
+        apply(key, value, title: HardwareFeatureStatus.catalog[key] ?? key, profile: profile ?? powerProfile)
     }
 
     public func restoreAutomaticFans() {
@@ -2218,6 +2330,10 @@ extension HardwareManager {
     }
 
     public func toggleInhibitCharge() {
+        guard !switchingBattery else {
+            return
+        }
+
         apply(
             "InhibitCharge",
             toggledTarget("InhibitCharge", isInhibitChargeOn),
@@ -2227,6 +2343,10 @@ extension HardwareManager {
     }
 
     public func toggleForceDischarge() {
+        guard !switchingBattery else {
+            return
+        }
+
         apply(
             "ForceDischarge",
             toggledTarget("ForceDischarge", isForceDischargeOn),
@@ -2665,8 +2785,6 @@ extension HardwareManager {
         pendingFanChecks.removeAll()
         fanHelper?.setPollingPaused(true)
         fanHelper2?.setPollingPaused(true)
-        // The driver puts the limits back before sleep, so losing power while asleep says nothing about them.
-        cpuLimitGuard?.disarm()
         ReYogaDiagnostics.shared.record("system_sleep", ["generation": connectionGeneration])
         stopMonitoring()
     }
@@ -2726,13 +2844,20 @@ extension HardwareManager {
 
         stopMonitoring()
 
-        if cpuPowerModified && service != 0 && featureStatus["CPUPowerReset"]?.available == true {
+        // Read again: a write that finished just now has not reached the published state.
+        let limitsModified = service != 0 &&
+            ((getProperties(service)?["CPUPowerModified"] as? Bool) ?? cpuPowerModified)
+
+        if limitsModified && featureStatus["CPUPowerReset"]?.available == true {
             let request: NSDictionary = ["Property": "CPUPowerReset", "Value": 0, "RequestID": UUID().uuidString]
             let status = IORegistryEntrySetCFProperty(service, "ControlRequest" as CFString, request)
             ReYogaDiagnostics.shared.record("power_reset_on_quit", ["transport": status])
         }
 
-        cpuLimitGuard?.disarm()
+        // Only a driver that confirms its own limits are back ends the record of a session with edited ones.
+        if service != 0, (getProperties(service)?["CPUPowerModified"] as? Bool) == false {
+            cpuLimitGuard?.retire()
+        }
 
         if manualFanMode && service != 0 {
             let request: NSDictionary = ["Property": "FanControlMode", "Value": 0, "RequestID": UUID().uuidString]

@@ -40,7 +40,8 @@ enum ACPIExportActions {
                 "The driver exports DSDT locally. Only a reviewed profile can generate an SSDT; it is never installed automatically."
             )
 
-        guard save.runModal() == .OK, let output = save.url else {
+        guard save.runModal() == .OK, let output = save.url,
+              confirmReplacing(ACPIExport.existingSiblings(of: output, extensions: ["aml", "compile.log"])) else {
             return
         }
         // Modal panels run a nested event loop; recheck the connection before retaining its service.
@@ -86,7 +87,8 @@ enum ACPIExportActions {
                 "Analyze running ACPI tables and save only missing ThinkPad helpers. Requires iasl. Keep existing EC and battery patches."
             )
 
-        guard save.runModal() == .OK, let output = save.url else {
+        guard save.runModal() == .OK, let output = save.url,
+              confirmReplacing(ACPIExport.existingSiblings(of: output, extensions: ["aml", "analysis.json"])) else {
             return
         }
 
@@ -95,6 +97,16 @@ enum ACPIExportActions {
         }
 
         manager.generateThinkPadSSDT(to: output, completion: showResult)
+    }
+
+    private static func confirmReplacing(_ names: [String]) -> Bool {
+        names.isEmpty || ControlRiskConfirmation.confirm(
+            "Replace existing files?",
+            message: localizedMessage(
+                "The export also writes these files in the same folder: %@. Continue replaces them.",
+                names.joined(separator: ", ")
+            )
+        )
     }
 
     private static func showResult(_ result: Result<URL, Error>) {

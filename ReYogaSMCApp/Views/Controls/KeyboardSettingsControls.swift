@@ -35,13 +35,23 @@ struct KeyboardSettingsControls: View {
                         Picker(
                             loc(.lightingBrightness),
                             selection: Binding(
-                                get: { manager.displayedTarget("BacklightLevel", manager.keyboardBacklight) },
+                                get: {
+                                    min(
+                                        manager.displayedTarget("BacklightLevel", manager.keyboardBacklight),
+                                        manager.keyboardBacklightMaxLevel
+                                    )
+                                },
                                 set: { manager.setKeyboardBacklight($0) }
                             )
                         ) {
                             Text(loc(.commonOff)).tag(0)
-                            Text(loc(.backlightLow)).tag(1)
-                            Text(loc(.backlightHigh)).tag(2)
+
+                            if manager.keyboardBacklightMaxLevel == 1 {
+                                Text(loc(.commonOn)).tag(1)
+                            } else {
+                                Text(loc(.backlightLow)).tag(1)
+                                Text(loc(.backlightHigh)).tag(2)
+                            }
                         }.pickerStyle(SegmentedPickerStyle())
 
                         if manager.keyboardBacklightTimeout >= 0 {

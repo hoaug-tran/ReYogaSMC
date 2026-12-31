@@ -185,6 +185,9 @@ func testFanAccessAndSnapshots() {
     FanFixture.responses = [(0, [0x60, 0x09, 3], 3)]
     polling.update()
     precondition(polling.level == 3 && polling.rpm == 2400)
+    let resumed = polling.pollGeneration
+    polling.setPollingPaused(false)
+    precondition(polling.pollGeneration == resumed, "A second resume discarded a query already sent")
 
     let synchronized = ThinkFanSnapshot([
         "SensorSampleTimeMS": 100_000,
@@ -247,6 +250,12 @@ func testFanAccessAndSnapshots() {
     persistent.setFullSpeed()
     persistent.setAutomatic()
     precondition(storedModes == [5, 0x47, 0x84], "Confirmed modes must persist before app exit")
+    FanFixture.responses = [(0, [0, 0, 5], 3)]
+    persistent.setFanLevel(5, remember: false)
+    precondition(
+        persistent.savedLevel == 5 && storedModes == [5, 0x47, 0x84],
+        "A level the app restored replaced the saved mode"
+    )
     precondition(FanFixture.responses.isEmpty)
     print("PASS real ThinkFanHelper: transient failure, polling recovery, Auto, missing RPM, invalid replies, restore")
 }

@@ -6,6 +6,23 @@ import CryptoKit
 /// Captures, analyzes and compiles ACPI support files without installing them.
 /// Blocking compiler and registry collection belongs on the caller's utility queue.
 enum ACPIExport {
+    /// Why a requested DSDT is missing. `driver` is ACPIExportStatus, or -1 when the driver does not report it.
+    static func dsdtFailure(transport: Int32, driver: Int) -> String {
+        guard transport == kIOReturnSuccess, driver == Int(kIOReturnSuccess) || driver == -1 else {
+            let status = transport == kIOReturnSuccess ? UInt32(truncatingIfNeeded: driver) : UInt32(bitPattern: transport)
+
+            return String(format: localizedMessage("DSDT unavailable (0x%08x)"), status)
+        }
+
+        return localizedMessage("DSDT unavailable: the driver returned an invalid table")
+    }
+
+    /// Files an export to `output` would replace that the save dialog did not ask about.
+    static func existingSiblings(of output: URL, extensions: [String]) -> [String] {
+        extensions.map { output.deletingPathExtension().appendingPathExtension($0) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }.map { $0.lastPathComponent }
+    }
+
     static func compileSSDT(_ output: URL, compiler existingCompiler: URL? = nil) throws -> [String: Any] {
         let compiler = try existingCompiler ?? IASLCompiler.resolve()
         let logURL = output.deletingPathExtension().appendingPathExtension("compile.log")

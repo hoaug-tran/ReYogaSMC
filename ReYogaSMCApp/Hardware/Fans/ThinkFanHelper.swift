@@ -113,6 +113,49 @@ struct ThinkFanCurvePolicy {
         ((properties["FeatureStatus"] as? NSDictionary)?["CustomFanCurve"] as? NSDictionary)?["Backend"] as? String
     }
 
+    /// Saved with a fan mode, so these names never change.
+    private enum LevelKind: String {
+        case level, minimum, target
+    }
+
+    /// What a fan level controls with this firmware and driver: a ThinkPad level, a minimum in the firmware fan
+    /// table or an RPM target, and whether it drives both fans.
+    static func levelKind(_ properties: NSDictionary) -> String {
+        guard properties["IOClass"] as? String == "IdeaVPC" else {
+            return LevelKind.level.rawValue
+        }
+
+        guard customFanCurveBackend(properties) == otherModeTargetBackend else {
+            return LevelKind.minimum.rawValue
+        }
+
+        let features = properties["FeatureStatus"] as? NSDictionary
+        let minimum = (features?["FanMinimumLevel"] as? NSDictionary)?["Available"] as? Bool == true
+
+        return (minimum ? LevelKind.minimum : .target).rawValue + (coversBothTargets(properties) ? bothFansSuffix : "")
+    }
+
+    private static let bothFansSuffix = "+both"
+
+    /// Drivers up to 2.2.3 report "Dual fan" where fan 2 takes a target and set only the fan they are asked for.
+    private static func coversBothTargets(_ properties: NSDictionary) -> Bool {
+        customFanCurveBackend(properties) == otherModeTargetBackend && properties["Fan2TargetRPM"] != nil &&
+            properties["Dual fan"] as? Bool != true
+    }
+
+    /// Whether a saved mode still controls what it did when it was saved. Releases up to 2.2.3 saved no `savedKind`;
+    /// their mode comes back wherever it can only mean one thing.
+    static func restores(curve: Bool, savedKind: String?, _ properties: NSDictionary) -> Bool {
+        let both = coversBothTargets(properties)
+
+        guard let savedKind = savedKind else {
+            return !both && (curve || customFanCurveBackend(properties) != otherModeTargetBackend ||
+                levelKind(properties) != LevelKind.minimum.rawValue)
+        }
+
+        return curve ? savedKind.hasSuffix(bothFansSuffix) == both : savedKind == levelKind(properties)
+    }
+
     static func unavailableReason(_ properties: NSDictionary) -> String? {
         guard let ioClass = properties["IOClass"] as? String else {
             return "Custom Curve is not supported by this driver interface."
@@ -386,7 +429,7 @@ enum CurveStopReason: String, CaseIterable {
 struct ThinkFanFirmwareCurve {
     let rowTable: Bool
     let pairs: [Int]
-    let profile: Int
+    var profile: Int
     let runningLevel: Int?
 
     init(_ properties: NSDictionary) {
@@ -412,6 +455,8 @@ class ThinkFanHelper: ObservableObject {
     @Published var curvePoints = ThinkFanCurvePolicy.defaults
     @Published var pendingCurveResume = false
     var resumeCurveAfterWake = false
+    /// The saved mode has not been read back at startup yet; sleep can drop that first query.
+    var startupRestorePending = false
     /// The curve the driver last accepted, for a resume when no hardware identity gives it a storage key.
     private var acceptedCurveWithoutStorage: [ThinkFanCurvePoint]?
     private(set) var resumeRequestedTime: TimeInterval = 0
@@ -637,7 +682,8 @@ class ThinkFanHelper: ObservableObject {
         return output
     }
 
-    func setFanLevel(_ requested: UInt8? = nil, operation: String = "restore") {
+    /// `remember` is false for a level the app sets again on its own, which must not replace the saved mode.
+    func setFanLevel(_ requested: UInt8? = nil, operation: String = "restore", remember: Bool = true) {
         guard !curveEnabled else {
             return
         }
@@ -670,7 +716,7 @@ class ThinkFanHelper: ObservableObject {
 
         resumeCurveAfterWake = false
         pendingCurveResume = false
-        saveCurveMode(false)
+        startupRestorePending = false
         curveRecoveryPending = false
         curveStopReason = ""
 
@@ -681,7 +727,11 @@ class ThinkFanHelper: ObservableObject {
         savedLevel = target
         acceptLevel(sample[2])
         startupLevel = target
-        saveStartupMode(target)
+
+        if remember {
+            saveCurveMode(false)
+            saveStartupMode(target)
+        }
     }
 
     func loadCurve(key: String) {
@@ -741,6 +791,7 @@ class ThinkFanHelper: ObservableObject {
         curveEnabled = true
         pendingCurveResume = false
         resumeCurveAfterWake = false
+        startupRestorePending = false
         startupLevel = Self.automaticLevel
         saveStartupMode(Self.automaticLevel)
         curveStopReason = ""
@@ -1232,9 +1283,17 @@ class ThinkFanHelper: ObservableObject {
     }
 
     func setPollingPaused(_ paused: Bool) {
-        pollGeneration &+= 1
         // Drain an admitted legacy query before sleep or closing the userclient.
-        accessQueue.sync { pollingPaused = paused }
+        let changed = accessQueue.sync { () -> Bool in
+            defer { pollingPaused = paused }
+
+            return pollingPaused != paused
+        }
+
+        // Two wake observers resume polling; only the first may discard a query already sent.
+        if changed {
+            pollGeneration &+= 1
+        }
     }
 
     func readPoll() -> (Int32, Int, [UInt8])? {

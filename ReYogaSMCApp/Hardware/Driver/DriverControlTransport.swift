@@ -20,6 +20,7 @@ enum DriverControlTransport {
     ///   - key: Stable driver property key; never a translated control label.
     ///   - targetValue: Validated property value encoded for the selected driver control.
     ///   - requestID: Unique request identifier used to reject another operation's result.
+    ///   - powerProfile: Power profile the value was chosen in; the driver refuses the write in another one.
     ///   - handle: Borrowed service retained by the caller for the complete call.
     ///   - isCurrent: Lifecycle/session check before dispatch, during polling and before returning confirmation.
     /// - Returns: Latest available snapshot and confirmed result, or a failure/cancellation reason.
@@ -28,6 +29,7 @@ enum DriverControlTransport {
         key: String,
         targetValue: Any,
         requestID: String,
+        powerProfile: Int? = nil,
         service handle: io_service_t,
         isCurrent: () -> Bool = { true }
     ) -> DriverControlResult {
@@ -39,8 +41,13 @@ enum DriverControlTransport {
             return cancelled()
         }
 
-        let request: NSDictionary = ["Property": key, "Value": targetValue, "RequestID": requestID]
-        let transport = IORegistryEntrySetCFProperty(handle, "ControlRequest" as CFString, request)
+        var request: [String: Any] = ["Property": key, "Value": targetValue, "RequestID": requestID]
+
+        if let powerProfile = powerProfile, powerProfile > 0 {
+            request["PowerProfile"] = powerProfile
+        }
+
+        let transport = IORegistryEntrySetCFProperty(handle, "ControlRequest" as CFString, request as NSDictionary)
         var snapshot = getProperties(handle)
         let result = (snapshot?["LastControlResult"] as? [String: Any]) ?? [:]
         func matchesRequest(_ reply: [String: Any]) -> Bool {
@@ -85,7 +92,18 @@ enum DriverControlTransport {
         let readbackPending = validPending == true
         let requested = targetValue as? NSNumber
         let actual = (result["Actual"] ?? snapshot?[key]) as? NSNumber
-        let matches = requested != nil && actual == requested
+        // A keyboard light that firmware only turns on and off may report another level than the requested one.
+        let onOffOnly = key == "BacklightLevel" &&
+            (snapshot?["KeyboardBacklightMaxLevel"] as? NSNumber)?.intValue == 1
+        func isReached(_ actual: NSNumber?) -> Bool {
+            guard let requested = requested, let actual = actual else {
+                return false
+            }
+
+            return onOffOnly ? (actual.intValue > 0) == (requested.intValue > 0) : actual == requested
+        }
+
+        let matches = isReached(actual)
         var confirmed = transport == kIOReturnSuccess && correlated && commandAccepted && validPending != nil &&
             status ==
             0 && !readbackPending && matches
@@ -126,7 +144,7 @@ enum DriverControlTransport {
                     break
                 }
 
-                if let actual = snapshot?[key] as? NSNumber, actual == requested {
+                if isReached(snapshot?[key] as? NSNumber) {
                     confirmed = true
                     break
                 }

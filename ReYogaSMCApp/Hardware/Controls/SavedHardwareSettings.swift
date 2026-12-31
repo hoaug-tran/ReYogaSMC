@@ -28,8 +28,13 @@ struct SavedHardwareSettings: Codable, Equatable {
         "AppliedHardwareSettings." + SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Copies settings and fan curves saved under an earlier identity to the current one. Anything already saved
-    /// under the current identity wins, and the earlier keys stay, so running this again changes nothing.
+    /// Preference key of a fan mode the fan panel saved for `identity`.
+    static func fanModeKey(_ identity: String, _ name: String) -> String {
+        "ThinkFanSettings.\(identity).\(name)"
+    }
+
+    /// Copies settings, fan curves and fan modes saved under an earlier identity to the current one. Anything already
+    /// saved under the current identity wins, and the earlier keys stay, so running this again changes nothing.
     static func adoptEarlierSettings(from earlier: String, to identity: String, defaults: UserDefaults) {
         let earlierKey = storageKey(earlier)
         let currentKey = storageKey(identity)
@@ -38,8 +43,20 @@ struct SavedHardwareSettings: Codable, Equatable {
             return
         }
 
-        for key in defaults.dictionaryRepresentation().keys
-            where key == earlierKey || key.hasPrefix(earlierKey + ".") {
+        let savedKeys = defaults.dictionaryRepresentation().keys
+        let earlierMode = fanModeKey(earlier, "")
+
+        // The level, curve choice and kind describe one mode, so they move together or not at all.
+        if !savedKeys.contains(where: { $0.hasPrefix(fanModeKey(identity, "")) }) {
+            for key in savedKeys where key.hasPrefix(earlierMode) {
+                defaults.set(
+                    defaults.object(forKey: key),
+                    forKey: fanModeKey(identity, String(key.dropFirst(earlierMode.count)))
+                )
+            }
+        }
+
+        for key in savedKeys where key == earlierKey || key.hasPrefix(earlierKey + ".") {
             let target = currentKey + key.dropFirst(earlierKey.count)
 
             guard defaults.object(forKey: target) == nil, let data = defaults.data(forKey: key) else {

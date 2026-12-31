@@ -238,7 +238,7 @@
 "AppleSMC service is missing" = "Servizio AppleSMC mancante";
 "AppleSMC service is unavailable" = "Servizio AppleSMC non disponibile";
 "Applied colors and effects return when this app opens. Breathing and Spectrum run while it is open." = "I colori e gli effetti applicati tornano attivi all'apertura di questa app. Respiro e Spettro sono attivi mentre l'app è aperta.";
-"Applied speed: %d RPM" = "Velocità applicata: %d RPM";
+"Applied speed: %@" = "Velocità applicata: %@";
 "Applied speed: -" = "Velocità applicata: -";
 "Approve ReYogaSMC in System Settings > Login Items." = "Approva ReYogaSMC in Impostazioni di Sistema > Elementi login.";
 "Automatic fan restoration failed; inspect firmware and restart" = "Ripristino automatico ventole non riuscito; verifica il firmware e riavvia";
@@ -1303,7 +1303,7 @@
 "Clear result" = "Cancella risultato";
 "Vault: %@" = "Vault: %@";
 "Entry disabled" = "Voce disabilitata";
-"Same version as this app" = "Stessa versione di questa app";
+"Same base version as this app" = "Stessa versione di base di questa app";
 "This app is %@" = "Questa app è %@";
 "Version %@" = "Versione %@";
 "Darwin %@ or later" = "Darwin %@ o successivo";
@@ -1369,3 +1369,13 @@
 "GitHub is limiting requests from this network. Try again after %@." = "GitHub sta limitando le richieste da questa rete. Riprova dopo le %@.";
 "Not enough free space on %@: %@ needed, %@ available. No files were changed." = "Spazio libero insufficiente su %@: servono %@, disponibili %@. Nessun file è stato modificato.";
 "The free space of a volume could not be read." = "Impossibile leggere lo spazio libero di un volume.";
+"%@: requested %@ RPM, but there is no speed reading to check it." = "%@: richiesti %@ RPM, ma non c'è una lettura della velocità per verificarlo.";
+"The power profile changed, so this limit was not applied." = "Il profilo energetico è cambiato, quindi questo limite non è stato applicato.";
+"Fan ramp needs the EC fan table backend" = "La rampa della ventola richiede la tabella ventole nell'EC";
+"Backlight idle timer unavailable" = "Timer di inattività della retroilluminazione non disponibile";
+"DSDT unavailable: the driver returned an invalid table" = "DSDT non disponibile: il driver ha restituito una tabella non valida";
+"Replace existing files?" = "Sostituire i file esistenti?";
+"The export also writes these files in the same folder: %@. Continue replaces them." = "L'esportazione scrive anche questi file nella stessa cartella: %@. Se continui, verranno sostituiti.";
+"A fan level or curve controls the fans; return them to Auto first" = "Un livello o una curva controlla le ventole; riportale prima su Automatico";
+"The vendor command completed, but the firmware full-speed flag could not be read back." = "Il comando del produttore è stato completato, ma non è stato possibile rileggere l'indicatore di velocità massima del firmware.";
+"The current limit is outside the firmware range or step, so it could not be restored after an edit" = "Il limite attuale è fuori dall'intervallo o dal passo del firmware, quindi non si potrebbe ripristinare dopo una modifica";

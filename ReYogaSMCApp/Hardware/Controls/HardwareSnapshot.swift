@@ -14,14 +14,27 @@ struct HardwareSnapshot {
         )
     }
 
-    /// The identity IdeaVPC settings were saved under while no fan backend was attached, before 2.2.3.
-    static func earlierPreferenceIdentity(_ properties: NSDictionary) -> String? {
+    /// Profiles without any PCI subsystem ID up to 2.2.3, so a Mac SMBIOS kept them from matching.
+    private static let profilesMatchedByPCISince224: Set<String> = ["legion5-gen7-arh"]
+
+    /// Identities IdeaVPC settings may have been saved under, newest first: with a fan backend not attached yet,
+    /// before 2.2.3, and without a profile where only a PCI ID added later names one.
+    static func earlierPreferenceIdentities(_ properties: NSDictionary) -> [String] {
         guard properties["IOClass"] as? String == "IdeaVPC" else {
-            return nil
+            return []
         }
 
-        let identity = preferenceIdentity(properties, fanProtocol: 0)
-        return identity.isEmpty ? nil : identity
+        var identities = [preferenceIdentity(properties, fanProtocol: 0)]
+
+        if (properties["FirmwareMachineType"] as? String ?? "").isEmpty,
+           properties["ProfileMatchState"] as? String == "pci_matched",
+           let profile = properties["HardwareProfile"] as? String, profilesMatchedByPCISince224.contains(profile),
+           let unmatched = properties.mutableCopy() as? NSMutableDictionary {
+            unmatched.removeObject(forKey: "HardwareProfile")
+            identities += [1, 0].map { preferenceIdentity(unmatched, fanProtocol: $0) }
+        }
+
+        return identities.filter { !$0.isEmpty }
     }
 
     private static func preferenceIdentity(_ properties: NSDictionary, fanProtocol: Int) -> String {

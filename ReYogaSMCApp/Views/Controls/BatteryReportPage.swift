@@ -296,7 +296,9 @@ private struct ThinkPadBatteryControls: View {
     @State private var stop = ""
     var body: some View {
         ControlSection(loc(.chargeThresholds)) {
-            if manager.batteryIndividualAddressing && manager.featureStatus["BatteryIndex"]?.available == true {
+            // Without the secondary battery the picker stays while it is selected, as the way back to the primary.
+            if (manager.batteryIndividualAddressing || manager.batteryIndex == 2) &&
+                manager.featureStatus["BatteryIndex"]?.available == true {
                 Picker(
                     loc(.sidebarTabBattery),
                     selection: Binding(
@@ -337,6 +339,7 @@ private struct ThinkPadBatteryControls: View {
                         )
                         .labelsHidden().toggleStyle(SwitchToggleStyle())
                         .accessibilityLabel(localizedMessage("Inhibit Charge"))
+                        .disabled(switchingBattery)
                     }
                 }
 
@@ -354,15 +357,16 @@ private struct ThinkPadBatteryControls: View {
                         )
                         .labelsHidden().toggleStyle(SwitchToggleStyle())
                         .accessibilityLabel(localizedMessage("Force Discharge"))
+                        .disabled(switchingBattery)
                     }
                 }
             }.padding(.vertical, 4)
         }
     }
 
-    /// The thresholds shown belong to the selected battery, so they are not edited while it changes.
+    /// The settings shown belong to the selected battery, so they are not edited while it changes.
     private var switchingBattery: Bool {
-        manager.pendingControlTargets["BatteryIndex"] != nil
+        manager.switchingBattery
     }
 
     private func threshold(_ title: String, key: String, text: Binding<String>, actual: Int) -> some View {

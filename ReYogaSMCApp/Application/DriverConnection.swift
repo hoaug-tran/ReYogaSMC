@@ -547,6 +547,12 @@ final class DriverConnection: NSObject {
     private func makeThinkFan(main: Bool) -> ThinkFanHelper {
         let key = fanPreferenceKey(main ? "FanLevel" : "Fan2Level")
         let curveKey = fanPreferenceKey(main ? "FanCurve" : "Fan2Curve")
+        let kindKey = fanPreferenceKey(main ? "FanLevelKind" : "Fan2LevelKind")
+        let saveKind: () -> Void = { [defaults, service = context.service] in
+            if let kindKey = kindKey, let properties = getProperties(service) {
+                defaults.set(ThinkFanCurvePolicy.levelKind(properties), forKey: kindKey)
+            }
+        }
 
         if curveKey == nil {
             ReYogaDiagnostics.shared.record(
@@ -561,6 +567,7 @@ final class DriverConnection: NSObject {
             saveStartupMode: { [defaults] mode in
                 if let key = key {
                     defaults.set(Int(mode), forKey: key)
+                    saveKind()
                 }
             },
             saveCurveMode: { [defaults, weak manager] enabled in
@@ -572,31 +579,74 @@ final class DriverConnection: NSObject {
                 if let curveKey = curveKey {
                     defaults.set(enabled, forKey: curveKey)
                 }
+
+                if enabled {
+                    saveKind()
+                }
             },
             blocksWrites: { [weak self] in
                 self?.driverBlocksControls ?? true
             }
         )
+        restoreFanMode(fan)
+
+        return fan
+    }
+
+    private func restoreFanMode(_ fan: ThinkFanHelper) {
         let generation = connectionGeneration
+        fan.startupRestorePending = true
         fan.update { [weak self, weak fan] in
             guard let self = self, let fan = fan, generation == self.connectionGeneration,
                   !self.manager.isShuttingDown,
-                  fan === (main ? self.fanHelper : self.fanHelper2),
-                  self.defaults.bool(forKey: "SaveFanLevel") else {
+                  fan === (fan.main ? self.fanHelper : self.fanHelper2) else {
                 return
             }
 
-            if let curveKey = curveKey, self.defaults.bool(forKey: curveKey) {
+            fan.startupRestorePending = false
+
+            guard self.defaults.bool(forKey: "SaveFanLevel"),
+                  let properties = getProperties(self.context.service) else {
+                return
+            }
+
+            let kind = self.fanPreferenceKey(fan.main ? "FanLevelKind" : "Fan2LevelKind")
+                .flatMap { self.defaults.string(forKey: $0) }
+            let curve = self.fanPreferenceKey(fan.main ? "FanCurve" : "Fan2Curve")
+                .map { self.defaults.bool(forKey: $0) } == true
+            let number = self.fanPreferenceKey(fan.main ? "FanLevel" : "Fan2Level")
+                .flatMap { self.defaults.object(forKey: $0) as? NSNumber }
+            let level: UInt8? = number.flatMap {
+                CFGetTypeID($0) != CFBooleanGetTypeID() && $0.doubleValue.isFinite &&
+                    $0.doubleValue == Double($0.intValue) ? UInt8(exactly: $0.intValue) : nil
+            }
+
+            guard curve || level != nil else {
+                return
+            }
+
+            let automatic = !curve && level.map { ThinkFanLevel.isAuto(Int($0)) } == true
+
+            guard automatic || ThinkFanCurvePolicy.restores(curve: curve, savedKind: kind, properties) else {
+                ReYogaDiagnostics.shared.record(
+                    "preference_restore_skipped",
+                    [
+                        "property": curve ? "FanCurve" : "FanLevel",
+                        "reason": "Saved for another fan control",
+                        "saved": kind ?? "none",
+                        "current": ThinkFanCurvePolicy.levelKind(properties)
+                    ]
+                )
+
+                return
+            }
+
+            if curve {
                 fan.requestCurveResume()
-            } else if let key = key,
-                      let number = self.defaults.object(forKey: key) as? NSNumber,
-                      CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite,
-                      number.doubleValue == Double(number.intValue), let mode = UInt8(exactly: number.intValue) {
-                fan.setFanLevel(mode)
+            } else if let level = level {
+                fan.setFanLevel(level, remember: false)
             }
         }
-
-        return fan
     }
 
     // MARK: - Saved settings
@@ -648,7 +698,7 @@ final class DriverConnection: NSObject {
             return nil
         }
 
-        return "ThinkFanSettings.\(identity).\(name)"
+        return SavedHardwareSettings.fanModeKey(identity, name)
     }
 
     func saveConfig() {
@@ -712,15 +762,19 @@ final class DriverConnection: NSObject {
                 fan.recoverAutomaticForWake()
             }
 
-            if fan.resumeCurveAfterWake {
+            if fan.startupRestorePending {
+                fan.resumeCurveAfterWake = false
+                fan.setPollingPaused(false)
+                restoreFanMode(fan)
+            } else if fan.resumeCurveAfterWake {
                 fan.resumeCurveAfterWake = false
                 fan.requestCurveResume()
             } else if recovering {
                 continue
             } else if defaults.bool(forKey: "SaveFanLevel") {
-                fan.setFanLevel(fan.persistedLevel)
+                fan.setFanLevel(fan.persistedLevel, remember: false)
             } else {
-                fan.setFanLevel()
+                fan.setFanLevel(remember: false)
             }
         }
     }

@@ -11,12 +11,19 @@ enum HardwareFeedbackPresenter {
     static func show(_ feedback: HardwareFeedback) {
         switch feedback {
         case let .fanTargetNotReached(label, target, actual):
-            showOSDRaw(localizedMessage(
-                "%@: requested %@ RPM, measured %@. The fan has not reached that speed.",
+            let message = actual.map {
+                localizedMessage(
+                    "%@: requested %@ RPM, measured %@. The fan has not reached that speed.",
+                    localizedMessage(label),
+                    String(target),
+                    String($0)
+                )
+            } ?? localizedMessage(
+                "%@: requested %@ RPM, but there is no speed reading to check it.",
                 localizedMessage(label),
-                String(target),
-                String(actual)
-            ), duration: 4000, symbol: warningSymbol)
+                String(target)
+            )
+            showOSDRaw(message, duration: 4000, symbol: warningSymbol)
         case .powerProfile(let mode):
             showOSDRaw(
                 localizedMessage(

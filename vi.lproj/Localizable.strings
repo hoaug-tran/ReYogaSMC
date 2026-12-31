@@ -240,7 +240,7 @@
 "AppleSMC service is missing" = "Không tìm thấy dịch vụ AppleSMC";
 "AppleSMC service is unavailable" = "Dịch vụ AppleSMC không khả dụng";
 "Applied colors and effects return when this app opens. Breathing and Spectrum run while it is open." = "Màu và hiệu ứng đã áp dụng sẽ được khôi phục khi mở ứng dụng. Hiệu ứng nhịp thở và quang phổ chạy khi ứng dụng đang mở.";
-"Applied speed: %d RPM" = "Tốc độ đang áp dụng: %d RPM";
+"Applied speed: %@" = "Tốc độ đang áp dụng: %@";
 "Applied speed: -" = "Tốc độ đang áp dụng: -";
 "Approve ReYogaSMC in System Settings > Login Items." = "Cho phép ReYogaSMC trong Cài đặt hệ thống > Mục đăng nhập.";
 "Automatic fan restoration failed; inspect firmware and restart" = "Khôi phục quạt tự động thất bại; hãy kiểm tra firmware và khởi động lại";
@@ -1316,7 +1316,7 @@
 "Clear result" = "Xoá kết quả";
 "Vault: %@" = "Vault: %@";
 "Entry disabled" = "Mục đang tắt";
-"Same version as this app" = "Cùng phiên bản với ứng dụng";
+"Same base version as this app" = "Cùng phiên bản gốc với ứng dụng";
 "This app is %@" = "Ứng dụng là %@";
 "Version %@" = "Phiên bản %@";
 "Darwin %@ or later" = "Darwin %@ trở lên";
@@ -1382,3 +1382,13 @@
 "GitHub is limiting requests from this network. Try again after %@." = "GitHub đang giới hạn yêu cầu từ mạng này. Hãy thử lại sau %@.";
 "Not enough free space on %@: %@ needed, %@ available. No files were changed." = "Không đủ dung lượng trống trên %@: cần %@, còn %@. Chưa có tệp nào bị thay đổi.";
 "The free space of a volume could not be read." = "Không đọc được dung lượng trống của ổ đĩa.";
+"%@: requested %@ RPM, but there is no speed reading to check it." = "%@: yêu cầu %@ RPM, nhưng không có số đo tốc độ để kiểm tra.";
+"The power profile changed, so this limit was not applied." = "Chế độ nguồn đã thay đổi nên giới hạn này chưa được áp dụng.";
+"Fan ramp needs the EC fan table backend" = "Độ tăng tốc quạt cần bảng quạt trong EC";
+"Backlight idle timer unavailable" = "Không dùng được bộ hẹn giờ tắt đèn bàn phím";
+"DSDT unavailable: the driver returned an invalid table" = "DSDT không khả dụng: driver trả về bảng không hợp lệ";
+"Replace existing files?" = "Thay thế các tệp đã có?";
+"The export also writes these files in the same folder: %@. Continue replaces them." = "Bản xuất còn ghi các tệp này trong cùng thư mục: %@. Chọn Tiếp tục sẽ thay thế chúng.";
+"A fan level or curve controls the fans; return them to Auto first" = "Quạt đang chạy theo mức hoặc đường cong; hãy đưa quạt về Tự động trước";
+"The vendor command completed, but the firmware full-speed flag could not be read back." = "Lệnh của hãng đã chạy xong, nhưng không đọc lại được cờ chạy tối đa của firmware.";
+"The current limit is outside the firmware range or step, so it could not be restored after an edit" = "Giới hạn hiện tại nằm ngoài phạm vi hoặc bước chỉnh của firmware nên không thể khôi phục sau khi sửa";

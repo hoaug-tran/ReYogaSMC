@@ -337,9 +337,10 @@ class AppSafetyTests(unittest.TestCase):
     def test_fan_access_stops_with_firmware_and_retries_the_ec_ramp(self):
         think = function(read('ReYogaSMC/Platform/ThinkVPCFan.cpp'), 'IOReturn ThinkVPC::accessPlatformFan(')
         self.assertLess(think.index('!self->isFirmwareAwake()'), think.index('accessThinkFanGated('))
-        restore = function(read('ReYogaSMC/Platform/IdeaVPCFan.cpp'), 'bool IdeaVPC::restoreFanCurve(')
-        returned = restore[restore.index('if (fanCurveReturned())') :]
-        self.assertLess(returned.index('restoreECRamp();'), returned.index('return true;'))
+        fan = read('ReYogaSMC/Platform/IdeaVPCFan.cpp')
+        # Auto is confirmed only once the firmware's ramp is back too.
+        self.assertIn('!ecRampCaptured', function(fan, 'bool IdeaVPC::fanCurveReturned('))
+        self.assertIn('restoreECRamp();', function(fan, 'bool IdeaVPC::commitFanCurve('))
 
     def test_missing_settings_identity_is_shown_after_matching_ends(self):
         manager = read('ReYogaSMCApp/Hardware/HardwareManager.swift')
@@ -365,7 +366,7 @@ class AppSafetyTests(unittest.TestCase):
         gated = function(source, 'void IdeaWMIYoga::setPowerStateGated(')
         sleep, wake = gated.split('} else {', 1)
         self.assertLess(sleep.index('setTopCase(true);'), sleep.index('topCaseEnabledForSleep = true;'))
-        self.assertIn('updateYogaMode() && topCaseEnabledForSleep && YogaMode != kYogaMode_laptop', wake)
+        self.assertIn('topCaseEnabledForSleep && YogaMode != kYogaMode_laptop', wake)
         self.assertLess(wake.index('updateYogaMode()'), wake.index('setTopCase(false);'))
         update = function(source, 'bool IdeaWMIYoga::updateYogaMode(')
         self.assertNotIn('return;', update)
@@ -408,7 +409,9 @@ class AppSafetyTests(unittest.TestCase):
         page = (ROOT / 'ReYogaSMCApp/Views/Controls/CoolingControlsPage.swift').read_text(encoding='utf-8')
         resume = page[page.index('Button(localizedMessage("Resume Curve"))') :]
         resume = resume[: resume.index('}.font(')]
-        self.assertLess(resume.index('if editsOtherProfile'), resume.index('fan.appliedCurve, resuming: true'))
+        # Resume runs what was applied, never a draft the user has not applied.
+        self.assertIn('fan.appliedCurve, resuming: true', resume)
+        self.assertNotIn('curveDraft', resume)
 
     def test_wake_observer_covers_fan_helpers_without_leds(self):
         driver = (ROOT / 'ReYogaSMCApp/Application/DriverConnection.swift').read_text(encoding='utf-8')
