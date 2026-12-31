@@ -133,6 +133,7 @@ protected:
     const char *dytcThermalReason{"DYTC thermal profiles unavailable"};
     bool dytcHasFCAP{false};              // True only after FCAP returns an accepted capability reply.
     UInt8 lastDYTCError{0};               // Last firmware status byte; 0xff denotes transport failure.
+    UInt8 dytcSetError{0};                // lastDYTCError of the latest profile SET, before its readback.
     UInt8 mmcQuietMode{DYTC_MODE_QUIET};  // Mode 3 by default; mode 1 after accepted legacy probing/readback.
     bool mmcGetCap{false};                // Revision-specific MMC_GET availability discovered during initialization.
     bool disableLapMode{false};           // Explicit -reynolap policy; never inferred from a profile selection.

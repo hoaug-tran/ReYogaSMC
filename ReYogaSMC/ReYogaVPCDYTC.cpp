@@ -643,7 +643,7 @@ bool ReYogaVPC::setThermalProfile(UInt32 profile) {
     const int mode = useMMC ? static_cast<int>(mmcThermalMode(profile)) : pscThermalMode(profile);
     bool ok = setDYTC(func, mode);
     // Rev 4.x firmware may encode MMC Quiet as 0x01 instead of 0x03.
-    if (!ok && useMMC && profile == 1 && DYTCRevision < 5 && lastDYTCError == DYTC_MODE_INVALID &&
+    if (!ok && useMMC && profile == 1 && DYTCRevision < 5 && dytcSetError == DYTC_MODE_INVALID &&
         mmcQuietMode == DYTC_MODE_QUIET) {
         if (setDYTC(DYTC_FUNCTION_MMC, 1)) {
             mmcQuietMode = 1;
@@ -698,7 +698,10 @@ bool ReYogaVPC::setDYTC(int funcmode, int perfmode) {
 
     const bool enabled = !(funcmode == DYTC_FUNCTION_MMC && perfmode == DYTC_MODE_BALANCE);
 
-    if (!DYTCCommand(dytc_set_cmd, &result, funcmode, perfmode, enabled))
+    const bool accepted = DYTCCommand(dytc_set_cmd, &result, funcmode, perfmode, enabled);
+    dytcSetError = lastDYTCError;
+
+    if (!accepted)
         return false;
 
     return updateDYTC();

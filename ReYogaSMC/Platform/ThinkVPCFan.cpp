@@ -80,6 +80,38 @@ void ThinkVPC::exitPlatformControls() {
     }
 }
 
+IOReturn ThinkVPC::renewThinkFanLease(UInt32 fan) {
+    const bool running = thinkFanLease.active();
+    thinkFanLease.renew(fan, ReYogaVPC::uptimeMilliseconds());
+
+    if (running)
+        return kIOReturnSuccess;
+    const IOReturn armed = thinkFanWatchdog->setTimeoutMS(ReYogaControl::kThinkFanWatchdogPeriodMS);
+
+    if (armed != kIOReturnSuccess) {
+        thinkFanLease.cancel(fan);
+        removeProperty("ThinkFanCurveVersion");
+        setProperty("ThinkFanCurveStatus", "Watchdog timer unavailable; curve writes disabled until driver restart");
+    }
+
+    return armed;
+}
+
+void ThinkVPC::recoverThinkFan(UInt32 fan) {
+    UInt8 output[3]{};
+
+    if (accessThinkFanGated(fan, ReYogaControl::kThinkFanLevelAutoRestore, output) == kIOReturnSuccess) {
+        thinkFanLease.cancel(fan);
+
+        return;
+    }
+
+    if (thinkFanWatchdog && getProperty("ThinkFanCurveVersion") && renewThinkFanLease(fan) == kIOReturnSuccess)
+        setProperty("ThinkFanStatus", "Fan request failed; automatic fan restoration pending");
+    else
+        setProperty("ThinkFanStatus", "Fan request and BIOS Auto recovery failed; select Auto and export diagnostics");
+}
+
 IOReturn ThinkVPC::accessPlatformFanCurve(UInt32 fan, UInt32 requested, UInt8 output[3]) {
     if (!output || fan > 1 || !ReYogaControl::validThinkFanCurveLevel(requested))
         return kIOReturnBadArgument;
@@ -108,21 +140,10 @@ IOReturn ThinkVPC::accessPlatformFanCurve(UInt32 fan, UInt32 requested, UInt8 ou
             if (!self->getProperty("ThinkFanCurveVersion"))
                 return kIOReturnUnsupported;
             // Arm before the write: failed transport may still have changed the EC.
-            const bool running = self->thinkFanLease.active();
-            self->thinkFanLease.renew(request->fan, ReYogaVPC::uptimeMilliseconds());
+            const IOReturn armed = self->renewThinkFanLease(request->fan);
 
-            if (!running) {
-                const IOReturn armed = self->thinkFanWatchdog->setTimeoutMS(ReYogaControl::kThinkFanWatchdogPeriodMS);
-
-                if (armed != kIOReturnSuccess) {
-                    self->thinkFanLease.cancel(request->fan);
-                    self->removeProperty("ThinkFanCurveVersion");
-                    self->setProperty("ThinkFanCurveStatus",
-                                      "Watchdog timer unavailable; curve writes disabled until driver restart");
-
-                    return armed;
-                }
-            }
+            if (armed != kIOReturnSuccess)
+                return armed;
 
             return self->accessThinkFanGated(request->fan, request->target, request->output);
         },
@@ -214,17 +235,21 @@ IOReturn ThinkVPC::accessPlatformFan(UInt32 fan, UInt32 requested, UInt8 output[
             // After sleep or shutdown preparation the EC belongs to firmware; even a query moves the fan selector.
             if (!self->isFirmwareAwake())
                 return kIOReturnNotReady;
-            const IOReturn status = self->accessThinkFanGated(request->fan, request->target, request->output);
+            bool controlWritten = false;
+            const IOReturn status =
+                self->accessThinkFanGated(request->fan, request->target, request->output, &controlWritten);
 
             if (status == kIOReturnSuccess && request->target != ReYogaControl::kThinkFanQueryRPM)
                 self->thinkFanLease.cancel(request->fan);
+            else if (status != kIOReturnSuccess && controlWritten)
+                self->recoverThinkFan(request->fan);
 
             return status;
         },
         &request);
 }
 
-IOReturn ThinkVPC::accessThinkFanGated(UInt32 fan, UInt32 requested, UInt8 output[3]) {
+IOReturn ThinkVPC::accessThinkFanGated(UInt32 fan, UInt32 requested, UInt8 output[3], bool *controlWritten) {
     // Only a reviewed service configuration may declare the EC selector layout.
     const bool hasSelector = getProperty("Dual fan") == kOSBooleanTrue;
 
@@ -247,6 +272,9 @@ IOReturn ThinkVPC::accessThinkFanGated(UInt32 fan, UInt32 requested, UInt8 outpu
             return status == kIOReturnSuccess;
         },
         [&](unsigned offset, UInt8 value) {
+            // A failed transport can still have reached the EC; without write access nothing is sent.
+            if (controlWritten && offset == ReYogaControl::kThinkFanControlOffset && (ECAccessCap & ECWriteCap))
+                *controlWritten = true;
             const IOReturn status = method_we1b(offset, value, false);
 
             if (status != kIOReturnSuccess) {

@@ -20,7 +20,11 @@ class CurveWatchdogTests(unittest.TestCase):
     def test_expiry_failure_retry_and_independent_fans(self):
         production = kernel_sources('ThinkVPC')
         bodies = []
-        for signature in ('IOReturn ThinkVPC::accessPlatformFanCurve(', 'void ThinkVPC::expireThinkFanCurve('):
+        for signature in (
+            'IOReturn ThinkVPC::renewThinkFanLease(',
+            'IOReturn ThinkVPC::accessPlatformFanCurve(',
+            'void ThinkVPC::expireThinkFanCurve(',
+        ):
             bodies.append(function(production, signature))
         base = kernel_sources('ReYogaVPC')
         bodies.extend(
@@ -66,6 +70,7 @@ struct ThinkVPC : OSObject {
     IOReturn accessThinkFanGated(unsigned fan, unsigned target, UInt8 *) {
         ++writes; levels[fan]=target; return fail || (failMask & (1U << fan)) ? kIOReturnNotReady : kIOReturnSuccess;
     }
+    IOReturn renewThinkFanLease(UInt32);
     IOReturn accessPlatformFanCurve(UInt32, UInt32, UInt8 *);
     void expireThinkFanCurve(OSObject *, IOTimerEventSource *);
 };
@@ -153,6 +158,138 @@ int main() {
     assert(asleep.writes==1 && asleep.thinkFanLease.active() && !asleep.curveSupported);
 }
 '''.replace('// PRODUCTION', '\n'.join(bodies))
+        self.run_fixture(fixture)
+
+    def test_failed_direct_request_returns_to_auto(self):
+        production = kernel_sources('ThinkVPC')
+        bodies = [
+            function(production, signature)
+            for signature in (
+                'IOReturn ThinkVPC::renewThinkFanLease(',
+                'void ThinkVPC::recoverThinkFan(',
+                'void ThinkVPC::expireThinkFanCurve(',
+                'IOReturn ThinkVPC::accessPlatformFan(',
+                'IOReturn ThinkVPC::accessThinkFanGated(',
+            )
+        ]
+        fixture = r'''
+#include "ReYogaSMC/ControlValidation.hpp"
+#include <cassert>
+#include <cstring>
+using UInt32 = unsigned; using UInt8 = unsigned char; using IOReturn = int;
+constexpr int kIOReturnSuccess=0, kIOReturnBadArgument=1, kIOReturnUnsupported=2, kIOReturnNotReady=3;
+__attribute__((unused)) constexpr int kIOReturnNotAttached=4, kIOReturnNoResources=5, kIOReturnIOError=6, kIOReturnNotPermitted=7;
+constexpr int kReadFault=20, kWriteFault=21;
+constexpr UInt32 ECReadCap=1, ECWriteCap=2;
+#define AlwaysLog(...) ((void)0)
+void *const kOSBooleanTrue = reinterpret_cast<void *>(1);
+bool PE_parse_boot_argn(const char *, void *, int) { return false; }
+struct OSObject {};
+struct IOTimerEventSource { unsigned arms=0; IOReturn status=kIOReturnSuccess; IOReturn setTimeoutMS(unsigned) { ++arms; return status; } };
+struct Gate {
+    OSObject *owner;
+    using Action = IOReturn (*)(OSObject *, void *, void *, void *, void *);
+    IOReturn runAction(Action action, void *context=nullptr) { return action(owner, context, nullptr, nullptr, nullptr); }
+};
+static unsigned long long nowMS=0;
+struct ReYogaVPC { static unsigned long long uptimeMilliseconds() { return nowMS; } };
+struct ThinkVPC : OSObject {
+    IOTimerEventSource timer; IOTimerEventSource *thinkFanWatchdog=&timer;
+    Gate gate{this}; Gate *commandGate=&gate;
+    ReYogaControl::ThinkFanLease thinkFanLease;
+    ReYogaControl::ThinkFanState thinkFans;
+    bool dual=false, inactive=false, stopping=false, curveSupported=true, awake=true;
+    UInt8 ECAccessCap=ECReadCap|ECWriteCap, selector=0, levels[2]{0x84,0x84};
+    unsigned controlWrites=0, tachFaults=0, writeFaults=0, selectorFaults=0;
+    bool writeLost=false;
+    const char *fanStatus=nullptr;
+    void *getProperty(const char *key) {
+        return (!strcmp(key,"SafeMode") ? false : !strcmp(key,"ThinkFanCurveVersion") ? curveSupported : dual) ? kOSBooleanTrue : nullptr;
+    }
+    bool isInactive() { return inactive; }
+    bool isFirmwareAwake() const { return awake; }
+    void setProperty(const char *key, const char *value) { if (!strcmp(key,"ThinkFanStatus")) fanStatus=value; }
+    void setProperty(const char *, bool) {}
+    void removeProperty(const char *key) {
+        if (!strcmp(key,"ThinkFanCurveVersion")) curveSupported=false;
+        if (!strcmp(key,"ThinkFanStatus")) fanStatus=nullptr;
+    }
+    IOReturn method_re1b(unsigned offset, UInt8 *value, bool) {
+        if (offset==ReYogaControl::kThinkFanSelectorOffset) {
+            if (selectorFaults && selectorFaults--) return kReadFault;
+            *value=selector;
+        } else if (offset==ReYogaControl::kThinkFanControlOffset) *value=levels[selector&1];
+        else { if (tachFaults && tachFaults--) return kReadFault; *value=0x10; }
+        return kIOReturnSuccess;
+    }
+    IOReturn method_we1b(unsigned offset, UInt8 value, bool) {
+        if (!(ECAccessCap & ECWriteCap)) return kIOReturnUnsupported;
+        if (offset==ReYogaControl::kThinkFanSelectorOffset) { selector=value; return kIOReturnSuccess; }
+        ++controlWrites;
+        const bool fault = writeFaults && writeFaults--;
+        if (!fault || !writeLost) levels[selector&1]=value;
+        return fault ? kWriteFault : kIOReturnSuccess;
+    }
+    IOReturn renewThinkFanLease(UInt32);
+    void recoverThinkFan(UInt32);
+    void expireThinkFanCurve(OSObject *, IOTimerEventSource *);
+    IOReturn accessPlatformFan(UInt32, UInt32, UInt8 *);
+    IOReturn accessThinkFanGated(UInt32, UInt32, UInt8 *, bool *controlWritten=nullptr);
+};
+// PRODUCTION
+int main() {
+    UInt8 output[3]{0xee,0xee,0xee}; nowMS=10000;
+    // A confirmed manual level stays, without a lease.
+    ThinkVPC good;
+    assert(good.accessPlatformFan(0,1,output)==0 && good.levels[0]==1 && good.controlWrites==1);
+    assert(!good.thinkFanLease.active() && good.timer.arms==0);
+    // A query or a request that fails before the control write leaves that level alone.
+    good.tachFaults=1;
+    assert(good.accessPlatformFan(0,ReYogaControl::kThinkFanQueryRPM,output)==kReadFault);
+    good.dual=true; good.selectorFaults=1;
+    assert(good.accessPlatformFan(0,5,output)==kReadFault);
+    good.ECAccessCap=ECReadCap;
+    assert(good.accessPlatformFan(0,5,output)==kIOReturnUnsupported);
+    good.awake=false;
+    assert(good.accessPlatformFan(0,5,output)==kIOReturnNotReady);
+    assert(good.levels[0]==1 && good.controlWrites==1 && !good.thinkFanLease.active() && good.timer.arms==0);
+
+    // The EC took the level but the tachometer read failed: Auto at once, original error kept.
+    ThinkVPC tach; tach.tachFaults=1; output[0]=0xee;
+    assert(tach.accessPlatformFan(0,1,output)==kReadFault && output[0]==0xee);
+    assert(tach.levels[0]==0x84 && tach.thinkFans.modifiedMask==0 && !tach.thinkFanLease.active());
+
+    // The EC stays busy: the watchdog keeps trying until firmware confirms Auto.
+    ThinkVPC busy; busy.dual=true; busy.writeFaults=1; busy.tachFaults=2;
+    busy.writeLost=false;
+    assert(busy.accessPlatformFan(1,1,output)==kWriteFault);
+    assert(busy.thinkFanLease.deadline[1] && !busy.thinkFanLease.deadline[0] && busy.timer.arms==1 && busy.fanStatus);
+    nowMS+=ReYogaControl::kThinkFanLeaseDurationMS;
+    busy.expireThinkFanCurve(nullptr,nullptr);
+    assert(busy.thinkFanLease.active() && busy.timer.arms==2);
+    busy.expireThinkFanCurve(nullptr,nullptr);
+    assert(busy.levels[1]==0x84 && !busy.thinkFanLease.active() && busy.thinkFans.modifiedMask==0 && !busy.fanStatus);
+
+    // An Auto request that is lost keeps being retried, and no EC access happens while asleep.
+    ThinkVPC lost; assert(lost.accessPlatformFan(0,2,output)==0);
+    lost.writeLost=true; lost.writeFaults=2;
+    assert(lost.accessPlatformFan(0,0x84,output)==kWriteFault && lost.levels[0]==2 && lost.thinkFanLease.active());
+    const unsigned writes=lost.controlWrites; lost.awake=false;
+    nowMS+=ReYogaControl::kThinkFanLeaseDurationMS;
+    lost.expireThinkFanCurve(nullptr,nullptr);
+    assert(lost.controlWrites==writes && lost.thinkFanLease.active());
+    lost.awake=true; lost.expireThinkFanCurve(nullptr,nullptr);
+    assert(lost.levels[0]==0x84 && !lost.thinkFanLease.active());
+
+    // Without a watchdog the single Auto attempt still runs and the pending fan stays recorded.
+    ThinkVPC bare; bare.thinkFanWatchdog=nullptr; bare.tachFaults=2;
+    assert(bare.accessPlatformFan(0,1,output)==kReadFault);
+    assert(bare.levels[0]==0x84 && bare.thinkFans.modifiedMask==1 && !bare.thinkFanLease.active() && bare.fanStatus);
+}
+'''.replace('// PRODUCTION', '\n'.join(bodies))
+        self.run_fixture(fixture)
+
+    def run_fixture(self, fixture):
         with tempfile.TemporaryDirectory() as directory:
             source = pathlib.Path(directory) / 'watchdog.cpp'
             source.write_text(fixture, encoding='utf-8')

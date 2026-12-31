@@ -87,7 +87,7 @@ struct Firmware {
     // Defaults exercise a multi-function protocol fixture, not model-wide hardware capabilities.
     // Case-specific captures override revision, capability bitmap and failure injection as needed.
     unsigned dytcQueryRev = 5, dytcQuerySubrev = 0, fcapBitmap = 0x7913, dpteValue = 1;
-    unsigned failCommand = 0, rejectedFunction = 16;
+    unsigned failCommand = 0, rejectedFunction = 16, getStatus = 1;
     unsigned mmcMode = 0, pscMode = 0, amtMode = 0, otherActive = BIT(0), resets = 0;
     std::vector<unsigned> commands;
     int validateObject(const char *name) const {
@@ -157,7 +157,7 @@ struct Firmware {
 
             const unsigned active =
                 otherActive | (lap ? BIT(1) : 0) | (mmc ? BIT(11) : 0) | (psc ? BIT(13) : 0) | (csc ? BIT(14) : 0);
-            *out = 1 | (function << 8) | (mode << 12) | (active << 16);
+            *out = getStatus | (function << 8) | (mode << 12) | (active << 16);
         } else if (command == DYTC_CMD_MMC_GET) {
             *out = 1 | (11 << 8) | (mmcMode << 12) | (1 << 16);
         } else if (command == DYTC_CMD_RESET) {
@@ -222,7 +222,7 @@ struct ReYogaVPC {
     ReYogaControl::CapabilityState dytcThermalState = ReYogaControl::CapabilityState::unknown;
     const char *dytcThermalReason = "DYTC thermal profiles unavailable";
     bool dytcHasFCAP = false;
-    UInt8 lastDYTCError = 0;
+    UInt8 lastDYTCError = 0, dytcSetError = 0;
     UInt8 mmcQuietMode = DYTC_MODE_QUIET;
     bool DYTCLock = false, disabled = false, mmcGetCap = false;
     bool disableLapMode = false, disableSTPMode = false;
@@ -1010,6 +1010,24 @@ int main(int argc, char **argv) {
         t480.firmware.lap = false;
         assert(t480.updateDYTC());
         assert(t480.published.strings.at("PerfMode") == "Quiet");
+    } else if (test == "rev4-quiet-readback-rejected") {
+        // Quiet 0x03 was accepted and only its readback failed; 0x01 must not be written over it.
+        ReYogaVPC dev;
+        dev.firmware.dytcQueryRev = 4;
+        dev.firmware.fcapBitmap = 0x2d13;
+        dev.firmware.lap = false;
+        dev.initDYTC();
+        dev.firmware.getStatus = DYTC_MODE_INVALID;
+        dev.firmware.commands.clear();
+        assert(!dev.setThermalProfile(1));
+        assert(dev.firmware.commands == (std::vector<unsigned>{0x13b001, DYTC_CMD_GET}));
+        assert(dev.firmware.mmcMode == DYTC_MODE_QUIET && dev.mmcQuietMode == DYTC_MODE_QUIET);
+        assert(dev.supportsThermalProfiles());
+        dev.firmware.getStatus = 1;
+        assert(dev.setThermalProfile(1) && dev.published.strings.at("PerfMode") == "Quiet");
+        // A firmware that rejects the 0x03 SET itself still falls back, whatever an earlier readback said.
+        dev.firmware.mmcLegacyQuietOnly = true;
+        assert(dev.setThermalProfile(1) && dev.mmcQuietMode == 1);
     } else if (test == "amt-psc-toggle") {
         device.DYTCCap = 0xa013;
         device.firmware.lap = false;

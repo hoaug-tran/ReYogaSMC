@@ -122,6 +122,7 @@ class DYTCReplayTests(unittest.TestCase):
                 'fcap-dependency-recovery-matrix',
                 'rev4-mmc-quiet-mode1',
                 't480-rev42-quiet',
+                'rev4-quiet-readback-rejected',
                 'amt-psc-toggle',
                 'amt-readback',
                 't14g1-profiles',

@@ -179,9 +179,20 @@ private:
      * @param fan Zero-based configured fan index.
      * @param request RPM query sentinel or validated legacy control byte.
      * @param output Required three-byte RPM-low/RPM-high/control reply; consume only on success.
+     * @param controlWritten Optional; set to true once a control-byte write is sent, whatever its outcome.
      * @return Validation/transaction status, including selector-restoration failure.
      */
-    IOReturn accessThinkFanGated(UInt32 fan, UInt32 request, UInt8 output[3]);
+    IOReturn accessThinkFanGated(UInt32 fan, UInt32 request, UInt8 output[3], bool *controlWritten = nullptr);
+
+    /* Renew one fan's lease and start the watchdog if idle; commandGate held, watchdog present.
+     * A timer failure drops the lease and disables curve writes.
+     */
+    IOReturn renewThinkFanLease(UInt32 fan);
+
+    /* Return a fan to Auto after a failed direct request; commandGate held.
+     * The watchdog retries when Auto is not confirmed.
+     */
+    void recoverThinkFan(UInt32 fan);
 
     /* Watchdog callback restores expired manual leases to Auto and retains failed
      * recovery state; must not reschedule after control teardown.
@@ -195,6 +206,7 @@ private:
     IOReturn accessPlatformFanCurve(UInt32 fan, UInt32 request, UInt8 output[3]) APPLE_KEXT_OVERRIDE;
 
     /* Validate a direct fan operation, enter commandGate and preserve selector recovery.
+     * A failure after the control write returns the fan to Auto and keeps the original status.
      * Arguments and reply layout follow ReYogaVPC::accessPlatformFan.
      */
     IOReturn accessPlatformFan(UInt32 fan, UInt32 request, UInt8 output[3]) APPLE_KEXT_OVERRIDE;
