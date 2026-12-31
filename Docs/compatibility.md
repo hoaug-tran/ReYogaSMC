@@ -121,26 +121,3 @@ Add only what your setup needs under `NVRAM > Add > 7C436110-AB2A-4BBB-A880-FE41
 Remove `-reytrace` after collecting logs. A user-space timeout cannot abort an ACPI method stuck inside firmware.
 
 WMI manual fan target responses confirm command acceptance, not the physical fan speed. The firmware interface does not expose target readback; the driver reports measured RPM separately. A failed response can follow an applied command, so pending Auto recovery stays bound to the original provider until the Auto command succeeds. CPU power-limit restoration tracks only modified attributes, retries failed restorations, and never moves a saved limit to another provider.
-
-## Hardware results
-
-### Legion 5 15ARH7H (`82RD`, BIOS `JUCN68WW`)
-
-Diagnostic exports (tracked in issue #29) report the following `LENOVO_CPU_METHOD` (`WMB3`) ranges in both Balanced (`2`) and Custom (`0xFF`):
-
-| Property            | Get/Set ID  | Current | Default | Min  | Max   | Step | Notes                                      |
-| ------------------- | ----------- | ------- | ------- | ---- | ----- | ---- | ------------------------------------------ |
-| `CPUPeakPower`      | `8` / `9`   | `90` W  | `65` W  | `35` | `95`  | `1`  | 20-byte `GCC3` buffer                      |
-| `CPUTempLimit`      | `10` / `11` | `90` °C | `90` °C | `85` | `100` | `1`  | 5-byte `CGTB` buffer                       |
-| `CPUCrossLoadPower` | `16` / `17` | `55` W  | `45` W  | `15` | `55`  | `1`  | 20-byte `CGBB` buffer                      |
-| `APUsPPTPower`      | `12` / `13` | none    | none    | none | none  | none | `unsupported` (also absent in Windows LLT) |
-
-DSDT details stay in issue #29. The `CapData01` path and `APUsPPTPower` follow Linux `lenovo-wmi-other` and LenovoLegionLinux and have no hardware result yet.
-
-Write tests on `82RD` (`JUCN68WW`), all passed:
-
-- Min, max, step, and out-of-range values work for `CPUPeakPower`, `CPUTempLimit`, and `CPUCrossLoadPower`; `APUsPPTPower` is not reported by this firmware.
-- Changing one limit enables reset and restores the previous value.
-- Switching out of Custom from the app restores modified limits; switching with `Fn+Q` restores them after returning to Custom.
-- Unplugging AC switches to Quiet and restores modified limits; Custom writes also work and restore on battery.
-- Sleep/wake and shutdown restore modified limits to their previous values.

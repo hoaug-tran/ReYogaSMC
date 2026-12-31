@@ -147,17 +147,14 @@ Every model has BIOS Auto. The other controls depend on the firmware generation:
 
 The table comes from published DSDTs, not from tests on each model, and Tuning shows only what your own firmware reports. LOQ, `82RF` and `82UH` are not listed because there is not enough firmware data for them yet. [Fan and CPU interfaces by generation](Docs/legion-fan-control.md#fan-and-cpu-interfaces-by-generation) lists the machine types.
 
-### Tested Legion models
+### Tested on hardware
 
-Fan writes, boost and sustained CPU limits and AI Engine are verified on the Lenovo Legion 7 16ACHg6 (82N6, BIOS `GKCN65WW`) and need no boot arguments there:
+| Generation | Laptop | Works | Not tested yet |
+| --- | --- | --- | --- |
+| Legion Gen 6 (2021) | Legion 7 16ACHg6 (`82N6`) | Minimum speed, Custom Curve, Full Speed, boost and sustained limits, AI Engine | **Keep limits** |
+| Legion Gen 7 (2022), AMD | Legion 5 15ARH7H (`82RD`) | Minimum speed, Custom Curve, all CPU limits it reports | Returning the fans to BIOS Auto, fan modes and **Keep limits** after sleep |
 
-- Fan levels follow the table the firmware runs in the current power profile: level 7 is 4500 RPM in Performance and in Balanced with AI Engine, 3800 RPM in Balanced and 3500 RPM in Quiet.
-- A manual level or curve keeps running after a power profile change; the driver pins the new profile's table about two seconds after the EC loads it.
-- Firmware runs Full Speed (about 6000 RPM) only in the Custom power profile, so the switch is locked in the others.
-
-The peak power, cross-load power and temperature limits are verified on the Legion 5 15ARH7H (82RD, BIOS `JUCN68WW`); see the [hardware results](Docs/compatibility.md#hardware-results).
-
-[Legion fan control](Docs/legion-fan-control.md) explains the EC table, the pinned table that keeps the EC stable and the hardware results. Other Legion and LOQ models get every control their firmware reports. Only the EC fan table waits for a test on each model, because firmware does not describe it. To test the Legion Gen 6 EC fan table on another Gen 6 model, boot with `-reyecfan`. To add a model, [open an issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose) with a diagnostic export and a [hardware report](Docs/hardware-tool.md); the EC fan table is enabled after it is checked.
+Other Legion and LOQ models get every control their firmware reports. Only the Gen 6 EC fan table waits for a test on each model, because firmware does not describe it. To test it, boot with `-reyecfan`, then [open an issue](https://github.com/hoaug-tran/ReYogaSMC/issues/new/choose) with a diagnostic export and a [hardware report](Docs/hardware-tool.md). [Legion fan control](Docs/legion-fan-control.md) explains how each fan interface works.
 
 > [!CAUTION]
 > Fan, CPU power and AI Engine changes on models that are not verified are made at your own risk. Firmware can cut power without a kernel panic when CPU or GPU power rises past what the laptop allows. If the laptop shuts down immediately, stop using the control, remove `-reyecfan` if it is set, restore the firmware defaults and open an issue with a diagnostic export.
