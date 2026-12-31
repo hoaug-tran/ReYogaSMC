@@ -49,7 +49,13 @@ precondition(!ReYogaConstants.isRendering && !ReYogaConstants.reviewExpanded && 
         policy = (ROOT / 'ReYogaSMCApp/Preferences/Services/ReleaseService.swift').read_text()
         methods = '\n'.join(
             function(source, signature)
-            for signature in ('func stop(', 'private func checkIfDue(', 'func checkForUpdates(')
+            for signature in (
+                'func stop(',
+                'static func pastDate(',
+                'private func checkIfDue(',
+                'func checkForUpdates(',
+                'func setAutomaticUpdates(',
+            )
         )
         fixture = r'''
 import Foundation
@@ -62,7 +68,7 @@ final class FakeTask {var cancelled=false;func cancel(){cancelled=true}}
 final class ReYogaDiagnostics {static let shared=ReYogaDiagnostics();func record(_ e:String,_ d:[String:Any]){}}
 var hud=0
 func localizedMessage(_ key:String,_ args:CVarArg...)->String{String(format:key,arguments:args)}
-func showOSDRaw(_ message:String,duration:UInt32){hud += 1}
+func showOSDRaw(_ message:String,duration:UInt32=1000){hud += 1}
 enum UpdateCoordinator {static func rateLimitMessage(_ reset:Date?)->String{"rate limited"}}
 enum ReleaseService {
     static var completions:[(ReleaseCheckResult)->Void]=[]
@@ -108,6 +114,18 @@ do {
     ReleaseService.completions[2](.upToDate);drainMain()
     precondition(active.lastUpdateCheck != nil && active.lastUpdateCheck == defaults.object(forKey:"LastUpdateCheck") as? Date,
                  "Successful timestamp did not match persisted state")
+    // A clock that was ahead must not stop automatic checks until that date arrives.
+    let future=Date().addingTimeInterval(365*86_400)
+    precondition(ReYogaPreferences.pastDate(future)==nil && ReYogaPreferences.pastDate("bad")==nil)
+    precondition(ReYogaPreferences.pastDate(Date.distantPast)==Date.distantPast)
+    defaults.set(future,forKey:"LastUpdateCheck");defaults.set(future,forKey:"LastUpdateAttempt")
+    let ahead=ReYogaPreferences(defaults)
+    ahead.due();precondition(ReleaseService.completions.count==4,"A future timestamp suppressed the check")
+    precondition(ahead.checking && !ahead.updateStatus.isEmpty)
+    ahead.setAutomaticUpdates(false)
+    precondition(!ahead.checking && ahead.updateStatus.isEmpty,"A cancelled check left its progress message")
+    ahead.updateStatus="finished";ahead.setAutomaticUpdates(false)
+    precondition(ahead.updateStatus=="finished","Turning checks off cleared a finished result")
 }
 print("PASS production update retry and cancellation")
 '''.replace('ENUM', function(policy, 'enum ReleaseCheckResult') + '\n' + function(policy, 'enum UpdateChannel')).replace('// METHODS', methods)

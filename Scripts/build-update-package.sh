@@ -7,6 +7,10 @@ products="${1:?Release products directory is required}"
 destination="${2:?Output directory is required}"
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$products/ReYogaSMC.app/Contents/Info.plist")
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+prerelease=$(/usr/libexec/PlistBuddy -c 'Print ReYogaPrereleaseTag' "$products/ReYogaSMC.app/Contents/Info.plist" 2>/dev/null || true)
+if [ -n "$prerelease" ]; then
+    echo "Signed updates carry stable releases only; this build is $version-$prerelease" >&2; exit 2
+fi
 /usr/bin/codesign --verify --deep --strict "$products/ReYogaSMC.app"
 mkdir -p "$destination"
 work=$(mktemp -d "${TMPDIR:-/tmp}/ReYogaPackage.XXXXXXXX")

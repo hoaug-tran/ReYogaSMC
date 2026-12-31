@@ -40,7 +40,7 @@ class UpdateTransactionTests(unittest.TestCase):
                 r'''
 import Foundation
 import CryptoKit
-func check(_ value: Bool) { precondition(value) }
+func check(_ value: Bool, _ message: String = "") { precondition(value, message) }
 let manager = FileManager.default
 let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 try manager.createDirectory(at: root, withIntermediateDirectories: true)
@@ -167,6 +167,70 @@ for failure in ["", "staging-driver", "replacing-driver", "verified-driver", "st
     }
     try manager.createSymbolicLink(at: app.appendingPathComponent("escape"), withDestinationURL: root)
     do { _ = try UpdateTransaction.digest(app); fatalError("Symlink accepted") } catch {}
+}
+// A refused or failed update keeps the previous backup, and a restore checks both bundles before it changes either.
+do {
+    let work = root.appendingPathComponent(UUID().uuidString)
+    func bundle(_ name: String, _ value: String) throws -> URL {
+        let path = work.appendingPathComponent(name)
+        try manager.createDirectory(at: path, withIntermediateDirectories: true)
+        try Data(value.utf8).write(to: path.appendingPathComponent("data"))
+        return path
+    }
+    let live = try bundle("Installed.app", "a-app"), liveDriver = try bundle("Installed.kext", "a-driver")
+    let newB = try bundle("B.app", "b-app"), driverB = try bundle("B.kext", "b-driver")
+    let newC = try bundle("C.app", "c-app"), driverC = try bundle("C.kext", "c-driver")
+    let state = work.appendingPathComponent("Backup"), journal = state.appendingPathComponent("state.json")
+    func install(_ app: URL, _ driver: URL, free: Int64 = .max, fault: String = "", rollback: Bool = false) throws {
+        try UpdateTransaction.apply(
+            payload: .init(version: "2.3.0", appHash: try UpdateTransaction.digest(app), driverHash: try UpdateTransaction.digest(driver)),
+            app: app, driver: driver, installedApp: live, installedDriver: liveDriver, stateFolder: state,
+            partition: "partition", rollback: rollback,
+            checkpoint: { phase in if phase == fault { throw Fault.injected } }, available: { _ in free }
+        )
+    }
+    func same(_ first: URL, _ second: URL) throws -> Bool {
+        try UpdateTransaction.digest(first) == UpdateTransaction.digest(second)
+    }
+    let original = try bundle("A.app", "a-app"), originalDriver = try bundle("A.kext", "a-driver")
+    try install(newB, driverB)
+    let entries = try manager.contentsOfDirectory(atPath: work.path).sorted()
+    let faults: [(Int64, String)] = [
+        (0, ""), (.max, "staging-driver"), (.max, "staging-app"), (.max, "replacing-driver"),
+        (.max, "verified-driver"), (.max, "replacing-app"), (.max, "verified-app")
+    ]
+    for (free, fault) in faults {
+        var failed = false
+        do { try install(newC, driverC, free: free, fault: fault) } catch { failed = true }
+        check(failed, "Update accepted: \(fault)")
+        check(try same(live, newB) && same(liveDriver, driverB), "Installed pair changed: \(fault)")
+        check(try UpdateTransaction.readState(journal, requireRoot: false).phase == "installed")
+        check(try same(state.appendingPathComponent("Previous.app"), original), "Previous backup lost: \(fault)")
+        check(try same(state.appendingPathComponent("Previous.kext"), originalDriver))
+        check(try manager.contentsOfDirectory(atPath: work.path).sorted() == entries, "Files left behind: \(fault)")
+    }
+    try install(newC, driverC)
+    check(try same(live, newC) && same(liveDriver, driverC) && same(state.appendingPathComponent("Previous.app"), newB))
+    let history = work.appendingPathComponent("History")
+    check(try manager.contentsOfDirectory(atPath: history.path).count == 1)
+    try Data("manual".utf8).write(to: live.appendingPathComponent("data"))
+    do { try install(newC, driverC, rollback: true); fatalError("Restore replaced an unknown app") } catch {}
+    check(try same(liveDriver, driverC))
+    check(try UpdateTransaction.readState(journal, requireRoot: false).phase == "installed")
+    try Data("c-app".utf8).write(to: live.appendingPathComponent("data"))
+    try install(newC, driverC, rollback: true)
+    check(try same(live, newB) && same(liveDriver, driverB))
+    // Older installers left this phase with an incomplete backup when they stopped while copying.
+    let partial = UpdateTransaction.State(phase: "backing-up", version: "2.3.0", partition: "partition",
+        oldAppHash: try UpdateTransaction.digest(live), oldDriverHash: try UpdateTransaction.digest(liveDriver),
+        appHash: "c", driverHash: "d", driverName: liveDriver.lastPathComponent)
+    try JSONEncoder().encode(partial).write(to: journal)
+    try manager.removeItem(at: state.appendingPathComponent("Previous.kext"))
+    do { try install(newC, driverC, rollback: true); fatalError("Incomplete backup restored") } catch {}
+    check(try same(live, newB) && same(liveDriver, driverB))
+    try install(newC, driverC)
+    check(try same(live, newC) && same(state.appendingPathComponent("Previous.kext"), driverB))
+    check(try manager.contentsOfDirectory(atPath: history.path).count == 1)
 }
 // Free space: needs on one volume add up, the margin applies, and a short volume fails before any change.
 let spaceFolder = root.appendingPathComponent(UUID().uuidString)

@@ -67,7 +67,7 @@ final class ReYogaPreferences: ObservableObject {
         language = AppLanguage.saved(in: defaults)
         launchLanguage = language
         appearance = AppAppearance.saved(in: defaults)
-        lastUpdateCheck = defaults.object(forKey: "LastUpdateCheck") as? Date
+        lastUpdateCheck = Self.pastDate(defaults.object(forKey: "LastUpdateCheck"))
         refreshLoginStatus()
         checkIfDue()
         timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.checkIfDue() }
@@ -121,6 +121,11 @@ final class ReYogaPreferences: ObservableObject {
         defaults.set(enabled, forKey: "AutomaticUpdateChecks")
 
         if !enabled {
+            // The cancelled check never replaces its progress message; a finished result stays.
+            if checking {
+                updateStatus = ""
+            }
+
             updateGeneration &+= 1
             updateTask?.cancel()
             updateTask = nil
@@ -177,9 +182,14 @@ final class ReYogaPreferences: ObservableObject {
         self.appearance = appearance
     }
 
+    /// A saved date, or nil when it lies in the future because the clock was wrong when it was saved.
+    static func pastDate(_ saved: Any?, now: Date = Date()) -> Date? {
+        (saved as? Date).flatMap { $0 > now ? nil : $0 }
+    }
+
     private func checkIfDue() {
-        let last = defaults.object(forKey: "LastUpdateCheck") as? Date ?? .distantPast
-        let attempt = defaults.object(forKey: "LastUpdateAttempt") as? Date ?? .distantPast
+        let last = Self.pastDate(defaults.object(forKey: "LastUpdateCheck")) ?? .distantPast
+        let attempt = Self.pastDate(defaults.object(forKey: "LastUpdateAttempt")) ?? .distantPast
 
         if automaticUpdates && Date().timeIntervalSince(last) >= 86400 && Date().timeIntervalSince(attempt) >= 3600 {
             checkForUpdates(manual: false)

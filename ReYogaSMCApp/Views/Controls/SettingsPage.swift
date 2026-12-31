@@ -179,7 +179,7 @@ struct SettingsPage: View {
                     }
 
                     Divider().padding(.vertical, 2)
-                    UpdateControlsView(loadedDriver: manager.driverVersion, updater: updater)
+                    UpdateControlsView(loadedDriver: manager.driverReleaseVersion, updater: updater)
                 }.padding(.vertical, 4)
             }
 

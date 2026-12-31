@@ -190,6 +190,20 @@ func packageReplaces(
     }
 }
 
+/// Keep a root-only (0700) copy of helper as the recovery tool. The rename replaces the previous tool in one step,
+/// so a failed or interrupted copy leaves that tool in place.
+func installRecoveryTool(_ helper: URL) throws {
+    let recovery = stateRoot.appendingPathComponent("RecoveryInstaller")
+    let replacement = stateRoot.appendingPathComponent(".RecoveryInstaller-" + UUID().uuidString)
+    defer { try? manager.removeItem(at: replacement) }
+    try manager.copyItem(at: helper, to: replacement)
+    try manager.setAttributes([.posixPermissions: 0o700, .ownerAccountID: 0], ofItemAtPath: replacement.path)
+
+    guard rename(replacement.path, recovery.path) == 0 else {
+        try fail("The update recovery tool is unavailable.")
+    }
+}
+
 func target(_ device: String, uuid: String) throws -> URL {
     // Accept diskNsM partition names with one to three digits per component; never whole disks.
     guard device.range(of: "^disk[0-9]{1,3}s[0-9]{1,3}$", options: .regularExpression) != nil,
@@ -395,18 +409,7 @@ do {
         _ = try run("/usr/bin/ditto", ["-x", "-k", file.path, expanded.path])
         payloadRoot = expanded.appendingPathComponent("ReYogaSMC-Update")
         try protectedDirectory(payloadRoot)
-        let currentHelper = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
-        // Preserve the current executable as root-only (0700) recovery code before replacing the app.
-        let recovery = stateRoot.appendingPathComponent("RecoveryInstaller")
-        let replacement = stateRoot.appendingPathComponent(".RecoveryInstaller-" + UUID().uuidString)
-        try manager.copyItem(at: currentHelper, to: replacement)
-        try manager.setAttributes([.posixPermissions: 0o700, .ownerAccountID: 0], ofItemAtPath: replacement.path)
-
-        if manager.fileExists(atPath: recovery.path) {
-            try manager.removeItem(at: recovery)
-        }
-
-        try manager.moveItem(at: replacement, to: recovery)
+        try installRecoveryTool(URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath())
         let input = try read(requestURL)
         let request = try JSONSerialization.jsonObject(with: input) as? [String: String] ?? [:]
 
@@ -522,9 +525,13 @@ do {
         let previousTeam = try team(app), incomingTeam = try team(incoming)
         // ReYogaUpdatePublicKey is the base64 release-trust key embedded in both app bundles.
         let installedKey = Bundle(url: app)?.object(forInfoDictionaryKey: "ReYogaUpdatePublicKey") as? String ?? ""
+        let incomingPrerelease = Bundle(url: incoming)?
+            .object(forInfoDictionaryKey: "ReYogaPrereleaseTag") as? String ?? ""
         let incomingKey = Bundle(url: incoming)?.object(forInfoDictionaryKey: "ReYogaUpdatePublicKey") as? String ?? ""
 
+        // Signed packages carry stable releases only; a tagged build would install under the stable version.
         guard previousTeam == nil || previousTeam == incomingTeam,
+              incomingPrerelease.isEmpty,
               Data(base64Encoded: installedKey) == publicKey,
               Data(base64Encoded: incomingKey) == publicKey,
               payload.version == manifest.version,
@@ -553,7 +560,7 @@ do {
 
         guard packageReplaces(
             version: payload.version,
-            prerelease: Bundle(url: incoming)?.object(forInfoDictionaryKey: "ReYogaPrereleaseTag") as? String ?? "",
+            prerelease: incomingPrerelease,
             installedVersion: currentVersion,
             installedPrerelease: installed?.object(forInfoDictionaryKey: "ReYogaPrereleaseTag") as? String ?? ""
         ) else {

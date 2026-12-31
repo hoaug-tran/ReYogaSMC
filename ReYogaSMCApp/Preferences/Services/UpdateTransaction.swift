@@ -298,7 +298,8 @@ enum UpdateTransaction {
         stateFolder: URL,
         partition: String,
         rollback: Bool = false,
-        checkpoint: (String) throws -> Void = { _ in }
+        checkpoint: (String) throws -> Void = { _ in },
+        available: (URL) throws -> Int64 = availableBytes
     ) throws {
         let manager = FileManager.default
         let journal = stateFolder.appendingPathComponent("state.json")
@@ -311,7 +312,8 @@ enum UpdateTransaction {
             }
         }
 
-        func save(_ state: State) throws {
+        func save(_ state: State, in folder: URL? = nil) throws {
+            let journal = (folder ?? stateFolder).appendingPathComponent("state.json")
             try JSONEncoder().encode(state).write(to: journal, options: .atomic)
             // The installer runs under umask 077; the app reads the journal as the user to offer recovery.
             try manager.setAttributes([.posixPermissions: 0o644], ofItemAtPath: journal.path)
@@ -325,48 +327,69 @@ enum UpdateTransaction {
                 throw SupportError.message("The update backup failed verification.")
             }
 
+            let items = [
+                (
+                    backup: driverBackup,
+                    destination: installedDriver,
+                    original: state.oldDriverHash,
+                    replacement: state.driverHash
+                ),
+                (backup: appBackup, destination: installedApp, original: state.oldAppHash, replacement: state.appHash)
+            ]
+
+            func requireKnown(_ destination: URL, _ original: String, _ replacement: String) throws {
+                guard manager.fileExists(atPath: destination.path) else {
+                    return
+                }
+
+                let observed = try digest(destination)
+
+                guard observed == original || observed == replacement else {
+                    throw SupportError.message("The installation changed during update preparation.")
+                }
+            }
+
+            // Both destinations and both staged copies are checked before the journal or either bundle changes.
+            for item in items {
+                try requireKnown(item.destination, item.original, item.replacement)
+            }
+
             // Each backup is copied beside the item it replaces before the swap.
             try requireFreeSpace([
                 (installedDriver.deletingLastPathComponent(), try allocatedBytes(driverBackup)),
                 (installedApp.deletingLastPathComponent(), try allocatedBytes(appBackup))
-            ])
-            state.phase = "restoring"
-            try save(state)
+            ], available: available)
+            var staged: [URL] = []
+            defer { staged.forEach { try? manager.removeItem(at: $0) } }
 
-            for (backup, destination, expected, replacement) in [
-                (driverBackup, installedDriver, state.oldDriverHash, state.driverHash),
-                (appBackup, installedApp, state.oldAppHash, state.appHash)
-            ] {
-                if manager.fileExists(atPath: destination.path) {
-                    let observed = try digest(destination)
-
-                    guard observed == expected || observed == replacement else {
-                        throw SupportError.message("The installation changed during update preparation.")
-                    }
-                }
-
-                let temporary = destination.deletingLastPathComponent()
+            for item in items {
+                let temporary = item.destination.deletingLastPathComponent()
                     .appendingPathComponent(".ReYogaSMC-restore-" + UUID().uuidString)
-                try manager.copyItem(at: backup, to: temporary)
+                staged.append(temporary)
+                try manager.copyItem(at: item.backup, to: temporary)
 
-                if geteuid() ==
-                    0 {
+                if geteuid() == 0 {
                     try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: temporary.path)
                 }
 
-                defer { try? manager.removeItem(at: temporary) }
-
-                guard try digest(temporary) == expected
-                else {
+                guard try digest(temporary) == item.original else {
                     throw SupportError.message("The update backup failed verification.")
                 }
+            }
 
-                try replace(destination, with: temporary, manager: manager)
+            state.phase = "restoring"
+            try save(state)
+
+            for (item, temporary) in zip(items, staged) {
+                try requireKnown(item.destination, item.original, item.replacement)
+                try replace(item.destination, with: temporary, manager: manager)
             }
 
             state.phase = "restored"
             try save(state)
         }
+
+        var hasSettledBackup = false
 
         if manager.fileExists(atPath: journal.path) {
             var previous = try readState(journal, requireRoot: geteuid() == 0)
@@ -384,43 +407,29 @@ enum UpdateTransaction {
             }
 
             if previous.phase == "backing-up" {
+                // Written by releases that built the backup in place. It is incomplete and nothing was replaced.
                 guard try digest(installedApp) == previous.oldAppHash,
                       try digest(installedDriver) == previous.oldDriverHash else {
                     throw SupportError.message("The installation changed during update preparation.")
                 }
+            } else if !settled {
+                try restore(&previous)
 
-                try manager.removeItem(at: stateFolder)
-            } else {
-                if !settled {
-                    try restore(&previous)
-
-                    return
-                }
-
-                let archive = stateFolder.deletingLastPathComponent().appendingPathComponent(
-                    "History",
-                    isDirectory: true
-                )
-                try manager.createDirectory(at: archive, withIntermediateDirectories: true)
-                let existing = try manager.contentsOfDirectory(
-                    at: archive,
-                    includingPropertiesForKeys: [.creationDateKey]
-                ).sorted {
-                    ((try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast) <
-                        ((try? $1.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast)
-                }
-
-                for old in existing.prefix(max(0, existing.count - 1))
-                    where UUID(uuidString: old.lastPathComponent) != nil {
-                    try manager.removeItem(at: old)
-                }
-
-                try manager.moveItem(at: stateFolder, to: archive.appendingPathComponent(UUID().uuidString))
+                return
             }
+
+            hasSettledBackup = settled
         }
 
         guard !rollback else {
             throw SupportError.message("No update backup is available.")
+        }
+
+        // The new backup is built here and takes the place of the previous one only when it is complete.
+        let nextBackup = stateFolder.appendingPathExtension("next")
+
+        if manager.fileExists(atPath: nextBackup.path) {
+            try manager.removeItem(at: nextBackup)
         }
 
         let appHash = try digest(installedApp), driverHash = try digest(installedDriver)
@@ -430,34 +439,62 @@ enum UpdateTransaction {
             (stateFolder.deletingLastPathComponent(), try allocatedBytes(installedApp) + allocatedBytes(installedDriver)),
             (installedApp.deletingLastPathComponent(), try allocatedBytes(app)),
             (installedDriver.deletingLastPathComponent(), try allocatedBytes(driver))
-        ])
+        ], available: available)
+        var staged: [URL] = []
+
+        func removeStaged() {
+            staged.forEach { try? manager.removeItem(at: $0) }
+            staged = []
+        }
+
+        /// Keeps the replaced backup and one older one for manual recovery.
+        func archivePreviousBackup() throws {
+            guard hasSettledBackup, manager.fileExists(atPath: nextBackup.path) else {
+                return
+            }
+
+            let archive = stateFolder.deletingLastPathComponent().appendingPathComponent(
+                "History",
+                isDirectory: true
+            )
+            try manager.createDirectory(at: archive, withIntermediateDirectories: true)
+            let existing = try manager.contentsOfDirectory(
+                at: archive,
+                includingPropertiesForKeys: [.creationDateKey]
+            ).sorted {
+                ((try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast) <
+                    ((try? $1.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast)
+            }
+
+            for old in existing.prefix(max(0, existing.count - 1))
+                where UUID(uuidString: old.lastPathComponent) != nil {
+                try manager.removeItem(at: old)
+            }
+
+            try manager.moveItem(at: nextBackup, to: archive.appendingPathComponent(UUID().uuidString))
+        }
+
+        defer {
+            removeStaged()
+            try? manager.removeItem(at: nextBackup)
+        }
+
         try manager.createDirectory(
-            at: stateFolder,
+            at: nextBackup,
             withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o755]
         )
-        var state = State(
-            phase: "backing-up",
-            version: payload.version,
-            partition: partition,
-            oldAppHash: appHash,
-            oldDriverHash: driverHash,
-            appHash: payload.appHash,
-            driverHash: payload.driverHash,
-            driverName: installedDriver.lastPathComponent
-        )
-        try save(state)
+        let backups = [
+            (source: installedApp, copy: nextBackup.appendingPathComponent(appBackup.lastPathComponent)),
+            (source: installedDriver, copy: nextBackup.appendingPathComponent(driverBackup.lastPathComponent))
+        ]
 
-        do {
-            try manager.copyItem(at: installedApp, to: appBackup)
-            try manager.copyItem(at: installedDriver, to: driverBackup)
-        } catch {
-            try? manager.removeItem(at: stateFolder)
-            throw error
+        for backup in backups {
+            try manager.copyItem(at: backup.source, to: backup.copy)
         }
 
         if geteuid() == 0 {
-            for backup in [appBackup, driverBackup] {
+            for backup in backups.map({ $0.copy }) {
                 let entries = manager.enumerator(at: backup, includingPropertiesForKeys: [.isSymbolicLinkKey])
                 var files = [backup]
 
@@ -478,45 +515,70 @@ enum UpdateTransaction {
             }
         }
 
-        guard try digest(appBackup) == appHash, try digest(driverBackup) == driverHash else {
+        guard try digest(backups[0].copy) == appHash, try digest(backups[1].copy) == driverHash else {
             throw SupportError.message("The update backup failed verification.")
         }
+
+        let items = [
+            (
+                name: "driver",
+                source: driver,
+                destination: installedDriver,
+                original: driverHash,
+                expected: payload.driverHash
+            ),
+            (name: "app", source: app, destination: installedApp, original: appHash, expected: payload.appHash)
+        ]
+
+        for item in items {
+            try checkpoint("staging-" + item.name)
+            let temporary = item.destination.deletingLastPathComponent()
+                .appendingPathComponent(".ReYogaSMC-stage-" + UUID().uuidString)
+            staged.append(temporary)
+            try manager.copyItem(at: item.source, to: temporary)
+
+            guard try digest(temporary) == item.expected, try digest(item.destination) == item.original else {
+                throw SupportError.message("The installation changed during update preparation.")
+            }
+        }
+
+        var state = State(
+            phase: "prepared",
+            version: payload.version,
+            partition: partition,
+            oldAppHash: appHash,
+            oldDriverHash: driverHash,
+            appHash: payload.appHash,
+            driverHash: payload.driverHash,
+            driverName: installedDriver.lastPathComponent
+        )
+        try save(state, in: nextBackup)
 
         if geteuid() == 0 {
             sync()
         }
 
-        state.phase = "prepared"
-        try save(state)
+        // After a swap nextBackup holds the previous backup until this update succeeds or is undone.
+        try replace(stateFolder, with: nextBackup, manager: manager)
 
         do {
-            for (name, source, destination, original, expected) in [
-                ("driver", driver, installedDriver, driverHash, payload.driverHash),
-                ("app", app, installedApp, appHash, payload.appHash)
-            ] {
-                state.phase = "staging-" + name
+            for (item, temporary) in zip(items, staged) {
+                state.phase = "replacing-" + item.name
                 try save(state)
                 try checkpoint(state.phase)
-                let temporary = destination.deletingLastPathComponent()
-                    .appendingPathComponent(".ReYogaSMC-stage-" + UUID().uuidString)
-                defer { try? manager.removeItem(at: temporary) }
-                try manager.copyItem(at: source, to: temporary)
 
-                guard try digest(temporary) == expected, try digest(destination) == original else {
+                guard try digest(item.destination) == item.original else {
                     throw SupportError.message("The installation changed during update preparation.")
                 }
 
-                state.phase = "replacing-" + name
-                try save(state)
-                try checkpoint(state.phase)
-                try replace(destination, with: temporary, manager: manager)
+                try replace(item.destination, with: temporary, manager: manager)
 
-                guard try digest(destination) == expected
+                guard try digest(item.destination) == item.expected
                 else {
                     throw SupportError.message("The installed update failed verification.")
                 }
 
-                try checkpoint("verified-" + name)
+                try checkpoint("verified-" + item.name)
             }
 
             if geteuid() == 0 {
@@ -527,19 +589,29 @@ enum UpdateTransaction {
             try save(state)
         } catch {
             let original = error
+            // The staged copies would count against the space the restore needs on the EFI partition.
+            removeStaged()
 
             do {
                 try restore(&state)
             } catch {
                 state.phase = "recovery-required"
                 try? save(state)
+                try? archivePreviousBackup()
                 throw SupportError
                     .message(
                         "Update failed and restoration is incomplete. Keep the backup and restore it before restarting."
                     )
             }
 
+            // The installed pair is unchanged, so the previous backup is still the one that can roll it back.
+            if hasSettledBackup, manager.fileExists(atPath: nextBackup.path) {
+                try? replace(stateFolder, with: nextBackup, manager: manager)
+            }
+
             throw original
         }
+
+        try? archivePreviousBackup()
     }
 }

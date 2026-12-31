@@ -5,6 +5,7 @@ import AppKit
 /// Signed update controls. The coordinator belongs to the window, so a download keeps running while another
 /// page is open.
 struct UpdateControlsView: View {
+    /// Release the loaded driver reports, such as `2.2.4-beta.1`; empty without a driver.
     let loadedDriver: String
     @ObservedObject var updater: UpdateCoordinator
     @State private var selected = ""
@@ -122,8 +123,11 @@ struct UpdateControlsView: View {
                 )
             }
 
-            if let pending = UpdateCoordinator.pendingVersion,
-               loadedDriver.split(separator: " ").first.map(String.init) != pending {
+            if let pending = UpdateCoordinator.pendingRestart(
+                installed: UpdateCoordinator.pendingVersion,
+                app: ReleaseService.installedVersion() ?? "",
+                driver: loadedDriver
+            ) {
                 SymbolLabel(
                     localizedMessage(
                         "Driver update staged: %@. Restart to load it, then verify the loaded version in Diagnostics.",

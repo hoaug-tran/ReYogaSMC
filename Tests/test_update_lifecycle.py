@@ -215,6 +215,59 @@ print("PASS installer mount ownership and original errors")
             run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
+    def run_swift(self, source):
+        with tempfile.TemporaryDirectory() as directory:
+            main = pathlib.Path(directory) / 'main.swift'
+            executable = pathlib.Path(directory) / 'fixture'
+            main.write_text(source, encoding='utf-8')
+            build = subprocess.run(
+                ['swiftc', str(main), '-o', str(executable)], capture_output=True, text=True, timeout=60
+            )
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run([str(executable)], capture_output=True, text=True, timeout=15)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_restart_notice_follows_the_loaded_driver_release(self):
+        source = (ROOT / 'ReYogaSMCApp/Preferences/Services/UpdateCoordinator.swift').read_text(encoding='utf-8')
+        self.run_swift(
+            'enum Fixture {\n' + function(source, 'static func pendingRestart(') + r'''
+}
+precondition(Fixture.pendingRestart(installed: "2.2.4", app: "2.2.4", driver: "2.2.4") == nil)
+precondition(Fixture.pendingRestart(installed: "2.2.4", app: "2.2.4", driver: "2.2.3") == "2.2.4")
+precondition(Fixture.pendingRestart(installed: "2.2.4", app: "2.2.4", driver: "2.2.4-beta.1") == "2.2.4")
+precondition(Fixture.pendingRestart(installed: "2.2.4", app: "2.2.4", driver: "") == "2.2.4")
+precondition(Fixture.pendingRestart(installed: nil, app: "2.2.4", driver: "2.2.3") == nil)
+// The app and driver were replaced by hand after the recorded update.
+precondition(Fixture.pendingRestart(installed: "2.2.3", app: "2.2.4-beta.1", driver: "2.2.4-beta.1") == nil)
+'''
+        )
+
+    def test_recovery_tool_survives_a_failed_replacement(self):
+        source = (ROOT / 'ReYogaSMCUpdateInstaller/main.swift').read_text(encoding='utf-8')
+        production = function(source, 'func installRecoveryTool(').replace(', .ownerAccountID: 0', '')
+        self.run_swift(
+            r'''import Foundation
+struct Failure: Error {}
+func fail(_ message: String) throws -> Never { throw Failure() }
+let manager = FileManager.default
+let stateRoot = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+try manager.createDirectory(at: stateRoot, withIntermediateDirectories: false)
+defer { try? manager.removeItem(at: stateRoot) }
+let recovery = stateRoot.appendingPathComponent("RecoveryInstaller"), helper = stateRoot.appendingPathComponent("helper")
+func tool() throws -> String { String(decoding: try Data(contentsOf: recovery), as: UTF8.self) }
+for version in ["first", "second"] {
+    try Data(version.utf8).write(to: helper)
+    try installRecoveryTool(helper)
+    let value = try tool()
+    precondition(value == version)
+}
+do { try installRecoveryTool(stateRoot.appendingPathComponent("missing")); preconditionFailure("Missing helper accepted") }
+catch {}
+let kept = try tool(), entries = try manager.contentsOfDirectory(atPath: stateRoot.path).sorted()
+precondition(kept == "second" && entries == ["RecoveryInstaller", "helper"])
+''' + production
+        )
+
     def test_installer_replaces_a_pre_release_with_its_stable_release_only(self):
         source = (ROOT / 'ReYogaSMCUpdateInstaller/main.swift').read_text(encoding='utf-8')
         fixture = 'import Foundation\n' + function(source, 'func packageReplaces(') + r'''

@@ -596,6 +596,12 @@ final class UpdateCoordinator: NSObject, ObservableObject, URLSessionDownloadDel
         return state.version
     }
 
+    /// The installed update whose driver still waits for a restart. When the app was replaced by hand afterwards,
+    /// the journal describes an older pair and says nothing about the driver.
+    static func pendingRestart(installed: String?, app: String, driver: String) -> String? {
+        installed == app && driver != app ? installed : nil
+    }
+
     static var recoveryAvailable: Bool {
         updateState?.canRestore == true
     }

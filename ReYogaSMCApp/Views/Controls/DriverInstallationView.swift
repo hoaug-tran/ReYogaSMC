@@ -8,7 +8,7 @@ struct DriverInstallationView: View {
     @State private var error = ""
     @State private var generation = UUID()
 
-    /// Version of this app without the prerelease label, the same form OpenCore stores for the kext.
+    /// Version of this app without the prerelease label, the same form the kext's Info.plist stores.
     private static let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 
     var body: some View {
@@ -127,7 +127,7 @@ struct DriverInstallationView: View {
             return ("exclamationmark.triangle", AppTheme.warning, localizedMessage("This app is %@", appVersion))
         }
 
-        return ("checkmark.circle.fill", AppTheme.connected, localizedMessage("Same version as this app"))
+        return ("checkmark.circle.fill", AppTheme.connected, localizedMessage("Same base version as this app"))
     }
 
     /// OpenCore `MinKernel`/`MaxKernel`; an empty bound means no limit on that side.

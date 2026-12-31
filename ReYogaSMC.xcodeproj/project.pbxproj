@@ -1253,7 +1253,7 @@
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
 			files = ();
-			inputPaths = ("$(PROJECT_DIR)/ReYogaSMCFanHelper/main.m", "$(PROJECT_DIR)/ReYogaSMC/ReYogaSMCUserClient.h", "$(PROJECT_DIR)/Scripts/build-fan-helper.sh", "$(PROJECT_DIR)/Scripts/build-update-installer.sh", "$(PROJECT_DIR)/ReYogaSMCUpdateInstaller/main.swift", "$(PROJECT_DIR)/ReYogaSMCApp/Preferences/Services/UpdateManifest.swift", "$(PROJECT_DIR)/ReYogaSMCApp/Preferences/Services/UpdateArchive.swift", "$(PROJECT_DIR)/ReYogaSMCApp/Preferences/Services/UpdateTransaction.swift");
+			inputPaths = ("$(PROJECT_DIR)/ReYogaSMCFanHelper/main.m", "$(PROJECT_DIR)/ReYogaSMC/ReYogaSMCUserClient.h", "$(PROJECT_DIR)/Scripts/build-fan-helper.sh", "$(PROJECT_DIR)/Scripts/build-update-installer.sh", "$(PROJECT_DIR)/ReYogaSMCUpdateInstaller/main.swift", "$(PROJECT_DIR)/ReYogaSMCApp/Shared/LocalizedKey.swift", "$(PROJECT_DIR)/ReYogaSMCApp/Shared/SupportError.swift", "$(PROJECT_DIR)/ReYogaSMCApp/Preferences/Services/EFIInstallation.swift", "$(PROJECT_DIR)/ReYogaSMCApp/Preferences/Services/UpdateManifest.swift", "$(PROJECT_DIR)/ReYogaSMCApp/Preferences/Services/UpdateArchive.swift", "$(PROJECT_DIR)/ReYogaSMCApp/Preferences/Services/UpdateTransaction.swift");
 			name = "Build Fan Authorization Helper";
 			outputPaths = ("$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/LaunchServices/org.reyoga.ReYogaSMC.FanAuthorization", "$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/LaunchServices/org.reyoga.ReYogaSMC.UpdateInstaller");
 			runOnlyForDeploymentPostprocessing = 0;
