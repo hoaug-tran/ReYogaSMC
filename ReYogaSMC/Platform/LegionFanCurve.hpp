@@ -26,13 +26,14 @@ constexpr uint32_t divideRoundingUp(uint32_t value, uint32_t divisor) {
 
 /* WMI Other Mode fan target: level 1 is the firmware minimum, level 7 and full speed
  * are the firmware maximum, and levels between are spread linearly. The result is a
- * multiple of stepRPM inside [minRPM, maxRPM], or 0 when no such value exists.
+ * multiple of stepRPM inside [minRPM, maxRPM], or 0 when no such value exists. Firmware
+ * reads a 0 RPM target as Auto, so a minimum of 0 starts at one step.
  */
 constexpr uint32_t targetRPM(unsigned level, uint32_t minRPM, uint32_t maxRPM, uint32_t stepRPM) {
     if (!validLevel(level) || !stepRPM || minRPM >= maxRPM || maxRPM > 0xffffU)
         return 0;
     const uint32_t highest = maxRPM / stepRPM * stepRPM;
-    const uint32_t lowest = divideRoundingUp(minRPM, stepRPM) * stepRPM;
+    const uint32_t lowest = divideRoundingUp(minRPM ? minRPM : 1U, stepRPM) * stepRPM;
 
     if (lowest > highest)
         return 0;
@@ -384,7 +385,8 @@ inline bool raiseCurveRows(const ECCurve &factory, const uint8_t (&rowLevels)[kE
 /* Level and entry temperature of each active point of a valid factory curve. The level is the
  * highest one whose speed stays at or below the point's speed on both fans, so curve levels taken
  * from here leave the firmware table as it is, except that level 1 runs fans the firmware stops.
- * The EC enters point i above point i-1's upper threshold; point 0 is entered from any temperature.
+ * The EC enters point i above point i-1's upper threshold and stays there from point i's lower one, so
+ * the higher of the two is the entry; point 0 is entered from any temperature.
  * Returns the number of points written, 0 on invalid input.
  */
 struct FirmwarePoint {
@@ -406,7 +408,8 @@ inline unsigned firmwarePoints(const ECCurve &factory, FirmwarePoint (&out)[kECP
             level = candidate;
         }
 
-        out[i].entryCelsius = i == 0 ? 0 : static_cast<uint8_t>(factory.upper[i - 1] + 1);
+        const uint8_t above = i == 0 ? 0 : static_cast<uint8_t>(factory.upper[i - 1] + 1);
+        out[i].entryCelsius = i > 0 && factory.lower[i] > above ? factory.lower[i] : above;
         out[i].level = static_cast<uint8_t>(level);
     }
 
@@ -452,12 +455,21 @@ constexpr uint8_t kPinnedCPUCelsius[kECPoints] = {0, 0, 0, 1, 2, 3, 4, 5, 6, 7};
  * firmware's own speed up to the pinned one.
  */
 constexpr unsigned kPinnedPassPoints = 3;
+// With one point there is nothing to pin, and its thresholds look the same as a firmware table's.
+constexpr unsigned kPinnedMinimumPoints = 2;
+
+/* Speed byte of point i in a pinned table of points: own, the firmware's, on a pass point where it is
+ * lower, and pinned elsewhere. The EC stays on the last point, so that one is never a pass point.
+ */
+inline uint8_t pinnedPointSpeed(unsigned i, unsigned points, uint8_t own, uint8_t pinned) {
+    return i < kPinnedPassPoints && i + 1U < points && own < pinned ? own : pinned;
+}
 
 /* Whether every active point holds the pinned CPU thresholds: a table no firmware loads. The last
  * point's upper threshold is not compared: the driver keeps the firmware's there.
  */
 inline bool pinnedCurve(const ECCurve &curve) {
-    if (curve.points < 1 || curve.points > kECPoints)
+    if (curve.points < kPinnedMinimumPoints || curve.points > kECPoints)
         return false;
 
     for (unsigned i = 0; i < curve.points; ++i) {
@@ -497,31 +509,30 @@ inline unsigned stepPoint(const uint8_t (&upper)[kECPoints], const uint8_t (&low
  * tables, which keep them, did not:
  * - the pass points keep factory's speeds up to the pinned one, so point 0 stays stopped;
  * - the last point keeps factory's upper threshold, so the EC never looks past the table.
- * False on an invalid table, a raised table of another size or a point past it.
+ * False on an invalid table, one too short to pin, a raised table of another size, a point past it or a
+ * result the EC would not run as a table.
  */
 inline bool pinCurve(const ECCurve &factory, const ECCurve &raised, unsigned point, ECCurve &out) {
     if (!validFactoryCurve(factory) || !validFactoryCurve(raised) || raised.points != factory.points ||
-        point >= raised.points)
+        raised.points < kPinnedMinimumPoints || point >= raised.points)
         return false;
     out = raised;
 
     for (unsigned i = 0; i < raised.points; ++i) {
-        for (unsigned fan = 0; fan < 2; ++fan) {
-            const uint8_t pinned = raised.speed[fan][point];
-            const uint8_t own = factory.speed[fan][i];
-            out.speed[fan][i] = i < kPinnedPassPoints && own < pinned ? own : pinned;
-        }
+        for (unsigned fan = 0; fan < 2; ++fan)
+            out.speed[fan][i] = pinnedPointSpeed(i, raised.points, factory.speed[fan][i], raised.speed[fan][point]);
 
         out.upper[i] = i + 1U == raised.points ? factory.upper[i] : kPinnedCPUCelsius[i];
         out.lower[i] = kPinnedCPUCelsius[i];
     }
 
-    return true;
+    return validFactoryCurve(out);
 }
 
 /* True when table has the reference's point count and every speed at or above the reference,
- * with at least one above it: the shape a raised curve leaves behind. A table that lowers any
- * point was set by something else and is left alone.
+ * with at least one above it and none above the fan's top speed: the shape a raised curve leaves
+ * behind. A table that lowers any point, or runs faster than the reference, was set by something
+ * else and is left alone.
  */
 inline bool raisedAbove(const ECCurve &table, const uint8_t (&reference)[2][kECPoints], unsigned count) {
     if (count < 1 || count > kECPoints || table.points != count)
@@ -530,7 +541,7 @@ inline bool raisedAbove(const ECCurve &table, const uint8_t (&reference)[2][kECP
 
     for (unsigned fan = 0; fan < 2; ++fan) {
         for (unsigned i = 0; i < count; ++i) {
-            if (table.speed[fan][i] < reference[fan][i])
+            if (table.speed[fan][i] < reference[fan][i] || table.speed[fan][i] > reference[fan][count - 1])
                 return false;
             raised = raised || table.speed[fan][i] > reference[fan][i];
         }
@@ -596,7 +607,28 @@ inline bool firmwareTableAt(const uint8_t (&speeds)[2][kECPoints], const uint8_t
     return true;
 }
 
-/* Whether AML declares OperationRegion (name, SystemMemory, base, ...) with a DWord base.
+/* Whether a constant, nonzero AML RegionLen starts at offset: OneOp, or a byte, word or DWord. */
+inline bool declaresRegionLength(const uint8_t *aml, size_t length, size_t offset) {
+    if (offset >= length)
+        return false;
+    const uint8_t opcode = aml[offset];
+
+    if (opcode == 0x01)
+        return true;
+    const size_t width = opcode == 0x0A ? 1 : opcode == 0x0B ? 2 : opcode == 0x0C ? 4 : 0;
+
+    if (!width || length - offset <= width)
+        return false;
+
+    for (size_t i = 1; i <= width; ++i) {
+        if (aml[offset + i])
+            return true;
+    }
+
+    return false;
+}
+
+/* Whether AML declares OperationRegion (name, SystemMemory, base, length) with a DWord base.
  * The encoding is ExtOpPrefix 0x5B, OpRegionOp 0x80, NameSeg, space 0x00, DWordPrefix 0x0C.
  */
 inline bool declaresSystemMemoryRegion(const uint8_t *aml, size_t length, const char name[4], uint32_t base) {
@@ -621,7 +653,7 @@ inline bool declaresSystemMemoryRegion(const uint8_t *aml, size_t length, const 
         while (matched < sizeof(pattern) && aml[i + matched] == pattern[matched])
             ++matched;
 
-        if (matched == sizeof(pattern))
+        if (matched == sizeof(pattern) && declaresRegionLength(aml, length, i + matched))
             return true;
     }
 

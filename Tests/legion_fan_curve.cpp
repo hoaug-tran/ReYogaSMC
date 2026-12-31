@@ -36,6 +36,8 @@ static void testTargetRPM() {
     assert(targetRPM(4, 1600, 5200, 0) == 0);
     assert(targetRPM(4, 1610, 1690, 100) == 0);
     assert(targetRPM(4, 0, 0x10000, 100) == 0);
+    // 0 RPM is Auto, so a firmware minimum of 0 starts at one step.
+    assert(targetRPM(1, 0, 5200, 100) == 100 && targetRPM(1, 0, 50, 100) == 0);
 }
 
 static void testLevelTables() {
@@ -279,6 +281,18 @@ static void testECCurve() {
     ECCurve oversized = factory;
     oversized.points = 0xFF;
     assert(!sameSpeeds(oversized, oversized) && !validFactoryCurve(oversized));
+
+    // A table faster than the recorded top speed belongs to another firmware, not to a raised curve.
+    assert(raiseCurve(performance, full, raised) && raisedAbove(raised, performance.speed, performance.points));
+    raised.speed[0][9] = 46;
+    assert(!raisedAbove(raised, performance.speed, performance.points));
+
+    // A point whose lower threshold is past the one above the point before it is entered at its own.
+    ECCurve gap = factory;
+    gap.lower[2] = gap.lower[3] = 57;
+    FirmwarePoint points[kECPoints];
+    assert(firmwarePoints(gap, points) == gap.points);
+    assert(points[1].entryCelsius == 49 && points[2].entryCelsius == 57 && points[3].entryCelsius == 59);
 }
 
 static void testRegionSearch() {
@@ -287,7 +301,14 @@ static void testRegionSearch() {
     assert(declaresSystemMemoryRegion(aml, sizeof(aml), "ERAX", 0xFE00D400));
     assert(!declaresSystemMemoryRegion(aml, sizeof(aml), "ERAX", 0xFE00D500));
     assert(!declaresSystemMemoryRegion(aml, sizeof(aml), "ERAM", 0xFE00D400));
-    assert(!declaresSystemMemoryRegion(aml, sizeof(aml) - 3, "ERAX", 0xFE00D400));
+
+    // The declaration has to be complete, with a constant length above 0.
+    for (size_t cut = 1; cut <= 3; ++cut)
+        assert(!declaresSystemMemoryRegion(aml, sizeof(aml) - cut, "ERAX", 0xFE00D400));
+    uint8_t empty[sizeof(aml)];
+    memcpy(empty, aml, sizeof(aml));
+    empty[sizeof(aml) - 1] = 0;
+    assert(!declaresSystemMemoryRegion(empty, sizeof(empty), "ERAX", 0xFE00D400));
     assert(!declaresSystemMemoryRegion(nullptr, 0, "ERAX", 0xFE00D400));
     // EmbeddedControl space (0x03) is a different region type.
     uint8_t ecSpace[sizeof(aml)];

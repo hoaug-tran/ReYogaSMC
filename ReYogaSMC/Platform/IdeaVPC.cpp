@@ -274,7 +274,9 @@ bool IdeaVPC::exitVPC() {
     cpuLimitDiagValid = false;
     cpuLimitDiagHasTransientError = false;
     restorePlatformFans();
-    restorePowerLimits();
+
+    if (!stoppedAsleep())
+        restorePowerLimits();
     wmig = nullptr;
     wmio = nullptr;
     wmih = nullptr;
@@ -750,9 +752,12 @@ IOReturn IdeaVPC::setPowerStateGated(unsigned long state, IOService *device) {
         telemetryAwake = true;
         cpuLimitDiagValid = false;
         cpuLimitDiagHasTransientError = false;
+        // A return to firmware that failed before sleep is retried from here.
+        superviseFanCurve();
         auto currentFullFan = getProperty(fullFanPrompt);
 
-        if (currentFullFan == kOSBooleanTrue)
+        // Full Speed the curve turned on goes back to firmware with the curve.
+        if (currentFullFan == kOSBooleanTrue && !curveFullSpeed)
             reapplyFanFullSpeed();
 
         if (!gzSmartFanCap && supportsThermalProfiles())

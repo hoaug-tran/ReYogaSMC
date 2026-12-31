@@ -240,6 +240,7 @@ int main() {{
                 'LegionCustomLimits::ReadStatus IdeaWMIGameZone::readOtherModeLimit(',
                 'bool IdeaWMIGameZone::getCPULimit(',
                 'bool IdeaWMIGameZone::setCPULimit(',
+                'bool IdeaWMIGameZone::cpuLimitUsesOtherMode(',
                 'const char *IdeaWMIGameZone::cpuLimitBackend(',
             )
         )
@@ -321,6 +322,8 @@ struct WMI {{
     std::map<UInt32, UInt32> attrValues;
     bool useDataBlob{{false}};
     bool useCap01Blob{{false}};
+    unsigned cap01FailuresLeft{{0}};
+    unsigned cap01BadInstance{{~0U}};
     UInt32 setReturnValue{{0}};
     UInt32 micVer{{25}}, audioVer{{27}};
     UInt32 nextEventCode{{0x3d}};
@@ -354,6 +357,8 @@ struct WMI {{
         }}
         if (!strcmp(guid, LENOVO_CAPDATA01_DATA)) {{
             if (instance >= caps01.size()) return kIOReturnError;
+            if (instance == cap01BadInstance) return kIOReturnError;
+            if (cap01FailuresLeft) {{ --cap01FailuresLeft; return kIOReturnError; }}
             const auto &r = caps01[instance];
             if (useCap01Blob) {{
                 UInt32 recs[6] = {{r.id, r.sup, r.def, r.step, r.minVal, r.maxVal}};
@@ -531,6 +536,7 @@ struct IdeaWMIGameZone {{
                      OSData **rawOut = nullptr, LegionCustomLimits::ReadStatus *status = nullptr);
     bool setCPULimit(unsigned index, UInt32 value);
     const char *cpuLimitBackend(unsigned index) const;
+    bool cpuLimitUsesOtherMode(unsigned index) const;
 }};
 {cpu_limit_fns}
 
@@ -723,6 +729,49 @@ int main() {{
     assert(cCache.cvModeId == 0xFFU && writable && !customOnly && pwrRange[0] == 75);
     assert(setLenovoOtherModePowerLimit(&customBoot, 0x01U, 95, 0xFFU, cCache));
     assert(customBoot.attrValues[0x0101FF00U] == 95 && customBoot.attrValues[0x01010000U] == 70);
+    // Until Custom reports a value, edits use the mode-independent attribute. Reset returns that one,
+    // also when Custom starts to answer in between.
+    WMI lateCustom;
+    lateCustom.setReturnValue = 1;
+    lateCustom.caps01 = {{{{0x0101FF00U, 7, 75, 1, 45, 140}}}};
+    lateCustom.attrValues[0x0101FF00U] = 0;
+    lateCustom.attrValues[0x01010000U] = 70;
+    LenovoOtherModePowerCache lateCache;
+    assert(setLenovoOtherModePowerLimit(&lateCustom, 0x01U, 95, 0xFFU, lateCache));
+    assert(lateCustom.attrValues[0x01010000U] == 95);
+    lateCustom.attrValues[0x0101FF00U] = 75;
+    assert(setLenovoOtherModePowerLimit(&lateCustom, 0x01U, 70, 0xFFU, lateCache));
+    assert(lateCustom.attrValues[0x01010000U] == 70 && lateCustom.attrValues[0x0101FF00U] == 75);
+    // An unreadable capability record is tried again, a bounded number of times; a missing one is not.
+    WMI flaky;
+    flaky.caps01 = {{{{0x0101FF00U, 7, 75, 1, 45, 140}}}};
+    flaky.attrValues[0x0101FF00U] = 80;
+    flaky.cap01FailuresLeft = 1;
+    LenovoOtherModePowerCache flakyCache;
+    assert(!queryLenovoOtherModePowerLimit(&flaky, 0x01U, 0xFFU, pwrRange, &writable, &customOnly, flakyCache));
+    assert(!flakyCache.probed);
+    assert(queryLenovoOtherModePowerLimit(&flaky, 0x01U, 0xFFU, pwrRange, &writable, &customOnly, flakyCache));
+    assert(writable && pwrRange[0] == 80);
+    LenovoOtherModePowerCache deadCache;
+    flaky.cap01FailuresLeft = 1000;
+    for (unsigned i = 0; i < 20; ++i)
+        assert(!queryLenovoOtherModePowerLimit(&flaky, 0x01U, 0xFFU, pwrRange, &writable, &customOnly, deadCache));
+    // The last scan goes through both modes, so it takes one read more.
+    assert(deadCache.probed && flaky.cap01FailuresLeft == 1000 - kCapData01ProbeAttempts - 1);
+    // One record that never reads does not hide a mode-independent attribute.
+    WMI holed;
+    holed.caps01 = {{{{0U, 0, 0, 0, 0, 0}}, {{0x01010000U, 7, 75, 1, 45, 140}}}};
+    holed.cap01BadInstance = 0;
+    holed.attrValues[0x01010000U] = 80;
+    LenovoOtherModePowerCache holedCache;
+    bool holedFound = false;
+    for (unsigned i = 0; i < kCapData01ProbeAttempts; ++i)
+        holedFound = queryLenovoOtherModePowerLimit(&holed, 0x01U, 0xFFU, pwrRange, &writable, &customOnly, holedCache);
+    assert(holedFound && writable && pwrRange[0] == 80);
+    LenovoOtherModePowerCache absentCache;
+    flaky.cap01FailuresLeft = 0;
+    assert(!queryLenovoOtherModePowerLimit(&flaky, 0x02U, 0xFFU, pwrRange, &writable, &customOnly, absentCache));
+    assert(absentCache.probed && !absentCache.failedProbes);
     // Set status == 2 must fail.
     legion.setReturnValue = 2;
     assert(!setOtherModeAttr(&legion, 0x0101FF00U, 95));
@@ -774,6 +823,21 @@ int main() {{
     assert(!gen7.getCPULimit(peak, 0xFFU, limit, nullptr, nullptr, &limitStatus));
     assert(limitStatus == ReadStatus::transientError);
     assert(!gen7.setCPULimit(peak, 90) && both.attrValues[0x0103FF00U] == 130);
+
+    // A CPU method that answers with a current value of 0 gives way to a usable CapData01 limit, and its
+    // reply is not exported as that limit's.
+    WMI zero = gen8;
+    zero.cpuMethod = {{{{8, {{0, 65, 1, 35, 95}}}}, {{16, {{0, 45, 1, 15, 55}}}}}};
+    IdeaWMIGameZone zeroZone;
+    zeroZone.YWMI = &zero;
+    OSData *raw = nullptr;
+    assert(zeroZone.getCPULimit(peak, 0xFFU, limit, nullptr, &raw) && limit[0] == 130 && limit[3] == 160 && !raw);
+    assert(zeroZone.cpuLimitUsesOtherMode(peak));
+    // Without one the reading stays for diagnostics and nothing is bound.
+    assert(zeroZone.getCPULimit(crossLoad, 0xFFU, limit) && limit[0] == 0 && limit[3] == 55);
+    assert(!zeroZone.cpuLimitUsesOtherMode(crossLoad));
+    zero.cpuMethod[16][0] = 45;
+    assert(zeroZone.getCPULimit(crossLoad, 0xFFU, limit) && limit[0] == 45);
 
     // The Intel 82TF answers the AMD sPPT getter with a fixed value and has no setter.
     WMI legacy;

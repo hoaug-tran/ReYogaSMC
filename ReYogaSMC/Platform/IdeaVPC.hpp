@@ -295,6 +295,11 @@ private:
      */
     bool restorePowerLimits();
 
+    /* Mode the saved limits belong to: the thermal mode, or the raw Smart Fan value on older firmware
+     * that reports none of the known modes.
+     */
+    bool getPowerLimitMode(UInt32 *mode);
+
     /* Choose discovered full-speed backend; preserve per-provider recovery ownership. */
     bool applyFanFullSpeed(bool enable);
 
@@ -325,6 +330,9 @@ private:
      */
     bool gameZoneFullSpeedRoute(bool &gameZoneCooling);
 
+    /* Whether WMAA SetFanCooling may be used. A refusal holds until firmware reports otherwise. */
+    bool gameZoneCoolingAllowed();
+
     /* Recover saved lighting/power/fan settings without starting a saved curve. */
     void restoreUserControls() APPLE_KEXT_OVERRIDE;
 
@@ -345,6 +353,8 @@ private:
     /* Discover optional RY bridge signature/version and only supported sensor methods. */
     void initBridge();
 
+    static constexpr const char *kUnrestorableLimitReason =
+        "The current limit is outside the firmware range or step, so it could not be restored after an edit";
     static constexpr const char *kUnsupportedManualFanReason =
         "Manual fan speed and custom fan curve control is unsupported on this firmware; use firmware thermal profiles or WMI full-speed mode where supported";
     // An earlier session left a pinned EC table the profile has no firmware table of its size for.
@@ -395,23 +405,32 @@ private:
     // Firmware fan table captured before the first write, and the table last written.
     LegionFan::LevelTable fanTableBase{};
     LegionFan::LevelTable fanTableWritten{};
+    // The table fanTableWritten replaced: a write that failed may have left either one.
+    LegionFan::LevelTable fanTableReplaced{};
     bool fanTableModified{false};
     // Thermal mode fanTableBase was read in.
     UInt32 fanTableBaseMode{0};
     /* Reads the firmware fan table with Fan_Get_Table, or from its EC fields where firmware has only the setter. */
     bool readFanTable(LegionFan::LevelTable &table);
+    /* Accepts only two matching passes over the EC fields. */
     bool readFanTableFields(LegionFan::LevelTable &table);
-    /* Thermal mode firmware reports now; fanTableMode can be one telemetry sample behind it. */
-    UInt32 currentFanTableMode() const;
+    // The EC fields have been read at least once, so a failed read of them is not a missing interface.
+    bool fanTableHasFields{false};
+    /* Thermal mode firmware reports now; fanTableMode, which can be one telemetry sample behind it, when
+     * that read fails. known tells the two apart.
+     */
+    UInt32 currentFanTableMode(bool *known = nullptr) const;
     /* Diagnostics: the firmware's table levels and, while the driver raises them, the written ones. */
     void publishFanTable();
     /* Writes the firmware fan table and confirms it with a read. */
     bool writeFanTable(const LegionFan::LevelTable &table);
-    // Telemetry samples between a thermal mode change and the rewrite, 2 s at the 500 ms period: the EC
-    // handles the change about 1 s later.
-    static constexpr UInt8 kFanTableRewriteSamples = 4;
+    // Time between a thermal mode change and the rewrite: the EC handles the change about 1 s later.
+    static constexpr UInt32 kFanTableRewriteDelayMS = 2000;
+    // Telemetry samples that may repeat a rewrite whose table read failed.
+    static constexpr UInt8 kFanTableRewriteAttempts = 3;
     UInt32 fanTableMode{0};
-    UInt8 fanTableRewriteSamples{0};
+    UInt64 fanTableRewriteDue{0};
+    UInt8 fanTableRewritesLeft{0};
     /* Writes a held level again after a thermal mode change. A Legion 7 16IRX9 runs the mode's own table
      * on return to Custom although the written one still reads back (LenovoLegionLinux issue #625).
      */
@@ -468,8 +487,11 @@ private:
      * points are written back.
      */
     UInt8 ecFirmwareRamp[2][LegionFan::kECPoints]{};
-    // Bit i is set while point i holds a ramp written by the driver.
+    // Bit i is set while point i holds a ramp written by the driver; firmware control is not back until 0.
     UInt16 ecRampCaptured{0};
+    // Restores in a row an unlocked EC did not keep; at the limit the ramp is the EC's own again.
+    static constexpr UInt8 kECRampRestoreAttempts = 10;
+    UInt8 ecRampRestoreFailures{0};
     static_assert(LegionFan::kECPoints <= 16, "ecRampCaptured has one bit per EC point");
     /* Writes the ramp rows at the points in `mask` and reads them back; false when the EC is locked or
      * kept other values.
@@ -507,6 +529,9 @@ private:
     static constexpr unsigned kECReadingBytes = 6;
     // One minute of watchdog periods.
     static constexpr unsigned kECUnchangedLogTicks = 60;
+    // Watchdog periods a pinned table may stay unreadable before firmware control is restored.
+    static constexpr unsigned kECUnreadableTicks = 10;
+    unsigned ecUnreadableTicks{0};
     UInt8 ecReadings[kECReadingBytes]{};
     unsigned ecUnchangedTicks{0};
     // Firmware full speed engaged by the curve; the curve owns turning it off.
@@ -514,6 +539,9 @@ private:
     // Thermal mode in which firmware ignored curve full speed; it is not sent again in that mode.
     // 0 is not a Game Zone thermal mode, so it means none.
     UInt32 curveFullSpeedRejectedMode{0};
+    // Turn-ons in a row whose state could not be read; the last allowed one counts as a rejection.
+    static constexpr UInt8 kCurveFullSpeedReadAttempts = 3;
+    UInt8 curveFullSpeedUnreadable{0};
 
     /* Return the first usable backend; reason receives a static explanation when one exists but is locked. */
     FanCurveBackend selectFanCurveBackend(const char **reason);
@@ -565,8 +593,8 @@ private:
      */
     bool superviseFanCurve();
 
-    /* Whether no curve level, table write, curve full speed or pending restore is left for firmware
-     * to take back.
+    /* Whether no curve level, table or ramp write, curve full speed or pending restore is left for
+     * firmware to take back.
      */
     bool fanCurveReturned() const;
 
@@ -614,8 +642,16 @@ private:
 
     /* Restore only fans marked modified, using the provider that applied control. */
     void restorePlatformFans() APPLE_KEXT_OVERRIDE;
-    /* Gate-only: return manual RPM targets to firmware Auto; false while one is still pending. */
-    bool restoreFanTargets();
+    /* Gate-only: return the manual RPM targets of the fans in the bit mask to firmware Auto; false while
+     * one of them is still pending.
+     */
+    bool restoreFanTargets(UInt8 fans = 0x3);
+    /* The driver stops while firmware sleeps, so nothing may be sent to it. Shutdown is not that case:
+     * it returns the fans after marking firmware asleep.
+     */
+    bool stoppedAsleep() const {
+        return stopping && !isFirmwareAwake();
+    }
     /* Returns fans, Full Speed and CPU power limits to firmware before shutdown or restart. */
     void prepareForShutdownGated() APPLE_KEXT_OVERRIDE;
 
@@ -640,15 +676,18 @@ private:
 
     // Per-fan pending restoration bits; failure keeps ownership for another attempt.
     UInt8 wmiFanRestoreMask{0};
-    // Firmware did not take a target back; the watchdog retries it.
-    bool fanTargetRestorePending{false};
+    // Bit per fan whose target firmware did not take back; the watchdog retries it.
+    UInt8 fanTargetRestorePending{0};
     bool wmiFanUsesWMIO[2]{false, false};
     bool gzCustomThermalCap{false};
     bool gzSmartFanCap{false};
     // Game Zone reports at least the off and on AI Engine sub-modes.
     bool gzAIEngineCap{false};
-    // The sub-mode count is fixed by firmware, so it is queried once per Game Zone provider.
-    bool gzAIEngineProbed{false};
+    // The sub-mode count is fixed by firmware, so one complete probe per Game Zone provider is enough.
+    static constexpr UInt8 kAIEngineProbeAttempts = 5;
+    UInt8 gzAIEngineProbesLeft{0};
+    // Game Zone reported that SetFanCooling is not available.
+    bool gzCoolingRefused{false};
     bool gzTouchpadCap{false};
     bool muteLEDSupport{false};
     bool micMuteLEDSupport{false};
@@ -676,6 +715,9 @@ private:
     void brightnessAction(OSObject *owner, IOTimerEventSource *timer);
 
     bool conservationMode{false};
+    // Reads that give one battery mode time to report off before the other is turned on.
+    static constexpr unsigned kBatteryOffReads = 3;
+    static constexpr UInt32 kBatteryOffDelayMS = 50;
 
     // Gate explicitly unlocked legacy raw reads; raw writes remain unsupported.
     bool ECLock{true};

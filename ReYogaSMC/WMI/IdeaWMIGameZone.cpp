@@ -266,6 +266,8 @@ bool IdeaWMIGameZone::setOtherModeFanFullSpeed(bool enable) {
 }
 
 bool IdeaWMIGameZone::getOtherModeFanFullSpeed(bool *enabled) {
+    removeProperty("FanFullSpeedRaw");
+
     if (!enabled)
         return false;
 
@@ -738,7 +740,8 @@ LegionCustomLimits::ReadStatus IdeaWMIGameZone::readOtherModeLimit(const LegionC
 
     if (!queryLenovoOtherModePowerLimit(YWMI, desc.otherModeFeature, activeThermalMode, range, &writable,
                                         &customModeOnly, cache))
-        return cache.hasCapData ? ReadStatus::transientError : ReadStatus::unsupported;
+        return cache.hasCapData || (!cache.probed && cache.failedProbes) ? ReadStatus::transientError
+                                                                         : ReadStatus::unsupported;
     const UInt32 limit[5] = {range[0], range[1], range[2], range[3], cache.cap.defaultValue};
 
     if ((!writable && !customModeOnly) || !LegionCustomLimits::validNormalizedRange(limit, false, true))
@@ -770,7 +773,8 @@ bool IdeaWMIGameZone::getCPULimit(unsigned index, UInt32 activeThermalMode, UInt
         if (bound != Interface::otherMode) {
             outcome = readCPUMethodLimit(desc, out, hasDefault, rawOut);
 
-            if (outcome == ReadStatus::ok)
+            // A current value of 0 is kept for diagnostics but cannot be edited, so CapData01 is tried first.
+            if (outcome == ReadStatus::ok && LegionCustomLimits::validNormalizedRange(out, false, false))
                 bound = Interface::cpuMethod;
         }
 
@@ -780,8 +784,12 @@ bool IdeaWMIGameZone::getCPULimit(unsigned index, UInt32 activeThermalMode, UInt
             if (other == ReadStatus::ok)
                 bound = Interface::otherMode;
 
-            if (bound == Interface::otherMode || other == ReadStatus::transientError)
+            if (bound == Interface::otherMode || (other == ReadStatus::transientError && outcome != ReadStatus::ok))
                 outcome = other;
+
+            // The rejected CPU method reply does not describe this limit.
+            if (bound == Interface::otherMode && rawOut)
+                OSSafeReleaseNULL(*rawOut);
         }
     }
 
@@ -807,9 +815,10 @@ bool IdeaWMIGameZone::setCPULimit(unsigned index, UInt32 value) {
     return getCPULimit(index, kGameZoneThermalModeCustom, readback) && readback[0] == value;
 }
 
+bool IdeaWMIGameZone::cpuLimitUsesOtherMode(unsigned index) const {
+    return index < LegionCustomLimits::kCount && cpuLimitInterface[index] == LegionCustomLimits::Interface::otherMode;
+}
+
 const char *IdeaWMIGameZone::cpuLimitBackend(unsigned index) const {
-    return index < LegionCustomLimits::kCount &&
-                   cpuLimitInterface[index] == LegionCustomLimits::Interface::otherMode
-               ? "WMI CapData01"
-               : "WMI CPU";
+    return cpuLimitUsesOtherMode(index) ? "WMI CapData01" : "WMI CPU";
 }

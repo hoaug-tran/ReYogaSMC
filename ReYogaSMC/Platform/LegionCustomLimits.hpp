@@ -93,12 +93,17 @@ inline bool validNormalizedRange(const uint32_t out[5], bool hasDefault, bool al
     return true;
 }
 
+/* Whether value is one the firmware range and step allow. */
+inline bool onStep(uint32_t value, uint32_t step, uint32_t minimum, uint32_t maximum) {
+    return step != 0 && minimum <= maximum && value >= minimum && value <= maximum && (value - minimum) % step == 0;
+}
+
 inline bool isValidTarget(uint32_t target, const uint32_t range[5]) {
     if (!range)
         return false;
 
     const uint32_t candidate[5] = {target, range[1], range[2], range[3], range[4]};
-    return validNormalizedRange(candidate, false, false) && (target - range[2]) % range[1] == 0;
+    return validNormalizedRange(candidate, false, false) && onStep(target, range[1], range[2], range[3]);
 }
 
 inline uint32_t readLE32(const uint8_t *p) {

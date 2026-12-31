@@ -84,6 +84,8 @@ constexpr UInt32 kCapDataWritableMask = 0x7U;
 constexpr UInt8 kCapDataMaxInstances = 64U;
 constexpr UInt8 kCapData01MaxInstances = 128U;
 constexpr UInt32 kFanTestMaxFans = 8U;
+// CAPDATA01 scans before a record that never reads is skipped like one that is not there.
+constexpr UInt8 kCapData01ProbeAttempts = 5U;
 // OtherMode fan attribute scale: one firmware unit represents 100 RPM.
 constexpr UInt32 kOtherModeFanDiv = 100U;
 // Super Hotkey method 1 queries version/support, method 2 sets LED command.
@@ -281,9 +283,10 @@ bool querySuperHotkeyVersion(WMI *wmi, UInt32 queryId, UInt32 *versionOut) {
 }
 } // namespace
 
-bool queryLenovoCapData01(WMI *wmi, UInt32 attrId, LenovoCapData01 *out) {
+bool queryLenovoCapData01(WMI *wmi, UInt32 attrId, LenovoCapData01 *out, bool *complete) {
     if (!wmi || !out)
         return false;
+    *complete = true;
     const UInt8 count = wmi->getInstanceCount(LENOVO_CAPDATA01_DATA);
 
     if (!count || count > kCapData01MaxInstances)
@@ -294,6 +297,7 @@ bool queryLenovoCapData01(WMI *wmi, UInt32 attrId, LenovoCapData01 *out) {
 
         if (wmi->queryBlock(LENOVO_CAPDATA01_DATA, instance, &result, true) != kIOReturnSuccess || !result) {
             OSSafeReleaseNULL(result);
+            *complete = false;
             continue;
         }
 
@@ -540,21 +544,33 @@ bool queryLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 activeTher
     *customModeOnly = false;
 
     if (!cache.probed) {
-        cache.probed = true;
+        bool scansComplete = true;
         const UInt8 cdModes[2] = {kOtherModeCustomMode, kOtherModeAllModes};
 
         for (UInt8 mode : cdModes) {
             LenovoCapData01 cap{};
+            bool complete = false;
+            const bool found = queryLenovoCapData01(
+                wmi, makeOtherModeAttrId(kOtherModeDeviceCPU, featureId, mode, kOtherModeTypeValue), &cap, &complete);
 
-            if (queryLenovoCapData01(
-                    wmi, makeOtherModeAttrId(kOtherModeDeviceCPU, featureId, mode, kOtherModeTypeValue), &cap) &&
-                (cap.supported & kCapDataValidMask) != 0) {
+            if (found && (cap.supported & kCapDataValidMask) != 0) {
                 cache.cap = cap;
                 cache.cdModeId = mode;
                 cache.hasCapData = true;
                 break;
             }
+
+            // A record that could not be read may be the one wanted, so only the last scan goes on without it.
+            if (!found && !complete && cache.failedProbes + 1 < kCapData01ProbeAttempts) {
+                scansComplete = false;
+                break;
+            }
         }
+
+        cache.probed = cache.hasCapData || scansComplete;
+
+        if (!cache.probed)
+            ++cache.failedProbes;
     }
 
     if (!cache.hasCapData)
@@ -578,7 +594,7 @@ bool queryLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 activeTher
 
         if (!cache.cvModeFound)
             return false;
-    } else if (cache.cdModeId == kOtherModeCustomMode && cache.cvModeId == kOtherModeAllModes &&
+    } else if (!cache.valueWritten && cache.cdModeId == kOtherModeCustomMode && cache.cvModeId == kOtherModeAllModes &&
                activeThermalMode == kGameZoneThermalModeCustom) {
         UInt32 sample = 0;
 
@@ -642,6 +658,9 @@ bool setLenovoOtherModePowerLimit(WMI *wmi, UInt8 featureId, UInt32 watts, UInt3
     if (cache.cvModeId != kOtherModeAllModes && activeThermalMode != 0 && activeThermalMode <= UINT8_MAX)
         modeId = static_cast<UInt8>(activeThermalMode);
     const UInt32 attrId = makeOtherModeAttrId(kOtherModeDeviceCPU, featureId, modeId, kOtherModeTypeValue);
+
+    // Reset has to return the attribute that was changed, so its ID stays fixed from here on.
+    cache.valueWritten = true;
 
     if (!setOtherModeAttr(wmi, attrId, watts))
         return false;

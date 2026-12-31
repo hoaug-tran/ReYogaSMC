@@ -286,12 +286,14 @@ class IdeaVPCFanCurveCompiledTests(unittest.TestCase):
                 function(production, 'bool IdeaVPC::evaluateProfileField('),
                 function(production, 'void IdeaVPC::restorePlatformFans('),
                 function(production, 'bool IdeaVPC::restoreFanTargets('),
+                function(production, 'bool IdeaVPC::gameZoneCoolingAllowed('),
                 function(production, 'bool IdeaVPC::gameZoneFullSpeedRoute('),
                 function(production, 'bool IdeaVPC::applyFanFullSpeed('),
                 function(production, 'bool IdeaVPC::readFanFullSpeed('),
                 function(production, 'bool IdeaVPC::fullSpeedAllowedInMode('),
                 function(production, 'bool IdeaVPC::reapplyFanFullSpeed('),
                 function(production, 'IOReturn IdeaVPC::setControl('),
+                function(production, 'bool IdeaVPC::getPowerLimitMode('),
                 function(production, 'bool IdeaVPC::restorePowerLimits('),
             ]
         )
@@ -488,13 +490,22 @@ struct MockACPI {
     UInt32 ryf1{2600};
     UInt32 fansRaw{31};
     const LegionFan::LevelTable *tableFields{nullptr};
+    // Field reads left before they fail, and a second table seen from a given read on.
+    int fieldReadsLeft{-1};
+    int fieldsReloadAfter{-1};
     bool hasRYF{true};
     IOReturn evaluateInteger(const char *name, UInt32 *out) {
         if (!out) return kIOReturnBadArgument;
         if (hasRYF && !strcmp(name, "RYF0")) { *out = ryf0; return kIOReturnSuccess; }
         if (hasRYF && !strcmp(name, "RYF1")) { *out = ryf1; return kIOReturnSuccess; }
         if (!strcmp(name, "FANS")) { *out = fansRaw; return kIOReturnSuccess; }
-        if (tableFields && !strncmp(name, "F9F", 3)) { *out = tableFields->level[name[3] - '0']; return kIOReturnSuccess; }
+        if (tableFields && !strncmp(name, "F9F", 3)) {
+            if (!fieldReadsLeft) return kIOReturnUnsupported;
+            if (fieldReadsLeft > 0) --fieldReadsLeft;
+            if (fieldsReloadAfter > 0 && !--fieldsReloadAfter) { *out = 10; return kIOReturnSuccess; }
+            *out = tableFields->level[name[3] - '0'];
+            return kIOReturnSuccess;
+        }
         return kIOReturnUnsupported;
     }
 };
@@ -515,6 +526,7 @@ struct IdeaWMIGameZone {
     bool apuLimitSupport{false};
     UInt32 cpuLimitValues[LegionCustomLimits::kCount]{90, 92, 45, 55}; // Peak, TempLimit, APU, CrossLoad
     const char *cpuLimitBackend(unsigned) const { return "WMI CPU"; }
+    bool cpuLimitUsesOtherMode(unsigned) const { return false; }
     bool setCPULimit(unsigned index, UInt32 value) {
         ++cpuLimitWrites;
         cpuLimitValues[index] = value;
@@ -579,7 +591,18 @@ struct IdeaWMIGameZone {
     bool getOtherModeFanSpeed(UInt32, UInt32 *) { return false; }
     UInt32 thermalMode{0xFF};
     bool thermalReadable{true};
-    bool getThermalMode(UInt32 *out) { if (out) *out = thermalMode; return thermalReadable; }
+    // Fn+Q to Balanced after this many mode reads, and firmware whose older mode getter always answers 0.
+    int fnQAfterReads{-1};
+    bool legacyModeStuck{false};
+    // Older firmware whose mode getters answer with none of the known modes.
+    bool noKnownMode{false};
+    bool getThermalMode(UInt32 *out) {
+        if (fnQAfterReads == 0) thermalMode = 2;
+        if (fnQAfterReads >= 0) --fnQAfterReads;
+        if (noKnownMode) return false;
+        if (out) *out = thermalMode;
+        return thermalReadable;
+    }
     bool powerPresent[2]{false, false};
     bool powerWritable[2]{true, true};
     bool powerWriteFails[2]{false, false};
@@ -603,12 +626,14 @@ struct IdeaWMIGameZone {
     bool supportsOtherModeFanFullSpeed() const { return false; }
     // Firmware that accepts full speed but ignores it, as the 82N6 EC does outside Custom.
     bool fullFanIgnored{false};
+    // Firmware that accepts the off and keeps running.
+    bool fullFanStuck{false};
     unsigned fullFanWrites{0};
     bool setFanFullSpeed(bool on, bool gameZoneCooling) {
         lastGameZoneCooling = gameZoneCooling;
         ++fullFanWrites;
         if (fullFanWriteFails || (!on && fullFanOffFails) || (!hasFanMethod && !gameZoneCooling)) return false;
-        fullFan = on && !fullFanIgnored;
+        if (on || !fullFanStuck) fullFan = on && !fullFanIgnored;
         return true;
     }
     bool getFanFullSpeed(bool *on, bool gameZoneCooling) {
@@ -639,7 +664,7 @@ struct IdeaWMIGameZone {
         if (query == GAME_ZONE_WMI_CAP_FAN_COOLING) { *out = coolingCapability; return coolingReadable; }
         if (query == GAME_ZONE_WMI_GET_INTELLIGENT_SUB_MODE) { *out = aiSubMode; return true; }
         if (query != GAME_ZONE_WMI_GET_SMARTFAN_MODE) return false;
-        *out = thermalMode;
+        *out = legacyModeStuck || noKnownMode ? 0 : thermalMode;
         return thermalReadable;
     }
     // GKCN SetIntelligentSubMode returns no value, so only the command path reaches it.
@@ -770,12 +795,15 @@ public:
     bool fanMinimumSupported{false};
     bool fanMinimumActive{false};
     FanCurveBackend runningFanBackend() const;
-    static constexpr UInt8 kFanTableRewriteSamples = 4;
+    static constexpr UInt32 kFanTableRewriteDelayMS = 2000;
+    static constexpr UInt8 kFanTableRewriteAttempts = 3;
     UInt32 fanTableMode{0};
-    UInt8 fanTableRewriteSamples{0};
+    UInt64 fanTableRewriteDue{0};
+    UInt8 fanTableRewritesLeft{0};
     bool readFanTable(LegionFan::LevelTable &table);
     bool readFanTableFields(LegionFan::LevelTable &table);
-    UInt32 currentFanTableMode() const;
+    bool fanTableHasFields{false};
+    UInt32 currentFanTableMode(bool *known = nullptr) const;
     void publishFanTable();
     bool writeFanTable(const LegionFan::LevelTable &table);
     void rewriteFanTableAfterModeChange(UInt32 mode);
@@ -793,9 +821,11 @@ public:
     bool fanCurveRestorePending{false};
     LegionFan::LevelTable fanTableBase{};
     LegionFan::LevelTable fanTableWritten{};
+    LegionFan::LevelTable fanTableReplaced{};
     bool fanTableModified{false};
     UInt32 fanTableBaseMode{0};
-    bool fanTargetRestorePending{false};
+    UInt8 fanTargetRestorePending{0};
+    bool stoppedAsleep() const { return stopping && !isFirmwareAwake(); }
     UInt8 ecRAM[LegionFan::kECWindowBytes]{};
     volatile UInt8 *ecFanWindow{nullptr};
     LegionFan::ECCurve ecFactoryCurve{};
@@ -809,12 +839,15 @@ public:
     uint8_t ecSensorPoints[LegionFan::ECv0::kFanLevelCount]{};
     bool curveFullSpeed{false};
     UInt32 curveFullSpeedRejectedMode{0};
+    static constexpr UInt8 kCurveFullSpeedReadAttempts = 3;
+    UInt8 curveFullSpeedUnreadable{0};
     std::string fanStatus;
     std::map<std::string, std::string> textProperties;
     bool dytcSupported{false};
     UInt32 lastThermalProfile{0};
     UInt32 lastTouchpadLockProp{99};
     UInt32 ecTouchpad{1};
+    bool touchpadReadFails{false};
     UInt32 lastBacklightTimeout{0xFFFFFFFFu};
     OSDictionary featureDict;
     OSDictionary featureEntry;
@@ -865,11 +898,12 @@ public:
         return false;
     }
     bool read_ec_data(UInt32 cmd, UInt32 *result, UInt32 *) {
-        if (cmd == VPCCMD_R_TOUCHPAD && result) { *result = ecTouchpad; return true; }
+        if (cmd == VPCCMD_R_TOUCHPAD && result && !touchpadReadFails) { *result = ecTouchpad; return true; }
         return false;
     }
 
     bool restorePowerLimits();
+    bool getPowerLimitMode(UInt32 *mode);
     bool alwaysOnUSBCap = false, alwaysOnUSBBatCap = false;
     bool setAlwaysOnUSBState(UInt32) { return false; }
     bool setUserBacklight(UInt32) { return false; }
@@ -891,12 +925,16 @@ public:
     static constexpr unsigned kECUnchangedLogTicks = 60;
     UInt8 ecReadings[kECReadingBytes]{};
     unsigned ecUnchangedTicks{0};
+    static constexpr unsigned kECUnreadableTicks = 10;
+    unsigned ecUnreadableTicks{0};
     uint8_t ecPinnedPoint{0};
     UInt8 ecRunningLevel{0};
     void publishRunningLevel(UInt8 level);
     UInt8 ecRampTarget{0};
     UInt8 ecFirmwareRamp[2][LegionFan::kECPoints]{};
     UInt16 ecRampCaptured{0};
+    static constexpr UInt8 kECRampRestoreAttempts = 10;
+    UInt8 ecRampRestoreFailures{0};
     bool writeECRamp(const UInt8 (&rows)[2][LegionFan::kECPoints], UInt16 mask);
     void keepECRamp(unsigned points);
     void restoreECRamp();
@@ -914,8 +952,11 @@ public:
     IOReturn accessFanCurveGated(UInt32 fan, UInt32 request, UInt8 output[3], bool fromCurve = false);
     IOReturn readPlatformFanRPM(UInt32 fan, UInt32 &rpm, UInt8 *control);
     void restorePlatformFans();
-    bool restoreFanTargets();
+    bool restoreFanTargets(UInt8 fans = 0x3);
+    bool gameZoneCoolingAllowed();
     bool gameZoneFullSpeedRoute(bool &gameZoneCooling);
+    static constexpr const char *kUnrestorableLimitReason = "unrestorable";
+    bool gzCoolingRefused{false};
     bool applyFanFullSpeed(bool enable);
     bool readFanFullSpeed(bool &enabled);
     bool fullSpeedAllowedInMode(UInt32 mode) const;
@@ -1120,18 +1161,34 @@ int main() {
     // A held level is written once more after a thermal mode change, when the EC has handled it.
     setOnly.fanTableMode = kGameZoneThermalModeBalanced;
     const unsigned held = setOnly.mockWMI.tableWrites;
-    for (unsigned i = 0; i < 4; ++i)
+    ReYogaVPC::clock() = 0;
+    for (unsigned i = 0; i < 8; ++i)
         setOnly.rewriteFanTableAfterModeChange(kGameZoneThermalModeCustom);
+    ReYogaVPC::clock() = IdeaVPC::kFanTableRewriteDelayMS - 1;
+    setOnly.rewriteFanTableAfterModeChange(kGameZoneThermalModeCustom);
     assert(setOnly.mockWMI.tableWrites == held);
+    // A read that fails at that moment is tried again on the next sample.
+    ReYogaVPC::clock() = IdeaVPC::kFanTableRewriteDelayMS;
+    setOnly.mockEC.fieldReadsLeft = 0;
+    setOnly.rewriteFanTableAfterModeChange(kGameZoneThermalModeCustom);
+    assert(setOnly.mockWMI.tableWrites == held && setOnly.fanCurveLevel[0] == 4 && setOnly.fanStatus.empty());
+    setOnly.mockEC.fieldReadsLeft = -1;
     for (unsigned i = 0; i < 8; ++i)
         setOnly.rewriteFanTableAfterModeChange(kGameZoneThermalModeCustom);
     assert(setOnly.mockWMI.tableWrites == held + 1 && LegionFan::sameLevelTable(setOnly.mockWMI.fanTable, raised));
     assert(setOnly.accessFanCurveGated(0, 0x80, out) == kIOReturnSuccess && setOnly.fanCurveReturned());
     assert(LegionFan::sameLevelTable(setOnly.mockWMI.fanTable, factoryTable));
     const unsigned idle = setOnly.mockWMI.tableWrites;
-    for (unsigned i = 0; i < 8; ++i)
+    for (unsigned i = 0; i < 8; ++i) {
+        ReYogaVPC::clock() += IdeaVPC::kFanTableRewriteDelayMS;
         setOnly.rewriteFanTableAfterModeChange(kGameZoneThermalModeQuiet);
+    }
     assert(setOnly.mockWMI.tableWrites == idle);
+    ReYogaVPC::clock() = 0;
+    // A table the EC reloads while its fields are read is not accepted.
+    setOnly.mockEC.fieldsReloadAfter = LegionFan::kTablePoints + 1;
+    assert(!setOnly.readFanTable(probe));
+    assert(setOnly.readFanTable(probe) && LegionFan::sameLevelTable(probe, factoryTable));
 
     // Gen 10 firmware takes RPM targets and has a fan table: a level on its own is a minimum in the table,
     // the curve and Manual set targets, and one ends before the next starts.
@@ -1182,6 +1239,136 @@ int main() {
     assert(both.accessFanCurveGated(0, 0x80, out) == kIOReturnSuccess && both.fanCurveReturned());
     assert(LegionFan::sameLevelTable(both.mockWMI.fanTable, custom));
     assert(both.textProperties["FanTableLevels"] == "firmware=1,1,2,3,5,6,7,8,8,8");
+
+    // Fields that fail once in Extreme do not let the fixed table stand for the one the driver wrote.
+    both.mockWMI.thermalMode = kGameZoneThermalModeBalanced;
+    both.mockWMI.tablePlaceholder = false;
+    assert(both.accessFanCurveGated(0, 4, out) == kIOReturnSuccess);
+    both.mockWMI.thermalMode = kGameZoneThermalModeExtreme;
+    both.mockWMI.tablePlaceholder = true;
+    both.mockEC.fieldReadsLeft = 0;
+    assert(both.accessFanCurveGated(0, 0x80, out) == kIOReturnIOError && both.fanCurveRestorePending);
+    both.mockEC.fieldReadsLeft = -1;
+    both.expireFanCurve(nullptr, nullptr);
+    assert(both.fanCurveReturned() && LegionFan::sameLevelTable(both.mockWMI.fanTable, custom));
+    assert(both.accessFanCurveGated(0, ReYogaControl::kThinkFanQueryRPM, out) == kIOReturnSuccess && out[2] == 0x80);
+
+    // After a failed write that cannot be read back either, the table before it may still be there: it
+    // never becomes the base, and without the thermal mode a third table waits.
+    IdeaVPC residue;
+    residue.mockWMI.hasFanMethod = residue.mockWMI.tablePresent = residue.mockWMI.tableSetOnly = true;
+    residue.mockEC.tableFields = &residue.mockWMI.fanTable;
+    residue.fanCurveBackend = IdeaVPC::FanCurveBackend::firmwareTable;
+    residue.mockWMI.thermalMode = kGameZoneThermalModeQuiet;
+    assert(residue.accessFanCurveGated(0, 7, out) == kIOReturnSuccess);
+    const LegionFan::LevelTable top = residue.mockWMI.fanTable;
+    residue.mockWMI.tableWriteFails = true;
+    residue.mockEC.fieldReadsLeft = 2 * LegionFan::kTablePoints;
+    assert(residue.accessFanCurveGated(0, 3, out) == kIOReturnIOError && residue.fanCurveRestorePending);
+    assert(LegionFan::sameLevelTable(residue.mockWMI.fanTable, top));
+    // Neither a level nor Auto is reported while that restore is pending.
+    assert(residue.accessFanCurveGated(0, ReYogaControl::kThinkFanQueryRPM, out) == kIOReturnNotReady);
+    residue.mockWMI.tableWriteFails = false;
+    residue.mockEC.fieldReadsLeft = -1;
+    residue.mockWMI.thermalMode = kGameZoneThermalModeBalanced;
+    residue.restorePlatformFans();
+    assert(residue.fanCurveReturned() && LegionFan::sameLevelTable(residue.mockWMI.fanTable, factoryTable));
+    assert(residue.accessFanCurveGated(0, 7, out) == kIOReturnSuccess);
+    residue.fanCurveRestorePending = true;
+    residue.mockWMI.fanTable = custom;
+    residue.mockWMI.thermalReadable = false;
+    residue.restorePlatformFans();
+    assert(residue.fanCurveRestorePending && LegionFan::sameLevelTable(residue.mockWMI.fanTable, custom));
+    residue.mockWMI.thermalReadable = true;
+    residue.mockWMI.thermalMode = kGameZoneThermalModeQuiet;
+    residue.restorePlatformFans();
+    assert(residue.fanCurveReturned() && LegionFan::sameLevelTable(residue.mockWMI.fanTable, custom));
+
+    // Each fan's return to firmware is retried on its own: a new target on one does not cancel the other's.
+    IdeaVPC split;
+    split.mockWMI.fanTargetSupported[0] = split.mockWMI.fanTargetSupported[1] = true;
+    assert(split.setControl("Fan1TargetRPM", &validRPM) == kIOReturnSuccess);
+    split.mockWMI.fanWriteFails[0] = true;
+    assert(split.setControl("Fan1TargetRPM", &zero) == kIOReturnIOError);
+    assert(split.fanTargetRestorePending == 1 && split.fanCurveWatchdogArmed);
+    assert(split.setControl("Fan2TargetRPM", &validRPM) == kIOReturnSuccess && split.fanTargetRestorePending == 1);
+    split.mockWMI.fanWriteFails[0] = false;
+    split.expireFanCurve(nullptr, nullptr);
+    assert(split.mockWMI.fanTarget[0] == 0 && split.mockWMI.fanTarget[1] == 2400 && !split.fanTargetRestorePending);
+    assert(split.wmiFanManualModified && split.wmiFanRestoreMask == 2);
+    split.restorePlatformFans();
+    assert(split.mockWMI.fanTarget[1] == 0 && !split.wmiFanManualModified);
+    // Without the watchdog nothing would retry a refused return, so only Auto is accepted.
+    split.fanCurveWatchdog = nullptr;
+    assert(split.setControl("Fan1TargetRPM", &validRPM) == kIOReturnNotReady && split.mockWMI.fanTarget[0] == 0);
+    assert(split.setControl("Fan1TargetRPM", &zero) == kIOReturnSuccess);
+    split.fanCurveWatchdog = &split.watchdog;
+
+    // One fan cannot be taken out of a running curve; a fan 2 without a usable range stays with firmware.
+    split.fanCurveBackend = IdeaVPC::FanCurveBackend::otherModeTarget;
+    split.mockWMI.fanRange[1] = {1610, 1690, true};
+    assert(split.accessFanCurveGated(0, 4, out, true) == kIOReturnSuccess);
+    assert(split.mockWMI.fanTarget[0] == 3400 && split.mockWMI.fanTarget[1] == 0 && !split.fanCurveLevel[1]);
+    assert(split.setControl("Fan1TargetRPM", &zero) == kIOReturnBusy && split.mockWMI.fanTarget[0] == 3400);
+    // A direct Auto that firmware refuses stays pending and is retried.
+    split.mockWMI.fanWriteFails[0] = true;
+    split.fanCurveWatchdogArmed = false;
+    assert(split.accessFanCurveGated(0, 0x80, out) == kIOReturnIOError);
+    assert(split.fanCurveRestorePending && split.fanCurveWatchdogArmed && !split.fanStatus.empty());
+    split.mockWMI.fanWriteFails[0] = false;
+    split.expireFanCurve(nullptr, nullptr);
+    assert(split.fanCurveReturned() && split.mockWMI.fanTarget[0] == 0 && split.fanStatus.empty());
+    // An unarmed timer asleep never sends anything; wake supervises again.
+    assert(split.accessFanCurveGated(0, 4, out, true) == kIOReturnSuccess);
+    split.fanCurveRestorePending = true;
+    split.fanCurveWatchdogArmed = false;
+    split.firmwareAwake = false;
+    split.watchdog.armResult = kIOReturnNotReady;
+    assert(!split.superviseFanCurve() && split.mockWMI.fanTarget[0] == 3400);
+    split.stopping = true;
+    split.restorePlatformFans();
+    assert(split.mockWMI.fanTarget[0] == 3400);
+    split.stopping = false;
+    split.firmwareAwake = true;
+    assert(!split.superviseFanCurve() && split.mockWMI.fanTarget[0] == 0 && split.fanCurveReturned());
+
+    // Full speed that firmware already runs, before it is published, is not taken over by the curve.
+    IdeaVPC fullSpeed;
+    fullSpeed.mockWMI.hasFanMethod = fullSpeed.mockWMI.tablePresent = true;
+    fullSpeed.fanCurveBackend = IdeaVPC::FanCurveBackend::firmwareTable;
+    fullSpeed.mockWMI.fullFan = true;
+    assert(fullSpeed.accessFanCurveGated(0, 0x47, out) == kIOReturnSuccess && !fullSpeed.curveFullSpeed);
+    assert(fullSpeed.accessFanCurveGated(0, 0x80, out) == kIOReturnSuccess && fullSpeed.mockWMI.fullFan);
+    // An off that firmware accepts and ignores keeps the curve's return pending.
+    fullSpeed.mockWMI.fullFan = false;
+    assert(fullSpeed.accessFanCurveGated(0, 0x47, out) == kIOReturnSuccess && fullSpeed.curveFullSpeed);
+    fullSpeed.mockWMI.fullFanStuck = true;
+    // A running curve steps down all the same and sends the off again with its next level.
+    assert(fullSpeed.accessFanCurveGated(0, 5, out, true) == kIOReturnSuccess && fullSpeed.curveFullSpeed);
+    assert(!fullSpeed.fanCurveRestorePending);
+    assert(fullSpeed.accessFanCurveGated(0, 0x80, out) == kIOReturnIOError && fullSpeed.curveFullSpeed);
+    OSNumber manualOff(0);
+    fullSpeed.setControl(fullFanPrompt, &manualOff);
+    assert(fullSpeed.curveFullSpeed);
+    fullSpeed.mockWMI.fullFanStuck = false;
+    fullSpeed.expireFanCurve(nullptr, nullptr);
+    assert(fullSpeed.fanCurveReturned() && !fullSpeed.mockWMI.fullFan);
+    // One failed read is no verdict on the thermal mode; repeated ones are.
+    fullSpeed.mockWMI.fullFanReadFails = true;
+    for (unsigned i = 0; i < IdeaVPC::kCurveFullSpeedReadAttempts; ++i) {
+        assert(!fullSpeed.curveFullSpeedRejectedMode);
+        assert(fullSpeed.accessFanCurveGated(0, 0x47, out) == kIOReturnSuccess);
+    }
+    assert(fullSpeed.curveFullSpeedRejectedMode == fullSpeed.mockWMI.thermalMode);
+    fullSpeed.mockWMI.fullFanReadFails = false;
+    fullSpeed.curveFullSpeedRejectedMode = 0;
+    // A level whose full speed was refused goes back to firmware instead of keeping half of it.
+    fullSpeed.mockWMI.fullFanWriteFails = true;
+    assert(fullSpeed.accessFanCurveGated(0, 0x47, out) == kIOReturnIOError && fullSpeed.fanCurveRestorePending);
+    fullSpeed.mockWMI.fullFanWriteFails = false;
+    fullSpeed.superviseFanCurve();
+    fullSpeed.expireFanCurve(nullptr, nullptr);
+    assert(fullSpeed.fanCurveReturned() && LegionFan::sameLevelTable(fullSpeed.mockWMI.fanTable, factoryTable));
 
     // Gen 6 EC table: per-fan speed floors over the firmware curve, written pinned as LegionFanControl
     // does and restored byte for byte.
@@ -1359,6 +1546,17 @@ int main() {
     ecDevice.expireFanCurve(nullptr, nullptr);
     assert(!ecDevice.fanCurveRestorePending && !ecDevice.ecCurveModified && !ecDevice.fanCurveWatchdogArmed);
     assert(!memcmp(ecDevice.ecRAM, pristine, sizeof(pristine)) && ecDevice.fanCurveReturned());
+    // A pinned table the watchdog cannot read goes back to firmware once the EC answers.
+    assert(ecDevice.accessFanCurveGated(0, 5, out) == kIOReturnSuccess && pinnedAt(29, 30, 9));
+    ecDevice.ecRAM[LegionFan::ECv0::kLockFan] = 1;
+    for (unsigned tick = 1; tick < IdeaVPC::kECUnreadableTicks; ++tick)
+        ecDevice.stepPinnedECTable();
+    assert(!ecDevice.fanCurveRestorePending);
+    ecDevice.stepPinnedECTable();
+    assert(ecDevice.fanCurveRestorePending && pinnedAt(29, 30, 9));
+    ecDevice.ecRAM[LegionFan::ECv0::kLockFan] = 0;
+    ecDevice.expireFanCurve(nullptr, nullptr);
+    assert(ecDevice.fanCurveReturned() && !memcmp(ecDevice.ecRAM, pristine, sizeof(pristine)));
     // Without a watchdog nothing would step the table, so firmware gets it back at once.
     assert(ecDevice.accessFanCurveGated(0, 5, out) == kIOReturnSuccess && pinnedAt(29, 30, 9));
     ecDevice.watchdog.armResult = kIOReturnNotReady;
@@ -1588,6 +1786,22 @@ int main() {
     pinnedLeft[LegionFan::ECv0::kCPUUpper + 7] = upper[8];
     assert(pinnedLeft[LegionFan::ECv0::kFan1Speed] == 0 && pinnedLeft[LegionFan::ECv0::kFan2Speed] == 0);
     assert(!memcmp(leftover.ecRAM, pinnedLeft, sizeof(pinnedLeft)));
+    // The last point always runs the top speed, also when every point is one the EC passes on its way up.
+    memcpy(leftover.ecRAM, pinnedSmall, sizeof(pinnedSmall));
+    leftover.ecRAM[LegionFan::ECv0::kCurveSize] = 2;
+    assert(leftover.readECCurve(found, &cause) && LegionFan::pinnedCurve(found));
+    assert(!leftover.restoreLeftoverECTable(found, &reason));
+    assert(leftover.ecRAM[LegionFan::ECv0::kFan1Speed] == 0 && leftover.ecRAM[LegionFan::ECv0::kFan1Speed + 1] == fan1[8]);
+    // A one-point table cannot be told from a firmware one, so it is left alone.
+    memset(leftover.ecRAM + LegionFan::ECv0::kFan1Speed, 30, 1);
+    memset(leftover.ecRAM + LegionFan::ECv0::kFan2Speed, 30, 1);
+    leftover.ecRAM[LegionFan::ECv0::kCurveSize] = 1;
+    leftover.ecRAM[LegionFan::ECv0::kCPUUpper] = 127;
+    UInt8 single[LegionFan::kECWindowBytes];
+    memcpy(single, leftover.ecRAM, sizeof(single));
+    assert(leftover.readECCurve(found, &cause) && leftover.restoreLeftoverECTable(found, &reason));
+    assert(leftover.accessFanCurveGated(0, 4, out) == kIOReturnIOError);
+    assert(!memcmp(leftover.ecRAM, single, sizeof(single)));
     // A recorded size gets its own firmware table: the first points, the last upper threshold the
     // full table's last.
     tableProfile.ecFirmwarePointCounts |= 1U << 8;
@@ -1715,6 +1929,12 @@ int main() {
     leftover.restoreECRamp();
     assert(leftover.ecRampCaptured && leftover.ecRAM[LegionFan::ECv0::kFanAccel] == leftover.ecRampTarget);
     leftover.ecRAM[LegionFan::ECv0::kLockFan] = 0;
+    // Auto is confirmed only with the ramp back; the refused restore is retried.
+    leftover.fanCurveWatchdogArmed = false;
+    leftover.ecRAM[LegionFan::ECv0::kLockFan] = 1;
+    assert(leftover.accessFanCurveGated(0, ReYogaControl::kThinkFanLevelAuto, out) == kIOReturnIOError);
+    assert(leftover.fanCurveRestorePending && leftover.fanCurveWatchdogArmed && !leftover.fanCurveReturned());
+    leftover.ecRAM[LegionFan::ECv0::kLockFan] = 0;
     // Firmware control restores the firmware's ramp with its table, so the EC RAM matches the start.
     assert(leftover.accessFanCurveGated(0, ReYogaControl::kThinkFanLevelAuto, out) == kIOReturnSuccess);
     assert(!leftover.ecRampCaptured);
@@ -1736,6 +1956,13 @@ int main() {
         assert(leftover.ecRAM[E::kFanAccel + last] == leftover.ecRampTarget);
         leftover.restoreECRamp();
         assert(!leftover.ecRampCaptured && leftover.ecRAM[E::kFanAccel + last] == 3);
+        // A point firmware already holds at the target is not captured, so its next change stays.
+        leftover.ecRAM[E::kFanAccel + last] = leftover.ecRAM[E::kFanDecel + last] = leftover.ecRampTarget;
+        leftover.keepECRamp(LegionFan::kECPoints);
+        assert(!(leftover.ecRampCaptured & 1U << last));
+        leftover.ecRAM[E::kFanAccel + last] = 2;
+        leftover.restoreECRamp();
+        assert(leftover.ecRAM[E::kFanAccel + last] == 2);
         leftover.ecRAM[E::kFanAccel + last] = pristine[E::kFanAccel + last];
         leftover.ecRAM[E::kFanDecel + last] = pristine[E::kFanDecel + last];
         assert(!memcmp(leftover.ecRAM, pristine, sizeof(pristine)));
@@ -1982,6 +2209,10 @@ int main() {
     assert(dev.ecTouchpad == 0 && !dev.TouchPadEnabledHW && dev.lastTouchpadLockProp == 1);
     assert(dev.setControl("TouchpadLock", &zero) == kIOReturnSuccess);
     assert(dev.ecTouchpad == 1 && dev.TouchPadEnabledHW && dev.lastTouchpadLockProp == 0);
+    // A write without a readback leaves the state unknown, so the next refresh reads it again.
+    dev.touchpadReadFails = true;
+    assert(dev.setControl("TouchpadLock", &one) == kIOReturnIOError && !dev.touchpadStateKnown);
+    dev.touchpadReadFails = false;
     dev.touchpadCap = false;
     assert(dev.setControl("TouchpadLock", &one) == kIOReturnUnsupported);
 
@@ -2196,6 +2427,103 @@ int main() {
         cpu.updatePowerStatus();
         assert(cpu.numberProperties.count("CPUTempLimit") == 0);
         assert(!cpu.available("CPUTempLimit"));
+
+        // 10. Reset stays available after the retries for a failing reading have run out.
+        cpu.mockWMI.diagTransientError = false;
+        cpu.cpuLimitDiagValid = false;
+        cpu.updatePowerStatus();
+        assert(cpu.setControl("CPUTempLimit", &temp95) == kIOReturnSuccess);
+        cpu.mockWMI.diagTransientError = true;
+        for (int poll = 0; poll < 10; ++poll)
+            cpu.updatePowerStatus();
+        assert(!cpu.available("CPUTempLimit") && cpu.available("CPUPowerReset"));
+        assert(cpu.setControl("CPUPowerReset", &zero) == kIOReturnSuccess && cpu.mockWMI.cpuLimitValues[1] == 92);
+        cpu.mockWMI.diagTransientError = false;
+
+        // 11. Fn+Q between two restores keeps the limits that belong to the mode it left.
+        cpu.updatePowerStatus();
+        assert(cpu.setControl("CPUPeakPower", &peak80) == kIOReturnSuccess);
+        assert(cpu.setControl("CPUTempLimit", &temp95) == kIOReturnSuccess);
+        const unsigned writes = cpu.mockWMI.cpuLimitWrites;
+        cpu.mockWMI.fnQAfterReads = 3;
+        assert(!cpu.restorePowerLimits() && cpu.mockWMI.cpuLimitWrites == writes + 1);
+        assert(!cpu.powerLimitModified[2] && cpu.powerLimitModified[3] && cpu.originalPowerLimits[3] == 92);
+        cpu.mockWMI.thermalMode = 0xFF;
+        // A switch during the write itself leaves that limit pending too.
+        cpu.mockWMI.fnQAfterReads = 2;
+        assert(!cpu.restorePowerLimits() && cpu.powerLimitModified[3]);
+        // A mode mismatch is reported only while it lasts.
+        assert(!cpu.restorePowerLimits() && cpu.textProperties.count("CPUPowerRestoreReason"));
+        cpu.mockWMI.thermalMode = 0xFF;
+        cpu.mockWMI.cpuLimitWriteFails = true;
+        assert(!cpu.restorePowerLimits() && !cpu.textProperties.count("CPUPowerRestoreReason"));
+        cpu.mockWMI.cpuLimitWriteFails = false;
+        assert(cpu.restorePowerLimits() && cpu.mockWMI.cpuLimitValues[1] == 92);
+
+        // 12. A current value that could not be written back makes the control unavailable, not the write fail.
+        cpu.mockWMI.cpuLimitValues[1] = 0;
+        cpu.mockWMI.powerValue[0] = 61;
+        cpu.cpuLimitDiagValid = false;
+        cpu.updatePowerStatus();
+        assert(!cpu.available("CPUTempLimit") && !cpu.available("CPUBoostPower") && cpu.available("CPUPeakPower"));
+        cpu.mockWMI.cpuLimitValues[1] = 92;
+        cpu.mockWMI.powerValue[0] = 60;
+        cpu.cpuLimitDiagValid = false;
+        cpu.updatePowerStatus();
+        assert(cpu.available("CPUTempLimit") && cpu.available("CPUBoostPower"));
+
+        // 13. A refused edit still drops the cached reading it replaced.
+        assert(cpu.cpuLimitDiagValid && cpu.setControl("CPUTempLimit", &temp80) == kIOReturnBadArgument);
+        assert(!cpu.cpuLimitDiagValid);
+
+        // 14. A switch through DYTC also restores the limits first.
+        assert(cpu.setControl("CPUTempLimit", &temp95) == kIOReturnSuccess);
+        cpu.gzSmartFanCap = false;
+        cpu.dytcSupported = true;
+        cpu.mockWMI.cpuLimitWriteFails = true;
+        assert(cpu.setControl("SmartFanMode", &balMode) == kIOReturnIOError && cpu.lastThermalProfile == 0);
+        cpu.mockWMI.cpuLimitWriteFails = false;
+        assert(cpu.setControl("SmartFanMode", &balMode) == kIOReturnSuccess && cpu.lastThermalProfile == 2);
+        assert(cpu.mockWMI.cpuLimitValues[1] == 92 && !cpu.powerLimitsSaved);
+    }
+
+    // The older CPU interface follows the same mode as the app, also when one mode getter always answers 0.
+    {
+        IdeaVPC older;
+        older.mockWMI.legacyPresent[0] = true;
+        older.mockWMI.legacyModeStuck = true;
+        older.mockWMI.thermalMode = 2;
+        OSNumber watts75(75);
+        assert(older.setControl("CPUBoostPower", &watts75) == kIOReturnSuccess && older.powerLimitsProfile == 2);
+        older.mockWMI.thermalMode = 3;
+        assert(!older.restorePowerLimits() && older.mockWMI.powerValue[0] == 75);
+        older.mockWMI.thermalMode = 2;
+        assert(older.restorePowerLimits() && older.mockWMI.powerValue[0] == 60);
+        // Firmware that reports none of the known modes keeps its limits, tied to the value it does report.
+        IdeaVPC unknown;
+        unknown.mockWMI.legacyPresent[0] = true;
+        unknown.mockWMI.noKnownMode = true;
+        unknown.updatePowerStatus();
+        assert(unknown.available("CPUBoostPower"));
+        assert(unknown.setControl("CPUBoostPower", &watts75) == kIOReturnSuccess && unknown.powerLimitsProfile == 0);
+        unknown.updatePowerStatus();
+        assert(unknown.available("CPUPowerReset"));
+        assert(unknown.setControl("CPUPowerReset", &zero) == kIOReturnSuccess && unknown.mockWMI.powerValue[0] == 60);
+    }
+
+    // A refusal of SetFanCooling outlives a failed capability read.
+    {
+        IdeaVPC cooling;
+        cooling.mockWMI.coolingCapability = 0;
+        cooling.mockWMI.coolingReadable = true;
+        assert(!cooling.gameZoneCoolingAllowed());
+        cooling.mockWMI.coolingReadable = false;
+        assert(!cooling.gameZoneCoolingAllowed());
+        cooling.mockWMI.coolingReadable = true;
+        cooling.mockWMI.coolingCapability = 1;
+        assert(cooling.gameZoneCoolingAllowed());
+        cooling.mockWMI.coolingReadable = false;
+        assert(cooling.gameZoneCoolingAllowed());
     }
 
     dev.safeMode = true;

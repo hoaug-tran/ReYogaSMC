@@ -325,8 +325,7 @@ void IdeaVPC::publishFullSpeedModes() {
 
 void IdeaVPC::syncLegionFanCapability() {
     // A backend that is driving the fans stays selected until firmware control returns.
-    const bool curveActive = fanCurveLevel[0] || fanCurveLevel[1] || fanCurveRestorePending || fanTableModified ||
-                             ecCurveModified || curveFullSpeed || fanCurveLease.active();
+    const bool curveActive = !fanCurveReturned() || fanCurveLease.active();
 
     if (!curveActive) {
         const char *reason = nullptr;
@@ -344,6 +343,9 @@ void IdeaVPC::syncLegionFanCapability() {
         fanMinimumSupported = hasFanTable && fanCurveBackend == FanCurveBackend::otherModeTarget;
 
         if (hasFanTable) {
+            LegionFan::LevelTable fields{};
+            // Learned here, outside a write, so a later failed read of the fields is recognized.
+            readFanTableFields(fields);
             fanTableBase = table;
             fanTableBaseMode = currentFanTableMode();
             publishFanTable();
@@ -355,6 +357,8 @@ void IdeaVPC::syncLegionFanCapability() {
             unmapECFanWindow();
         else
             publishFanCurveTable();
+        // Selecting the EC table can leave a restore of an earlier session's table pending.
+        superviseFanCurve();
     }
 
     removeProperty("ThinkFanTelemetryVersion");
@@ -441,7 +445,8 @@ bool IdeaVPC::examineWMI(IOService *provider) {
         wmig = OSDynamicCast(IdeaWMIGameZone, provider);
 
         if (wmig) {
-            gzAIEngineProbed = false;
+            gzAIEngineProbesLeft = kAIEngineProbeAttempts;
+            gzCoolingRefused = false;
             setProperty("Game Zone", provider);
             setProperty("LenovoFanMethod", wmig->hasFanMethod);
             setProperty("LenovoLightingMethod", wmig->hasLightingMethod);

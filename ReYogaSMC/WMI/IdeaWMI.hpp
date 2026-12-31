@@ -285,7 +285,7 @@ class IdeaWMISuperRes : public ReYogaWMI {
     UInt32 SREvent{0xd0};
 
     /* Apply supported Super Resolution properties while commandGate serializes state. */
-    virtual void setPropertiesGated(OSObject *props);
+    virtual IOReturn setPropertiesGated(OSObject *props);
 
     /* Discover this personality interfaces and publish only validated capability state. */
     void processWMI() APPLE_KEXT_OVERRIDE;
@@ -338,6 +338,9 @@ struct LenovoOtherModePowerCache {
     bool probed{false};
     bool hasCapData{false};
     bool cvModeFound{false};
+    // The driver wrote a value through cvModeId, which must not move while it may need restoring.
+    bool valueWritten{false};
+    UInt8 failedProbes{0};
     UInt8 cdModeId{0};
     UInt8 cvModeId{0};
     LenovoCapData01 cap{};
@@ -485,6 +488,9 @@ public:
 
     /* Name the interface bound to an extended CPU limit for diagnostics. */
     const char *cpuLimitBackend(unsigned index) const;
+
+    /* Whether the limit comes from CapData01 and Other Mode rather than the CPU method. */
+    bool cpuLimitUsesOtherMode(unsigned index) const;
 
     /* Query a CapData01 CPU feature (kOtherModeFeatureCPU*) into [current, step, min, max] watts and its
      * thermal mode write policy. */
@@ -641,7 +647,7 @@ public:
 /* Parse bounded capability records for attrId from borrowed WMI transport.
  * @param out Receives validated record; caller owns storage and consumes on success.
  */
-bool queryLenovoCapData01(WMI *wmi, UInt32 attrId, LenovoCapData01 *out);
+bool queryLenovoCapData01(WMI *wmi, UInt32 attrId, LenovoCapData01 *out, bool *complete);
 
 /* Parse bounded FAN_TEST records for two candidate attribute IDs; fill RPM ranges.
  * FAN_TEST instance count is not the number of physical fans.

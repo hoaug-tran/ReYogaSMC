@@ -12,10 +12,12 @@ struct ControlEnvelope {
     OSString *property{nullptr};
     OSString *requestID{nullptr};
     OSObject *value{nullptr};
+    // Thermal mode the value was chosen in; nullptr when the app did not send one.
+    OSNumber *powerProfile{nullptr};
 };
 
 /* Decode the app control dictionary without retaining its members.
- * @param request Borrowed dictionary containing Property, RequestID and Value.
+ * @param request Borrowed dictionary containing Property, RequestID, Value and optionally PowerProfile.
  * @param envelope Reset before validation; valid members borrow request's lifetime.
  * @return false for missing/wrongly typed fields or identifiers over 64 bytes.
  */
@@ -34,13 +36,15 @@ inline bool parseControlEnvelope(const OSDictionary *request, ControlEnvelope &e
     envelope.property = property;
     envelope.requestID = requestID;
     envelope.value = value;
+    envelope.powerProfile = ReYogaProperty::get<OSNumber>(request, "PowerProfile");
 
     return true;
 }
 
 /* Build the result published for this request; caller releases the dictionary.
  * @param envelope Validated borrowed request identifiers and target value.
- * @param actual Borrowed readback, retained into the result when present.
+ * @param actual Borrowed readback, retained into the result when present. A dictionary is no control
+ *               value and is left out; the previous result would otherwise be kept inside this one.
  * @param commandStatus Original transport/command result, preserved separately.
  * @param status Receives commandStatus, or IO error for absent/mismatched readback.
  * @return Owned dictionary, or nullptr if allocation/insertion fails. status still
@@ -49,6 +53,9 @@ inline bool parseControlEnvelope(const OSDictionary *request, ControlEnvelope &e
 inline OSDictionary *makeControlResult(const ControlEnvelope &envelope, OSObject *actual, IOReturn commandStatus,
                                        IOReturn &status) {
     status = commandStatus;
+
+    if (OSDynamicCast(OSDictionary, actual))
+        actual = nullptr;
 
     if (status == kIOReturnSuccess && (!actual || !actual->isEqualTo(envelope.value)))
         status = kIOReturnIOError;
