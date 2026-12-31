@@ -5,6 +5,10 @@ import Darwin
 /// Converts diagnostic values into bounded property-list and JSON representations.
 /// Sensitive keys and text are redacted; unsupported values are described, not serialized.
 enum DiagnosticSnapshot {
+    /// Raw captures the driver publishes only while the app reads them. One left behind by an interrupted capture
+    /// is unmasked, so no copy of the registry includes them.
+    static let transientExports: Set<String> = ["ExportedACPITables", "ExportedDSDT", "ExportedDriverLog"]
+
     static func value(_ value: Any) -> Any {
         if let data = value as? Data {
             guard data.count <= 1024 * 1024 else {
@@ -25,7 +29,7 @@ enum DiagnosticSnapshot {
                     continue
                 }
 
-                if ["ExportedDSDT", "ExportedDriverLog"].contains(name) {
+                if transientExports.contains(name) {
                     continue
                 }
 

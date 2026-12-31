@@ -191,7 +191,10 @@ func os_log(_ message: String, log: OSLog, type: OSLog.LogType, _ args: CVarArg.
         self.run_swift(source + '\n' + redaction + r'''
 func localizedMessage(_ value: String) -> String { value }
 enum SupportError: Error { case message(String) }
-enum DiagnosticSnapshot { static func value(_ value: Any) -> Any { value } }
+enum DiagnosticSnapshot {
+    static let transientExports: Set<String> = []
+    static func value(_ value: Any) -> Any { value }
+}
 enum DiagnosticCollector {
     static let entered = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0)
     static func collect(to folder: URL, progress: (String) -> Void) throws {

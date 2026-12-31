@@ -160,7 +160,8 @@ print("PASS ZIP secret redaction, diagnostic preservation and failure atomicity"
     def test_classifier_does_not_confuse_hardware_keys_with_credentials(self):
         collector = (ROOT / 'ReYogaSMCApp/Diagnostics/DiagnosticCollector.swift').read_text(encoding='utf-8')
         redaction = (ROOT / 'ReYogaSMCApp/Diagnostics/DiagnosticRedaction.swift').read_text(encoding='utf-8')
-        self.run_swift('import Foundation\n' + function(redaction, 'struct DiagnosticRedaction') + r'''
+        definitions = function(redaction, 'struct DiagnosticRedaction') + '\n' + function(collector, 'enum DiagnosticSnapshot')
+        self.run_swift('import Foundation\n' + definitions + r'''
 for name in ["IOPlatformSerialNumber", "serial-number", "API_Key", "password", "AccessToken", "PrivateKey", "AWS_SESSION_TOKEN", "X-Auth-Token", "oauth_token", "access_key",
     "BoardSerial", "SerialKey", "PrivateKeyPEM", "PrivateKeyData", "ClientSecret", "LicenseKey", "UserPassword"] {
     precondition(DiagnosticRedaction.isSensitiveKey(name))
@@ -208,7 +209,8 @@ do { try sanitizer.sanitizeArchiveContents(in: folder); fatalError("Symlink acce
     def test_adversarial_aml_and_nested_sensitive_values_are_bounded(self):
         collector = (ROOT / 'ReYogaSMCApp/Diagnostics/DiagnosticCollector.swift').read_text(encoding='utf-8')
         redaction = (ROOT / 'ReYogaSMCApp/Diagnostics/DiagnosticRedaction.swift').read_text(encoding='utf-8')
-        self.run_swift('import Foundation\n' + function(redaction, 'struct DiagnosticRedaction') + r'''
+        definitions = function(redaction, 'struct DiagnosticRedaction') + '\n' + function(collector, 'enum DiagnosticSnapshot')
+        self.run_swift('import Foundation\n' + definitions + r'''
 let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 defer { try? FileManager.default.removeItem(at: folder) }

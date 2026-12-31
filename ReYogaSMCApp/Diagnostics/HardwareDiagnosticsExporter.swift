@@ -281,13 +281,15 @@ enum HardwareDiagnosticsExporter {
                 let status = IORegistryEntrySetCFProperty(handle, "ExportDSDT" as CFString, kCFBooleanTrue)
                 let table = IORegistryEntryCreateCFProperty(handle, "ExportedDSDT" as CFString, kCFAllocatorDefault, 0)?
                     .takeRetainedValue() as? Data
+                // The driver reports a missing table here while the property call itself succeeds.
+                let exportStatus = getNumber("ACPIExportStatus", handle)
                 _ = IORegistryEntrySetCFProperty(handle, "ExportDSDT" as CFString, kCFBooleanFalse)
 
                 if status == kIOReturnSuccess, let table = table, table.count >= 36, table.count <= 1024 * 1024,
                    table.prefix(4) == Data("DSDT".utf8) {
                     report["DSDT"] = table
                 } else {
-                    report["ACPIExportError"] = String(format: localizedMessage("DSDT unavailable (0x%08x)"), status)
+                    report["ACPIExportError"] = ACPIExport.dsdtFailure(transport: status, driver: exportStatus)
                 }
             }
 

@@ -202,6 +202,16 @@ struct DiagnosticRedaction {
         result = cookieHeaders.stringByReplacingMatches(
             in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "$1 redacted"
         )
+
+        return maskAssignments(result, depth: depth)
+    }
+
+    private static func maskAssignments(_ original: String, depth: Int) -> String {
+        guard depth < maximumDepth else {
+            return "[nested text omitted]"
+        }
+
+        var result = original
         let source = result as NSString
 
         for match in assignments.matches(in: result, range: NSRange(location: 0, length: source.length)).reversed() {
@@ -224,6 +234,9 @@ struct DiagnosticRedaction {
             } else if quoted {
                 let sanitized = text(String(value.dropFirst().dropLast()), depth: depth + 1)
                 result.replaceSubrange(range, with: delimiter + sanitized + delimiter)
+            } else if value.contains("=") || value.contains(":") {
+                // A log prefix such as "kern.bootargs:" takes the first assignment after it as its value.
+                result.replaceSubrange(range, with: maskAssignments(value, depth: depth + 1))
             }
         }
 
@@ -474,6 +487,9 @@ struct DiagnosticRedaction {
                 )
             } else if value.first == "\"" || value.first == "'" {
                 collectAssignments(String(value.dropFirst().dropLast()), depth: depth + 1)
+            } else if value.contains("=") || value.contains(":"), depth + 1 < Self.maximumDepth {
+                // Long colon-separated values are ordinary output, so their depth does not fail the export.
+                collectAssignments(value, depth: depth + 1)
             }
         }
     }
@@ -588,7 +604,7 @@ struct DiagnosticRedaction {
                     continue
                 }
 
-                guard let name = key as? String else {
+                guard let name = key as? String, !DiagnosticSnapshot.transientExports.contains(name) else {
                     continue
                 }
 
