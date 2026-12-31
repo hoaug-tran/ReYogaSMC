@@ -32,9 +32,14 @@ mkdir -p "$build_dir"
 
 cd "$root"
 # Embed the configured update-verification key and prerelease identity; snapshot source before Xcode reads it.
+# The manifest names the source of finished products, so it is absent until the build and signing succeed.
 update_public_key="${REYOGA_UPDATE_PUBLIC_KEY:-$(sed -n 's/^REYOGA_UPDATE_PUBLIC_KEY = //p' "$root/ReYogaSMCApp/Update.xcconfig")}"
 prerelease_tag="${REYOGA_PRERELEASE_TAG:-}"
-python3 Scripts/release.py snapshot --snapshot "$build_dir/$configuration-source.json"
+source_manifest="$build_dir/$configuration-source.json"
+pending_manifest="$source_manifest.pending"
+rm -f "$source_manifest"
+trap 'rm -f "$pending_manifest"' EXIT
+python3 Scripts/release.py snapshot --snapshot "$pending_manifest"
 xcodebuild -project ReYogaSMC.xcodeproj \
     -scheme BuildAll \
     -configuration "$configuration" \
@@ -47,5 +52,6 @@ xcodebuild -project ReYogaSMC.xcodeproj \
     build
 
 bash "$root/Scripts/sign-app.sh" - "$build_dir/$configuration"
+mv -f "$pending_manifest" "$source_manifest"
 
 echo "Built $configuration products in: $build_dir/$configuration"

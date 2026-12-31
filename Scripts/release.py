@@ -144,28 +144,20 @@ def section(text, heading):
 
 
 # Use exact stable-release notes, or promote Unreleased; return revised changelog and notes.
-# Prerelease notes cannot silently stand in for a missing stable section.
-def prepare(changelog, version, messages):
+# Prerelease notes and commit subjects cannot stand in for a missing stable section.
+def prepare(changelog, version):
     existing = section(changelog, version)
     pending = section(changelog, 'Unreleased')
     if existing:
         if pending:
             raise ValueError('Move pending changes to the versioned changelog section')
         return changelog, existing + '\n'
-    if not pending and re.search(
-        r'^## ' + re.escape(version) + r'-(?:alpha|beta|rc)\.[1-9][0-9]*\s*$', changelog, re.M
-    ):
+    if not pending:
         raise ValueError(f'Add separate stable release notes for {version}')
-    notes = pending or '\n'.join('- ' + message.splitlines()[0] for message in messages)
-    if not notes:
-        raise ValueError('Release notes are empty')
-    if pending:
-        changelog = re.sub(r'^## Unreleased\s*$', '## ' + version, changelog, count=1, flags=re.M)
-    else:
-        changelog = changelog.replace('# Releases\n', '# Releases\n\n## ' + version + '\n\n' + notes + '\n', 1)
-    if section(changelog, version) != notes:
+    changelog = re.sub(r'^## Unreleased\s*$', '## ' + version, changelog, count=1, flags=re.M)
+    if section(changelog, version) != pending:
         raise ValueError('Changelog section could not be created')
-    return changelog, notes + '\n'
+    return changelog, pending + '\n'
 
 
 # Require notes for the exact version/channel/number and matching tag.
@@ -401,7 +393,7 @@ def main():
             if git('rev-parse', 'HEAD') != result['revision']:
                 raise ValueError('Build revision changed')
             changelog_path = ROOT / CHANGELOG
-            changelog, notes = prepare(changelog_path.read_text(encoding='utf-8'), version, result['messages'])
+            changelog, notes = prepare(changelog_path.read_text(encoding='utf-8'), version)
             path = ROOT / PROJECT
             text = path.read_text(encoding='utf-8')
             text = re.sub(r'CURRENT_PROJECT_VERSION = [0-9.]+;', f'CURRENT_PROJECT_VERSION = {version};', text)

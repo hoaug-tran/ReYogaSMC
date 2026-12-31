@@ -3,6 +3,7 @@
 
 import os
 import pathlib
+import plistlib
 import re
 import shutil
 import subprocess
@@ -199,6 +200,47 @@ class BuildSafetyTests(unittest.TestCase):
             log_content = xcode_log.read_text(encoding="utf-8")
             self.assertIn(f"-derivedDataPath {custom_derived.as_posix()}", log_content)
             self.assertIn(f"OBJROOT={custom_obj.as_posix()}", log_content)
+
+    def test_interrupted_rebuild_leaves_no_source_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo, env, xcode_log, _ = self._create_fixture(td)
+            command = [self.bash, (repo / 'Scripts/build.sh').as_posix(), 'Release']
+            manifest = repo / 'build/Release-source.json'
+
+            def build():
+                return subprocess.run(command, cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+
+            result = build()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(manifest.is_file())
+            for failing in (pathlib.Path(td) / 'bin/xcodebuild', repo / 'Scripts/sign-app.sh'):
+                with self.subTest(failing=failing.name):
+                    working = failing.read_bytes()
+                    failing.write_bytes(b'#!/bin/sh\nexit 1\n')
+                    self.assertNotEqual(build().returncode, 0)
+                    self.assertEqual(list((repo / 'build').glob('*-source.json*')), [])
+                    failing.write_bytes(working)
+                    self.assertEqual(build().returncode, 0)
+                    self.assertTrue(manifest.is_file())
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'PlistBuddy required')
+    def test_signed_update_package_rejects_a_pre_release_build(self):
+        with tempfile.TemporaryDirectory() as td:
+            info = pathlib.Path(td) / 'Release/ReYogaSMC.app/Contents/Info.plist'
+            info.parent.mkdir(parents=True)
+            info.write_bytes(
+                plistlib.dumps({'CFBundleShortVersionString': '2.2.4', 'ReYogaPrereleaseTag': 'beta.1'})
+            )
+            output = pathlib.Path(td) / 'update'
+            result = subprocess.run(
+                [self.bash, str(ROOT / 'Scripts/build-update-package.sh'), str(info.parents[2]), str(output)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn('2.2.4-beta.1', result.stderr)
+            self.assertFalse(output.exists())
 
     def test_build_and_clean_with_unset_and_empty_tmpdir(self):
         with tempfile.TemporaryDirectory() as td:

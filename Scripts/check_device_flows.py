@@ -177,7 +177,7 @@ UI_IMAGES = {
         'lighting-full',
         'diagnostics-full',
         'settings-full',
-        'confirm-fan-minimum',
+        'confirm-manual-fan',
         'confirm-cpu-power',
         'hud-profile-success',
         'hud-fan-success',

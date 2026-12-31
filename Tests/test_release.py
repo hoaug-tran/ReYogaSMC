@@ -82,14 +82,14 @@ class ReleaseTests(unittest.TestCase):
 
     def test_changelog_body_is_release_body(self):
         source = '# Releases\n\n## Unreleased\n\n- Add controls.\n\n## 1.5.3\n\n- Upstream release.\n'
-        changed, notes = release.prepare(source, '2.0.0', [])
+        changed, notes = release.prepare(source, '2.0.0')
         self.assertEqual(notes, '- Add controls.\n')
         self.assertEqual(release.section(changed, '2.0.0'), notes.strip())
-        self.assertEqual(release.prepare(changed, '2.0.0', []), (changed, notes))
+        self.assertEqual(release.prepare(changed, '2.0.0'), (changed, notes))
 
     def test_empty_notes_are_rejected(self):
-        with self.assertRaises(ValueError):
-            release.prepare('# Releases\n', '2.1.0', [])
+        with self.assertRaisesRegex(ValueError, 'separate stable release notes for 2.1.0'):
+            release.prepare('# Releases\n', '2.1.0')
 
     def test_project_versions_must_agree(self):
         with self.assertRaises(ValueError):
@@ -384,7 +384,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('Second beta only.', beta)
         self.assertNotIn('First beta only.', beta)
         self.assertNotIn('Final stable summary.', beta)
-        _, stable = release.prepare(changelog, '2.2.2', [])
+        _, stable = release.prepare(changelog, '2.2.2')
         self.assertEqual(stable, '- Final stable summary.\n')
         self.assertNotIn('beta', stable)
         with self.assertRaisesRegex(ValueError, 'tag does not match'):
@@ -392,7 +392,7 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'missing for 2.2.2-beta.3'):
             release.prepare_prerelease(changelog, '2.2.2', 'beta.3', 'v2.2.2-beta.3', 'abc1234')
         with self.assertRaisesRegex(ValueError, 'separate stable release notes'):
-            release.prepare('# Releases\n\n## 2.2.2-beta.2\n\n- Beta change.\n', '2.2.2', ['fix: unrelated'])
+            release.prepare('# Releases\n\n## 2.2.2-beta.2\n\n- Beta change.\n', '2.2.2')
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             project = root / release.PROJECT

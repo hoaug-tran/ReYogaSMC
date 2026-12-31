@@ -154,6 +154,28 @@ class ProjectStructureTests(unittest.TestCase):
         plist = (ROOT / 'ReYogaSMCApp/Info.plist').read_text(encoding='utf-8')
         self.assertIn('<key>ReYogaPrereleaseTag</key>', plist)
 
+    def test_manual_run_without_a_channel_never_publishes(self):
+        workflow = (ROOT / '.github/workflows/main.yml').read_text(encoding='utf-8')
+        release = workflow.split('  release:\n', 1)[1]
+        condition = release.split('if: >-\n', 1)[1].split('    runs-on:', 1)[0]
+        expression = ' '.join(condition.split()).replace('&&', 'and').replace('||', 'or')
+        for name in ('github.event_name', 'github.ref', 'inputs.prerelease_channel'):
+            expression = expression.replace(name, name.split('.')[1])
+        expression = re.sub(r'needs\.build\.outputs\.(\w+)', r'\1', expression)
+
+        def publishes(event_name, ref, prerelease_channel='', prerelease='', publish='true'):
+            return eval(expression, {'__builtins__': {}}, dict(locals()))
+
+        main, develop, tag = 'refs/heads/main', 'refs/heads/develop', 'refs/tags/v2.2.4-beta.1'
+        self.assertFalse(publishes('workflow_dispatch', main))
+        self.assertFalse(publishes('workflow_dispatch', develop))
+        self.assertFalse(publishes('workflow_dispatch', tag, prerelease='beta.1'))
+        self.assertFalse(publishes('pull_request', main))
+        self.assertFalse(publishes('push', main, publish='false'))
+        self.assertTrue(publishes('push', main))
+        self.assertTrue(publishes('push', tag, prerelease='beta.1'))
+        self.assertTrue(publishes('workflow_dispatch', develop, prerelease_channel='beta', prerelease='beta.1'))
+
     def test_ci_routes_pr_and_main_without_duplicate_develop_push_builds(self):
         workflow = (ROOT / '.github/workflows/main.yml').read_text(encoding='utf-8')
         events = workflow.split('permissions:', 1)[0]
@@ -208,6 +230,16 @@ class ProjectStructureTests(unittest.TestCase):
         project = (ROOT / 'ReYogaSMC.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
         phase = project.split('6F89849C254941090016FF59 /* Add Source Revision */ = {', 1)[1].split('\n\t\t};', 1)[0]
         self.assertIn('"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)"', phase.split('inputPaths = (', 1)[1].split(');', 1)[0])
+
+    def test_update_installer_rebuilds_when_any_source_changes(self):
+        project = (ROOT / 'ReYogaSMC.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
+        phase = project.split('/* Build Fan Authorization Helper */ = {', 1)[1].split('\n\t\t};', 1)[0]
+        inputs = phase.split('inputPaths = (', 1)[1].split(');', 1)[0]
+        script = (ROOT / 'Scripts/build-update-installer.sh').read_text(encoding='utf-8')
+        sources = re.findall(r'"\$root/([^"]+\.swift)"', script)
+        self.assertTrue(sources)
+        for source in sources:
+            self.assertIn(f'"$(PROJECT_DIR)/{source}"', inputs)
 
     def test_ui_fixture_covers_live_battery_report(self):
         fixture = json.loads((ROOT / 'Tests/ui-fixture.json').read_text(encoding='utf-8'))

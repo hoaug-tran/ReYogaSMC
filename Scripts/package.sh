@@ -22,6 +22,9 @@ if [ -e "$build_dir" ] && [ ! -w "$build_dir" ]; then
 fi
 
 package_products="$build_dir/$package_config"
+if [ ! -f "$build_dir/$package_config-source.json" ]; then
+    echo "No finished $package_config build. Run: bash Scripts/build.sh $package_config" >&2; exit 1
+fi
 python3 "$package_root/Scripts/release.py" verify-snapshot --snapshot "$build_dir/$package_config-source.json"
 package_output="$build_dir/packages/$package_config"
 package_stage="$(mktemp -d)"
