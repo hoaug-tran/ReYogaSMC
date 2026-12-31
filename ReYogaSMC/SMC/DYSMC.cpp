@@ -132,6 +132,7 @@ bool DYSMC::addTachometerKey(OSString *name, UInt8 fan) {
                     VirtualSMCAPI::valueWithFp(0, SmcKeyTypeFpe2, new atomicFpKey(&currentSensor[sensorCount]))))
                 return false;
             fanKeys[fan] = pair.key;
+            sensorLabel[sensorCount] = pair.name;
 
             return true;
         }
@@ -146,6 +147,7 @@ bool DYSMC::addTemperatureKey(OSString *name) {
             for (size_t i = 0; i < vsmcPlugin.data.size(); ++i)
                 if (vsmcPlugin.data.data()[i].key == pair.key)
                     return false;
+            sensorLabel[sensorCount] = pair.name;
 
             return VirtualSMCAPI::addKey(
                 pair.key, vsmcPlugin.data,
@@ -296,8 +298,11 @@ void DYSMC::updateECVendor() {
         }
 
         UInt32 value = 0, type = 0;
+        auto label = sensorString(arr, 0);
 
-        if (readNumericSensor(arr, value, type) && type == sensorType[index])
+        // The key was chosen by label; a reading under another label belongs to a different sensor.
+        if (label && label->isEqualTo(sensorLabel[index]) && readNumericSensor(arr, value, type) &&
+            type == sensorType[index])
             atomic_store_explicit(&currentSensor[index], value, memory_order_release);
     }
 

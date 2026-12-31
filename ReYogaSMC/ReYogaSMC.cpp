@@ -122,6 +122,8 @@ void ReYogaSMC::stop(IOService *provider) {
             if (self) {
                 self->awake = false;
                 self->ready = false;
+                // Submitted keys outlive this service and must not keep serving its last samples.
+                self->invalidateSensors();
             }
 
             return kIOReturnSuccess;

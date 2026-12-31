@@ -66,6 +66,7 @@ private:
     // Cache slot to HP WMI instance/type/key mapping; only sensorCount slots active.
     UInt8 sensorIndex[MAX_SENSOR]{};
     UInt32 sensorType[MAX_SENSOR]{};
+    const char *sensorLabel[MAX_SENSOR]{}; // Static preset label matched at discovery.
     SMC_KEY fanKeys[MAX_SENSOR]{};
 
     /* Register named HP airflow sensor as bounded indexed fan key; fan is zero-based. */

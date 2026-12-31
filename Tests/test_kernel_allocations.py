@@ -42,12 +42,14 @@ class KernelAllocationTests(unittest.TestCase):
             (
                 function(base, 'void ReYogaBaseService::free('),
                 function(smc, 'void ReYogaSMC::stop('),
+                function(smc, 'void ReYogaSMC::invalidateSensors('),
                 function(smc, 'bool ReYogaSMC::vsmcNotificationHandler('),
             )
         )
         fixture = r'''
 #include <atomic>
 #include <cassert>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -61,7 +63,8 @@ constexpr int kIOReturnSuccess=0,kIOReturnUnsupported=1;
 #define SYSLOG(...) do{}while(0)
 #define OSDynamicCast(type,object) dynamic_cast<type*>(object)
 #define OSSafeReleaseNULL(p) do{if(p){(p)->release();(p)=nullptr;}}while(0)
-using std::atomic_exchange_explicit;using std::memory_order_acq_rel;
+using std::atomic_exchange_explicit;using std::atomic_store_explicit;
+using std::memory_order_acq_rel;using std::memory_order_release;
 bool failDictionary=false,failNumber=false,failString=false;int live=0,acpiCalls=0,removed=0,baseFrees=0;
 struct OSObject { unsigned refs=1;OSObject(){++live;}virtual ~OSObject(){--live;}void retain(){++refs;}void release(){if(!--refs)delete this;} };
 using OSMetaClassBase=OSObject;
@@ -107,6 +110,7 @@ namespace VirtualSMCAPI {struct Plugin {};const char *SubmitPlugin="submit";}
 struct ReYogaSMC:ReYogaBaseService {using super=ReYogaBaseService;bool awake=true,ready=true;
 Notifier *vsmcNotifier=nullptr;Timer *poller=nullptr;Loop loop;Loop *workLoop=&loop;Gate gate{this};Gate *commandGate=&gate;
 std::atomic<bool> pluginSubmitted{false};VirtualSMCAPI::Plugin vsmcPlugin;
+std::atomic<UInt32> currentSensor[2]{{70},{45}};void invalidateSensors();
 void terminate(){}void stop(IOService*);static bool vsmcNotificationHandler(void*,void*,IOService*,Notifier*);};
 using IONotifier=Notifier;
 METHODS
@@ -130,6 +134,8 @@ int main(){
      assert(ReYogaSMC::vsmcNotificationHandler(smc,nullptr,&provider,&notifier));
      assert(ReYogaSMC::vsmcNotificationHandler(smc,nullptr,&provider,&notifier));assert(smc->refs==2);
      smc->stop(&provider);assert(removed==1&&!smc->awake&&!smc->ready&&!smc->poller&&!smc->vsmcNotifier);
+     // VirtualSMC keeps the submitted keys, so they must stop returning the last samples.
+     for(auto &reading:smc->currentSensor)assert(reading==UINT32_MAX);
      smc->release();smc->release();}
     assert(live==0);
     unsigned char unaligned[17];for(unsigned i=0;i<17;++i)unaligned[i]=i;
