@@ -82,7 +82,7 @@ ReYogaSMC talks to the firmware interface a laptop exposes, not to a list of mod
 | ThinkPad | `ThinkVPC` | HKEY (`LEN0268`, `LEN0068`, `IBM0068`) and EC methods. No hardware profile needed. |
 | IdeaPad, Yoga, Legion, LOQ | `IdeaVPC` | ACPI VPC (`VPC2004`) and Lenovo WMI. Native sensors on models in [hardware profiles](HardwareProfiles/README.md). |
 | Lenovo `VPC0000` devices | `ReYogaVPC` | DYTC power profiles and keyboard backlight. |
-| HP | `DYVPC` | HP WMI hotkey events, temperature and fan sensors. |
+| HP | `DYVPC` | HP WMI temperature and fan sensors. |
 | Intel HID | `ReYogaHIDD` | Hotkey events from `INT33D5` through `INTC10F2`. |
 
 ### ThinkPad
@@ -101,7 +101,8 @@ Skin temperature protection (STP) and lap mode stay on by default. `-reynostp` a
 
 | Area | What works | Firmware needs |
 | --- | --- | --- |
-| Power profiles | Quiet, Balanced, Performance | DYTC revision 4 or later |
+| Power profiles | Quiet, Balanced, Performance | DYTC revision 4 or later, or Game Zone WMI |
+| Fans and CPU limits | The same controls as Legion, where the firmware has them | The Lenovo WMI interfaces listed under [Legion and LOQ](#legion-and-loq) |
 | Battery | Conservation mode, rapid charge, Always-On USB | Standard IdeaPad ACPI methods |
 | Keyboard | Hotkeys, Fn Lock, touchpad lock, keyboard backlight with idle timeout, mute LEDs | `HALS`/`SALS` or `KBLC`; Super Hotkey WMI for the LEDs |
 | Sensors | CPU and GPU temperature, fan RPM | A [hardware profile](HardwareProfiles/README.md) or Lenovo WMI |
@@ -123,22 +124,30 @@ IdeaPads without an ACPI brightness-key event can poll the VPC event register wi
 | Lighting | Y-logo and rear port lights, ITE `048d:c968` USB RGB keyboards | Game Zone lighting capability; the USB HID profile |
 | Keyboard and display | Hotkeys, Fn Lock, touchpad lock, keyboard backlight, Display Overdrive | Game Zone capability bits |
 
-The controls depend on the firmware generation:
+### Fan and CPU controls by model
 
-| Models | Manual | Minimum speed | Custom Curve | CPU limits |
-| --- | :-: | :-: | :-: | --- |
-| Legion up to 2020 | No | No | No | None |
-| Legion Gen 6 (2021) | No | On `82N6` | On `82N6` | Boost, sustained |
-| Legion Gen 7 (2022) | No | Yes | Yes | Boost, sustained, temperature; peak or cross-load on some models |
-| Legion Gen 8 and 9 (2023, 2024) | No | Yes | Yes | Boost, sustained, cross-load, temperature; peak on AMD models |
-| Legion Gen 10 and 11 (2025 and later) | Yes | Yes | Yes | Boost, sustained, temperature; peak or cross-load on some models |
-| Yoga Pro 7 `83KF`, Yoga 9 `83LC` | Yes | No | Yes | Those the firmware lists |
+Every model has BIOS Auto. The other controls depend on the firmware generation:
 
-- **Manual** holds the fans at the RPM you set.
+| Models | Manual | Minimum speed | Custom Curve | Full Speed | CPU limits |
+| --- | :-: | :-: | :-: | :-: | --- |
+| ThinkPad | Yes | No | Yes | Yes | None |
+| Legion up to 2020 | No | No | No | If reported | None |
+| Legion 7 16ACHg6 `82N6` (Gen 6) | No | Yes | Yes | In Custom | Boost, sustained |
+| Other Legion Gen 6 (2021) | No | Locked | Locked | Yes | Boost, sustained |
+| Legion Gen 7 (2022) `82RD`, `82TD`, `82TF` | No | Yes | Yes | Yes | Boost, sustained, temperature; cross-load on `82RD` and `82TD`; peak on `82RD` |
+| Legion Gen 8 and 9 (2023, 2024) | No | Yes | Yes | If reported | Boost, sustained, cross-load, temperature; peak on AMD models |
+| Legion Gen 10 and 11 (2025 and later) | Yes | Yes | Yes | If reported | Boost, sustained, temperature; peak or cross-load on some models |
+| Yoga Pro 7 `83KF`, Yoga 9 `83LC` | Yes | No | Yes | If reported | Those the firmware lists |
+
+- **Manual** holds the fans at the RPM you set, or at a fan level on ThinkPad.
 - **Minimum speed** keeps the fans at or above a level. Firmware still speeds them up when the laptop gets hot. On most Gen 7 and later models it applies only in the Custom power profile.
 - **Custom Curve** sets the level from the CPU temperature.
+- **Full Speed** runs the fans at the firmware's maximum. It is a mode on ThinkPad and a switch on the other models.
+- **Locked** controls wait for a test on that model, because its firmware does not describe the fan table. A Gen 6 model without a [hardware profile](HardwareProfiles/README.md) does not show them.
 
-The table comes from published DSDTs, not from tests on each model, and Tuning shows only what your own firmware reports. [Fan and CPU interfaces by generation](Docs/legion-fan-control.md#fan-and-cpu-interfaces-by-generation) lists the machine types.
+The table comes from published DSDTs, not from tests on each model, and Tuning shows only what your own firmware reports. LOQ, `82RF` and `82UH` are not listed because there is not enough firmware data for them yet. [Fan and CPU interfaces by generation](Docs/legion-fan-control.md#fan-and-cpu-interfaces-by-generation) lists the machine types.
+
+### Tested Legion models
 
 Fan writes, boost and sustained CPU limits and AI Engine are verified on the Lenovo Legion 7 16ACHg6 (82N6, BIOS `GKCN65WW`) and need no boot arguments there:
 
@@ -155,7 +164,7 @@ The peak power, cross-load power and temperature limits are verified on the Legi
 
 ### HP and Intel HID
 
-HP laptops get hotkey events and the temperature and fan sensors their WMI interface names. Intel HID devices deliver hotkey events on laptops whose keys do not go through a Lenovo or HP interface. Neither has firmware controls.
+HP laptops get the temperature and fan sensors their WMI interface names. The driver only writes HP hotkey events to its debug log; they do not reach the app. Intel HID devices deliver hotkey events on laptops whose keys do not go through a Lenovo or HP interface. Neither has firmware controls.
 
 ### Every laptop
 
@@ -257,7 +266,7 @@ The kext is unsigned and the app is ad-hoc signed. Installing the app does not i
 - **Start at login:** turn on **Start with macOS** in Settings. On macOS 13 and later, approve the app in System Settings > General > Login Items. **Hide window when logging in** keeps login launches in the menu bar.
 - **Function key mapping:** turn it on in Keyboard. F1-F20, media keys, recorded shortcuts and supported firmware keys can open apps, control media and brightness, or send up to 16 shortcuts. Fn combinations handled entirely by firmware cannot be remapped, and Secure Keyboard Entry pauses mapping.
 - **Permissions:** function key mapping needs Accessibility. Input Monitoring is needed for observe-only HID keys and ITE USB RGB keyboards. Bluetooth hotkeys ask for Bluetooth access.
-- **Fan control:** the first Manual or Custom Curve selection asks for administrator approval to install the `org.reyoga.ReYogaSMC.FanAuthorization` helper. It stores no password and only grants fan access. [SECURITY.md](SECURITY.md) explains how to remove it.
+- **Fan control:** on a laptop with ThinkPad fan levels or Custom Curve, the app asks for administrator approval when it connects to the driver, before you choose a fan mode. This installs the `org.reyoga.ReYogaSMC.FanAuthorization` helper. The app asks again after an update, because the approval belongs to one app build. Without it, ThinkPad levels and Custom Curve stay unavailable; a fixed RPM on Legion, LOQ and Yoga does not use the helper. It stores no password and only grants fan access. [SECURITY.md](SECURITY.md) explains how to remove it.
 
 > [!TIP]
 > If a ThinkPad is missing EC read/write helpers, open Diagnostics and run **Generate ThinkPad SSDT...** instead of copying ACPI samples by hand. The app reads the running tables, exports `.dsl`, `.aml` and an analysis file using your installed `iasl` or a checksum-verified download, and **Verify ThinkPad SSDT** confirms the result after reboot.

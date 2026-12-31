@@ -162,7 +162,7 @@ Reuse the same signing identity across app updates whenever possible; changing a
 
 The app build compiles the standalone fan-authorization broker through `Scripts/build-fan-helper.sh` and the update installer through `Scripts/build-update-installer.sh`. `Scripts/sign-app.sh` signs nested executables before the outer bundle. Because fan authorization pins the app's code hash, any newly built or re-signed app requires administrator approval again. Native tests compile the XPC client and broker; real helper installation, approval/cancellation, reboot persistence, and fan response still require target macOS verification. Never run tests or Xcode as root to mask authorization errors.
 
-Builds capture source snapshots (`build/Debug-source.json` and `build/Release-source.json`). Packaging rejects post-build source modifications and mismatched Debug/Release snapshots. `Scripts/release.py verify-assets` validates archive contents, bundle versions, and writes `BUILD_PROVENANCE.json` and `SHA256SUMS.txt` alongside packaged artifacts.
+`Scripts/build.sh` writes a source snapshot (`build/Debug-source.json` or `build/Release-source.json`) after the build and signing succeed. An interrupted build leaves none, so it cannot be packaged. Packaging rejects post-build source modifications and mismatched Debug/Release snapshots. `Scripts/release.py verify-assets` validates archive contents, bundle versions, and writes `BUILD_PROVENANCE.json` and `SHA256SUMS.txt` alongside packaged artifacts.
 
 ## Coordinated app and EFI driver updates
 
@@ -179,7 +179,7 @@ bash Scripts/build-update-package.sh build/Release build/update
 swift Scripts/sign-update.swift /protected/reyoga-update.key build/update/ReYogaSMC-Update-VERSION.zip build/update
 ```
 
-Replace `VERSION` and paths with the release values, then publish `ReYogaSMC-Update-<VERSION>.zip`, `update.json`, and raw `update.sig` through the reviewed release process. The public key is not secret. Builds compiled without `REYOGA_UPDATE_PUBLIC_KEY` retain release checks and keep automatic update staging disabled.
+`build-update-package.sh` and the installer reject a build with a pre-release label. Replace `VERSION` and paths with the release values, then publish `ReYogaSMC-Update-<VERSION>.zip`, `update.json`, and raw `update.sig` through the reviewed release process. The public key is not secret. Builds compiled without `REYOGA_UPDATE_PUBLIC_KEY` retain release checks and keep automatic update staging disabled.
 
 CI signs stable releases when the repository secret `REYOGA_UPDATE_SIGNING_KEY` holds the base64 form of the 32-byte private key file:
 
@@ -204,11 +204,11 @@ What each run produces:
 
 - Pull requests upload `ReYogaSMC-DEBUG` with the Debug kext and app ZIPs. A new commit cancels the previous run.
 - Other runs upload `ReYogaSMC-development` (Debug and Release packages, source manifests, checksums and the release plan), plus `build-logs` on failure.
-- Pre-releases (`alpha.N`, `beta.N`, `rc.N`) publish when a matching tag such as `v2.2.2-beta.1` is pushed, or when the workflow is run manually with `prerelease_channel` set. Leaving `prerelease_number` empty picks the next number. Bundle versions stay numeric (`2.2.2`) for kext compatibility, and `ReYogaPrereleaseTag` carries the label into the app and archive names (`ReYogaSMC-2.2.2-beta.1-*.zip`). Pre-releases never change `main` or replace `Latest`.
+- Pre-releases (`alpha.N`, `beta.N`, `rc.N`) publish when a matching tag such as `v2.2.2-beta.1` is pushed, or when the workflow is run manually with `prerelease_channel` set. A manual run with an empty `prerelease_channel` builds and packages but never publishes, on any branch or tag. Leaving `prerelease_number` empty picks the next number. Bundle versions stay numeric (`2.2.2`) for kext compatibility, and `ReYogaPrereleaseTag` carries the label into the app and archive names (`ReYogaSMC-2.2.2-beta.1-*.zip`). Pre-releases never change `main` or replace `Latest`.
 - A push to `main` publishes a stable release after both jobs pass, but only when shipped files changed since the last stable tag. Existing tags must point at the expected commit before assets are replaced.
 
 ### Release notes by version
 
 Each pre-release has its own changelog section, such as `## 2.2.2-beta.2`, and its release uses only that section. Published sections are not edited afterwards.
 
-A stable release needs its own `## <version>` section (or `## Unreleased`, which the release job renames). Write it as a summary of everything since the previous stable release, listing only root changes: a fix to something added in one of the pre-releases belongs in that feature's entry, not in Fixed. Release preparation fails when the section is missing.
+A stable release needs its own `## <version>` section (or `## Unreleased`, which the release job renames). Write it as a summary of everything since the previous stable release, listing only root changes: a fix to something added in one of the pre-releases belongs in that feature's entry, not in Fixed. Release preparation fails when both sections are missing; commit messages are never used as notes.

@@ -14,7 +14,7 @@ Requires Python 3.9 or newer from a source checkout:
 python3 Scripts/hardware_support.py --acpi /path/to/tables --model My-Laptop
 ```
 
-Pick a new output directory; existing exports are never overwritten. Collector errors are recorded in `report.json` so the rest of the report still finishes, and the tool exits with status 1 when any were recorded.
+Pick a new output directory; existing exports are never overwritten. Collector errors are recorded in `report.json` so the rest of the report still finishes, and the tool exits with status 1 when any were recorded. A Windows inventory that fails or ends early counts as an error, and so does a bridge that `iasl` cannot compile.
 
 The console and `device-support.md` end with a summary of what was collected:
 
@@ -51,7 +51,7 @@ An installed `iasl` on `PATH` is used first. Otherwise (unless `--offline` is se
 
 ## Exported files
 
-Each run creates a dated folder and ZIP containing `report.json` (inventory, hashes, collector results, errors), `device-support.md` (summary for a device-support issue), accepted DSDT/SSDT tables and disassembly, `SSDT-ReYoga-<model>.dsl`/`.aml` (only when a reviewed profile and required fields match), and `ec-*.bin` (when `--ec-read` succeeds).
+Each run creates a dated folder and ZIP containing `report.json` (inventory, hashes, collector results, errors), `device-support.md` (summary for a device-support issue), accepted DSDT/SSDT tables and disassembly, `SSDT-ReYoga-<model>.dsl`/`.aml` (only when the DSDT has the OEM table ID of a reviewed profile and declares every field the bridge reads below the EC device; for tables read on Windows, the machine type and BIOS family must match too), and `ec-*.bin` (when `--ec-read` succeeds).
 
 `report.json` also records administrator and PawnIO state on Windows. On macOS it records `boot-args`, the OpenCore version, the loaded kexts and every property of the ReYogaSMC services, except the table and log copies the app exports on request.
 
@@ -64,8 +64,9 @@ Unrelated tables, including OEM licensing tables, are excluded. Windows registry
 `--ec-read` reads the standard 256-byte EC space sequentially. It is not atomic and does not capture extended MMIO windows or banked vendor registers. Legion fan tables live in such a window (`ERAX` at `0xFE00D400`), so the snapshot does not contain them; the app reads them on macOS.
 
 - Linux: opens `/sys/kernel/debug/ec/ec*/io` read-only. If missing, load `ec_sys` with `write_support=0`, mount `debugfs`, and grant read permission.
-- Windows: install the signed [PawnIO driver](https://pawnio.eu/) separately and run elevated. The tool downloads the pinned [LpcACPIEC module](https://github.com/namazso/PawnIO.Modules/blob/main/LpcACPIEC.p) verified against [Scripts/pawnio.json](../Scripts/pawnio.json), checks for standard `0x62`/`0x66` EC ports, acquires `Global\Access_EC`, and sends ACPI READ transactions only.
+- Windows: install the signed [PawnIO driver](https://pawnio.eu/) separately and run elevated. The tool downloads the pinned [LpcACPIEC module](https://github.com/namazso/PawnIO.Modules/blob/main/LpcACPIEC.p) verified against [Scripts/pawnio.json](../Scripts/pawnio.json), checks that this computer's own ACPI tables declare an EC device at ports `0x62`/`0x66`, acquires `Global\Access_EC`, and sends ACPI READ transactions only.
 - The Windows ACPI driver services the EC interrupt and reads any byte the EC returns, often within 60 microseconds. The tool therefore polls the status port without sleeping and repeats a read that timed out, up to three times; a read has no side effects. A byte that still fails stops the snapshot, and no `ec-0.bin` is written.
+- On Windows, `--ec-read` cannot be combined with `--acpi` or `--dsdt`, because supplied tables can come from another computer. The tables are still exported, and the EC snapshot is reported as unavailable.
 - `PawnIO is not installed` and `Access denied` name the missing step.
 
 > [!NOTE]

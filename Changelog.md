@@ -2,6 +2,14 @@
 
 ## 2.2.4-beta.1
 
+> [!IMPORTANT]
+>
+> This beta focuses on fan control and CPU limits. Legion Gen 7 laptops such as the Legion 5 15ARH7H can now set a minimum fan speed and run a custom curve, and models that report them get peak power, cross-load power, APU power and temperature limits in the Custom profile. The app can also keep your CPU limits after sleep and restarts.
+>
+> Much of the fixing went into giving the fans and CPU back to the firmware. In 2.2.3, a failed read, sleep or Fn+Q at the wrong moment could leave one of your settings active.
+>
+> The CPU limits were tested on a Legion 5 15ARH7H. The new fan modes and the latest fixes have not run on a real laptop yet, so keep a bootable copy of your EFI. If something goes wrong, go back to 2.2.3 and open an issue with a diagnostic export.
+
 ### Added
 
 - Add CPU peak power, cross-load power, APU power and temperature limits on Legion, LOQ and IdeaPad models whose firmware reports them. Firmware accepts them only in the Custom power profile. Tested on the Legion 5 15ARH7H (`82RD`) with BIOS `JUCN68WW`, which has no APU limit (#30).
@@ -33,6 +41,20 @@
 - Fix the reason Custom Fan Curve is unavailable missing from Diagnostics.
 - Fix the CPU limits help, which said limits set in Custom stay after sleep, quitting the app or restarting.
 - Fix the broken border of the CPU limit fields.
+- Fix a failed return to BIOS Auto that was reported as done or not retried after sleep.
+- Fix a CPU limit restored to the wrong power profile when Fn+Q changes the profile during the restore, or on older firmware whose two profile readings disagree.
+- Fix CPU limits missing until the next restart after one failed firmware read at startup.
+- Fix the AI Engine switch missing until the next restart after one failed firmware read at startup.
+- Fix Conservation Mode or Rapid Charge being turned on before firmware had time to turn the other one off.
+- Fix a ThinkPad fan left at an unconfirmed level after a failed change. It now returns to BIOS Auto.
+- Fix the secondary battery staying selected without a way back when it is removed.
+- Fix the Yoga keyboard and touchpad staying on in tablet mode when the posture could not be read at wake.
+- Fix the keyboard light offering Low and High on models that only turn it on and off.
+- Fix HP sensor values shown under another sensor's name, and VirtualSMC keys keeping their last values after the driver stops.
+- Fix an in-app update that fails for lack of space removing the previous backup. The new files are now copied and checked before anything is replaced.
+- Fix automatic update checks stopping when the clock was once set to a later date.
+- Fix unmasked ACPI tables and values after a colon in log lines in the diagnostic export.
+- Fix the hardware tool reading the EC of this computer when it is given ACPI tables from another one, and exporting an SSDT for tables without the fields it needs.
 
 ### Thanks
 

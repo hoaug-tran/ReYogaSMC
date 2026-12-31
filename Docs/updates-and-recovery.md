@@ -44,7 +44,7 @@ Requirements:
 
    <img src="../Assets/Screenshots/update-target-dark.png" alt="Verified package with the EFI partition OpenCore started from preselected" width="680">
 
-4. Optionally click **Mount...** to mount the partition for browsing in Finder, or **Inspect OpenCore configuration...** to check `config.plist` read-only. Neither changes files, and installation does not need either.
+4. Click **Mount...** unless the partition is already mounted. The app reads its `config.plist` before it starts the installer, and stops with a message if the partition is not mounted. **Inspect OpenCore configuration...** is optional and read-only. Neither changes files.
 5. Click **Install app and driver...**, confirm the warning and approve the administrator dialog. ReYogaSMC quits before files change, so cooling returns to Auto.
 6. Confirm the partition UUID in the installer prompt. When the installer reports the result, ReYogaSMC opens again.
 7. Restart, then check both versions in Diagnostics.
@@ -61,7 +61,7 @@ The update keeps running while you open other pages or close the window; reopen 
 | Download | Downloading 2.2.3 (3 MB)... | Size, speed and time left. A transfer that receives nothing for 60 seconds counts as interrupted. Idle sleep is held off during the download. |
 | Package | Verifying the update package... | Byte length and SHA-256 from the signed manifest, read in chunks. |
 | Target | Looking for EFI partitions... | Partitions of type EFI on physical disks. OpenCore's `boot-path` variable names the partition it started from. |
-| Install | Checking installation target... | Partition UUID and type, OpenCore Vault mode and exactly one enabled ReYogaSMC entry. The `config.plist` hash binds the installer to the reviewed file. |
+| Install | Checking installation target... | The partition is mounted. Partition UUID and type, OpenCore Vault mode and exactly one enabled ReYogaSMC entry. The `config.plist` hash binds the installer to the reviewed file. |
 
 ### Network failures
 
@@ -97,15 +97,15 @@ The installer runs as root. After administrator approval, ReYogaSMC copies its b
 2. checks the signature, the archive hash and the ZIP entry bounds again before extracting;
 3. asks you to confirm the EFI partition UUID;
 4. unmounts the partition if it is mounted, mounts it at a private path and checks that its UUID and OpenCore configuration still match what the app reviewed;
-5. backs up the installed app and kext and records each phase in a journal;
-6. replaces the kext, then the app. Where the volume supports it, each bundle is swapped atomically, so the old copy stays in place until the new one is complete;
+5. checks free space, backs up the installed app and kext, and copies the new app and kext next to them. It verifies every copy. Until this is done, the installed files and the previous backup stay as they are;
+6. puts the new backup in place, records each phase in a journal and replaces the kext, then the app. Where the volume supports it, each bundle is swapped atomically, so the old copy stays in place until the new one is complete;
 7. compares the installed bundles with the signed payload hashes.
 
-If any step after the backup fails, the installer restores the previous app and kext. If that also fails, the journal stays in `recovery-required` and **Restore previous version...** appears. No downloaded script runs, and no launch daemon is installed. An existing Apple Team ID on `/Applications/ReYogaSMC.app` must be preserved.
+If a step fails before the replacement starts, nothing is replaced. If a later step fails, the installer restores the app and kext it was replacing, and the backup from the update before stays available for **Restore previous version...**. If the restore also fails, the journal stays in `recovery-required` and **Restore previous version...** appears. No downloaded script runs, and no launch daemon is installed. An existing Apple Team ID on `/Applications/ReYogaSMC.app` must be preserved.
 
 ## Read-only OpenCore inspection
 
-**Inspect OpenCore configuration...** reads any `config.plist` you choose (1 MiB cap, no symlink traversal) without mounting partitions or editing files. It lists each ReYogaSMC kext entry with its on-disk version, enabled state, `Arch` and `MinKernel`/`MaxKernel`, marks whether the version matches the app, and shows the Vault mode. Inspecting a folder does not confirm that macOS booted from that partition.
+**Inspect OpenCore configuration...** reads any `config.plist` you choose (1 MiB cap, no symlink traversal) without mounting partitions or editing files. It lists each ReYogaSMC kext entry with its on-disk version, enabled state, `Arch` and `MinKernel`/`MaxKernel`, marks whether the base version matches the app, and shows the Vault mode. The kext stores no pre-release label, so `2.2.4-beta.1` and `2.2.4` show the same base version. Inspecting a folder does not confirm that macOS booted from that partition.
 
 ## Backups and interrupted-update recovery
 
@@ -130,7 +130,7 @@ If the app cannot launch after an interrupted update, run the root recovery tool
 sudo "/Library/Application Support/ReYogaSMC/Update/RecoveryInstaller" restore diskXsY PARTITION_UUID
 ```
 
-`RecoveryInstaller` verifies backup digests, partition UUID, OpenCore configuration, and driver filename before restoring.
+`RecoveryInstaller` verifies backup digests, partition UUID, OpenCore configuration, and driver filename before restoring. It also checks that the installed app and kext are the pair from the update or from the backup. If you replaced either by hand, it stops and changes nothing.
 
 The installer rechecks the partition UUID and mount path after mounting. If this verification fails, it requests unmount of its private mount path and reports the original verification error. The partition stays unmounted after an install or restore, including a mount you opened with **Mount...**. Cleanup uses normal unmount; a busy filesystem can prevent it from succeeding.
 
