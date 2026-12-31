@@ -111,6 +111,74 @@ def match_profile(source, candidates):
     return matches[0]
 
 
+# Blank out comments while keeping line numbers and offsets.
+def strip_comments(source):
+    return re.sub(r'/\*.*?\*/|//[^\n]*', lambda match: re.sub(r'[^\n]', ' ', match.group()), source, flags=re.S)
+
+
+# Return (start, end, path) for every braced block, with the absolute path of its nearest named ACPI object.
+def scopes(clean):
+    tokens = re.compile(
+        r'"(?:\\.|[^"\\\n])*"'
+        r'|\b(?:Scope|Device|Method|PowerResource|Processor|ThermalZone)\s*\(\s*([\\^]*[\w.]*)[^{}()]*\)\s*\{|[{}]'
+    )
+    spans, stack = [], []
+    for token in tokens.finditer(clean):
+        if token.group().startswith('"'):
+            continue
+        if token.group() == '}':
+            if stack:
+                start, path = stack.pop()
+                spans.append((start, token.start(), path))
+            continue
+        path, name = stack[-1][1] if stack else '\\', token.group(1)
+        if name:
+            while name.startswith('^'):
+                path, name = path.rpartition('.')[0] or '\\', name[1:]
+            if name.startswith('\\'):
+                path = name
+            elif name:
+                path = path + ('' if path == '\\' else '.') + name
+        stack.append((token.end(), path))
+    return spans
+
+
+def scope_at(spans, position):
+    return max((span for span in spans if span[0] <= position < span[1]), default=(0, 0, '\\'))[2]
+
+
+# The bridge reads fields below ec_path, so one DSDT with the profile's OEM table ID must declare each of them there.
+def declares_bridge_fields(source, profile):
+    clean = strip_comments(source)
+    tables = re.findall(
+        r'DefinitionBlock\s*\(\s*"[^"]*"\s*,\s*"DSDT"\s*,\s*\w+\s*,\s*"[^"]*"\s*,\s*"([^"]*)"', clean
+    )
+    if [table.strip() for table in tables] != profile['oem_table_ids']:
+        return False
+    spans = scopes(clean)
+    declared = set()
+    for block in re.finditer(r'\b(?:Index|Bank)?Field\s*\([^{}]+?\)\s*\{([^}]+)\}', clean):
+        if scope_at(spans, block.start()) == profile['ec_path']:
+            declared.update(split_terms(block.group(1)))
+    return {profile['lighting_owner_field'], *(item['field'] for item in profile['native_telemetry'])} <= declared
+
+
+# True when an ACPI embedded controller device declares the standard data and command ports as its own resources.
+def declares_standard_ec(source):
+    clean = strip_comments(source)
+    spans = scopes(clean)
+    descriptors = [
+        (scope_at(spans, match.start()), int(match.group(1), 16))
+        for match in re.finditer(r'\b(?:IO\s*\(\s*\w+\s*,|FixedIO\s*\()\s*0x([0-9A-Fa-f]+)', clean)
+    ]
+    for device in re.finditer(r'\bName\s*\(\s*_HID\s*,\s*(?:EisaId\s*\(\s*)?"PNP0C09"', clean):
+        path = scope_at(spans, device.start())
+        ports = {port for scope, port in descriptors if scope == path or scope.startswith(path + '.')}
+        if {0x62, 0x66} <= ports:
+            return True
+    return False
+
+
 # Substitute a reviewed profile into the read-only named-field bridge template.
 # Reject retired raw-access keys and unresolved placeholders before returning DSL.
 def render(profile):
@@ -407,7 +475,7 @@ def decode_wdg(buffers):
 # Extract static declarations without executing AML or inferring hardware units.
 # Aliases, banked/indexed fields and dynamic expressions still require manual review.
 def scan(source):
-    clean = re.sub(r'/\*.*?\*/|//[^\n]*', lambda match: re.sub(r'[^\n]', ' ', match.group()), source, flags=re.S)
+    clean = strip_comments(source)
     regions = [
         {'name': m[0], 'space': m[1], 'base_expression': m[2].strip(), 'length_expression': m[3].strip()}
         for m in re.findall(r'OperationRegion\s*\(\s*([\\\w.]+)\s*,\s*(\w+)\s*,\s*([^,\n]+),\s*([^\)\n]+)\)', clean)
@@ -542,6 +610,7 @@ def disassemble_tables(args, binaries, tables, report):
                             }
                         )
         except (OSError, ValueError, subprocess.SubprocessError) as error:
+            iasl = None
             report['errors'].append({'stage': 'compiler', 'reason': str(error)})
     return iasl
 
@@ -570,20 +639,22 @@ def analyze_tables(binaries, tables, report):
 
 
 # Try combined declaration evidence first, then each source independently.
-# Return None when no source yields a unique reviewed profile.
-def select_bridge_profile(combined, sources):
-    candidates = profiles()
-    try:
-        profile = match_profile(combined, candidates)
-    except ValueError:
-        profile = None
-        for path in sources:
-            try:
-                profile = match_profile(read_dsl(path), candidates)
-                break
-            except ValueError:
-                pass
-    return profile
+# Return None when no source yields a unique reviewed profile, or when machine or bios, the identity Windows
+# reports for the computer the tables came from, names another laptop.
+def select_bridge_profile(combined, sources, machine='', bios=''):
+    candidates = [
+        profile
+        for profile in profiles()
+        if (not machine or machine in profile['machine_types']) and (not bios or bios in profile['bios_families'])
+    ]
+    for source in (combined, *map(read_dsl, sources)):
+        try:
+            profile = match_profile(source, candidates)
+        except ValueError:
+            continue
+        if declares_bridge_fields(source, profile):
+            return profile
+    return None
 
 
 # Write matched read-only DSL and optionally compile it with iasl.
@@ -606,18 +677,22 @@ def export_bridge(args, profile, output, iasl, report):
             iasl = args.iasl.resolve() if args.iasl else compiler(args.offline)
             report['compiler'] = run([iasl, '-v'])
         except (OSError, ValueError, subprocess.SubprocessError) as error:
+            iasl = None
             report['errors'].append({'stage': 'compiler', 'reason': str(error)})
     if not args.source_only and iasl:
-        result = run([iasl, '-tc', bridge], cwd=output)
+        try:
+            result = run([iasl, '-tc', bridge], cwd=output)
+        except (OSError, subprocess.SubprocessError) as error:
+            result = {'status': None, 'reason': str(error)}
         report['generation']['compile'] = result
-        if result['status']:
+        if result['status'] != 0:
             report['errors'].append({'stage': 'compile', 'reason': 'Compilation failed; do not install the AML'})
     return iasl
 
 
 # Count collected and failed Windows WMI work; access denials are errors, unsupported methods are not.
 def windows_results(report):
-    windows = report.get('inventory', {}).get('windows') or {}
+    windows = (report.get('inventory') or {}).get('windows') or {}
     probes = windows.get('probes') or []
     instances = windows.get('instances') or []
 
@@ -772,7 +847,16 @@ def main(argv=None):
         report['errors'].append(
             {'stage': 'pawnio', 'reason': 'PawnIO is not installed, so the EC snapshot is skipped. Install it from https://pawnio.eu'}
         )
-    if args.windows_live and 'windows' in report.get('inventory', {}):
+    windows = report.get('inventory', {}).get('windows', {})
+    if windows.get('status') == 'failed' or windows.get('process_status'):
+        report['errors'].append(
+            {
+                'stage': 'windows_inventory',
+                'reason': windows.get('reason')
+                or f"PowerShell exited with status {windows['process_status']}; inventory.windows may be incomplete",
+            }
+        )
+    if args.windows_live and windows:
         denied = windows_results(report)['getters']['denied']
         if denied:
             report['errors'].append(
@@ -784,8 +868,14 @@ def main(argv=None):
             report['windows_evidence'] = {
                 'source_sha256': hashlib.sha256(args.windows_report.read_bytes()).hexdigest(),
                 'data': imported,
-                'live_wmi_present': bool(imported.get('live_wmi_results') or imported.get('probes')),
-                'live_ec_present': bool(imported.get('live_ec_dump')),
+                'live_wmi_present': bool(
+                    imported.get('live_wmi_results')
+                    or imported.get('probes')
+                    or windows_results(imported)['getters']['collected']
+                ),
+                'live_ec_present': bool(
+                    imported.get('live_ec_dump') or (imported.get('ec') or {}).get('status') == 'collected'
+                ),
             }
         except (OSError, ValueError) as error:
             report['errors'].append({'stage': 'windows_report', 'reason': str(error)})
@@ -793,9 +883,19 @@ def main(argv=None):
     binaries = [path for path in inputs if path.suffix.lower() != '.dsl']
     iasl = disassemble_tables(args, binaries, tables, report)
     sources, combined = analyze_tables(binaries, tables, report)
-    profile = select_bridge_profile(combined, sources)
+    # Supplied tables can come from another computer, so they prove neither this model nor its EC ports.
+    local = not (args.acpi or args.dsdt)
+    firmware = windows_results(report)
+    profile = select_bridge_profile(
+        combined,
+        sources,
+        machine=(firmware['computer'].get('Model') or '') if local else '',
+        bios=(firmware['bios'].get('SMBIOSBIOSVersion') or '')[:4] if local else '',
+    )
     iasl = export_bridge(args, profile, output, iasl, report)
-    report['ec'] = ec_reader.collect(output, combined, args.ec_read, args.offline)
+    report['ec'] = ec_reader.collect(
+        output, args.ec_read and local and declares_standard_ec(combined), args.ec_read, args.offline
+    )
     if args.ec_read and report['ec']['status'] in ('unavailable', 'partial'):
         report['errors'].append(
             {
@@ -805,18 +905,21 @@ def main(argv=None):
                 ),
             }
         )
+    collected = {
+        'ACPI source declarations': sources,
+        'table fingerprints': report['acpi'],
+        'OS inventory': report.get('inventory'),
+        'ReYogaSMC and HID service properties': report.get('inventory', {}).get('services'),
+        'Windows getter results': firmware['getters']['collected'],
+        'EC snapshot': report['ec']['status'] == 'collected',
+        'partial EC snapshot': report['ec']['status'] == 'partial',
+    }
     report['coverage'] = {
         'table_count': len(inputs),
         'source_count': len(sources),
         'profile_matched': profile is not None,
         'compiler_available': iasl is not None,
-        'collected': [
-            'ACPI source declarations',
-            'table fingerprints',
-            'OS inventory',
-            'available runtime capabilities',
-            'requested Windows getter results and EC snapshot status',
-        ],
+        'collected': [name for name, present in collected.items() if present],
         'requires_review': [
             'EC field meaning and units',
             'WMI method payloads',
@@ -824,7 +927,7 @@ def main(argv=None):
             'hotkey mapping',
             'fan-write safety',
         ],
-        'reason': 'ACPI does not describe every firmware interface. No register writes or firmware-method calls are performed. EC snapshots cover only the declared standard address space.',
+        'reason': 'ACPI does not describe every firmware interface. The ACPI analysis is static and calls no firmware methods; --windows-live calls only the reviewed WMI getters. No EC registers are written. EC snapshots cover only the declared standard address space.',
     }
     return write_report(output, report)
 

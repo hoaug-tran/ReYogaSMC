@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Profile trust boundaries and report recovery, without firmware calls."""
 
+import contextlib
 import copy
 import hashlib
 import importlib.util
+import io
 import json
 import pathlib
 import re
@@ -20,12 +22,197 @@ except ImportError:
     from source_tools import normalized_code
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'Scripts'))
 SPEC = importlib.util.spec_from_file_location('hardware_support', ROOT / 'Scripts/hardware_support.py')
 support = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(support)
 
 
+# Declarations of a Legion 7 16ACHg6 DSDT that the reviewed bridge and the EC port check rely on.
+LEGION_DSDT = '''/*
+ *     OEM ID           "LENOVO"
+ */
+DefinitionBlock ("", "DSDT", 1, "LENOVO", "CB-01   ", 0x00000001)
+{
+    Scope (_SB)
+    {
+        Method (GBMD, 0, NotSerialized) { Return (Zero) }
+        Method (SBMC, 1, NotSerialized) { }
+        Device (PCI0)
+        {
+            Device (LPC0)
+            {
+                Device (EC0)
+                {
+                    Name (_HID, EisaId ("PNP0C09") /* Embedded Controller Device */)  // _HID: Hardware ID
+                    Method (_CRS, 0, NotSerialized)  // _CRS: Current Resource Settings
+                    {
+                        Name (BFFR, ResourceTemplate ()
+                        {
+                            IO (Decode16,
+                                0x0062,             // Range Minimum
+                                0x0062, 0x00, 0x01, )
+                            IO (Decode16,
+                                0x0066,             // Range Minimum
+                                0x0066, 0x00, 0x01, )
+                        })
+                        Return (BFFR)
+                    }
+                    OperationRegion (ERAX, SystemMemory, 0xFE00D400, 0xFF)
+                    Field (ERAX, ByteAcc, Lock, Preserve)
+                    {
+                        FANS,   8, BTSM,   1, SPMO,   4, Offset (0x20), LCON,   1, QCHO,   1, QCBX,   1,
+                        CPUT,   8, GPUT,   8, FA2S,   8
+                    }
+                }
+            }
+        }
+        Device (WMI0) { Method (WMB2, 3, NotSerialized) { } }
+    }
+}
+'''
+
+
 class HardwareSupportTests(unittest.TestCase):
+    def report(self, *arguments, inventory=None, **patches):
+        """Run the command line tool in process with a given inventory and return its status and report."""
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory) / 'report'
+            patches['inventory'] = lambda *_: inventory or {}
+            with patch.multiple(support, **patches), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                status = support.main([*map(str, arguments), '--output', str(output), '--offline'])
+            self.assertTrue(output.with_suffix('.zip').is_file())
+            return status, json.loads((output / 'report.json').read_text(encoding='utf-8'))
+
+    def legion_table(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        table = pathlib.Path(directory.name) / 'DSDT.dsl'
+        table.write_text(LEGION_DSDT, encoding='utf-8')
+        return table
+
+    def test_bridge_needs_the_table_identity_and_every_field_it_reads(self):
+        def selected(source, **identity):
+            profile = support.select_bridge_profile(source, [], **identity)
+            return profile and profile['id']
+
+        self.assertEqual(selected(LEGION_DSDT), 'legion7-16achg6-gkcn')
+        self.assertEqual(selected(LEGION_DSDT, machine='82N6', bios='GKCN'), 'legion7-16achg6-gkcn')
+        self.assertIsNone(selected(LEGION_DSDT, machine='82JW', bios='GKCN'))
+        self.assertIsNone(selected(LEGION_DSDT, machine='82N6', bios='H1CN'))
+        for old, new in (
+            ('"CB-01   "', '"CB-02   "'),
+            ('LCON,', 'XCON,'),
+            ('LCON,   1', '/* LCON,   1 */ XCON,   1'),
+            ('Device (EC0)', 'Device (EC1)'),
+            ('Device (PCI0)', 'Device (PC00)'),
+        ):
+            with self.subTest(new=new):
+                self.assertIn(old, LEGION_DSDT)
+                self.assertIsNone(selected(LEGION_DSDT.replace(old, new)))
+
+    def test_ec_ports_must_belong_to_the_embedded_controller(self):
+        self.assertTrue(support.declares_standard_ec(LEGION_DSDT))
+        for source in (
+            'PNP0C09 0x62 0x66',
+            LEGION_DSDT.replace('0x0066', '0x006C'),
+            LEGION_DSDT.replace('PNP0C09', 'PNP0C0A'),
+            # The ports belong to another device and the EC only has fields at those offsets.
+            'Device (EC0) { Name (_HID, "PNP0C09") Field (E, ByteAcc) { Offset (0x62), A, 8, Offset (0x66), B, 8 } }'
+            ' Device (KBC) { Name (_CRS, ResourceTemplate () { IO (Decode16, 0x62, 0x62, 1, 1, )'
+            ' IO (Decode16, 0x66, 0x66, 1, 1, ) }) }',
+        ):
+            self.assertFalse(support.declares_standard_ec(source))
+        self.assertTrue(
+            support.declares_standard_ec(
+                'Scope (\\_SB) { Device (EC0) { Name (_HID, EisaId ("PNP0C09")) Name (_CRS, ResourceTemplate () {'
+                ' FixedIO (0x0062, 0x01, ) FixedIO (0x0066, 0x01, ) }) } }'
+            )
+        )
+
+    def test_supplied_tables_never_authorize_a_live_ec_read(self):
+        import ec_reader
+
+        table = self.legion_table()
+
+        def local_tables(args, tables, report):
+            return [pathlib.Path(shutil.copy2(table, tables))]
+
+        for arguments, patches, allowed in (
+            (['--acpi', table], {}, False),
+            (['--dsdt', table], {}, False),
+            ([], {'collect_tables': local_tables}, True),
+        ):
+            with self.subTest(arguments=arguments), patch.object(
+                ec_reader, 'collect', return_value={'status': 'collected'}
+            ) as collect:
+                self.report(*arguments, '--ec-read', '--source-only', **patches)
+                self.assertIs(collect.call_args.args[1], allowed)
+
+    def test_failed_bridge_compiler_keeps_the_report(self):
+        table = self.legion_table()
+        status, report = self.report('--acpi', table, '--iasl', table.with_name('missing-iasl'))
+        self.assertEqual(status, 1)
+        self.assertEqual(report['generation']['status'], 'generated')
+        self.assertFalse(report['coverage']['compiler_available'])
+
+        def run(command, cwd=None):
+            if '-tc' in command:
+                raise subprocess.TimeoutExpired(command, 180)
+            return {'status': 0, 'stdout': '', 'stderr': ''}
+
+        status, report = self.report('--acpi', table, '--iasl', table, run=run)
+        self.assertEqual(status, 1)
+        self.assertIsNone(report['generation']['compile']['status'])
+        self.assertIn('timed out', report['generation']['compile']['reason'])
+        self.assertEqual([error['stage'] for error in report['errors']], ['compile'])
+
+    def test_failed_windows_collector_is_an_error(self):
+        for windows, reason in (
+            ({'status': 'failed', 'reason': 'timed out after 300 seconds'}, 'timed out'),
+            ({'classes': [], 'process_status': 1}, 'status 1'),
+            ({'classes': [], 'process_status': 0}, None),
+        ):
+            with self.subTest(windows=windows):
+                inventory = {'platform': 'Windows', 'windows': windows}
+                status, report = self.report(
+                    '--windows-live', '--dsdt', self.legion_table(), '--source-only', inventory=inventory
+                )
+                self.assertEqual(status, 1 if reason else 0)
+                self.assertEqual(report['inventory']['windows'], windows)
+                errors = [error['reason'] for error in report['errors'] if error['stage'] == 'windows_inventory']
+                self.assertEqual(len(errors), 1 if reason else 0)
+                if reason:
+                    self.assertIn(reason, errors[0])
+
+    def test_coverage_lists_only_collected_evidence_and_import_keeps_it(self):
+        table = self.legion_table()
+        inventory = {'platform': 'Windows', 'windows': {'probes': [{'status': 'collected'}, {'status': 'failed'}]}}
+        _, exported = self.report('--acpi', table, '--source-only', inventory=inventory)
+        self.assertIn('Windows getter results', exported['coverage']['collected'])
+        self.assertIn('ACPI source declarations', exported['coverage']['collected'])
+        self.assertNotIn('EC snapshot', exported['coverage']['collected'])
+        _, runtime = self.report(
+            '--source-only', inventory={'platform': 'Darwin'}, collect_tables=lambda args, tables, report: []
+        )
+        self.assertEqual(runtime['coverage']['collected'], ['OS inventory'])
+
+        exported['ec'] = {'status': 'collected'}
+        for data, wmi, ec in (
+            (exported, True, True),
+            (
+                {'inventory': {'windows': {'probes': [{'status': 'failed'}]}}, 'ec': {'status': 'unavailable'}},
+                False,
+                False,
+            ),
+            ({'live_wmi_results': [1], 'live_ec_dump': [1]}, True, True),
+        ):
+            source = table.with_name('previous.json')
+            source.write_text(json.dumps(data), encoding='utf-8')
+            _, report = self.report('--acpi', table, '--source-only', '--windows-report', source)
+            evidence = report['windows_evidence']
+            self.assertEqual((evidence['live_wmi_present'], evidence['live_ec_present']), (wmi, ec))
+
     def test_existing_compiler_is_used_without_download(self):
         with patch.object(support.shutil, 'which', return_value='/existing/iasl'), patch.object(
             support, 'download'

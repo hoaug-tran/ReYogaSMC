@@ -51,10 +51,20 @@ class ECReaderTests(unittest.TestCase):
         ), patch.object(ec, 'module_binary', return_value=b'module'), patch.object(ec, 'PawnEC', Backend), patch.object(
             ec, 'read_byte', side_effect=results
         ):
-            result = ec.collect(pathlib.Path(directory), 'PNP0C09 0x62 0x66', True)
+            result = ec.collect(pathlib.Path(directory), True, True)
             self.assertEqual(result['status'], 'collected')
             self.assertEqual(result['controllers'][0]['bytes'], list(range(256)))
             self.assertTrue((pathlib.Path(directory) / 'ec-0.bin').exists())
+
+    def test_undeclared_ports_never_open_the_driver(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            ec.platform, 'system', return_value='Windows'
+        ), patch.object(ec, 'PawnEC') as backend, patch.object(ec, 'module_binary') as module:
+            result = ec.collect(pathlib.Path(directory), False, True)
+        self.assertEqual(result['status'], 'unavailable')
+        self.assertIn('own disassembled ACPI tables', result['reason'])
+        backend.assert_not_called()
+        module.assert_not_called()
 
     def test_invalid_offset_cannot_reach_ports(self):
         with self.assertRaises(ValueError):
@@ -79,7 +89,7 @@ class ECReaderTests(unittest.TestCase):
         ), patch.object(ec, 'module_binary', return_value=b'module'), patch.object(ec, 'PawnEC', Backend), patch.object(
             ec, 'read_byte', side_effect=[0] + [TimeoutError('busy')] * ec.READ_ATTEMPTS
         ) as read:
-            result = ec.collect(pathlib.Path(directory), 'PNP0C09 0x62 0x66', True)
+            result = ec.collect(pathlib.Path(directory), True, True)
             self.assertEqual(result['status'], 'partial')
             self.assertEqual(result['controllers'][0]['bytes'][:3], [0, None, None])
             self.assertEqual(read.call_count, 1 + ec.READ_ATTEMPTS)

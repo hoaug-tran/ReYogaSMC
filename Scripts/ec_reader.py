@@ -7,7 +7,6 @@ import hashlib
 import json
 import pathlib
 import platform
-import re
 import struct
 import time
 import urllib.request
@@ -167,8 +166,9 @@ def module_binary(offline):
 
 # Collect a requested 256-byte unbanked EC snapshot on Linux or Windows.
 # Windows stops at the first uncertain transaction; partial data never becomes a complete binary.
+# standard_ports states that this computer's own ACPI tables declare its EC at ports 0x62/0x66.
 # Disabled requests perform no EC access; unsupported/error states remain explicit in the result.
-def collect(output, source, enabled=False, offline=False):
+def collect(output, standard_ports, enabled=False, offline=False):
     result = {
         'status': 'not_requested',
         'address_space': 'ACPI EmbeddedControl',
@@ -201,9 +201,9 @@ def collect(output, source, enabled=False, offline=False):
                 )
         elif platform.system() == 'Windows':
             result['backend'] = 'PawnIO LpcACPIEC'
-            if 'PNP0C09' not in source or not all(re.search(r'0x0*' + x + r'\b', source, re.I) for x in ('62', '66')):
+            if not standard_ports:
                 raise ValueError(
-                    'A complete disassembled ACPI EC declaration with ports 0x62/0x66 is required for this backend'
+                    "A live EC read needs this computer's own disassembled ACPI tables, with an EC device at ports 0x62/0x66. Tables from --acpi or --dsdt are not used for it"
                 )
             backend = PawnEC(module_binary(offline))
             values = []

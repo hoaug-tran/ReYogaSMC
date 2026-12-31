@@ -5,7 +5,9 @@ import copy
 import importlib.util
 import json
 import pathlib
+import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("firmware_generator", ROOT / "Scripts/generate_firmware_profiles.py")
@@ -117,6 +119,22 @@ class FirmwareProfilesTests(unittest.TestCase):
         curve = self.profile["ec_fan_curve"]
         self.assertTrue(curve["verified_writes"])
         self.assertIn("Docs/legion-fan-control.md#hardware-results", curve["sources"])
+
+    def test_hardware_evidence_needs_its_section(self):
+        for body, accepted in (
+            ("# Legion fan control\n\n## Hardware results\n\n| Date |\n", True),
+            ("# Legion fan control\n\nSee #hardware-results.\n", False),
+        ):
+            with self.subTest(accepted=accepted), tempfile.TemporaryDirectory() as directory:
+                root = pathlib.Path(directory)
+                (root / "Docs").mkdir()
+                (root / "Docs/legion-fan-control.md").write_text(body, encoding="utf-8")
+                with patch.object(generator, "ROOT", root):
+                    if accepted:
+                        self.assertIn("legion7-16achg6-gkcn", generator.render([self.profile]))
+                    else:
+                        with self.assertRaisesRegex(ValueError, "#hardware-results"):
+                            generator.render([self.profile])
 
     def test_malformed_ec_fan_curve_is_rejected(self):
         cases = [

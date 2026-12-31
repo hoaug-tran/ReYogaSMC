@@ -94,6 +94,7 @@ def _validate_identity(profile):
 # Hardware measurements live in a repository document section with this anchor; a link to other
 # drivers or upstream code is a reference, not a result.
 _HARDWARE_RESULTS_ANCHOR = "#hardware-results"
+_HARDWARE_RESULTS_HEADING = re.compile(r"^#{1,6} +Hardware results *$", re.I | re.M)
 
 
 def _is_hardware_result(source):
@@ -103,6 +104,7 @@ def _is_hardware_result(source):
         and "#" + anchor == _HARDWARE_RESULTS_ANCHOR
         and path.startswith("Docs/")
         and (ROOT / path).is_file()
+        and _HARDWARE_RESULTS_HEADING.search((ROOT / path).read_text(encoding="utf-8")) is not None
     )
 
 
